@@ -36,7 +36,7 @@ async function map(world: InstanceType<typeof World>, id: string, userId = LEADE
 
 async function openTeam(world: InstanceType<typeof World>, device: Device) {
   expect(await press(device, 'home-team-toggle')).toEqual({ invoked: true });
-  return world.waitFor(device, (value: Observation) => has(value, 'd6-members-pane') && has(value, 'map-presence'), 'D6 team pane');
+  return world.waitFor(device, (value: Observation) => field(value, 'd6-members-pane')?.acceptsInput && has(value, 'map-presence'), 'D6 team pane');
 }
 
 async function openCommands(world: InstanceType<typeof World>, device: Device) {

@@ -97,6 +97,7 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     default: { View: AnimatedView },
+    Easing: { cubic: (value: number) => value ** 3, out: (easing: (value: number) => number) => (value: number) => 1 - easing(1 - value) },
     runOnJS: (callback: () => void) => callback,
     measure: jest.fn(() => null),
     useAnimatedRef: () => {
@@ -104,6 +105,16 @@ jest.mock('react-native-reanimated', () => {
       return useState(() => () => ({ attached: true }))[0];
     },
     useAnimatedStyle: (style: () => object) => style(),
+    useAnimatedReaction: <T,>(prepare: () => T, respond: (next: T, previous: T | null) => void) => {
+      const { useRef } = jest.requireActual<typeof import('react')>('react');
+      const previous = useRef<T | null>(null);
+      const next = prepare();
+      if (!Object.is(next, previous.current)) {
+        const last = previous.current;
+        previous.current = next;
+        respond(next, last);
+      }
+    },
     useDerivedValue: (compute: () => unknown) => {
       const { useRef, useState } = jest.requireActual<typeof import('react')>('react');
       const current = useRef(compute);
@@ -514,8 +525,24 @@ describe('D6 itinerary panel', () => {
     const highlighted = () => [1, 2, 3, 4].filter(day => filled(byId(`d6-route-day-${day}`).props.style));
     expect(highlighted()).toEqual([3]);
     act(() => strip().onScrollEndDrag(at(110, 1)));
-    act(() => strip().onMomentumScrollEnd(at(400)));
+    act(() => strip().onMomentumScrollEnd(at(156)));
     expect(selectionTick).toHaveBeenCalledTimes(3);
+    act(() => { jest.advanceTimersByTime(499); });
+    expect(onSelectDay).not.toHaveBeenCalled();
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(onSelectDay.mock.calls).toEqual([[4]]);
+  });
+
+  it('drops a pending strip selection when the user swipes again before it settles', async () => {
+    const onSelectDay = jest.fn();
+    await act(async () => { renderer = mount(React.createElement(D6RoutePane, { ...props, tripDays: 4, onSelectDay })); });
+    const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
+    const at = (x: number) => ({ nativeEvent: { contentOffset: { x }, velocity: { x: 0 }, contentSize: { width: 400 }, layoutMeasurement: { width: 200 } } });
+    act(() => strip().onMomentumScrollEnd(at(104)));
+    act(() => { jest.advanceTimersByTime(300); });
+    act(() => strip().onScrollBeginDrag());
+    act(() => strip().onMomentumScrollEnd(at(156)));
+    act(() => { jest.advanceTimersByTime(500); });
     expect(onSelectDay.mock.calls).toEqual([[4]]);
   });
 

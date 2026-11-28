@@ -27,6 +27,7 @@ const ICONS = {
   more: ['ellipsis-horizontal', '…'],
   favorite: ['heart-outline', '♡'],
   favorited: ['heart', '♥'],
+  maps: ['map-outline', '⌖'],
 } satisfies Record<SheetHeaderActionKind, readonly [string, string]>;
 
 type IconProps = { name: string; size: number; color: string };
