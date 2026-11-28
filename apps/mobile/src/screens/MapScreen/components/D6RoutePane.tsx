@@ -260,15 +260,19 @@ export function D6RoutePane({
     settleTimeout.current = null;
   }
 
-  /** A swiped-to day is only loaded once the strip has rested on it, so quick swipes never load the days they pass. */
+  /**
+   * A swiped-to day is only loaded once the strip has rested on it, so quick swipes never load the days they pass.
+   * Resting past the last day centers the add-day chip; the strip stays there so the chip can be tapped.
+   */
   function settleStrip(event: NativeSyntheticEvent<NativeScrollEvent>) {
     const offset = event.nativeEvent.contentOffset.x;
     tickCenteredDay(offset);
     stripDragging.current = false;
-    const next = centeredDay(offset);
-    if (Math.abs(offset - (next - 1) * DAY_STRIDE) > 1) stripScroll.current?.scrollTo({ x: (next - 1) * DAY_STRIDE, animated: true });
     measureDays();
     cancelStripSettle();
+    if (Math.round(offset / DAY_STRIDE) >= count) return setScrub(null);
+    const next = centeredDay(offset);
+    if (Math.abs(offset - (next - 1) * DAY_STRIDE) > 1) stripScroll.current?.scrollTo({ x: (next - 1) * DAY_STRIDE, animated: true });
     if (next === day.number) return;
     setScrub({ day: next, from: day.number });
     settleTimeout.current = setTimeout(() => {
@@ -635,6 +639,7 @@ export function D6RoutePane({
           <GestureDetector gesture={stripGesture}>
           <ScrollView
             ref={stripScroll}
+            testID="d6-route-strip"
             horizontal
             directionalLockEnabled
             showsHorizontalScrollIndicator={false}
@@ -702,6 +707,7 @@ export function D6RoutePane({
                 testID="d6-route-add-day"
                 style={styles.addDay}
                 onPress={() => {
+                  cancelStripSettle();
                   void changeRange(count + 1, outgoing).then((saved) => { if (saved) onSelectDay(count + 1); });
                 }}
               >
