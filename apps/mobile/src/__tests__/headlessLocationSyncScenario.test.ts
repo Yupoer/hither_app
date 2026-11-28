@@ -5,7 +5,7 @@ const { GROUP_ID, LEADER, PEER, DESTINATION } = require('../../test/headless/bac
 
 type Device = Awaited<ReturnType<InstanceType<typeof World>['device']>>;
 type Observation = {
-  presentation: { hosts: { testId?: string; label?: string; checked?: boolean; text?: string }[];
+  presentation: { hosts: { testId?: string; label?: string; checked?: boolean; text?: string; acceptsInput?: boolean }[];
     mapRoutePoints: { latitude: number; longitude: number }[] | null;
     flockRows: { userId: string; lastUpdated?: string; text: string }[];
     mapMembers: NonNullable<CoreGroupSnapshot['members']> | null; preferences: { sharingEnabled: boolean } };
@@ -151,7 +151,7 @@ describe.each(['ios', 'android'])('changed location exchange on %s', platform =>
       const updatedAt = (member: ReturnType<typeof readRow>) => member?.lastUpdated;
       async function refreshTeam() {
         if (platform === 'ios') {
-          if (has(await leader.observe(), 'd6-members-pane')) await press(leader, 'home-team-toggle');
+          if ((await leader.observe() as Observation).presentation.hosts.some(host => host.testId === 'd6-members-pane' && host.acceptsInput)) await press(leader, 'home-team-toggle');
           await press(leader, 'home-team-toggle');
         } else {
           if (!has(await leader.observe(), 'map-refresh-locations')) await expand(world, leader);

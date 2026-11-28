@@ -4,7 +4,7 @@ const { LEADER, PEER, GROUP_ID, DESTINATION } = require('../../test/headless/bac
 type Device = Awaited<ReturnType<InstanceType<typeof World>['device']>>;
 type Observation = {
   presentation: {
-    hosts: { testId?: string; text?: string; label?: string; checked?: boolean; disabled?: boolean }[];
+    hosts: { testId?: string; text?: string; label?: string; checked?: boolean; disabled?: boolean; acceptsInput?: boolean }[];
     preferences: { dayColors: Record<number, string> };
   };
   durable: {
@@ -111,7 +111,7 @@ describe('D6 itinerary on the actual iOS Map screen', () => {
       expect(host(rendered, 'map-search-input')).toBeUndefined();
       await device.perform('map.pin.drop', { latitude: 25.05, longitude: 121.54 });
       const opened = await world.waitFor(device, (value: Observation) => !!host(value, 'map-search-input'), 'member place search');
-      expect(host(opened, 'home-journey-action')).toBeUndefined();
+      expect(host(opened, 'home-journey-action')?.acceptsInput).toBe(false);
       await world.waitFor(device, (value: Observation) => !!host(value, 'd6-place-rename'), 'member place confirmation');
       await press(device, 'd6-place-rename');
       expect(await device.host.call({ kind: 'changeText', testId: 'confirm-place-name', value: 'Garden' })).toEqual({ invoked: true });

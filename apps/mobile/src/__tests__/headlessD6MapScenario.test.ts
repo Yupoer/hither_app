@@ -86,11 +86,11 @@ describe('iOS D6 Map', () => {
       const pinned = await world.waitFor(device, (value: Observation) => field(value, 'confirm-place-add'), 'pin confirmation');
       expect(field(pinned, 'd6-stop-close')).toBeUndefined();
       expect(field(pinned, 'd6-add-close')).toBeDefined();
-      expect(field(pinned, 'home-journey-action')).toBeUndefined();
+      expect(field(pinned, 'home-journey-action')?.acceptsInput).toBe(false);
       expect(textOf(pinned)).toContain('New gathering point');
 
       await press(device, 'd6-add-close');
-      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action'), 'map controls restored');
+      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action')?.acceptsInput, 'map controls restored');
       expect(field(map, 'confirm-place-add')).toBeUndefined();
       expect(world.backend.itinerary).toHaveLength(1);
     } finally { await world.close(); }
@@ -104,7 +104,7 @@ describe('iOS D6 Map', () => {
       await world.waitFor(device, (value: Observation) => field(value, 'confirm-place-add'), 'pin confirmation');
       expect(await device.host.call({ kind: 'nativeEvent', testId: 'd6-add-sheet-presentation',
         value: { event: 'onIsPresentedChange', isPresented: false } })).toEqual({ invoked: true });
-      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action'), 'map controls restored');
+      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action')?.acceptsInput, 'map controls restored');
       expect(field(map, 'confirm-place-add')).toBeUndefined();
       expect(field(map, 'map-search-input')).toBeUndefined();
       expect(await press(device, 'home-itinerary-grabber')).toEqual({ invoked: true });
@@ -122,7 +122,7 @@ describe('iOS D6 Map', () => {
         value: { event: 'onDismiss' } })).toEqual({ invoked: true });
       expect(await device.host.call({ kind: 'nativeEvent', testId: 'd6-add-sheet-presentation',
         value: { event: 'onIsPresentedChange', isPresented: false } })).toEqual({ invoked: true });
-      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action'), 'map controls restored');
+      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action')?.acceptsInput, 'map controls restored');
       expect(map.presentation.mapPendingPlace).toBeNull();
       await press(device, 'home-itinerary-grabber');
       expect(await press(device, 'd6-route-add-place')).toEqual({ invoked: true });
@@ -140,9 +140,9 @@ describe('iOS D6 Map', () => {
       const searching = await device.observe();
       expect(field(searching, 'd6-add-map-center')?.acceptsInput).toBe(true);
       expect(field(searching, 'd6-add-card')).toBeUndefined();
-      expect(field(searching, 'home-journey-action')).toBeUndefined();
+      expect(field(searching, 'home-journey-action')?.acceptsInput).toBe(false);
       await press(device, 'd6-add-close');
-      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action'), 'map controls restored');
+      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action')?.acceptsInput, 'map controls restored');
       expect(field(map, 'd6-add-map-center')).toBeUndefined();
       expect(field(map, 'map-search-input')).toBeUndefined();
     } finally { await world.close(); }
@@ -198,7 +198,7 @@ describe('iOS D6 Map', () => {
       await move(itinerary, [64], 1);
       const result = await device.observe();
       expect(field(result, team)?.value).toBe(0);
-      expect(field(result, 'd6-members-pane')).toBeUndefined();
+      expect(field(result, 'd6-members-pane')?.acceptsInput).toBe(false);
     } finally { await world.close(); }
   });
 
