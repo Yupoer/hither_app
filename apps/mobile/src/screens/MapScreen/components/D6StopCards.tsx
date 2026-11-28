@@ -1,6 +1,6 @@
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Keyboard,
   Platform,
@@ -34,6 +34,7 @@ import {
   SHEET_CORNER_ACTION_INSET,
   sheetCornerHeaderInset,
 } from '../../../components/mapSheetChrome';
+import { useArrivalRadiusPreview, type ArrivalRadiusPreview } from '../../../components/arrivalRadiusPreview';
 import { lightTap } from '../../../utils/haptics';
 import { normalizePlaceSearchResults } from '../../../utils/normalizePlaceSearchResults';
 import { dateForTripDay, localDayKey } from '../../../utils/tripDay';
@@ -105,7 +106,7 @@ type StopCardProps = {
   onEdit: (edit: D6StopEditor) => void;
   radius: number;
   radiusOverride?: number;
-  onRadiusPreview: (meters?: number) => void;
+  radiusPreview: ArrivalRadiusPreview;
   onRadius: (meters?: number) => void;
   travelMode: TravelMode | 'auto';
   modeEtas: Readonly<Record<TravelMode, number | null>>;
@@ -173,9 +174,16 @@ export function D6StopCard(props: StopCardProps) {
   );
 }
 
+function RadiusRow({ zh, radius, radiusOverride, radiusPreview, onPress }:
+  Pick<StopCardProps, 'zh' | 'radius' | 'radiusOverride' | 'radiusPreview'> & { onPress?: () => void }) {
+  const previewRadius = useArrivalRadiusPreview(radiusPreview);
+  return <CardRow label={zh ? '抵達範圍' : 'Arrival radius'}
+    value={radiusOverride != null ? `${previewRadius ?? radius} m` : zh ? '自動' : 'Automatic'} onPress={onPress} />;
+}
+
 function StopCardContent(props: StopCardProps) {
   const { stop, departureDate, color, zh, current, canEdit, canSetStay, stays, busy, edit, onEdit, radius, radiusOverride,
-    onRadiusPreview, onRadius, travelMode, modeEtas, onMode, onIcon, onStay, onClose, onMaps, onDelete, onHistory, error } = props;
+    radiusPreview, onRadius, travelMode, modeEtas, onMode, onIcon, onStay, onClose, onMaps, onDelete, onHistory, error } = props;
   const [timeDraftKey, setTimeDraftKey] = useState(0);
   const [stayKey, setStayKey] = useState(0);
   const date = stop.day == null ? null : dateForTripDay(departureDate, stop.day);
@@ -187,13 +195,6 @@ function StopCardContent(props: StopCardProps) {
   const switchEdit = (editor: D6StopEditor) => {
     if (editor === 'time' && edit !== 'time') setTimeDraftKey(value => value + 1);
     onEdit(edit === editor ? null : editor);
-  };
-  const previewedRadius = useRef(radius);
-  const previewRadius = (meters: number) => {
-    const rounded = Math.round(meters / 10) * 10;
-    if (rounded === previewedRadius.current) return;
-    previewedRadius.current = rounded;
-    onRadiusPreview(rounded);
   };
   const changeStay = (next: boolean) => {
     void onStay(next).then(applied => { if (!applied) setStayKey(value => value + 1); });
@@ -235,11 +236,11 @@ function StopCardContent(props: StopCardProps) {
             value={mode === 'auto' || modeEtas[mode] == null ? undefined : `${Math.ceil(modeEtas[mode] / 60)} ${zh ? '分' : 'min'}`}
             onPress={() => onMode(mode)}>{mode === travelMode ? <Ionicons name="checkmark" size={19} color="#fff" /> : <View />}</CardRow>)}
         </View></DetailEditor> : null}
-        <CardRow label={zh ? '抵達範圍' : 'Arrival radius'} value={radiusOverride != null ? `${radius} m` : zh ? '自動' : 'Automatic'}
+        <RadiusRow zh={zh} radius={radius} radiusOverride={radiusOverride} radiusPreview={radiusPreview}
           onPress={canEdit ? () => switchEdit('radius') : undefined} />
         {canEdit ? <DetailEditor open={edit === 'radius'} style={styles.radiusEditor}>
           <Slider accessibilityLabel={zh ? '抵達範圍（公尺）' : 'Arrival radius in metres'} minimumValue={20} maximumValue={200} step={10}
-            value={radius} onValueChange={previewRadius} onSlidingComplete={onRadius}
+            value={radius} onValueChange={radiusPreview.set} onSlidingComplete={onRadius}
             minimumTrackTintColor="#ffffffcf" maximumTrackTintColor="#ffffff35" />
           <Action title={zh ? '自動' : 'Automatic'} primary style={styles.automatic} onPress={() => onRadius(undefined)} />
         </DetailEditor> : null}
