@@ -217,9 +217,7 @@ function StopCardContent(props: StopCardProps) {
             </HitherText>
           </View>
         </View>
-        <Pressable testID="d6-stop-maps" accessibilityRole="button" accessibilityLabel={zh ? '地圖' : 'Maps'} onPress={onMaps} style={styles.mapsHit}>
-          <View style={styles.mapsCircle}><Ionicons name="map-outline" size={19} color="#fff" /></View>
-        </Pressable>
+        <SheetHeaderAction action="maps" accessibilityLabel={zh ? '地圖' : 'Maps'} onPress={onMaps} testID="d6-stop-maps" />
       </View>
       <ScrollView style={styles.scrollBody} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <CardRow label={zh ? '集合時間' : 'Meeting time'} value={showReservedTime ? formatClock(time, zh) : '—'}
@@ -537,8 +535,6 @@ const styles = StyleSheet.create({
   titleRow: { alignItems: 'center', marginBottom: 4 },
   sheetTitle: { color: '#fff', fontSize: APP_TEXT_SIZE.title, fontWeight: '700' },
   identityRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  mapsHit: { width: MAP_SHEET_ACTION_HIT_SIZE, height: MAP_SHEET_ACTION_HIT_SIZE, alignItems: 'center', justifyContent: 'center' },
-  mapsCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff26' },
   addSheetBody: { flex: 1, minHeight: 0, padding: SHEET_CORNER_ACTION_INSET, justifyContent: 'flex-end' },
   footerAction: { flexGrow: 0, flexShrink: 0 },
   centerAction: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET, right: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET,

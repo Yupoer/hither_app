@@ -270,7 +270,7 @@ export function D6RoutePane({
     stripDragging.current = false;
     measureDays();
     cancelStripSettle();
-    if (Math.round(offset / DAY_STRIDE) >= count) return setScrub(null);
+    if (canEditDates && !selectionMode && Math.round(offset / DAY_STRIDE) >= count) return setScrub(null);
     const next = centeredDay(offset);
     if (Math.abs(offset - (next - 1) * DAY_STRIDE) > 1) stripScroll.current?.scrollTo({ x: (next - 1) * DAY_STRIDE, animated: true });
     if (next === day.number) return;

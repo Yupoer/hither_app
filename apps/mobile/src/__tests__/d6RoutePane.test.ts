@@ -525,7 +525,7 @@ describe('D6 itinerary panel', () => {
     const highlighted = () => [1, 2, 3, 4].filter(day => filled(byId(`d6-route-day-${day}`).props.style));
     expect(highlighted()).toEqual([3]);
     act(() => strip().onScrollEndDrag(at(110, 1)));
-    act(() => strip().onMomentumScrollEnd(at(400)));
+    act(() => strip().onMomentumScrollEnd(at(156)));
     expect(selectionTick).toHaveBeenCalledTimes(3);
     act(() => { jest.advanceTimersByTime(499); });
     expect(onSelectDay).not.toHaveBeenCalled();
