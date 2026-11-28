@@ -223,6 +223,39 @@ describe('iOS D6 Map', () => {
     } finally { await world.close(); }
   });
 
+  it('keeps the map controls usable until a pane actually covers them', async () => {
+    const world = new World();
+    try {
+      const device = await openMap(world);
+      const layout = (testId: string, height: number) => device.host.call({ kind: 'nativeEvent', testId,
+        value: { event: 'onLayout', nativeEvent: { layout: { x: 0, y: 0, width: 50, height } } } });
+      const controlsUsable = (value: Observation) => field(value, 'map-fit-all')?.acceptsInput === true
+        && field(value, 'map-locate-me')?.acceptsInput === true;
+      expect(await layout('home-map-controls', 96)).toEqual({ invoked: true });
+      expect(controlsUsable(await device.observe())).toBe(true);
+
+      await press(device, 'home-itinerary-grabber');
+      await world.waitFor(device, (value: Observation) => field(value, `d6-route-row-${DESTINATION}`), 'raised itinerary card');
+      expect(controlsUsable(await device.observe())).toBe(true);
+      expect(await press(device, 'map-locate-me')).toEqual({ invoked: true });
+      await press(device, 'home-itinerary-grabber');
+
+      await press(device, 'home-team-toggle');
+      await world.waitFor(device, (value: Observation) => field(value, 'd6-members-pane')?.acceptsInput, 'raised team island');
+      expect(controlsUsable(await device.observe())).toBe(false);
+      await press(device, 'home-team-toggle');
+      await world.waitFor(device, controlsUsable, 'controls back once the island clears them');
+
+      // A large Dynamic Type header leaves the closed card clear of the controls on the 844pt screen, and raising it reaches them.
+      expect(await layout('home-itinerary-toggle', 500)).toEqual({ invoked: true });
+      expect(controlsUsable(await device.observe())).toBe(true);
+      await press(device, 'home-itinerary-grabber');
+      await world.waitFor(device, (value: Observation) => !controlsUsable(value), 'controls covered by the raised card');
+      await press(device, 'home-itinerary-grabber');
+      await world.waitFor(device, controlsUsable, 'controls back once the card clears them');
+    } finally { await world.close(); }
+  });
+
   it('starts from the floating control and ends navigation without completing the stop', async () => {
     const world = new World();
     try {

@@ -7953,7 +7953,7 @@
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "export",
     "name": "D6HomeChrome",
-    "hash": "ef7112261a498ea891b9b9d154a365cb18e9d45b5621f0846df98e524571ae30"
+    "hash": "50510b46852cf2d5c87da74dcb33b02e747a655d825790ce604eb18d5f3af590"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -7978,6 +7978,12 @@
     "kind": "callback",
     "name": "onPress",
     "hash": "dce58276f513fbee32e8f831d0f5a8c5fd284917c7c891c56b266f6397682135"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "e89951f92a806c7cbbcace4b2581c98a57e2ef566f6a8529de0abb2a50622055"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",

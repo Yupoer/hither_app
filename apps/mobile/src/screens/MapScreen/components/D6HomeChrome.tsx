@@ -66,7 +66,9 @@ const TOP_GRABBER_HEIGHT = 22;
 /** Share of the compact card's open progress over which it fades in from the calendar button. */
 const COMPACT_FADE_START = 0.03;
 const COMPACT_FADE_SPAN = 0.2;
-const CONTROLS_FADE_TRAVEL = 48;
+const CONTROLS_ISLAND_GAP = 16;
+/** Matching the island gap keeps the controls opaque at rest and starts their fade as soon as the island rises. */
+const CONTROLS_FADE_BAND = CONTROLS_ISLAND_GAP;
 const CONTROLS_FADE_MS = 160;
 const D6_COUNTDOWN_COLOR = '#7993FF';
 const REMAINING_TIME_SCALE = 1.25;
@@ -495,6 +497,8 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const [islandControlsHeight, setIslandControlsHeight] = useState(MAP_ISLAND_HEIGHT - MAP_ISLAND_GRABBER_HEIGHT);
   const [itineraryContent, setItineraryContent] = useState<PaneContent>({ leading: 0, content: null });
   const [teamContent, setTeamContent] = useState<PaneContent>({ leading: 0, content: null });
+  const [controlsHeight, setControlsHeight] = useState(0);
+  const [controlsCovered, setControlsCovered] = useState(false);
   const compact = !stop;
   const topOpen = pane === 'itinerary';
   const teamOpen = pane === 'team';
@@ -562,7 +566,6 @@ export function D6HomeChrome(props: HomeChromeProps) {
   };
   const openItineraryButton = () => top.snapTo('half');
   const showItinerary = topOpen || top.preview;
-  const showTeam = teamOpen || island.preview;
   const itineraryCollapsed = compact && !showItinerary;
   const topHeight = top.height;
   const islandHeight = island.height;
@@ -601,11 +604,23 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const itineraryButtonMorph = useAnimatedStyle(() => ({
     opacity: 1 - Math.min(1, Math.max(0, cardShape.get() / (COMPACT_FADE_START + COMPACT_FADE_SPAN))),
   }));
-  // The map controls track both panes on the UI thread, so they fade with the drag and return as soon as a pane lands closed.
-  const controlsFade = useAnimatedStyle(() => {
-    const raised = Math.max(islandHeight.get() - islandClosed, topHeight.get() - topClosed);
-    return { opacity: 1 - Math.min(1, Math.max(0, raised / CONTROLS_FADE_TRAVEL)) };
+  const controlsBottom = bottom + islandClosed + CONTROLS_ISLAND_GAP;
+  // Screen-space gap between the map controls and the nearer pane edge, negative while a pane overlaps them.
+  // It runs on the UI thread so the controls fade with a drag and return as soon as the pane clears them.
+  const controlsClearance = useDerivedValue(() => {
+    const controlsFloor = screenHeight - controlsBottom;
+    const cardHeight = compact
+      ? Math.max(topHeight.get(), itineraryOpenHeight) * (buttonScale + (1 - buttonScale) * cardShape.get())
+      : topHeight.get();
+    const islandCeiling = screenHeight - bottom - islandHeight.get();
+    return Math.min(controlsFloor - controlsHeight - (topEdge + cardHeight), islandCeiling - controlsFloor);
   });
+  useAnimatedReaction(() => controlsClearance.get() <= 0, (covered, previous) => {
+    if (covered !== previous) runOnJS(setControlsCovered)(covered);
+  });
+  const controlsFade = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.max(0, controlsClearance.get() / CONTROLS_FADE_BAND)),
+  }));
   const islandShift = useAnimatedStyle(() => ({
     transform: [{ translateY: islandOffset.get() * (islandClosed + bottom + ISLAND_HIDE_OVERSHOOT) }],
   }));
@@ -667,9 +682,10 @@ export function D6HomeChrome(props: HomeChromeProps) {
         </Reanimated.View>
       </Reanimated.View>
       {!suspended && !islandHidden ? <Reanimated.View entering={FadeIn.duration(CONTROLS_FADE_MS)} exiting={FadeOut.duration(CONTROLS_FADE_MS)}
-        pointerEvents={pane || showItinerary || showTeam ? 'none' : 'box-none'}
-        accessibilityElementsHidden={pane != null} importantForAccessibility={pane ? 'no-hide-descendants' : 'auto'}
-        style={[styles.controls, { bottom: bottom + islandClosed + 16 }, controlsFade]}>
+        pointerEvents={controlsCovered ? 'none' : 'box-none'} testID="home-map-controls"
+        accessibilityElementsHidden={controlsCovered} importantForAccessibility={controlsCovered ? 'no-hide-descendants' : 'auto'}
+        onLayout={({ nativeEvent: { layout: { height } } }) => setControlsHeight(height)}
+        style={[styles.controls, { bottom: controlsBottom }, controlsFade]}>
         <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
           locateLabel={zh ? '回到我的位置' : 'Show my location'} />
       </Reanimated.View> : null}

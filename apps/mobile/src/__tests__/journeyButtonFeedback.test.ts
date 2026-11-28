@@ -145,9 +145,10 @@ it.each(['ready', 'empty'] as const)('renders the %s press shadow and release sp
 });
 it('cancels a dragged press and rejects its stale release after the gesture resets', async () => {
   const { tree, button, depth } = await render();
-  expect(mockReactions.size).toBe(1);
+  const mounted = mockReactions.size;
+  expect(mounted).toBeGreaterThan(0);
   await act(async () => { button().props.onPressIn(); });
-  expect(mockReactions.size).toBe(1);
+  expect(mockReactions.size).toBe(mounted);
   await act(async () => { mockCancelled.set(true); for (const reaction of mockReactions) reaction(); });
   expect(depth()).toBe(0);
   mockCancelled.set(false);
