@@ -177,8 +177,8 @@ export function D6RouteRow({
   });
   const sourceStyle = useAnimatedStyle(() => ({
     opacity: presentation?.get()?.sourceId === sourceId ? 0 : 1,
-    transform: [{ translateY: shift.get() }],
   }));
+  const shiftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: shift.get() }] }));
   const swipe = useRef<SwipeableMethods | null>(null);
   const openOffset = useSharedValue(0);
   const dragOffset = useSharedValue(0);
@@ -336,7 +336,7 @@ export function D6RouteRow({
   );
 
   return (
-    <Animated.View style={[styles.collapsingRow, collapseStyle]}>
+    <Animated.View style={[styles.collapsingRow, collapseStyle, shiftStyle]}>
       <D6RowCollapse key={removing ? 'collapse' : 'expand'} progress={collapse} removing={!!removing} />
       <Animated.View ref={measuredRef} collapsable={false} style={[styles.shell, selected !== undefined && styles.selectionSpacing, sourceStyle]} pointerEvents={removing ? 'none' : 'auto'}>
         {content}
