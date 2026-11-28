@@ -281,7 +281,12 @@ export function useD6PaneDrag({
       scrollOffset.set(offset);
       height.set(nextHeight);
       // scrollTo dispatches onScroll synchronously back into this runtime; skip it when nothing moved.
-      if (offsetMoved) scrollTo(scrollRef, 0, offset, false);
+      if (offsetMoved) {
+        // The native pane widens the list's scroll range only when it receives the new height. Scrolling first would
+        // clamp to the old range, and the scroll handler would re-scroll to the unreachable offset until the stack overflows.
+        if (nativeD6PaneAvailable && nativeRef()) dispatchCommand(nativeRef, 'setPanelHeight', [Math.max(frameFloor, nextHeight)]);
+        scrollTo(scrollRef, 0, offset, false);
+      }
     }, resetContentDrag))
     .onEnd(guardGesture('pane-content-end', ({ velocityY }: { velocityY: number }, success: boolean) => {
       'worklet';
@@ -295,7 +300,7 @@ export function useD6PaneDrag({
     }, resetContentDrag))
     .onFinalize(guardGesture('pane-content-finalize', resetContentDrag, resetContentDrag)),
   [interactive, scrollGesture, scrollContent, scrollViewport, scrollOffset, scrollRef, contentDrag, detents,
-    height, dragging, direction, begin, snapTo, owner, origin, target, resetContentDrag, collapsePeer, frameFloor]);
+    height, dragging, direction, begin, snapTo, owner, origin, target, resetContentDrag, collapsePeer, frameFloor, nativeRef]);
   const makeChromeGesture = useCallback((chromeDrag: SharedValue<ChromeDrag>) => {
     const resetChromeDrag = () => {
       'worklet';

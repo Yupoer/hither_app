@@ -606,6 +606,35 @@ it('collapses content that fits with a light flick and leaves its scroll positio
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
+it('collapses a list scrolled to its end in one touch while the native pane clamps scrolling to its applied height', () => {
+  Object.assign(globalThis, { __DEV__: false });
+  const failures = jest.fn();
+  const unsubscribe = subscribeGestureFailures(failures);
+  let panelHeight = 620;
+  mockCommand.mockImplementation((_ref, name, args) => { if (name === 'setPanelHeight') panelHeight = args[0] as number; });
+  // Like React Native, scrollTo clamps to the range the native inset currently allows and reports the result synchronously.
+  mockScrollTo.mockImplementation((_ref: unknown, _x: number, y: number) => scrollContent(Math.min(y, 300 + 620 - panelHeight)));
+  try {
+    render({ open: true, openHeight: 620 });
+    act(() => scrollContent(300));
+    const handlers = contentHandlers();
+    act(() => startContent(handlers));
+    act(() => handlers.update({ translationY: -10, velocityY: 0 }));
+    act(() => handlers.update({ translationY: -200, velocityY: 0 }));
+    expect(failures).not.toHaveBeenCalled();
+    expect(height().get()).toBe(420);
+    expect(panel().scrollOffset.get()).toBe(500);
+    act(() => handlers.end({ translationY: -200, velocityY: -400 }, true));
+    act(() => handlers.finalize());
+    expect(panel().detent).toBe('closed');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  } finally {
+    unsubscribe();
+    mockCommand.mockImplementation(() => {});
+    mockScrollTo.mockImplementation(() => {});
+  }
+});
+
 it('starts closing the peer pane on the UI thread the moment this pane opens', () => {
   const peerValues: unknown[] = [];
   const peerHeight = { value: 300, get: () => 300, set: (next: unknown) => { peerValues.push(next); } };
