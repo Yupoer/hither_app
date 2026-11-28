@@ -16,7 +16,7 @@ import {
 import { AppText as Text } from '../../../components/AppText';
 import Pressable from '../../../components/MotionPressable';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue, type AnimatedRef, type DerivedValue, type SharedValue } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue, type AnimatedRef, type DerivedValue, type SharedValue } from 'react-native-reanimated';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
@@ -38,7 +38,7 @@ import { D6PaneScrollView } from './D6PaneScrollView';
 import { D6PaneInteractionContext, D6PaneOverlay } from './D6PaneInteraction';
 import { releaseD6Drag, type D6DragOwner } from './d6DragOwnership';
 import { measureAttached } from './d6GestureGuard';
-import { d6DragTarget, d6DropDestination, type D6DragBounds, type D6DragGeometry, type D6DragPresentation, type D6DragSession, type D6DragTarget, type D6Point } from './d6RouteDrag';
+import { d6DragTarget, d6DropDestination, type D6DragBounds, type D6DragGeometry, type D6DragPresentation, type D6DragSession, type D6DragTarget, type D6Point, type D6ReorderPlan } from './d6RouteDrag';
 
 type Suggestion = { id: string; title: string; avatar?: string; avatarColor?: string };
 export type D6RouteSelection = {
@@ -108,9 +108,11 @@ export function D6RoutePane({
   const dragPoint = useSharedValue<D6Point>({ x: 0, y: 0 });
   const dragPresentation = useSharedValue<D6DragPresentation | null>(null);
   const dragSequence = useSharedValue(0);
+  /** The released drag, held so rows keep their new places until the reordered list arrives. */
+  const dragLanding = useSharedValue<{ presentation: D6DragPresentation; point: D6Point } | null>(null);
   const dragTarget = useDerivedValue(() => {
     const presentation = dragPresentation.get();
-    return presentation ? d6DragTarget(presentation.geometry, dragPoint.get()) : null;
+    return presentation ? d6DragTarget(presentation.geometry, dragPoint.get(), presentation.offset) : null;
   });
   const chinese = language === 'zh';
   const weekdays = chinese ? WEEKDAYS_ZH : WEEKDAYS_EN;
@@ -149,6 +151,7 @@ export function D6RoutePane({
   const [flashedDay, setFlashedDay] = useState<number | null>(null);
   const flashTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dayTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selection, setSelection] = useState<Set<string> | null>(null);
   const [removing, setRemoving] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
@@ -201,6 +204,7 @@ export function D6RoutePane({
       subscription.remove();
       if (flashTimeout.current) clearTimeout(flashTimeout.current);
       if (dayTimeout.current) clearTimeout(dayTimeout.current);
+      if (settleTimeout.current) clearTimeout(settleTimeout.current);
     };
   });
 
@@ -251,6 +255,12 @@ export function D6RoutePane({
     for (let step = 0; step < crossed; step++) selectionTick();
   }
 
+  function cancelStripSettle() {
+    if (settleTimeout.current) clearTimeout(settleTimeout.current);
+    settleTimeout.current = null;
+  }
+
+  /** A swiped-to day is only loaded once the strip has rested on it, so quick swipes never load the days they pass. */
   function settleStrip(event: NativeSyntheticEvent<NativeScrollEvent>) {
     const offset = event.nativeEvent.contentOffset.x;
     tickCenteredDay(offset);
@@ -258,7 +268,13 @@ export function D6RoutePane({
     const next = centeredDay(offset);
     if (Math.abs(offset - (next - 1) * DAY_STRIDE) > 1) stripScroll.current?.scrollTo({ x: (next - 1) * DAY_STRIDE, animated: true });
     measureDays();
-    changeDay(next);
+    cancelStripSettle();
+    if (next === day.number) return;
+    setScrub({ day: next, from: day.number });
+    settleTimeout.current = setTimeout(() => {
+      settleTimeout.current = null;
+      changeDay(next);
+    }, STRIP_SETTLE_MS);
   }
 
   const write = useCallback(async (action: () => Promise<boolean>) => {
@@ -324,8 +340,9 @@ export function D6RoutePane({
   const clearDrag = useCallback(() => {
     dragSession.current = null;
     dragPresentation.set(null);
+    dragLanding.set(null);
     releaseD6Drag(owner, 'reorder');
-  }, [dragPresentation, owner]);
+  }, [dragLanding, dragPresentation, owner]);
   const bindDragScope = useCallback((view: View | null) => {
     rootRef(view);
     if (!view) {
@@ -374,8 +391,8 @@ export function D6RoutePane({
     onSelectDay(next);
   }
 
-  function move(row: RouteRow, target: D6DragTarget) {
-    if (target.kind === 'row' && target.id === row.id) return;
+  function move(row: RouteRow, target: D6DragTarget): Promise<boolean> | null {
+    if (target.kind === 'row' && target.id === row.id) return null;
     const ordinary = rows.filter((item) => item.id !== row.id && item.kind === 'destination' && !item.isLegacyStay);
     const beforeId = target.kind === 'row'
       ? target.edge === 'above' ? target.id : ordinary[ordinary.findIndex((item) => item.id === target.id) + 1]?.id
@@ -387,7 +404,7 @@ export function D6RoutePane({
       setFlashedDay(target.day);
       dayTimeout.current = setTimeout(() => setFlashedDay(null), 650);
     }
-    if (updates.length > 0) void write(() => onReorder(updates));
+    return updates.length > 0 ? write(() => onReorder(updates)) : null;
   }
 
   function startDrag(row: RouteRow, token: number, point: D6Point, geometry: D6DragGeometry, scope: string) {
@@ -409,16 +426,18 @@ export function D6RoutePane({
   function endDrag(token: number, point?: D6Point) {
     lastDragToken.current = Math.max(lastDragToken.current, token);
     const active = dragSession.current;
-    if (!active || active.token !== token) return;
+    if (!active || active.token !== token) return void dragLanding.set(null);
     dragSession.current = null;
     if (dragPresentation.get()?.token === token) {
       dragPresentation.set(null);
       releaseD6Drag(owner, 'reorder');
     }
-    if (active.scope !== committedDragScope.current?.scope) return;
+    if (active.scope !== committedDragScope.current?.scope) return void dragLanding.set(null);
     const session = active.session;
     const target = d6DropDestination(session, point, rows.map(row => row.id));
-    if (session && target) move(session.row, target);
+    const saving = session && target ? move(session.row, target) : null;
+    if (!saving || target?.kind !== 'row') return void dragLanding.set(null);
+    void saving.then(saved => { if (!saved) dragLanding.set(null); });
   }
 
   function changeRange(nextCount: number, nextDeparture: string) {
@@ -430,6 +449,25 @@ export function D6RoutePane({
   }
 
   const ordinaryRows = useMemo(() => rows.filter(row => row.kind === 'destination' && !row.isLegacyStay), [rows]);
+  const ordinaryIds = useMemo(() => ordinaryRows.map(row => row.id), [ordinaryRows]);
+  const reorderPlan = useDerivedValue((): D6ReorderPlan | null => {
+    const live = dragPresentation.get();
+    const landing = live ? null : dragLanding.get();
+    const presentation = live ?? landing?.presentation;
+    if (!presentation) return null;
+    const sourceIndex = ordinaryIds.indexOf(presentation.sourceId);
+    if (sourceIndex < 0) return null;
+    const target = live ? dragTarget.get() : d6DragTarget(presentation.geometry, landing!.point, presentation.offset);
+    return { sourceIndex, slot: target?.kind === 'row' ? target.slot : sourceIndex, height: presentation.geometry.source.height };
+  });
+  const dragFeedbackKey = useDerivedValue(() => {
+    const target = dragPresentation.get() ? dragTarget.get() : undefined;
+    if (target === undefined) return null;
+    return target === null ? 'none' : target.kind === 'day' ? `day:${target.day}` : `row:${target.slot}`;
+  });
+  useAnimatedReaction(() => dragFeedbackKey.get(), (key, previous) => {
+    if (key !== null && key !== previous) runOnJS(selectionTick)();
+  });
   const accommodationRows = rows.filter(row => row.kind === 'accommodation' || row.isLegacyStay);
   const selectedAll = selectableRows.length > 0 && selectionCount === selectableRows.length;
   const hasStay = rows.some((row) => row.kind === 'accommodation' || row.isLegacyStay);
@@ -509,16 +547,18 @@ export function D6RoutePane({
         presentation: dragPresentation,
         sequence: dragSequence,
         geometry,
+        landing: dragLanding,
         onStart: (token, point, geometry) => startDrag(row, token, point, geometry, dragScope),
         onEnd: endDrag,
         onCancel: endDrag,
         onStep: (step) => {
           const other = ordinaryRows[index + step];
           if (other?.kind === 'destination' && !other.isLegacyStay) {
-            move(row, { kind: 'row', id: other.id, edge: step < 0 ? 'above' : 'below' });
+            void move(row, { kind: 'row', id: other.id, edge: step < 0 ? 'above' : 'below', slot: index + step });
           }
         },
       } : undefined}
+      reorder={row.kind === 'destination' && !row.isLegacyStay ? { index, plan: reorderPlan } : undefined}
     />;
   };
 
@@ -603,7 +643,7 @@ export function D6RoutePane({
             decelerationRate="fast"
             snapToInterval={DAY_STRIDE}
             contentOffset={{ x: (day.number - 1) * DAY_STRIDE, y: 0 }}
-            onScrollBeginDrag={() => { stripDragging.current = true; }}
+            onScrollBeginDrag={() => { stripDragging.current = true; cancelStripSettle(); }}
             onScroll={(event) => { tickCenteredDay(event.nativeEvent.contentOffset.x); updateStrip(event); }}
             onMomentumScrollEnd={settleStrip}
             onScrollEndDrag={(event) => {
@@ -637,7 +677,8 @@ export function D6RoutePane({
                   accessibilityState={{ selected, disabled: busy }}
                   disabled={busy}
                   onPress={() => {
-                  if (item.number === day.number) return;
+                  cancelStripSettle();
+                  if (item.number === day.number) return setScrub(null);
                   selectionTick();
                   changeDay(item.number);
                 }}
@@ -787,7 +828,7 @@ export function D6RoutePane({
       </D6PaneScrollView>
 
       <D6PaneOverlay>{ordinaryRows.map(row => <D6DragPreview key={row.id} row={row}
-        presentation={dragPresentation} target={dragTarget} point={dragPoint} accent={accent} color={day.color} />)}</D6PaneOverlay>
+        presentation={dragPresentation} point={dragPoint} color={day.color} />)}</D6PaneOverlay>
 
       {isIOS ? (
         <SheetPresentation
@@ -835,12 +876,10 @@ function D6DropDayHighlight({ day, target, accent }: {
     style={[styles.dayHighlight, { borderColor: accent, backgroundColor: `${accent}33` }, highlight]} />;
 }
 
-function D6DragPreview({ row, presentation, target, point, accent, color }: {
+function D6DragPreview({ row, presentation, point, color }: {
   row: RouteRow;
   presentation: SharedValue<D6DragPresentation | null>;
-  target: DerivedValue<D6DragTarget | null>;
   point: SharedValue<D6Point>;
-  accent: string;
   color: string;
 }) {
   const sourceId = row.id;
@@ -854,30 +893,10 @@ function D6DragPreview({ row, presentation, target, point, accent, color }: {
       left: point.get().x - active.offset.x - active.geometry.overlay.x,
     };
   });
-  const destinationPreview = useAnimatedStyle(() => {
-    const active = presentation.get();
-    const destination = target.get();
-    if (!active || active.sourceId !== sourceId || destination?.kind !== 'row') return { opacity: 0, width: 0 };
-    const bounds = active.geometry.rows.find(entry => entry.id === destination.id)?.bounds;
-    if (!bounds) return { opacity: 0, width: 0 };
-    return {
-      opacity: 0.28,
-      width: active.geometry.source.width,
-      top: bounds.y + (destination.edge === 'below' ? bounds.height : 0)
-        - active.geometry.source.height / 2 - active.geometry.overlay.y,
-      left: active.geometry.source.x - active.geometry.overlay.x,
-    };
-  });
-  return <>
-    <Animated.View testID={`d6-drop-preview-${sourceId}`} pointerEvents="none" accessibilityElementsHidden
-      style={[styles.dropPreview, { borderColor: accent, backgroundColor: accent }, destinationPreview]}>
-      <D6RouteRowPreview row={row} color={color} />
-    </Animated.View>
-    <Animated.View testID="d6-drag-preview" pointerEvents="none" accessibilityElementsHidden
-      style={[styles.dragged, position]}>
-      <D6RouteRowPreview row={row} color={color} />
-    </Animated.View>
-  </>;
+  return <Animated.View testID="d6-drag-preview" pointerEvents="none" accessibilityElementsHidden
+    style={[styles.dragged, position]}>
+    <D6RouteRowPreview row={row} color={color} />
+  </Animated.View>;
 }
 
 function D6SelectionFooter({ active, count, busy, onSelectionChange, onCancel, onAction }: {
@@ -953,6 +972,7 @@ function MenuRow({ title, onPress, testID, last }: { title: string; onPress: () 
 }
 
 const STRIP_FADE_WIDTH = 28;
+const STRIP_SETTLE_MS = 500;
 const DAY_CHIP_WIDTH = 46;
 const DAY_GAP = 6;
 const DAY_STRIDE = DAY_CHIP_WIDTH + DAY_GAP;
@@ -1006,8 +1026,8 @@ const styles = StyleSheet.create({
   poolTitle: { flex: 1, minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12 },
   accommodationSection: { marginTop: 10, marginBottom: 6, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 16, backgroundColor: '#ffffff12', borderWidth: 1, borderColor: '#ffffff2a' },
   accommodationTitle: { fontSize: APP_TEXT_SIZE.caption, fontWeight: '600', color: '#fff', paddingBottom: 2 },
-  dropPreview: { position: 'absolute', borderRadius: 14, borderWidth: 1, opacity: 0.28 },
-  dragged: { position: 'absolute', zIndex: 4, borderRadius: 14, backgroundColor: '#34423E', boxShadow: '0 12px 26px rgba(0,0,0,.4)' },
+  dragged: { position: 'absolute', zIndex: 4, borderRadius: 14, backgroundColor: '#34423E', boxShadow: '0 12px 26px rgba(0,0,0,.4)',
+    transform: [{ scale: 1.03 }] },
   popoverRoot: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: MAP_FLOATING_EDGE_INSET },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,.4)' },
   popoverSurface: { borderRadius: MAP_SHEET_CORNER_RADIUS, overflow: 'hidden', flexShrink: 1 },

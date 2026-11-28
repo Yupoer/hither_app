@@ -1130,7 +1130,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       }}
     >
       {homePresentation?.arrivalArea ? <Circle center={homePresentation.arrivalArea.coordinates} radius={homePresentation.arrivalArea.radius}
-        strokeColor="#ffffffc9" strokeWidth={2} lineDashPattern={[5, 4]} fillColor={homePresentation.arrivalArea.color + '38'} /> : null}
+        strokeColor="rgba(90,200,250,0.9)" strokeWidth={1.5} fillColor="rgba(90,200,250,0.22)" /> : null}
       {displayRoute.length > 1 ? (
         <Polyline
           coordinates={displayRoute}

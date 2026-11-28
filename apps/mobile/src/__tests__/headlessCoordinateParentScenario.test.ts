@@ -35,6 +35,7 @@ describe.each(['ios', 'android'])('actual Map coordinate entry on %s', platform 
       await press(device, 'home-itinerary-grabber');
       if (day !== undefined) await press(device, `d6-route-day-${day}`);
       await press(device, 'd6-route-add-place');
+      expect(await device.host.call({ kind: 'nativeEvent', testId: 'map-search-input', value: { event: 'onFocus' } })).toEqual({ invoked: true });
       await press(device, 'd6-add-coordinates');
     } else {
       await device.perform('map.search.open');

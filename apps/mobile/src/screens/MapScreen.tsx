@@ -4781,7 +4781,7 @@ export default function MapScreen({ route, navigation }: Props) {
       </Animated.View>
       )}
 
-      {d6Enabled && showDenseChrome && (!homeAdd || homeAdd.dismissal === 'close') ? <D6HomeChrome
+      {d6Enabled && showDenseChrome ? <D6HomeChrome
             zh={zh}
             pane={homePane}
             onPaneChange={focusHomePane}
@@ -4805,7 +4805,7 @@ export default function MapScreen({ route, navigation }: Props) {
             selfEmoji={homeSelf.emoji}
             selfColor={homeSelf.color ?? '#F3C443'}
             statusColor={homeStatusColor}
-            suspended={Boolean(homeDetail)}
+            suspended={Boolean(homeDetail) || Boolean(homeAdd && homeAdd.dismissal !== 'close')}
             commandsPresented={commandSheet?.phase === 'open'}
             celebration={homeCelebration}
             onAction={goHomeJourney}
@@ -4973,7 +4973,7 @@ export default function MapScreen({ route, navigation }: Props) {
               await updateDestinationEmojiColor(groupId, homeDetailLive.id, { emoji });
               await syncFromDatabase();
             }, 'editor')}
-            onStay={next => void changeHomeStop(async () => {
+            onStay={next => changeHomeStop(async () => {
               if (!next) {
                 const regular = await unsetD6Accommodation(homeDetailLive, homeDaily);
                 if (!regular) return false;

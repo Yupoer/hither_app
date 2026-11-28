@@ -63,6 +63,11 @@ const FIT_GROWTH_TOLERANCE = 12;
 const MIN_PANE_BODY = 120;
 const ISLAND_HIDE_OVERSHOOT = 24;
 const TOP_GRABBER_HEIGHT = 22;
+/** Share of the compact card's open progress over which it fades in from the calendar button. */
+const COMPACT_FADE_START = 0.03;
+const COMPACT_FADE_SPAN = 0.2;
+const CONTROLS_FADE_TRAVEL = 48;
+const CONTROLS_FADE_MS = 160;
 const D6_COUNTDOWN_COLOR = '#7993FF';
 const REMAINING_TIME_SCALE = 1.25;
 const END_HOLD_MS = 1500;
@@ -507,9 +512,10 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const [itineraryFit, setItineraryFit] = useState<ItineraryFit>({ open: topOpen, height: 0 });
   const measuredItinerary = itineraryContent.content == null ? null
     : topClosed + (compact ? COMPACT_BODY_INSET : TOP_BODY_INSET) + itineraryContent.leading + itineraryContent.content + PANE_FIT_SLACK;
+  // The fit survives closing so the next open springs straight to the measured height.
   if (itineraryFit.open !== topOpen) {
-    setItineraryFit({ open: topOpen, height: topOpen ? measuredItinerary ?? 0 : 0 });
-  } else if (topOpen && measuredItinerary != null && measuredItinerary > itineraryFit.height + FIT_GROWTH_TOLERANCE) {
+    setItineraryFit({ open: topOpen, height: measuredItinerary ?? itineraryFit.height });
+  } else if (measuredItinerary != null && measuredItinerary > itineraryFit.height + FIT_GROWTH_TOLERANCE) {
     setItineraryFit({ ...itineraryFit, height: measuredItinerary });
   }
   const contentFull = (fit: number, closed: number, maxFull: number) => Math.min(maxFull, Math.max(closed + MIN_PANE_BODY, fit));
@@ -537,6 +543,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
     height: topPaneHeight, peer: { height: islandPaneHeight, closed: islandClosed },
     closed: topClosed,
     openHeight: itineraryOpenHeight,
+    frameFloor: compact ? itineraryOpenHeight : 0,
     enabled: interactive,
     full: topFull,
     direction: 1, open: topOpen, reduceMotion: props.reduceMotion, owner,
@@ -560,6 +567,8 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const topHeight = top.height;
   const islandHeight = island.height;
   const islandOffset = useSharedValue(islandHidden ? 1 : 0);
+  const presence = useSharedValue(suspended ? 0 : 1);
+  const presenceStyle = useAnimatedStyle(() => ({ opacity: presence.get() }));
   const particleTone = useAnimatedStyle(() => ({
     opacity: 1 - 0.45 * Math.min(1, Math.max(0, (topHeight.get() - topClosed) / 80)),
   }));
@@ -574,37 +583,44 @@ export function D6HomeChrome(props: HomeChromeProps) {
     return { transform: [{ translateY: -covered * (topEdge + topVisibleHeight + MAP_FLOATING_EDGE_INSET) }] };
   });
   const cardWidth = screenWidth - MAP_FLOATING_EDGE_INSET * 2;
-  const morph = useSharedValue(!compact || topOpen ? 1 : 0);
+  // With no stop the whole card scales into the calendar button at its top-right corner instead of being cropped.
   const cardShape = useDerivedValue(() => compact
-    ? Math.min(1, Math.max(0, (topHeight.get() - ITINERARY_BUTTON_SIZE) / Math.max(1, itineraryOpenHeight - ITINERARY_BUTTON_SIZE)))
-    : morph.get());
+    ? Math.min(1, Math.max(0, (topHeight.get() - topClosed) / Math.max(1, itineraryOpenHeight - topClosed)))
+    : 1);
+  const buttonScale = ITINERARY_BUTTON_SIZE / cardWidth;
   const itineraryMorph = useAnimatedStyle(() => {
+    if (!compact) return { width: cardWidth, height: topHeight.get(), opacity: 1, transform: [{ scale: 1 }] };
     const progress = cardShape.get();
     return {
-      width: ITINERARY_BUTTON_SIZE + (cardWidth - ITINERARY_BUTTON_SIZE) * progress,
-      height: Math.max(ITINERARY_BUTTON_SIZE * (1 - progress), topHeight.get()),
-      borderRadius: ITINERARY_BUTTON_SIZE / 2 + (MAP_GATHERING_CORNER_RADIUS - ITINERARY_BUTTON_SIZE / 2) * progress,
+      width: cardWidth,
+      height: Math.max(topHeight.get(), itineraryOpenHeight),
+      opacity: Math.min(1, Math.max(0, (progress - COMPACT_FADE_START) / COMPACT_FADE_SPAN)),
+      transform: [{ scale: buttonScale + (1 - buttonScale) * progress }],
     };
   });
-  // The button face appears only once the card has shrunk to the button's circle.
   const itineraryButtonMorph = useAnimatedStyle(() => ({
-    opacity: Math.min(1, Math.max(0, (ITINERARY_BUTTON_SIZE - topHeight.get()) / Math.max(1, ITINERARY_BUTTON_SIZE - topClosed))),
+    opacity: 1 - Math.min(1, Math.max(0, cardShape.get() / (COMPACT_FADE_START + COMPACT_FADE_SPAN))),
   }));
+  // The map controls track both panes on the UI thread, so they fade with the drag and return as soon as a pane lands closed.
+  const controlsFade = useAnimatedStyle(() => {
+    const raised = Math.max(islandHeight.get() - islandClosed, topHeight.get() - topClosed);
+    return { opacity: 1 - Math.min(1, Math.max(0, raised / CONTROLS_FADE_TRAVEL)) };
+  });
   const islandShift = useAnimatedStyle(() => ({
     transform: [{ translateY: islandOffset.get() * (islandClosed + bottom + ISLAND_HIDE_OVERSHOOT) }],
   }));
   return (
-    <View pointerEvents={interactive ? 'box-none' : 'none'}
+    <Reanimated.View pointerEvents={interactive ? 'box-none' : 'none'}
       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
-      style={[styles.layer, suspended && styles.suspended]}>
+      style={[styles.layer, presenceStyle]}>
       {top.lifecycle}
       {island.lifecycle}
       <SyncPane key={pane ?? 'none'} pane={openPane} value={pane} />
-      <MorphTo key={`${compact}:${topOpen}`} value={morph} expanded={!compact || topOpen} reduceMotion={props.reduceMotion} />
       <IslandVisibility key={String(islandHidden)} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
+      <FadePresence key={String(suspended)} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
       {compact ? <CompactTopHeight report={onTopHeight} /> : null}
       <Reanimated.View style={[StyleSheet.absoluteFill, topLift]} pointerEvents="box-none">
-        <Reanimated.View style={[styles.topMorph, compact && styles.topMorphClip, { top: topEdge }, itineraryMorph]}
+        <Reanimated.View style={[styles.topMorph, { top: topEdge }, itineraryMorph]}
           pointerEvents={itineraryCollapsed ? 'none' : 'box-none'}
           accessibilityElementsHidden={itineraryCollapsed} importantForAccessibility={itineraryCollapsed ? 'no-hide-descendants' : 'auto'}>
           <D6PaneFrame panel={top} direction={1} cornerRadius={MAP_GATHERING_CORNER_RADIUS} grabberHeight={TOP_GRABBER_HEIGHT}
@@ -629,8 +645,8 @@ export function D6HomeChrome(props: HomeChromeProps) {
                   displayFont={props.displayFont} marqueeEnabled={props.marqueeEnabled} marqueeSpeed={props.marqueeSpeed} zh={zh} />
               </MotionPressable>
             </View> : undefined}
-            body={showItinerary ? <View collapsable={false} testID="d6-route-viewport" onLayout={top.contentDidLayout}
-              style={[styles.topBody, compact && styles.topBodyCompact]}>{itinerary}</View> : null}
+            body={<View collapsable={false} testID="d6-route-viewport" onLayout={top.contentDidLayout}
+              style={[styles.topBody, compact && styles.topBodyCompact]}>{itinerary}</View>}
             grabber={<Grabber gesture={top.gesture} detent={top.detent} snapTo={top.snapTo} pressCancelled={top.pressCancelled} label={topLabel} testID="home-itinerary-grabber" height={TOP_GRABBER_HEIGHT} />}
           />
         </Reanimated.View>
@@ -650,18 +666,22 @@ export function D6HomeChrome(props: HomeChromeProps) {
           </Reanimated.View>
         </Reanimated.View>
       </Reanimated.View>
-      {!pane && !top.preview && !island.preview && !suspended && !islandHidden ? <MapRecenterControl style={[styles.controls, { bottom: bottom + islandClosed + 16 }]}
-        onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
-        locateLabel={zh ? '回到我的位置' : 'Show my location'} /> : null}
+      {!suspended && !islandHidden ? <Reanimated.View entering={FadeIn.duration(CONTROLS_FADE_MS)} exiting={FadeOut.duration(CONTROLS_FADE_MS)}
+        pointerEvents={pane || showItinerary || showTeam ? 'none' : 'box-none'}
+        accessibilityElementsHidden={pane != null} importantForAccessibility={pane ? 'no-hide-descendants' : 'auto'}
+        style={[styles.controls, { bottom: bottom + islandClosed + 16 }, controlsFade]}>
+        <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
+          locateLabel={zh ? '回到我的位置' : 'Show my location'} />
+      </Reanimated.View> : null}
       <Reanimated.View pointerEvents={islandHidden ? 'none' : 'box-none'}
         accessibilityElementsHidden={islandHidden} importantForAccessibility={islandHidden ? 'no-hide-descendants' : 'auto'}
         style={[StyleSheet.absoluteFill, islandShift]}>
         <D6PaneFrame panel={island} direction={-1} cornerRadius={MAP_ISLAND_CORNER_RADIUS} grabberHeight={MAP_ISLAND_GRABBER_HEIGHT}
           style={[styles.island, { bottom }]} open={teamOpen}
           surface={<D6Surface radius={MAP_ISLAND_CORNER_RADIUS} />}
-          body={showTeam ? <View collapsable={false} testID="d6-team-viewport" onLayout={island.contentDidLayout} style={styles.teamBody}>
+          body={<View collapsable={false} testID="d6-team-viewport" onLayout={island.contentDidLayout} style={styles.teamBody}>
             {team}
-          </View> : null}
+          </View>}
           grabber={<Grabber gesture={island.gesture} detent={island.detent} snapTo={island.snapTo} pressCancelled={island.pressCancelled}
             label={teamOpen ? (zh ? '收合隊伍' : 'Close team') : (zh ? '展開隊伍' : 'Open team')}
             testID="home-team-toggle" height={MAP_ISLAND_GRABBER_HEIGHT} />}
@@ -689,7 +709,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
         pointerEvents="box-none" style={[styles.floatingActions, { bottom }]}>
         {floatingActions}
       </Reanimated.View> : null}
-    </View>
+    </Reanimated.View>
   );
 }
 
@@ -706,12 +726,10 @@ function IslandVisibility({ offset, hidden, reduceMotion }: { offset: SharedValu
   return null;
 }
 
-function MorphTo({ value, expanded, reduceMotion }: { value: SharedValue<number>; expanded: boolean; reduceMotion: boolean }) {
+function FadePresence({ value, shown, reduceMotion }: { value: SharedValue<number>; shown: boolean; reduceMotion: boolean }) {
   useMountEffect(() => {
-    const target = expanded ? 1 : 0;
-    value.set(reduceMotion ? target : withTiming(target, expanded
-      ? { duration: 380, easing: Easing.out(Easing.cubic) }
-      : { duration: 300, easing: Easing.out(Easing.cubic) }));
+    const target = shown ? 1 : 0;
+    value.set(reduceMotion ? target : withTiming(target, { duration: shown ? 180 : 120, easing: Easing.out(Easing.cubic) }));
   });
   return null;
 }
@@ -730,13 +748,11 @@ export const d6ChromeStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   layer: { ...StyleSheet.absoluteFill, zIndex: 55 },
-  suspended: { opacity: 0 },
   hiddenIsland: { opacity: 0 },
   celebrationLayer: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET, right: MAP_FLOATING_EDGE_INSET, zIndex: 1,
     borderRadius: MAP_GATHERING_CORNER_RADIUS, alignItems: 'center', justifyContent: 'center', backgroundColor: '#00000059' },
   celebrationBadge: { width: 42, height: 42, borderRadius: 21, backgroundColor: glass.ok, alignItems: 'center', justifyContent: 'center' },
-  topMorph: { position: 'absolute', right: MAP_FLOATING_EDGE_INSET },
-  topMorphClip: { overflow: 'hidden' },
+  topMorph: { position: 'absolute', right: MAP_FLOATING_EDGE_INSET, transformOrigin: 'right top' },
   top: { position: 'absolute', right: 0, top: 0, borderRadius: MAP_GATHERING_CORNER_RADIUS },
   headingButton: { flexShrink: 0, paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: 20, paddingBottom: 4 },
   particleField: { ...StyleSheet.absoluteFill, overflow: 'hidden',

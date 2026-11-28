@@ -6,7 +6,7 @@ import { AppText as Text } from '../../../components/AppText';
 import Pressable from '../../../components/MotionPressable';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import ReanimatedSwipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, { runOnJS, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming, type AnimatedRef, type DerivedValue, type SharedValue } from 'react-native-reanimated';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { destinationEmojiDisplay } from '../../../utils/destinationEmojiColor';
 import { lightTap } from '../../../utils/haptics';
@@ -14,7 +14,7 @@ import type { D6RouteRow as RouteRow } from '../d6Itinerary';
 import { D6PaneInteractionContext } from './D6PaneInteraction';
 import { guardGesture } from './d6GestureGuard';
 import { claimD6Drag, releaseD6Drag, type D6DragOwner } from './d6DragOwnership';
-import type { D6DragGeometry, D6DragPresentation, D6Point } from './d6RouteDrag';
+import { d6ReorderShift, type D6DragGeometry, type D6DragPresentation, type D6Point, type D6ReorderPlan } from './d6RouteDrag';
 
 const SWIPE_ACTION_GAP = 6;
 const SWIPE_ACTION_INSET = 2;
@@ -23,11 +23,14 @@ const DELETE_ACTION_WIDTH = 62;
 const POOL_ACTION_WIDTH = 80;
 const SWIPE_ACTIONS_WIDTH = POOL_ACTION_WIDTH + DELETE_ACTION_WIDTH + SWIPE_ACTION_GAP + 2 * SWIPE_ACTION_INSET;
 const DRAG_HANDLE_WIDTH = 44;
+const MAKE_ROOM_TIMING = { duration: 170, easing: Easing.out(Easing.cubic) };
 
 export type D6RouteDrag = {
   owner: SharedValue<D6DragOwner>;
   point: SharedValue<D6Point>;
   presentation: SharedValue<D6DragPresentation | null>;
+  /** Set to the released drag before the presentation clears, so the rows hold their landed places. */
+  landing: SharedValue<{ presentation: D6DragPresentation; point: D6Point } | null>;
   sequence: SharedValue<number>;
   geometry: () => D6DragGeometry | null;
   onStart: (token: number, point: D6Point, geometry: D6DragGeometry) => void;
@@ -45,6 +48,7 @@ export function D6RouteRow({
   connectBelow,
   selected,
   drag,
+  reorder,
   insertion,
   removing,
   flash,
@@ -65,6 +69,8 @@ export function D6RouteRow({
   connectBelow?: boolean;
   selected?: boolean;
   drag?: D6RouteDrag;
+  /** This row's place among the reorderable rows and the drag that may move it. */
+  reorder?: { index: number; plan: DerivedValue<D6ReorderPlan | null> };
   insertion?: 'above' | 'below';
   removing?: boolean;
   flash?: boolean;
@@ -92,6 +98,7 @@ export function D6RouteRow({
   const owner = drag?.owner;
   const dragPoint = drag?.point;
   const presentation = drag?.presentation;
+  const landing = drag?.landing;
   const sequence = drag?.sequence;
   const sourceId = row.id;
   const geometryForDrag = drag?.geometry;
@@ -107,7 +114,9 @@ export function D6RouteRow({
       const token = acquired.get();
       if (!owner || !presentation || token === null) return;
       acquired.set(null);
-      if (presentation.get()?.token === token) {
+      const active = presentation.get();
+      if (active?.token === token) {
+        if (success && point && landing) landing.set({ presentation: active, point });
         presentation.set(null);
         releaseD6Drag(owner, 'reorder');
       }
@@ -152,8 +161,24 @@ export function D6RouteRow({
       .onFinalize(guardGesture('reorder-finalize', cancelReorder, cancelReorder));
     if (paneGesture && scrollGesture) gesture.blocksExternalGesture(paneGesture, scrollGesture);
     return gesture;
-  }, [owner, dragPoint, presentation, sequence, sourceId, geometryForDrag, paneGesture, scrollGesture, acquired, handlers, hideHandle]);
-  const sourceStyle = useAnimatedStyle(() => ({ opacity: presentation?.get()?.sourceId === sourceId ? 0.25 : 1 }));
+  }, [owner, dragPoint, presentation, landing, sequence, sourceId, geometryForDrag, paneGesture, scrollGesture, acquired, handlers, hideHandle]);
+  const reorderIndex = reorder?.index ?? -1;
+  const reorderPlan = reorder?.plan;
+  const shift = useSharedValue(0);
+  useAnimatedReaction(() => {
+    const plan = reorderPlan?.get();
+    if (!plan || reorderIndex < 0) return { offset: 0, live: false };
+    const live = presentation?.get() != null;
+    const lifted = live && plan.sourceIndex === reorderIndex;
+    return { offset: lifted ? 0 : d6ReorderShift(reorderIndex, plan) * plan.height, live };
+  }, (next, previous) => {
+    if (previous && next.offset === previous.offset) return;
+    shift.set(next.live ? withTiming(next.offset, MAKE_ROOM_TIMING) : next.offset);
+  });
+  const sourceStyle = useAnimatedStyle(() => ({
+    opacity: presentation?.get()?.sourceId === sourceId ? 0 : 1,
+    transform: [{ translateY: shift.get() }],
+  }));
   const swipe = useRef<SwipeableMethods | null>(null);
   const openOffset = useSharedValue(0);
   const dragOffset = useSharedValue(0);

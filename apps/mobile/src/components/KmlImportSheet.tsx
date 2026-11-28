@@ -6,8 +6,8 @@ import Pressable from './MotionPressable';
 import * as DocumentPicker from 'expo-document-picker';
 import SettingsChildSheet from '../screens/MapScreen/components/SettingsChildSheet';
 import { useTranslation, type TranslationKey } from '../i18n';
-import { useTheme } from '../state/PreferencesContext';
-import { glass, accentMix } from '../glass';
+import { glass } from '../glass';
+import { HITHER_ACCENT } from '../theme/brand';
 import { kmlIo } from '../native';
 import type { KmlPlacemark } from '../utils/kml';
 import {
@@ -58,8 +58,8 @@ export default React.memo(function KmlImportSheet({
   onUpgrade: () => void;
 }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
-  const { accent, accentText } = colors;
+  const accent = HITHER_ACCENT;
+  const accentText = '#fff';
   const [step, setStep] = useState<Step>({ kind: 'intro' });
 
   const reset = useCallback(() => {
@@ -181,7 +181,7 @@ export default React.memo(function KmlImportSheet({
             <Text style={styles.stepText}>2. {t('kml.step2')}</Text>
             <Text style={styles.stepText}>3. {t('kml.step3')}</Text>
             <Pressable
-              style={[styles.cta, { backgroundColor: accentMix(accent, 90), borderColor: accentMix(accent, 50) }]}
+              style={[styles.cta, { backgroundColor: accent, borderColor: accent }]}
               onPress={pickFile}
               testID="kml-pick-file"
               accessibilityRole="button"
@@ -195,7 +195,7 @@ export default React.memo(function KmlImportSheet({
           <>
             <Text style={styles.errorText}>{errorCopy(step.code)}</Text>
             <Pressable
-              style={[styles.cta, { backgroundColor: accentMix(accent, 90), borderColor: accentMix(accent, 50) }]}
+              style={[styles.cta, { backgroundColor: accent, borderColor: accent }]}
               onPress={reset}
               testID="kml-retry"
               accessibilityRole="button"
@@ -236,7 +236,7 @@ export default React.memo(function KmlImportSheet({
                 <Pressable
                   style={[
                     styles.cta,
-                    { backgroundColor: accentMix(accent, 90), borderColor: accentMix(accent, 50) },
+                    { backgroundColor: accent, borderColor: accent },
                     allowed === 0 && styles.ctaDisabled,
                   ]}
                   onPress={() => runImport(step.items.slice(0, allowed))}

@@ -28,7 +28,7 @@ import type { SheetHeaderActionProps } from './ReactNativeSheetHeaderAction';
 
 const SYMBOL_OFFSETS: Partial<Record<SheetHeaderActionKind, { x?: number; y?: number }>> = {
   share: { y: -2 },
-  commit: { x: -0.33, y: -1 },
+  commit: { x: -0.33 },
 };
 
 export default function SheetHeaderActionContent({
