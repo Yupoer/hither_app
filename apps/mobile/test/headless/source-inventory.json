@@ -8289,7 +8289,7 @@
     "file": "src/screens/MapScreen/components/D6RoutePane.tsx",
     "kind": "export",
     "name": "D6RoutePane",
-    "hash": "2f049adf46926b111ef47ebff97e097a254255ce3933f8e17169338f966662c5"
+    "hash": "edf6d1c4e1e2f8a5bb5db5bbf08588c9e5901ded37ed3a646e4d92495673e566"
   },
   {
     "file": "src/screens/MapScreen/components/D6RoutePane.tsx",
@@ -8415,31 +8415,43 @@
     "file": "src/screens/MapScreen/components/D6RoutePane.tsx",
     "kind": "callback",
     "name": "onScrollEndDrag",
-    "hash": "dc9145d069c094da151b6d873184526a6584193bcfa0465f67d493d5a0d497b9"
+    "hash": "3b8c0af61c744fca735834447eed4a7128ecaf40db1e9838039d4be1d3310509"
   },
   {
     "file": "src/screens/MapScreen/components/D6RoutePane.tsx",
     "kind": "callback",
     "name": "onLayout",
-    "hash": "6ec800523972a9f3f3d777062d5c6893732c6aa6bd8eaa2addb0ab39b007d1cd"
+    "hash": "a02157804bf87bf67c7d5937fe09b84f0b39b38f36924cc51e4fd6bc3173d1d9"
   },
   {
     "file": "src/screens/MapScreen/components/D6RoutePane.tsx",
     "kind": "callback",
     "name": "onContentSizeChange",
-    "hash": "c989f00ab1403ffbde3bfa0f069a8c47d3bdc7f1729a3853a82be228d9f25563"
+    "hash": "d0b164ca62bc745a4ffebf3f29f13488987c9fdfe603e9cf25cb5921d9b8e1b6"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6RoutePane.tsx",
+    "kind": "callback",
+    "name": "onPressIn",
+    "hash": "e7ca2efaa2ae46dce2f632ab9f791ddb8ed3f37730061dc1181956fc1464c7d2"
   },
   {
     "file": "src/screens/MapScreen/components/D6RoutePane.tsx",
     "kind": "callback",
     "name": "onPress",
-    "hash": "978e4d5960da182729a86c6c87c98434a50839ce03049fefcc74a0955292aa4e"
+    "hash": "6c2f22837857429448d77fbed7bc95e808c8e3bbee03e21198b250267b6a2ed7"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6RoutePane.tsx",
+    "kind": "callback",
+    "name": "onPressIn",
+    "hash": "e7ca2efaa2ae46dce2f632ab9f791ddb8ed3f37730061dc1181956fc1464c7d2"
   },
   {
     "file": "src/screens/MapScreen/components/D6RoutePane.tsx",
     "kind": "callback",
     "name": "onPress",
-    "hash": "a056588bf36498ba62408740aef40fb7827ce26a5776f5b85150e27954c8b865"
+    "hash": "0fa2674cd5b9f61ca310a2654d3f45a78c5fbe980c88c778ba590a6a7972f979"
   },
   {
     "file": "src/screens/MapScreen/components/D6RoutePane.tsx",

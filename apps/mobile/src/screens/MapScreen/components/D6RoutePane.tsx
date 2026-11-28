@@ -10,6 +10,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  type GestureResponderEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
@@ -162,7 +163,10 @@ export function D6RoutePane({
   const [stripBefore, setStripBefore] = useState(false);
   const stripScroll = useRef<ScrollView | null>(null);
   const [stripWidth, setStripWidth] = useState(0);
+  const centeredWidth = useRef(0);
   const stripDragging = useRef(false);
+  /** Where a touch on a strip chip went down; the chip can still report a press for a swipe the strip could not follow. */
+  const chipTouchX = useRef<number | null>(null);
   /** The day under the strip's center while a drag is moving it, valid only until the selected day changes. */
   const [scrub, setScrub] = useState<{ day: number; from: number } | null>(null);
   const highlightedDay = scrub?.from === day.number ? scrub.day : day.number;
@@ -255,24 +259,41 @@ export function D6RoutePane({
     for (let step = 0; step < crossed; step++) selectionTick();
   }
 
+  function touchChip(event: GestureResponderEvent) {
+    chipTouchX.current = event.nativeEvent.pageX;
+  }
+
+  function swipedFromChip(event: GestureResponderEvent) {
+    const start = chipTouchX.current;
+    chipTouchX.current = null;
+    return start != null && Math.abs(event.nativeEvent.pageX - start) > CHIP_TAP_SLOP;
+  }
+
   function cancelStripSettle() {
     if (settleTimeout.current) clearTimeout(settleTimeout.current);
     settleTimeout.current = null;
   }
 
+  /** Native snapping leaves a release exactly on a snap point in place; any other release still decelerates onto one. */
+  function onSnapPoint(offset: number) {
+    return Math.abs(offset - Math.round(offset / DAY_STRIDE) * DAY_STRIDE) < 0.01;
+  }
+
   /**
    * A swiped-to day is only loaded once the strip has rested on it, so quick swipes never load the days they pass.
    * Resting past the last day centers the add-day chip; the strip stays there so the chip can be tapped.
+   * Native snapping owns the resting position: on iOS an animated scroll issued from here cancels the strip's own
+   * snap and comes back as another momentum end, so a rest never scrolls the strip and only a swipe selects a day.
    */
   function settleStrip(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    measureDays();
+    if (!stripDragging.current) return;
     const offset = event.nativeEvent.contentOffset.x;
     tickCenteredDay(offset);
     stripDragging.current = false;
-    measureDays();
     cancelStripSettle();
     if (canEditDates && !selectionMode && Math.round(offset / DAY_STRIDE) >= count) return setScrub(null);
     const next = centeredDay(offset);
-    if (Math.abs(offset - (next - 1) * DAY_STRIDE) > 1) stripScroll.current?.scrollTo({ x: (next - 1) * DAY_STRIDE, animated: true });
     if (next === day.number) return;
     setScrub({ day: next, from: day.number });
     settleTimeout.current = setTimeout(() => {
@@ -652,19 +673,24 @@ export function D6RoutePane({
             onScroll={(event) => { tickCenteredDay(event.nativeEvent.contentOffset.x); updateStrip(event); }}
             onMomentumScrollEnd={settleStrip}
             onScrollEndDrag={(event) => {
-              if (Math.abs(event.nativeEvent.velocity?.x ?? 0) < 0.05) settleStrip(event);
+              if (onSnapPoint(event.nativeEvent.contentOffset.x)) settleStrip(event);
             }}
             onLayout={({ nativeEvent: { layout } }) => {
               stripMetrics.current.width = layout.width;
               setStripWidth(layout.width);
               updateStrip();
               measureDays();
-              scrollToDay(false);
+              if (layout.width === stripWidth) scrollToDay(false);
             }}
             onContentSizeChange={(width) => {
               stripMetrics.current.content = width;
               updateStrip();
               measureDays();
+              // Scrolls clamp to the current content, so a new width is centered only once its padding is laid out.
+              if (stripWidth > 0 && centeredWidth.current !== stripWidth) {
+                centeredWidth.current = stripWidth;
+                scrollToDay(false);
+              }
             }}
             contentContainerStyle={[styles.dayList, { paddingHorizontal: Math.max(6, (stripWidth - DAY_CHIP_WIDTH) / 2) }]}
           >
@@ -681,7 +707,9 @@ export function D6RoutePane({
                   accessibilityLabel={item.date.toLocaleDateString(chinese ? 'zh-TW' : 'en', { month: 'long', day: 'numeric', weekday: 'long' })}
                   accessibilityState={{ selected, disabled: busy }}
                   disabled={busy}
-                  onPress={() => {
+                  onPressIn={touchChip}
+                  onPress={(event) => {
+                  if (swipedFromChip(event)) return;
                   cancelStripSettle();
                   if (item.number === day.number) return setScrub(null);
                   selectionTick();
@@ -706,7 +734,9 @@ export function D6RoutePane({
                 disabled={busy}
                 testID="d6-route-add-day"
                 style={styles.addDay}
-                onPress={() => {
+                onPressIn={touchChip}
+                onPress={(event) => {
+                  if (swipedFromChip(event)) return;
                   cancelStripSettle();
                   void changeRange(count + 1, outgoing).then((saved) => { if (saved) onSelectDay(count + 1); });
                 }}
@@ -979,6 +1009,7 @@ function MenuRow({ title, onPress, testID, last }: { title: string; onPress: () 
 
 const STRIP_FADE_WIDTH = 28;
 const STRIP_SETTLE_MS = 500;
+const CHIP_TAP_SLOP = 10;
 const DAY_CHIP_WIDTH = 46;
 const DAY_GAP = 6;
 const DAY_STRIDE = DAY_CHIP_WIDTH + DAY_GAP;
