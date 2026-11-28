@@ -96,6 +96,7 @@ import type { RootStackParamList } from '../navigation/RootNavigator';
 import { useVisibleUi, isForegroundUi, subscribeForegroundUi } from '../state/foregroundUi';
 import { useNearMeeting } from '../state/useNearMeeting';
 import GroupMap, { type GroupMapHandle, type GroupMapCameraState } from '../components/GroupMap';
+import { createArrivalRadiusPreview } from '../components/arrivalRadiusPreview';
 import { PLACE_ALTITUDE, PLACE_ZOOM } from '../components/mapCameraMath';
 import { D6_SURFACE_SOLID_COLOR, MAP_ISLAND_ACTION_HEIGHT, MAP_ISLAND_BOTTOM_INSET, MAP_ISLAND_HEIGHT, MAP_SHEET_PANE_TABS_HEIGHT } from '../components/mapSheetChrome';
 import {
@@ -362,7 +363,7 @@ export default function MapScreen({ route, navigation }: Props) {
   const homeDetail = homeDetailSheet?.stop ?? null;
   const [homeStopEditor, setHomeStopEditor] = useState<D6StopEditor>(null);
   const [homeRadiusDraft, setHomeRadiusDraft] = useState<{ key: string; values: Readonly<Record<string, number>> } | null>(null);
-  const [homeRadiusPreview, setHomeRadiusPreview] = useState<number>();
+  const [arrivalRadiusPreview] = useState(createArrivalRadiusPreview);
   const [liveActivityAvailability, setLiveActivityAvailability] = useState<{
     scope: string; state: 'active' | 'unavailable' | 'inactive';
   } | null>(null);
@@ -4221,7 +4222,7 @@ export default function MapScreen({ route, navigation }: Props) {
   const finishHomeDetailDismiss = () => {
     setHomeDetailSheet(null);
     setHomeStopEditor(null);
-    setHomeRadiusPreview(undefined);
+    arrivalRadiusPreview.set(undefined);
     const dismissal = homeDetailSheet?.dismissal;
     if (dismissal?.kind === 'drop') {
       openHomeAdd();
@@ -4323,7 +4324,7 @@ export default function MapScreen({ route, navigation }: Props) {
     setHomeSelection(null);
     setHomeDetailSheet({ stop });
     setHomeStopEditor(null);
-    setHomeRadiusPreview(undefined);
+    arrivalRadiusPreview.set(undefined);
     setLocalActionError(null);
     setHomeSplit(null);
   };
@@ -4340,7 +4341,7 @@ export default function MapScreen({ route, navigation }: Props) {
     if (meters == null) delete next[homeDetailLive.id];
     else next[homeDetailLive.id] = meters;
     setHomeRadiusDraft({ key: radiusKey, values: next });
-    setHomeRadiusPreview(undefined);
+    arrivalRadiusPreview.set(undefined);
     void AsyncStorage.setItem(radiusKey, JSON.stringify(next)).catch(error =>
       showOperationFailure(t('map.setFailedTitle'), getOperationErrorMessage(error)));
   };
@@ -4714,7 +4715,8 @@ export default function MapScreen({ route, navigation }: Props) {
             onBlankPress: () => { if (!homeAdd && (homePane || homeDetail)) focusHomePane(null); },
             arrivalArea: homeDetailLive && (homeStopEditor === 'radius' || homeDetailLive.id === homeStop?.id) ? {
               coordinates: homeDetailLive.coordinates,
-              radius: homeRadiusPreview ?? homeRadii[homeDetailLive.id] ?? 50,
+              radius: homeRadii[homeDetailLive.id] ?? 50,
+              radiusPreview: arrivalRadiusPreview,
               color: homeColor(homeDetailLive.day),
             } : undefined,
             command: homeCommand && deviceCoords && sharingEnabled ? { coordinates: deviceCoords, text: homeCommand } : undefined,
@@ -4954,10 +4956,10 @@ export default function MapScreen({ route, navigation }: Props) {
             busy={homeStopBusy}
             displayFont={d6DisplayFont}
             edit={homeStopEditor}
-            onEdit={edit => { setHomeStopEditor(edit); setHomeRadiusPreview(undefined); }}
-            radius={homeRadiusPreview ?? homeRadii[homeDetailLive.id] ?? 50}
+            onEdit={edit => { setHomeStopEditor(edit); arrivalRadiusPreview.set(undefined); }}
+            radius={homeRadii[homeDetailLive.id] ?? 50}
             radiusOverride={homeRadii[homeDetailLive.id]}
-            onRadiusPreview={setHomeRadiusPreview}
+            radiusPreview={arrivalRadiusPreview}
             onRadius={onHomeStopRadius}
             travelMode={homeTravel.selectedMode}
             modeEtas={homeTravel.etaByMode}
