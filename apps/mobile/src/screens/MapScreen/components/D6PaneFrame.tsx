@@ -38,12 +38,15 @@ export function D6PaneFrame({ panel, direction, cornerRadius, style, surface, he
     scrollGesture: panel.scrollGesture, overlayRef, setOverlay, open: open && visible,
     viewport: { ref: bodyRef, height: panel.height, closed }, reportContent: panel.onContentHeight }),
   [panel.owner, panel.contentGesture, panel.scrollGesture, overlayRef, bodyRef, panel.height, closed, open, visible, panel.onContentHeight]);
+  const { scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset, onContentHeight } = panel;
+  const scroll = useMemo(() => ({ scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset, onContentHeight }),
+    [scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset, onContentHeight]);
   const draggableHeader = header ? <GestureDetector gesture={panel.headerGesture}><View collapsable={false}>{header}</View></GestureDetector> : null;
   const draggableFooter = footer ? <GestureDetector gesture={panel.footerGesture}><View collapsable={false} style={styles.footer}>{footer}</View></GestureDetector> : null;
   const content = <GestureDetector gesture={panel.contentGesture}>
     <View collapsable={false} style={styles.viewport}>{body}</View>
   </GestureDetector>;
-  const paneContent = <D6PaneScrollContext.Provider value={panel}>
+  const paneContent = <D6PaneScrollContext.Provider value={scroll}>
     {direction === -1 && body != null
       ? <TeamBodyFade height={panel.height} closed={closed} scrollOffset={panel.scrollOffset}>{content}</TeamBodyFade>
       : content}
