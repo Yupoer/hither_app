@@ -2,9 +2,11 @@ import React from 'react';
 import type { StyleProp, ViewProps, ViewStyle } from 'react-native';
 import Animated, { LayoutAnimationConfig, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import {
+  motionDropIn,
   motionFadeIn,
   motionFadeOut,
   motionLayout,
+  motionPopIn,
   motionRiseIn,
   motionStepBack,
   motionStepForward,
@@ -14,6 +16,8 @@ import {
 const ENTERING = {
   fade: motionFadeIn,
   rise: motionRiseIn,
+  drop: motionDropIn,
+  pop: motionPopIn,
   forward: motionStepForward,
   back: motionStepBack,
 };

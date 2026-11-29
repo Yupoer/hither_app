@@ -22,6 +22,7 @@ jest.mock('react-native-reanimated', () => {
     FadeIn: builder('FadeIn'),
     FadeOut: builder('FadeOut'),
     FadeInUp: builder('FadeInUp'),
+    FadeInDown: builder('FadeInDown'),
     FadeInLeft: builder('FadeInLeft'),
     FadeInRight: builder('FadeInRight'),
     LinearTransition: builder('LinearTransition'),
@@ -59,6 +60,18 @@ it('slides steps in from the side they were navigated toward', async () => {
   const back = await render(React.createElement(MotionView, { enter: 'back' }));
   expect(calls(forward.entering).withInitialValues).toEqual({ transform: [{ translateX: 16 }] });
   expect(calls(back.entering).withInitialValues).toEqual({ transform: [{ translateX: -16 }] });
+});
+
+it('drops banners in from above and pops badges from slightly smaller without overshoot', async () => {
+  const drop = await render(React.createElement(MotionView, { enter: 'drop' }));
+  expect((drop.entering as Recorded).preset).toBe('FadeInDown');
+  expect(calls(drop.entering)).toMatchObject({ duration: 220, reduceMotion: 'system', withInitialValues: { transform: [{ translateY: -8 }] } });
+  mockTiming.mockClear();
+  const pop = await render(React.createElement(MotionView, { enter: 'pop' }));
+  const frame = (pop.entering as () => { initialValues: unknown; animations: unknown })();
+  expect(frame.initialValues).toEqual({ opacity: 0, transform: [{ scale: 0.85 }] });
+  expect(frame.animations).toEqual({ opacity: 1, transform: [{ scale: 1 }] });
+  expect(mockTiming).toHaveBeenCalledWith(1, expect.objectContaining({ duration: 180, reduceMotion: 'system' }));
 });
 
 it('leaves mount, unmount and layout changes instant unless asked', async () => {
