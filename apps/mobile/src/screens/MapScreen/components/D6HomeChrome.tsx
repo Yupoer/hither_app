@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { AppText as Text } from '../../../components/AppText';
 import MotionPressable from '../../../components/MotionPressable';
+import { MotionView } from '../../../components/MotionView';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFonts } from 'expo-font';
@@ -438,7 +439,7 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
       ]}>
         {going ? <ProgressFill key={base} base={base} fill={fill} holding={holding} /> : null}
         {going ? <Animated.View style={[styles.ctaFill, { transform: [{ scaleX: fill }] }]} /> : null}
-        {asked && !canLead ? <Ionicons name="checkmark" size={18} color="#fff" /> : null}
+        {asked && !canLead ? <MotionView enter="fade"><Ionicons name="checkmark" size={18} color="#fff" /></MotionView> : null}
         <HitherText allowFontScaling={!largeText} numberOfLines={2} style={[styles.ctaText, largeText && styles.ctaTextLarge]}>{label}</HitherText>
       </Animated.View>
     </Pressable>
@@ -726,7 +727,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
           footer={<View style={styles.islandControls} onLayout={({ nativeEvent: { layout: { height } } }) => {
             if (!footer) setIslandControlsHeight(height);
           }}>
-            {error && !topOpen ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+            {error && !topOpen ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
             {footer ?? <View style={styles.islandRow}>
               <MotionPressable motion="depth" testID="home-profile" accessibilityRole="button" accessibilityLabel={zh ? '你' : 'You'} onPressIn={lightTap} onPress={event => { if (!cancelledD6Touch(island.pressCancelled.get(), event)) onProfile(); }} style={[styles.avatar, { backgroundColor: selfColor, borderColor: statusColor }]}>
                 <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>

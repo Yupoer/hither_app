@@ -25,6 +25,7 @@ import {
 } from '../d6TeamPresentation';
 import type { UseCoordinationRequestsResult } from '../hooks/useCoordinationRequests';
 import { MemberInboxBadge } from './MemberInboxBadge';
+import { MotionView } from '../../../components/MotionView';
 import { formatInviteCode } from '../../../utils/inviteCode';
 
 type TeamMember = Pick<MemberLocation, 'userId' | 'name' | 'avatar' | 'subgroupId' | 'sharingEnabled' | 'lastUpdated'>
@@ -178,10 +179,12 @@ export function D6MembersPane({
         <View style={styles.memberIdentity}>
           <Text numberOfLines={2} style={styles.memberName}>{name}</Text>
           <Text style={styles.freshness} testID={`d6-member-updated-${memberId}`}>{freshnessLabel}</Text>
-          {isMe && locationWarning ? <Pressable testID="d6-self-location-warning" onPress={onLocationRecovery}
-            accessibilityRole="button" accessibilityLabel={locationWarning} style={styles.locationRecovery}>
-            <Text style={styles.locationWarning}>{locationWarning}</Text>
-          </Pressable> : null}
+          {isMe && locationWarning ? <MotionView enter="rise">
+            <Pressable testID="d6-self-location-warning" onPress={onLocationRecovery}
+              accessibilityRole="button" accessibilityLabel={locationWarning} style={styles.locationRecovery}>
+              <Text style={styles.locationWarning}>{locationWarning}</Text>
+            </Pressable>
+          </MotionView> : null}
         </View>
       </>
     );
@@ -281,7 +284,7 @@ export function D6MembersPane({
         action={showInviteAction && !picking ? invite('map-invite-members') : null} />
       {myMember && !picking ? renderMember(myMember) : null}
       {inviteCode && !picking ? (
-        <View style={[styles.codeCard, { backgroundColor: accentMix(accent, 22) }]}>
+        <MotionView enter="fade" layout style={[styles.codeCard, { backgroundColor: accentMix(accent, 22) }]}>
           <Text
             selectable
             style={[styles.inviteCode, displayFont ? { fontFamily: displayFont } : styles.fallbackCodeFont]}
@@ -291,7 +294,7 @@ export function D6MembersPane({
             {formatInviteCode(inviteCode)}
           </Text>
           {invite('d6-team-invite-code')}
-        </View>
+        </MotionView>
       ) : null}
       {group && myMember && (
         <CoordinationVotes
@@ -387,7 +390,7 @@ export function D6MembersPane({
         );
       })}
       {!picking && showSplitActions ? (
-        <View style={styles.teamActions}>
+        <MotionView enter="fade" exit="fade" layout style={styles.teamActions}>
           <View style={styles.splitRow}>
             <Pressable
               style={styles.splitButton}
@@ -406,7 +409,7 @@ export function D6MembersPane({
               <Text style={styles.splitLabel}>{t('solo.tempLeave')}</Text>
             </Pressable>
           </View>
-        </View>
+        </MotionView>
       ) : null}
       </D6PaneScrollView>
     </View>
@@ -499,7 +502,7 @@ function CoordinationVotes({
           </View>
         </View>
       ))}
-      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+      {error ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
     </View>
   );
 }
