@@ -84,7 +84,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { D6_ACCENT, D6HomeChrome, d6ChromeStyles, d6DayColor, useD6Numbers, type D6Journey, type D6Pane } from './MapScreen/components/D6HomeChrome';
-import { D6RoutePane, type D6RouteSelection } from './MapScreen/components/D6RoutePane';
+import { D6RoutePane, type D6RoutePaneProps, type D6RouteSelection } from './MapScreen/components/D6RoutePane';
 import { D6AddPlace, D6StopCard, defaultD6Departure, type D6StopEditor } from './MapScreen/components/D6StopCards';
 import { D6MembersPane } from './MapScreen/components/D6MembersPane';
 import { D6CommandsSheet } from './MapScreen/components/D6CommandsSheet';
@@ -301,6 +301,50 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Map'>;
 
 const EMPTY_DESTINATIONS: Destination[] = [];
 const EMPTY_DAILY_ACCOMMODATIONS: DailyAccommodation[] = [];
+const EMPTY_HOME_SUGGESTIONS: D6RoutePaneProps['suggestions'] = [];
+
+type HomeActions = {
+  journey: () => void;
+  endJourney: () => Promise<boolean>;
+  profile: () => void;
+  commands: () => void;
+  suggestion: D6RoutePaneProps['onSuggestion'];
+  openStop: D6RoutePaneProps['onOpenStop'];
+  add: D6RoutePaneProps['onAdd'];
+  completeEarly: () => void;
+  manageArrivals: () => void;
+  importKml: () => void;
+  reorder: D6RoutePaneProps['onReorder'];
+  remove: D6RoutePaneProps['onDelete'];
+  tripDetails: D6RoutePaneProps['onTripDetails'];
+  accommodation: D6RoutePaneProps['onAccommodation'];
+};
+
+/**
+ * Stable entry points for the home chrome and itinerary that call the actions of the screen's latest commit, so the
+ * memoized panes skip the renders MapScreen makes for every location sample.
+ */
+function createHomeActions() {
+  let committed: HomeActions | undefined;
+  return {
+    commit: (next: HomeActions | undefined) => { committed = next; },
+    journey: () => committed?.journey(),
+    endJourney: () => committed?.endJourney() ?? Promise.resolve(false),
+    profile: () => committed?.profile(),
+    commands: () => committed?.commands(),
+    suggestion: (id: string, approve: boolean, day: number) => committed?.suggestion(id, approve, day),
+    openStop: (stop: Destination) => committed?.openStop(stop),
+    add: (day: number, kind: 'stop' | 'accommodation') => committed?.add(day, kind),
+    completeEarly: () => committed?.completeEarly(),
+    manageArrivals: () => committed?.manageArrivals(),
+    importKml: () => committed?.importKml(),
+    reorder: (updates: Parameters<HomeActions['reorder']>[0]) => committed?.reorder(updates) ?? Promise.resolve(false),
+    remove: (ids: string[]) => committed?.remove(ids) ?? Promise.resolve(false),
+    tripDetails: (days: number, departureDate: string) => committed?.tripDetails(days, departureDate) ?? Promise.resolve(false),
+    accommodation: (stay: DailyAccommodation, action: 'delete' | 'pool') =>
+      committed?.accommodation(stay, action) ?? Promise.resolve(false),
+  };
+}
 
 type StopDetailDismissal =
   | { kind: 'close' }
@@ -4365,12 +4409,16 @@ export default function MapScreen({ route, navigation }: Props) {
       if (mapMountedRef.current) setHomeStopBusy(false);
     }
   };
-  const homeSuggestions = gatherPointRequests.filter(request => (request.subgroupId ?? null) === (myScopeId ?? null) && request.status === 'pending').map(request => {
-    const member = members.find(m => m.userId === request.requesterId);
-    const avatar = displayMemberAvatar(member?.avatar, request.requesterId, member?.avatarColor);
-    return { id: request.id, title: request.items[0]?.title ?? t('map.placesCount', { count: request.items.length }),
-      avatar: avatar.emoji, avatarColor: avatar.color };
-  });
+  const homeSuggestions = useMemo(() => {
+    const pending = gatherPointRequests.filter(request => (request.subgroupId ?? null) === (myScopeId ?? null) && request.status === 'pending');
+    if (!pending.length) return EMPTY_HOME_SUGGESTIONS;
+    return pending.map(request => {
+      const member = members.find(m => m.userId === request.requesterId);
+      const avatar = displayMemberAvatar(member?.avatar, request.requesterId, member?.avatarColor);
+      return { id: request.id, title: request.items[0]?.title ?? t('map.placesCount', { count: request.items.length }),
+        avatar: avatar.emoji, avatarColor: avatar.color };
+    });
+  }, [gatherPointRequests, members, myScopeId, t]);
   const goHomeJourney = () => {
     setLocalActionError(null);
     if (!homeStop) { openHomeAdd(); return; }
@@ -4425,6 +4473,39 @@ export default function MapScreen({ route, navigation }: Props) {
       </Pressable>
     </View>
   ) : undefined;
+
+  const [homeActions] = useState(createHomeActions);
+  const latestHomeActions: HomeActions = {
+    journey: goHomeJourney,
+    endJourney: () => homeStop ? requestTeamEnd(homeStop, Math.max(0, destinations.indexOf(homeStop))) : Promise.resolve(false),
+    profile: () => openHomeSettings('root'),
+    commands: () => {
+      if (!groupId || commandSheet) return;
+      const id = ++commandSequence.current;
+      setCommandSheet(current => current ?? { id, groupId, phase: 'open' });
+    },
+    suggestion: (id, approve) => void handleGatherPointRequest(id, approve),
+    openStop: onHomeStop,
+    add: openHomeAdd,
+    completeEarly: () => { if (homeStop) promptCompleteAfterArrival(homeStop); },
+    manageArrivals: () => setOverlay('arrivalManage'),
+    importKml: () => openKmlImportForScope(myScopeId),
+    reorder: handleReorder,
+    remove: deleteD6Destinations,
+    tripDetails: updateD6TripDetails,
+    accommodation: mutateD6Accommodation,
+  };
+  const commitHomeActions = (view: View | null) => homeActions.commit(view ? latestHomeActions : undefined);
+  const selectHomeDay = useCallback((day: number) => startTransition(() => setHomeDay(day)), []);
+  const hasHistory = historyGroups.length > 0;
+  const homeLegacyContent = useMemo(() => hasHistory || myScopeId ? <View style={d6MapStyles.secondary}>
+    <Pressable accessibilityRole="button" style={d6ChromeStyles.softButton} onPress={() => setOverlay('history')}>
+      <Text style={d6ChromeStyles.text}>{zh ? '歷史行程' : 'Journey history'}</Text>
+    </Pressable>
+    {myScopeId ? <Pressable accessibilityRole="button" style={d6ChromeStyles.softButton} onPress={() => setOverlay('route')}>
+      <Text style={d6ChromeStyles.text}>{zh ? '主隊行程' : 'Main-team itinerary'}</Text>
+    </Pressable> : null}
+  </View> : null, [hasHistory, myScopeId, zh]);
 
   const mapScreenLifecycle = (<>
     {d6Enabled ? <>
@@ -4669,7 +4750,7 @@ export default function MapScreen({ route, navigation }: Props) {
 
   return <>{screenLifecycle}{(
     <>
-    <View style={styles.flex}>
+    <View ref={commitHomeActions} style={styles.flex}>
       {sharingEnabled && (sourceHealthKind === 'interrupted' || sourceHealthKind === 'permissionDenied') && (
         <View accessibilityRole="alert" style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#6b3a20' }}>
           <Text style={{ color: '#fff' }}>{t(sourceHealthKind === 'permissionDenied' ? 'map.locationPermissionDenied' : 'map.locationInterrupted')}</Text>
@@ -4812,14 +4893,10 @@ export default function MapScreen({ route, navigation }: Props) {
             suspended={Boolean(homeDetail) || Boolean(homeAdd && homeAdd.dismissal !== 'close')}
             commandsPresented={commandSheet?.phase === 'open'}
             celebration={homeCelebration}
-            onAction={goHomeJourney}
-            onStop={() => homeStop ? requestTeamEnd(homeStop, Math.max(0, destinations.indexOf(homeStop))) : Promise.resolve(false)}
-            onProfile={() => openHomeSettings('root')}
-            onCommands={() => {
-              if (!groupId || commandSheet) return;
-              const id = ++commandSequence.current;
-              setCommandSheet(current => current ?? { id, groupId, phase: 'open' });
-            }}
+            onAction={homeActions.journey}
+            onStop={homeActions.endJourney}
+            onProfile={homeActions.profile}
+            onCommands={homeActions.commands}
             onFit={fitAllMembers}
             onLocate={locateMe}
             onTopHeight={setCarouselHeight}
@@ -4834,36 +4911,28 @@ export default function MapScreen({ route, navigation }: Props) {
               departureDate={homeDeparture}
               tripDays={homeTripDays}
               selectedDay={homeSelectedDay}
-              onSelectDay={day => startTransition(() => setHomeDay(day))}
+              onSelectDay={selectHomeDay}
               activeDestinationId={homeStop?.id}
               canEdit={canEditItinerary}
               canEditDates={canEditHomeTrip}
               dayColors={dayColors}
               onDayColor={setDayColor}
-              suggestions={canEditItinerary ? homeSuggestions : []}
-              onSuggestion={(id, approve) => void handleGatherPointRequest(id, approve)}
-              onOpenStop={onHomeStop}
-              onAdd={openHomeAdd}
-              onCompleteEarly={canEditItinerary && homePhase === 'going' && homeStop
-                ? () => promptCompleteAfterArrival(homeStop) : undefined}
-              onManageArrivals={canEditItinerary && destinations.length > 0 ? () => setOverlay('arrivalManage') : undefined}
-              onImport={() => openKmlImportForScope(myScopeId)}
-              onReorder={handleReorder}
-              onDelete={deleteD6Destinations}
-              onTripDetails={updateD6TripDetails}
-              onAccommodation={mutateD6Accommodation}
+              suggestions={canEditItinerary ? homeSuggestions : EMPTY_HOME_SUGGESTIONS}
+              onSuggestion={homeActions.suggestion}
+              onOpenStop={homeActions.openStop}
+              onAdd={homeActions.add}
+              onCompleteEarly={canEditItinerary && homePhase === 'going' && homeStop ? homeActions.completeEarly : undefined}
+              onManageArrivals={canEditItinerary && destinations.length > 0 ? homeActions.manageArrivals : undefined}
+              onImport={homeActions.importKml}
+              onReorder={homeActions.reorder}
+              onDelete={homeActions.remove}
+              onTripDetails={homeActions.tripDetails}
+              onAccommodation={homeActions.accommodation}
               onSelectionChange={setHomeSelection}
               flashId={homeFlashId}
               poolFlashKey={homePoolFlashKey}
               error={homeDetail ? null : homeError}
-              legacyContent={historyGroups.length || myScopeId ? <View style={d6MapStyles.secondary}>
-                <Pressable accessibilityRole="button" style={d6ChromeStyles.softButton} onPress={() => setOverlay('history')}>
-                  <Text style={d6ChromeStyles.text}>{zh ? '歷史行程' : 'Journey history'}</Text>
-                </Pressable>
-                {myScopeId ? <Pressable accessibilityRole="button" style={d6ChromeStyles.softButton} onPress={() => setOverlay('route')}>
-                  <Text style={d6ChromeStyles.text}>{zh ? '主隊行程' : 'Main-team itinerary'}</Text>
-                </Pressable> : null}
-              </View> : null}
+              legacyContent={homeLegacyContent}
             />}
             team={<D6MembersPane
                 selfSampleAtMs={deviceCoordsAcceptedAtMs}
