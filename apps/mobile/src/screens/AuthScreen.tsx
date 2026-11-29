@@ -16,6 +16,7 @@ import { CommonActions } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { ReduceMotion, SlideInDown } from 'react-native-reanimated';
+import { MotionView } from '../components/MotionView';
 import type { RootStackParamList } from '../navigation/RootNavigator';
 import { createGroup, getCachedMyJoinedGroups, joinGroup, updateGroupAvatar } from '../api/services/GroupService';
 import { useSession } from '../state/SessionContext';
@@ -278,15 +279,25 @@ export default function AuthScreen({ navigation, route }: Props) {
             </View>
           </>
         )}
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        <EntryPrimaryButton
-          accent={ENTRY_ACCENT}
-          label={isLeader ? t('entry.createTeam') : t('teams.join')}
-          testID={isLeader ? 'auth-create-group' : 'auth-join-group'}
-          disabled={!canSubmit}
-          onPress={submitAuth}
-        />
-        {busy ? <ActivityIndicator accessibilityRole="progressbar" color="#fff" /> : null}
+        {error ? (
+          <MotionView enter="rise" exit="fade">
+            <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
+          </MotionView>
+        ) : null}
+        <MotionView layout>
+          <EntryPrimaryButton
+            accent={ENTRY_ACCENT}
+            label={isLeader ? t('entry.createTeam') : t('teams.join')}
+            testID={isLeader ? 'auth-create-group' : 'auth-join-group'}
+            disabled={!canSubmit}
+            onPress={submitAuth}
+          />
+        </MotionView>
+        {busy ? (
+          <MotionView enter="fade" exit="fade">
+            <ActivityIndicator accessibilityRole="progressbar" color="#fff" />
+          </MotionView>
+        ) : null}
       </ScrollView>
     </>
   );
