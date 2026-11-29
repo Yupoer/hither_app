@@ -475,6 +475,9 @@ export function D6RoutePane({
 
   const ordinaryRows = useMemo(() => rows.filter(row => row.kind === 'destination' && !row.isLegacyStay), [rows]);
   const ordinaryIds = useMemo(() => ordinaryRows.map(row => row.id), [ordinaryRows]);
+  /** The pane frame republishes the overlay whenever these children change identity, so they change only with the rows. */
+  const dragPreviews = useMemo(() => ordinaryRows.map(row => <D6DragPreview key={row.id} row={row}
+    presentation={dragPresentation} point={dragPoint} color={day.color} />), [day.color, dragPoint, dragPresentation, ordinaryRows]);
   const reorderPlan = useDerivedValue((): D6ReorderPlan | null => {
     const live = dragPresentation.get();
     const landing = live ? null : dragLanding.get();
@@ -863,8 +866,7 @@ export function D6RoutePane({
         {showLegacy ? legacyContent : null}
       </D6PaneScrollView>
 
-      <D6PaneOverlay>{ordinaryRows.map(row => <D6DragPreview key={row.id} row={row}
-        presentation={dragPresentation} point={dragPoint} color={day.color} />)}</D6PaneOverlay>
+      <D6PaneOverlay>{dragPreviews}</D6PaneOverlay>
 
       {isIOS ? (
         <SheetPresentation

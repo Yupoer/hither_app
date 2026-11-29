@@ -8,6 +8,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { D6RoutePane, type D6RoutePaneProps, type D6RouteSelection } from '../screens/MapScreen/components/D6RoutePane';
 import type { Destination } from '../types';
 import { D6RouteRow } from '../screens/MapScreen/components/D6RouteRow';
+import { D6PaneInteractionContext } from '../screens/MapScreen/components/D6PaneInteraction';
 import { applyReorderUpdates } from '../screens/MapScreen/itineraryReorder';
 
 jest.mock('react-native', () => ({
@@ -642,6 +643,36 @@ describe('D6 itinerary panel', () => {
     act(() => strip().onScrollEndDrag(at(208)));
     act(() => { jest.advanceTimersByTime(500); });
     expect(onSelectDay.mock.calls).toEqual([[6], [5]]);
+  });
+
+  /** Like MapScreen, each render passes fresh callbacks while the itinerary data keeps its identity. */
+  function Rerendering({ selectedDay = 1, onDelete: remove = onDelete }: { selectedDay?: number; onDelete?: D6RoutePaneProps['onDelete'] }) {
+    return React.createElement(D6RoutePane, {
+      ...props, selectedDay, onDelete: remove, onSelectDay: () => undefined, onOpenStop: () => undefined,
+      onAdd: () => undefined, onImport: () => undefined, onSuggestion: () => undefined,
+    });
+  }
+
+  it('publishes the drag overlay to its pane only when the shown rows change', async () => {
+    const setOverlay = jest.fn();
+    const owner = { value: 'idle', get() { return this.value; }, set(next: string) { this.value = next; } };
+    const panel = {
+      owner, setOverlay, open: true, paneGesture: undefined, scrollGesture: undefined,
+      overlayRef: () => ({ attached: true }), viewport: { ref: () => ({ attached: true }), height: { get: () => 600 }, closed: 100 },
+    } as unknown as NonNullable<React.ContextType<typeof D6PaneInteractionContext>>;
+    const element = (selectedDay = 1) => React.createElement(D6PaneInteractionContext.Provider, { value: panel },
+      React.createElement(Rerendering, { selectedDay }));
+    await act(async () => { renderer = mount(element()); });
+    expect(setOverlay).toHaveBeenCalledTimes(1);
+    for (let render = 0; render < 3; render++) await act(async () => { renderer.update(element()); });
+    const at = (x: number) => ({ nativeEvent: { contentOffset: { x }, contentSize: { width: 400 }, layoutMeasurement: { width: 200 } } });
+    const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
+    act(() => strip().onScrollBeginDrag());
+    act(() => strip().onScroll(at(30)));
+    expect(setOverlay).toHaveBeenCalledTimes(1);
+
+    await act(async () => { renderer.update(element(2)); });
+    expect(setOverlay.mock.calls.slice(1).map(([node]) => node === null)).toEqual([true, false]);
   });
 
   it('shows members the selected day without mounting edit gestures', async () => {
