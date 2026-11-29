@@ -34,10 +34,12 @@ export function D6PaneFrame({ panel, direction, cornerRadius, style, surface, he
   const [overlay, setOverlay] = useState<ReactNode>(null);
   const overlayRef = useAnimatedRef<View>();
   const bodyRef = useAnimatedRef<View>();
+  // Rows build their drag geometry from the viewport, so opening or closing the pane must not hand them a new one.
+  const viewport = useMemo(() => ({ ref: bodyRef, height: panel.height, closed }), [bodyRef, panel.height, closed]);
   const interaction = useMemo(() => ({ owner: panel.owner, paneGesture: panel.contentGesture,
     scrollGesture: panel.scrollGesture, overlayRef, setOverlay, open: open && visible,
-    viewport: { ref: bodyRef, height: panel.height, closed }, reportContent: panel.onContentHeight }),
-  [panel.owner, panel.contentGesture, panel.scrollGesture, overlayRef, bodyRef, panel.height, closed, open, visible, panel.onContentHeight]);
+    viewport, reportContent: panel.onContentHeight }),
+  [panel.owner, panel.contentGesture, panel.scrollGesture, overlayRef, viewport, open, visible, panel.onContentHeight]);
   const { scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset, onContentHeight } = panel;
   const scroll = useMemo(() => ({ scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset, onContentHeight }),
     [scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset, onContentHeight]);
