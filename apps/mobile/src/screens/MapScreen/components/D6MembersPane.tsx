@@ -1,7 +1,7 @@
 import { useForegroundClock } from '../../../state/foregroundUi';
 import { locationFreshness, resolveSelfAwareLastUpdated } from '../../../utils/locationFreshness';
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { D6PaneScrollView } from './D6PaneScrollView';
 import { AppText as Text } from '../../../components/AppText';
@@ -28,6 +28,8 @@ import { MemberInboxBadge } from './MemberInboxBadge';
 import { MotionView } from '../../../components/MotionView';
 import { formatInviteCode } from '../../../utils/inviteCode';
 
+type TeamCoordination = Pick<UseCoordinationRequestsResult, 'requests' | 'respond' | 'busyRequestId' | 'error'>;
+
 type TeamMember = Pick<MemberLocation, 'userId' | 'name' | 'avatar' | 'subgroupId' | 'sharingEnabled' | 'lastUpdated'>
   & { color: string; dist: string; arrived: boolean; isLeader: boolean };
 
@@ -43,12 +45,35 @@ const STATUS_TITLES: Record<D6MemberStatus, TranslationKey> = {
   stealth: 'solo.stealth',
 };
 
+/** The latest accepted own location time, read only by the self row's freshness label. */
+export type SelfSampleSource = {
+  subscribe: (listener: () => void) => () => void;
+  get: () => number | null;
+};
+
+export function createSelfSampleSource(): SelfSampleSource & { publish: (sampledAtMs: number | null) => void } {
+  let sampledAt: number | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => sampledAt,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    publish: (sampledAtMs) => {
+      if (Object.is(sampledAtMs, sampledAt)) return;
+      sampledAt = sampledAtMs;
+      listeners.forEach(listener => listener());
+    },
+  };
+}
+
 export interface D6MembersPaneProps {
   accent: string;
   onAccent: string;
   group: Group | null;
   isNewTeam?: boolean;
-  selfSampleAtMs?: number | null;
+  selfSample: SelfSampleSource;
   locationWarning?: string | null;
   onLocationRecovery?: () => void;
   displayFont?: string;
@@ -64,7 +89,7 @@ export interface D6MembersPaneProps {
   subgroups: readonly Subgroup[];
   pendingInvites: readonly PendingInvite[];
   sentInvites: readonly { id: string; inviteeName: string }[];
-  coordination: UseCoordinationRequestsResult;
+  coordination: TeamCoordination;
   onOpenTeamSettings: () => void;
   onInviteTeam: () => void;
   onAcceptInvite: (id: string) => Promise<void>;
@@ -80,12 +105,12 @@ export interface D6MembersPaneProps {
   onOpenMemberInbox: (id: string) => void;
 }
 
-export function D6MembersPane({
+export const D6MembersPane = React.memo(function D6MembersPane({
   accent,
   onAccent,
   group,
   isNewTeam,
-  selfSampleAtMs, locationWarning, onLocationRecovery,
+  selfSample, locationWarning, onLocationRecovery,
   displayFont,
   flock,
   myUserId,
@@ -161,11 +186,6 @@ export function D6MembersPane({
     const inboxCount = memberInbox.get(memberId)?.count ?? 0;
     const hideLocation = isMe ? status === 'stealth' : member.sharingEnabled === false;
     const selected = selectedMemberIds?.includes(memberId) ?? false;
-    const updated = resolveSelfAwareLastUpdated({ isSelf: isMe, remoteLastUpdated: member.lastUpdated, selfSampleAtMs });
-    const age = locationFreshness(updated, clock.now);
-    const freshnessLabel = hideLocation ? t('map.locationSharingStopped')
-      : age.unit === 'minutes' ? t('locationUpdate.minutes', { minutes: age.value })
-        : age.unit === 'hours' ? t('locationUpdate.hours', { hours: age.value }) : t(`locationUpdate.${age.unit}`);
     const identity = (
       <>
         <View style={styles.avatarSlot}>
@@ -178,7 +198,8 @@ export function D6MembersPane({
         </View>
         <View style={styles.memberIdentity}>
           <Text numberOfLines={2} style={styles.memberName}>{name}</Text>
-          <Text style={styles.freshness} testID={`d6-member-updated-${memberId}`}>{freshnessLabel}</Text>
+          <MemberFreshness memberId={memberId} isSelf={isMe} hidden={hideLocation} remoteLastUpdated={member.lastUpdated}
+            now={clock.now} selfSample={selfSample} />
           {isMe && locationWarning ? <MotionView enter="rise">
             <Pressable testID="d6-self-location-warning" onPress={onLocationRecovery}
               accessibilityRole="button" accessibilityLabel={locationWarning} style={styles.locationRecovery}>
@@ -414,6 +435,25 @@ export function D6MembersPane({
       </D6PaneScrollView>
     </View>
   );
+});
+
+const noSelfSample = () => null;
+
+function MemberFreshness({ memberId, isSelf, hidden, remoteLastUpdated, now, selfSample }: {
+  memberId: string;
+  isSelf: boolean;
+  hidden: boolean;
+  remoteLastUpdated: TeamMember['lastUpdated'];
+  now: number;
+  selfSample: SelfSampleSource;
+}) {
+  const { t } = useTranslation();
+  const selfSampleAtMs = useSyncExternalStore(selfSample.subscribe, isSelf ? selfSample.get : noSelfSample);
+  const age = locationFreshness(resolveSelfAwareLastUpdated({ isSelf, remoteLastUpdated, selfSampleAtMs }), now);
+  const label = hidden ? t('map.locationSharingStopped')
+    : age.unit === 'minutes' ? t('locationUpdate.minutes', { minutes: age.value })
+      : age.unit === 'hours' ? t('locationUpdate.hours', { hours: age.value }) : t(`locationUpdate.${age.unit}`);
+  return <Text style={styles.freshness} testID={`d6-member-updated-${memberId}`}>{label}</Text>;
 }
 
 function D6TeamHeader({ group, onOpenTeamSettings, action }: Pick<D6MembersPaneProps, 'group' | 'onOpenTeamSettings'> & {
@@ -457,7 +497,7 @@ function CoordinationVotes({
   mySubgroupId,
   isLeader,
 }: {
-  coordination: UseCoordinationRequestsResult;
+  coordination: TeamCoordination;
   groupId: string;
   mySubgroupId: string | undefined;
   isLeader: boolean;

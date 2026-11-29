@@ -579,7 +579,7 @@ function presenceInput(): UseMemberPresenceInput {
     members: [{ userId: 'me', name: 'Old Name', role: 'follower', status: 'active', lastUpdated: '2026-10-22T00:00:00Z', solo: false }],
     user: { id: 'me', name: 'New Name', email: 'me@example.test', avatar: 'bird', avatarColor: '#123456' },
     activePoint: undefined, memberRoutes: {}, travelMode: 'walk', navTarget: undefined,
-    activeDestinationArrivals: [], deviceCoordsAcceptedAtMs: null, myScopeId: undefined,
+    activeDestinationArrivals: [], myScopeId: undefined,
     sharingEnabled: true, handleSharingEnabledChange: jest.fn(async () => true),
   };
 }

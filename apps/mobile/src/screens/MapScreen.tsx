@@ -87,7 +87,7 @@ import * as Clipboard from 'expo-clipboard';
 import { D6_ACCENT, D6HomeChrome, d6ChromeStyles, d6DayColor, useD6Numbers, type D6Journey, type D6Pane } from './MapScreen/components/D6HomeChrome';
 import { D6RoutePane, type D6RoutePaneProps, type D6RouteSelection } from './MapScreen/components/D6RoutePane';
 import { D6AddPlace, D6StopCard, defaultD6Departure, type D6StopEditor } from './MapScreen/components/D6StopCards';
-import { D6MembersPane } from './MapScreen/components/D6MembersPane';
+import { createSelfSampleSource, D6MembersPane, type D6MembersPaneProps } from './MapScreen/components/D6MembersPane';
 import { D6CommandsSheet } from './MapScreen/components/D6CommandsSheet';
 import { D6_MEMBER_STATUS_COLORS, getD6MemberStatus, getD6SubgroupPresentation } from './MapScreen/d6TeamPresentation';
 import { useD6TravelMode } from './MapScreen/hooks/useD6TravelMode';
@@ -319,10 +319,25 @@ type HomeActions = {
   remove: D6RoutePaneProps['onDelete'];
   tripDetails: D6RoutePaneProps['onTripDetails'];
   accommodation: D6RoutePaneProps['onAccommodation'];
+  locationRecovery: () => void;
+  enableSharing: () => Promise<boolean>;
+  temporarilyLeave: () => Promise<boolean>;
+  teamSettings: () => void;
+  inviteTeam: () => void;
+  acceptInvite: D6MembersPaneProps['onAcceptInvite'];
+  declineInvite: D6MembersPaneProps['onDeclineInvite'];
+  inviteToSubgroup: () => void;
+  leaveSubgroup: () => Promise<boolean>;
+  startSplit: () => void;
+  toggleMember: (id: string) => void;
+  locateMember: (id: string) => void;
+  kickMember: NonNullable<D6MembersPaneProps['onKickMember']>;
+  openMemberInbox: (id: string) => void;
+  applyPresence: D6MembersPaneProps['applyPresenceMacroKind'];
 };
 
 /**
- * Stable entry points for the home chrome and itinerary that call the actions of the screen's latest commit, so the
+ * Stable entry points for the home chrome, itinerary and team pane that call the actions of the screen's latest commit, so the
  * memoized panes skip the renders MapScreen makes for every location sample.
  */
 function createHomeActions() {
@@ -344,6 +359,21 @@ function createHomeActions() {
     tripDetails: (days: number, departureDate: string) => committed?.tripDetails(days, departureDate) ?? Promise.resolve(false),
     accommodation: (stay: DailyAccommodation, action: 'delete' | 'pool') =>
       committed?.accommodation(stay, action) ?? Promise.resolve(false),
+    locationRecovery: () => committed?.locationRecovery(),
+    enableSharing: () => committed?.enableSharing() ?? Promise.resolve(false),
+    temporarilyLeave: () => committed?.temporarilyLeave() ?? Promise.resolve(false),
+    teamSettings: () => committed?.teamSettings(),
+    inviteTeam: () => committed?.inviteTeam(),
+    acceptInvite: (id: string) => committed?.acceptInvite(id) ?? Promise.resolve(),
+    declineInvite: (id: string) => committed?.declineInvite(id) ?? Promise.resolve(),
+    inviteToSubgroup: () => committed?.inviteToSubgroup(),
+    leaveSubgroup: () => committed?.leaveSubgroup() ?? Promise.resolve(false),
+    startSplit: () => committed?.startSplit(),
+    toggleMember: (id: string) => committed?.toggleMember(id),
+    locateMember: (id: string) => committed?.locateMember(id),
+    kickMember: (member: Parameters<HomeActions['kickMember']>[0]) => committed?.kickMember(member),
+    openMemberInbox: (id: string) => committed?.openMemberInbox(id),
+    applyPresence: (kind: Parameters<HomeActions['applyPresence']>[0]) => committed?.applyPresence(kind) ?? Promise.resolve(false),
   };
 }
 
@@ -3384,7 +3414,6 @@ export default function MapScreen({ route, navigation }: Props) {
     travelMode,
     navTarget,
     activeDestinationArrivals,
-    deviceCoordsAcceptedAtMs: progressSampledAt,
     myScopeId,
     sharingEnabled,
     handleSharingEnabledChange,
@@ -4495,8 +4524,41 @@ export default function MapScreen({ route, navigation }: Props) {
     remove: deleteD6Destinations,
     tripDetails: updateD6TripDetails,
     accommodation: mutateD6Accommodation,
+    locationRecovery: () => {
+      if (!sharingEnabled) void handleSharingEnabledChange(true);
+      else if (sourceHealthKind === 'permissionDenied') void Linking.openSettings();
+      else void refreshDeviceLocation();
+    },
+    enableSharing: () => handleSharingEnabledChange(true),
+    temporarilyLeave: doSelfSplit,
+    teamSettings: () => openHomeSettings('team'),
+    inviteTeam: () => setOverlay('invite'),
+    acceptInvite: handleAcceptInvite,
+    declineInvite: handleDeclineInvite,
+    inviteToSubgroup: () => setInviteSheetOpen(true),
+    leaveSubgroup: doSelfMerge,
+    startSplit: () => setHomeSplit(user?.id ? [user.id] : []),
+    toggleMember: id => setHomeSplit(current => current ? current.includes(id) ? current.filter(value => value !== id) : [...current, id] : [id]),
+    locateMember: id => {
+      const member = members.find(item => item.userId === id);
+      if (!member?.coordinates || member.sharingEnabled === false) return;
+      focusHomePane(null);
+      mapRef.current?.centerOn(member.coordinates);
+    },
+    kickMember: confirmKickMember,
+    openMemberInbox,
+    applyPresence: applyPresenceMacroKind,
   };
-  const commitHomeActions = (view: View | null) => homeActions.commit(view ? latestHomeActions : undefined);
+  const [selfSample] = useState(createSelfSampleSource);
+  const commitHomeActions = (view: View | null) => {
+    homeActions.commit(view ? latestHomeActions : undefined);
+    if (view) selfSample.publish(deviceCoordsAcceptedAtMs);
+  };
+  const { requests: coordinationRequests, respond: respondToCoordination, busyRequestId: coordinationBusyId,
+    error: coordinationError } = coordination;
+  const teamCoordination = useMemo(() => ({
+    requests: coordinationRequests, respond: respondToCoordination, busyRequestId: coordinationBusyId, error: coordinationError,
+  }), [coordinationRequests, respondToCoordination, coordinationBusyId, coordinationError]);
   const selectHomeDay = useCallback((day: number) => startTransition(() => setHomeDay(day)), []);
   const hasHistory = historyGroups.length > 0;
   const homeLegacyContent = useMemo(() => hasHistory || myScopeId ? <View style={d6MapStyles.secondary}>
@@ -4938,11 +5000,11 @@ export default function MapScreen({ route, navigation }: Props) {
               legacyContent={homeLegacyContent}
             />}
             team={<D6MembersPane
-                selfSampleAtMs={deviceCoordsAcceptedAtMs}
+                selfSample={selfSample}
                 locationWarning={!sharingEnabled ? t('map.locationSharingStopped') : sourceHealthKind === 'permissionDenied'
                   ? t('map.locationNotStarted') : sourceHealthKind === 'interrupted' ? t('map.locationInterrupted')
                     : !deviceCoords ? t('locationUpdate.missing') : null}
-                onLocationRecovery={() => { if (!sharingEnabled) void handleSharingEnabledChange(true); else if (sourceHealthKind === 'permissionDenied') void Linking.openSettings(); else void refreshDeviceLocation(); }}
+                onLocationRecovery={homeActions.locationRecovery}
                 accent={accent}
                 onAccent="#fff"
                 group={group}
@@ -4953,32 +5015,27 @@ export default function MapScreen({ route, navigation }: Props) {
                 myStatusKind={myStatusKind}
                 sharingEnabled={sharingEnabled}
                 statusMenuItems={statusMenuItems}
-                applyPresenceMacroKind={applyPresenceMacroKind}
-                onEnableSharing={() => handleSharingEnabledChange(true)}
-                onTemporarilyLeave={doSelfSplit}
+                applyPresenceMacroKind={homeActions.applyPresence}
+                onEnableSharing={homeActions.enableSharing}
+                onTemporarilyLeave={homeActions.temporarilyLeave}
                 mySubgroupId={mySubgroupId}
                 subgroups={subgroups}
                 pendingInvites={pendingInvites}
                 sentInvites={sentInvites}
-                coordination={coordination}
-                onOpenTeamSettings={() => openHomeSettings('team')}
-                onInviteTeam={() => setOverlay('invite')}
-                onAcceptInvite={handleAcceptInvite}
-                onDeclineInvite={handleDeclineInvite}
-                onInviteToSubgroup={() => setInviteSheetOpen(true)}
-                onLeaveSubgroup={doSelfMerge}
-                onStartSplit={() => setHomeSplit(user?.id ? [user.id] : [])}
+                coordination={teamCoordination}
+                onOpenTeamSettings={homeActions.teamSettings}
+                onInviteTeam={homeActions.inviteTeam}
+                onAcceptInvite={homeActions.acceptInvite}
+                onDeclineInvite={homeActions.declineInvite}
+                onInviteToSubgroup={homeActions.inviteToSubgroup}
+                onLeaveSubgroup={homeActions.leaveSubgroup}
+                onStartSplit={homeActions.startSplit}
                 selectedMemberIds={homeSplit}
-                onToggleMember={id => setHomeSplit(current => current ? current.includes(id) ? current.filter(value => value !== id) : [...current, id] : [id])}
-                onLocateMember={id => {
-                  const member = members.find(item => item.userId === id);
-                  if (!member?.coordinates || member.sharingEnabled === false) return;
-                  focusHomePane(null);
-                  mapRef.current?.centerOn(member.coordinates);
-                }}
-                onKickMember={isLeader ? confirmKickMember : undefined}
+                onToggleMember={homeActions.toggleMember}
+                onLocateMember={homeActions.locateMember}
+                onKickMember={isLeader ? homeActions.kickMember : undefined}
                 memberInbox={memberInbox.byMember}
-                onOpenMemberInbox={openMemberInbox}
+                onOpenMemberInbox={homeActions.openMemberInbox}
               />}
           /> : null}
       {d6Enabled && uiVisible && showDenseChrome ? (
