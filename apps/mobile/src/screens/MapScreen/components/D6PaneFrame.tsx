@@ -71,7 +71,7 @@ export function D6PaneFrame({ panel, direction, cornerRadius, style, surface, he
       closedHeight={closed} referenceHeight={layoutHeight}
       grabberHeight={grabberHeight} direction={direction} cornerRadius={cornerRadius}
       contentVisible={body != null}>
-      {visible ? <NativeD6SurfaceView testID="d6-native-surface" pointerEvents="none" style={StyleSheet.absoluteFill}
+      {visible && surface ? <NativeD6SurfaceView testID="d6-native-surface" pointerEvents="none" style={StyleSheet.absoluteFill}
         colors={D6_SURFACE_COLORS.thin.map(processColor)} cornerRadius={cornerRadius}
         borderWidth={StyleSheet.hairlineWidth} borderColor={D6_SURFACE_BORDER_COLOR} solidColor={D6_SURFACE_SOLID_COLOR}
         blurIntensity={48} /> : null}

@@ -7953,7 +7953,7 @@
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "export",
     "name": "D6HomeChrome",
-    "hash": "1086943afcd73d0c2b37f3d82e360f904a447a0a4226960f69012e726a5a4f63"
+    "hash": "c154d7aebb150488a7b0be5e4388ca129df525c872a92d118209d475e85a5b21"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -8157,7 +8157,7 @@
     "file": "src/screens/MapScreen/components/D6PaneFrame.tsx",
     "kind": "export",
     "name": "D6PaneFrame",
-    "hash": "d0f82742462bf905074db30a29f635c07409bc11102d65d6619de094f0217462"
+    "hash": "0bdefe302565cce58842fa2c2955f2cbfaa18172c0eb5bb8df1202dcc573f9f6"
   },
   {
     "file": "src/screens/MapScreen/components/D6PaneInteraction.tsx",
