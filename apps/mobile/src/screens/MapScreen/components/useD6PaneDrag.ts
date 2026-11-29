@@ -159,7 +159,7 @@ export function useD6PaneDrag({
     }
   }, [detents, height, reduceMotion, visible, setPreview]);
 
-  const sync = () => {
+  const sync = useCallback(() => {
     const previous = detents.get();
     const boundsChanged = previous.closed !== closed || full < previous.full;
     detents.set({ closed, half, full });
@@ -181,10 +181,10 @@ export function useD6PaneDrag({
     contentDrag.set({ kind: 'idle' });
     dragging.set(false);
     animateTo(next, 0, { closed, half, full });
-  };
-  const lifecycle = createElement(SyncPaneHeight, {
-    key: `${open}:${closed}:${half}:${full}:${reduceMotion}:${visible}:${enabled}`, sync,
-  });
+  }, [animateTo, closed, contentDrag, detents, dragging, footerDrag, full, grabberDrag, half, headerDrag, interactionEnabled,
+    interactive, open, owner, requested, target]);
+  const syncKey = `${open}:${closed}:${half}:${full}:${reduceMotion}:${visible}:${enabled}`;
+  const lifecycle = useMemo(() => createElement(SyncPaneHeight, { key: syncKey, sync }), [syncKey, sync]);
 
   const snapTo = useCallback((next: Detent, velocity = 0) => {
     if (!interactionEnabled.get()) return;
@@ -366,10 +366,14 @@ export function useD6PaneDrag({
   const footerGesture = useMemo(() => makeChromeGesture(footerDrag), [makeChromeGesture, footerDrag]);
   const gesture = useMemo(() => makeChromeGesture(grabberDrag), [makeChromeGesture, grabberDrag]);
 
-  return { detent, preview, height, animatedStyle, nativeRef, contentDidLayout, gesture, snapTo, lifecycle, onContentHeight,
+  const layoutHeight = nativeD6PaneAvailable ? full : closed;
+  return useMemo(() => ({ detent, preview, height, animatedStyle, nativeRef, contentDidLayout, gesture, snapTo, lifecycle, onContentHeight,
     headerGesture, footerGesture, owner, pressCancelled,
     contentGesture, scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset,
-    layoutHeight: nativeD6PaneAvailable ? full : closed, closed, full };
+    layoutHeight, closed, full }),
+  [detent, preview, height, animatedStyle, nativeRef, contentDidLayout, gesture, snapTo, lifecycle, onContentHeight,
+    headerGesture, footerGesture, owner, pressCancelled, contentGesture, scrollGesture, scrollRef, scrollHandler,
+    scrollContent, scrollViewport, scrollOffset, layoutHeight, closed, full]);
 }
 
 function SyncPaneHeight({ sync }: { sync: () => void }) {

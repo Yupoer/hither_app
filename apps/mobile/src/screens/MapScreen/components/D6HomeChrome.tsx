@@ -1,6 +1,6 @@
 import { HITHER_ACCENT } from '../../../theme/brand';
 import { APP_TEXT_SIZE, APP_TEXT_LINE_HEIGHT } from '../../../theme/typeScale';
-import React, { useCallback, useRef, useState, type ReactNode } from 'react';
+import React, { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Alert,
@@ -638,6 +638,18 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const islandShift = useAnimatedStyle(() => ({
     transform: [{ translateY: islandOffset.get() * (islandClosed + bottom + ISLAND_HIDE_OVERSHOOT) }],
   }));
+  const topStyle = useMemo(() => [styles.top, { width: cardWidth }], [cardWidth]);
+  const topSurface = useMemo(() => itinerarySurfaceShown ? <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} /> : null, [itinerarySurfaceShown]);
+  const { gesture: topGesture, detent: topDetent, snapTo: topSnapTo, pressCancelled: topPressCancelled } = top;
+  const topGrabber = useMemo(() => <Reanimated.View style={itineraryContentFade}>
+    <Grabber gesture={topGesture} detent={topDetent} snapTo={topSnapTo} pressCancelled={topPressCancelled} label={topLabel} testID="home-itinerary-grabber" height={TOP_GRABBER_HEIGHT} />
+  </Reanimated.View>, [itineraryContentFade, topGesture, topDetent, topSnapTo, topPressCancelled, topLabel]);
+  const islandStyle = useMemo(() => [styles.island, { bottom }], [bottom]);
+  const islandLabel = teamOpen ? (zh ? '收合隊伍' : 'Close team') : (zh ? '展開隊伍' : 'Open team');
+  const { gesture: islandGesture, detent: islandDetent, snapTo: islandSnapTo, pressCancelled: islandPressCancelled } = island;
+  const islandGrabber = useMemo(() => <Grabber gesture={islandGesture} detent={islandDetent} snapTo={islandSnapTo}
+    pressCancelled={islandPressCancelled} label={islandLabel} testID="home-team-toggle" height={MAP_ISLAND_GRABBER_HEIGHT} />,
+  [islandGesture, islandDetent, islandSnapTo, islandPressCancelled, islandLabel]);
   return (
     <Reanimated.View pointerEvents={interactive ? 'box-none' : 'none'}
       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
@@ -653,8 +665,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
           pointerEvents={itineraryCollapsed ? 'none' : 'box-none'}
           accessibilityElementsHidden={itineraryCollapsed} importantForAccessibility={itineraryCollapsed ? 'no-hide-descendants' : 'auto'}>
           <D6PaneFrame panel={top} direction={1} cornerRadius={MAP_GATHERING_CORNER_RADIUS} grabberHeight={TOP_GRABBER_HEIGHT}
-            style={[styles.top, { width: cardWidth }]} open={topOpen}
-            surface={itinerarySurfaceShown ? <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} /> : null}
+            style={topStyle} open={topOpen} surface={topSurface}
             header={stop ? <View>
               {stop ? <Reanimated.View style={[styles.particleField, particleTone]} pointerEvents="none">
                 <GatheringCardParticles running={phase === 'going' && !suspended}
@@ -676,9 +687,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
             </View> : undefined}
             body={<Reanimated.View collapsable={false} testID="d6-route-viewport" onLayout={top.contentDidLayout}
               style={[styles.topBody, compact && styles.topBodyCompact, itineraryContentFade]}>{itinerary}</Reanimated.View>}
-            grabber={<Reanimated.View style={itineraryContentFade}>
-              <Grabber gesture={top.gesture} detent={top.detent} snapTo={top.snapTo} pressCancelled={top.pressCancelled} label={topLabel} testID="home-itinerary-grabber" height={TOP_GRABBER_HEIGHT} />
-            </Reanimated.View>}
+            grabber={topGrabber}
           />
         </Reanimated.View>
         {compact ? <Reanimated.View pointerEvents={itineraryCollapsed ? 'auto' : 'none'}
@@ -709,14 +718,11 @@ export function D6HomeChrome(props: HomeChromeProps) {
         accessibilityElementsHidden={islandHidden} importantForAccessibility={islandHidden ? 'no-hide-descendants' : 'auto'}
         style={[StyleSheet.absoluteFill, islandShift]}>
         <D6PaneFrame panel={island} direction={-1} cornerRadius={MAP_ISLAND_CORNER_RADIUS} grabberHeight={MAP_ISLAND_GRABBER_HEIGHT}
-          style={[styles.island, { bottom }]} open={teamOpen}
-          surface={<D6Surface radius={MAP_ISLAND_CORNER_RADIUS} />}
+          style={islandStyle} open={teamOpen} surface={ISLAND_SURFACE}
           body={<View collapsable={false} testID="d6-team-viewport" onLayout={island.contentDidLayout} style={styles.teamBody}>
             {team}
           </View>}
-          grabber={<Grabber gesture={island.gesture} detent={island.detent} snapTo={island.snapTo} pressCancelled={island.pressCancelled}
-            label={teamOpen ? (zh ? '收合隊伍' : 'Close team') : (zh ? '展開隊伍' : 'Open team')}
-            testID="home-team-toggle" height={MAP_ISLAND_GRABBER_HEIGHT} />}
+          grabber={islandGrabber}
           footer={<View style={styles.islandControls} onLayout={({ nativeEvent: { layout: { height } } }) => {
             if (!footer) setIslandControlsHeight(height);
           }}>
@@ -744,6 +750,8 @@ export function D6HomeChrome(props: HomeChromeProps) {
     </Reanimated.View>
   );
 }
+
+const ISLAND_SURFACE = <D6Surface radius={MAP_ISLAND_CORNER_RADIUS} />;
 
 function SyncPane({ pane, value }: { pane: SharedValue<D6Pane | null>; value: D6Pane | null }) {
   useMountEffect(() => { pane.set(value); });

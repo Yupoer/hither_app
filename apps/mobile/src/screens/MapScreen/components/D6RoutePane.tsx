@@ -117,7 +117,8 @@ function createRouteActions() {
   };
 }
 
-export function D6RoutePane({
+/** Memoized: MapScreen renders on every location sample, and the pane only needs to follow its own props. */
+export const D6RoutePane = memo(function D6RoutePane({
   accent, displayFont, destinations, dailyAccommodations, departureDate, tripDays, selectedDay,
   onSelectDay, activeDestinationId, canEdit, canEditDates = canEdit, dayColors, onDayColor,
   suggestions, onSuggestion, onOpenStop, onAdd, onCompleteEarly, onManageArrivals, onImport, onReorder, onDelete, onTripDetails,
@@ -748,7 +749,7 @@ export function D6RoutePane({
       ) : null}
     </View>
   );
-}
+});
 
 function D6DragPreview({ row, presentation, point, color }: {
   row: RouteRow;

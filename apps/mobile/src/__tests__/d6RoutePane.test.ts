@@ -391,14 +391,14 @@ describe('D6 itinerary panel', () => {
       });
     }
     await act(async () => { renderer = mount(React.createElement(EditableRoute)); });
-    const pane = renderer.root.findByType(D6RoutePane);
+    const pane = renderer.root.findByType(D6RoutePane.type);
     const row = renderer.root.findAllByType(D6RouteRow)[0];
     const first = measuredDrag();
     act(() => first.get('start')({ absoluteX: 270, absoluteY: 95 }));
     await act(async () => first.get('end')({ absoluteX: 270, absoluteY: 170 }, true));
     expect(props.onReorder).toHaveBeenCalledTimes(1);
     expect(renderer.root.findAllByType(D6RouteRow).map(row => row.props.row.id)).toEqual(['b', 'a']);
-    expect(renderer.root.findByType(D6RoutePane)).toBe(pane);
+    expect(renderer.root.findByType(D6RoutePane.type)).toBe(pane);
     expect(renderer.root.findAllByType(D6RouteRow)[1]).toBe(row);
 
     for (const day of [1, 2]) {
