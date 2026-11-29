@@ -1,6 +1,6 @@
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Modal,
@@ -30,7 +30,7 @@ import type { ReorderUpdate } from '../itineraryReorder';
 import { D6RouteDates } from './D6RouteDates';
 import { D6RouteDayStrip, type D6DayBounds } from './D6RouteDayStrip';
 import D6RouteMenu, { type D6RouteMenuItem } from './D6RouteMenu';
-import { D6RouteRow, D6RouteRowPreview, D6RowFlash } from './D6RouteRow';
+import { D6RouteRow, D6RouteRowPreview, D6RowFlash, type D6RouteDrag } from './D6RouteRow';
 import { D6PaneScrollView } from './D6PaneScrollView';
 import { D6PaneInteractionContext, D6PaneOverlay } from './D6PaneInteraction';
 import { releaseD6Drag, type D6DragOwner } from './d6DragOwnership';
@@ -82,6 +82,40 @@ type RoutePopupPage = 'menu' | 'dates';
 type RoutePopup = { page: RoutePopupPage; phase: 'open' | 'closing' };
 
 const DATE_POPUP_DETENT = { fraction: 0.72 };
+
+/**
+ * Each row hosts up to three gesture detectors, and RNGH reconfigures every native handler of a detector on each of its
+ * renders. Rows therefore render only when their own data changes, and reach the pane through committed actions.
+ */
+const MemoRouteRow = memo(D6RouteRow);
+
+type RouteActions = {
+  open: (row: RouteRow) => void;
+  select: (row: RouteRow) => void;
+  remove: (row: RouteRow, action: 'delete' | 'pool') => void;
+  startDrag: (row: RouteRow, token: number, point: D6Point, geometry: D6DragGeometry) => void;
+  endDrag: (token: number, point?: D6Point) => void;
+  step: (row: RouteRow, step: -1 | 1) => void;
+  changeDay: (day: number) => void;
+  addDay: () => void;
+};
+
+/** Stable entry points that call the actions of the pane's latest commit, and nothing once the pane is gone. */
+function createRouteActions() {
+  let committed: RouteActions | undefined;
+  return {
+    commit: (next: RouteActions | undefined) => { committed = next; },
+    open: (row: RouteRow) => committed?.open(row),
+    select: (row: RouteRow) => committed?.select(row),
+    remove: (row: RouteRow, action: 'delete' | 'pool') => committed?.remove(row, action),
+    startDrag: (row: RouteRow, token: number, point: D6Point, geometry: D6DragGeometry) =>
+      committed?.startDrag(row, token, point, geometry),
+    endDrag: (token: number, point?: D6Point) => committed?.endDrag(token, point),
+    step: (row: RouteRow, step: -1 | 1) => committed?.step(row, step),
+    changeDay: (day: number) => committed?.changeDay(day),
+    addDay: () => committed?.addDay(),
+  };
+}
 
 export function D6RoutePane({
   accent, displayFont, destinations, dailyAccommodations, departureDate, tripDays, selectedDay,
@@ -423,55 +457,79 @@ export function D6RoutePane({
     }]));
   }, [ordinaryRows, rowRefs, panel?.overlayRef, panel?.viewport, rootRef, stripRef, dayBounds]);
 
-  const renderRouteRow = (row: RouteRow, index: number) => {
+  const [actions] = useState(createRouteActions);
+  const latestActions: RouteActions = {
+    open: openRow,
+    select: (row) => {
+      lightTap();
+      openSwipe.current?.close();
+      setSelection(new Set([row.id]));
+    },
+    remove: (row, action) => { void removeRows([row.id], action); },
+    startDrag: (row, token, point, geometry) => startDrag(row, token, point, geometry, dragScope),
+    endDrag,
+    step: (row, step) => {
+      const index = ordinaryRows.findIndex(item => item.id === row.id);
+      const other = index < 0 ? undefined : ordinaryRows[index + step];
+      if (other?.kind === 'destination' && !other.isLegacyStay) {
+        void move(row, { kind: 'row', id: other.id, edge: step < 0 ? 'above' : 'below', slot: index + step });
+      }
+    },
+    changeDay,
+    addDay: () => { void changeRange(count + 1, outgoing).then((saved) => { if (saved) onSelectDay(count + 1); }); },
+  };
+  const commitActions = (view: View | null) => actions.commit(view ? latestActions : undefined);
+  const rowCallbacks = useMemo(() => new Map(rows.map(row => [row.id, {
+    open: () => actions.open(row),
+    select: () => actions.select(row),
+    pool: () => actions.remove(row, 'pool'),
+    remove: () => actions.remove(row, 'delete'),
+    startDrag: (token: number, point: D6Point, geometry: D6DragGeometry) => actions.startDrag(row, token, point, geometry),
+    step: (step: -1 | 1) => actions.step(row, step),
+  }] as const)), [actions, rows]);
+  const trackSwipe = useCallback((methods: SwipeableMethods) => {
+    if (openSwipe.current && openSwipe.current !== methods) openSwipe.current.close();
+    openSwipe.current = methods;
+  }, []);
+  const rowDrags = useMemo(() => new Map(ordinaryRows.flatMap(row => {
     const geometry = dragGeometries.get(row.id);
-    const canDrag = canEdit && !selectionMode && !busy && row.kind === 'destination' && !row.isLegacyStay;
+    const callbacks = rowCallbacks.get(row.id);
+    if (!geometry || !callbacks) return [];
+    const drag: D6RouteDrag = {
+      owner, point: dragPoint, presentation: dragPresentation, sequence: dragSequence, geometry, landing: dragLanding,
+      onStart: callbacks.startDrag, onEnd: actions.endDrag, onCancel: actions.endDrag, onStep: callbacks.step,
+    };
+    return [[row.id, drag] as const];
+  })), [actions, dragGeometries, dragLanding, dragPoint, dragPresentation, dragSequence, ordinaryRows, owner, rowCallbacks]);
+  const reorderSlots = useMemo(() => ordinaryRows.map((_, index) => ({ index, plan: reorderPlan })), [ordinaryRows, reorderPlan]);
+
+  const renderRouteRow = (row: RouteRow, index: number) => {
+    const callbacks = rowCallbacks.get(row.id);
+    const ordinary = row.kind === 'destination' && !row.isLegacyStay;
+    const canDrag = canEdit && !selectionMode && !busy && ordinary;
     const editable = canEdit && (row.kind === 'destination' || canEditDates);
     const canSwipe = editable && !selectionMode && (!busy || removing.has(row.id));
-    return <D6RouteRow
+    return <MemoRouteRow
       key={row.id}
       row={row}
       color={day.color}
       accent={accent}
       active={!!activeDestinationId && row.destination?.id === activeDestinationId}
-      connectAbove={row.kind === 'destination' && !row.isLegacyStay && index > 0}
-      connectBelow={row.kind === 'destination' && !row.isLegacyStay && index < ordinaryRows.length - 1}
+      connectAbove={ordinary && index > 0}
+      connectBelow={ordinary && index < ordinaryRows.length - 1}
       selected={selectionMode && editable ? selectedIds.includes(row.id) : undefined}
       removing={removing.has(row.id)}
       flash={flashId === row.id || flashed === row.id || (!!row.destination && flashId === row.destination.id)
         || (row.kind === 'accommodation' && flashId === `stay-date:${row.accommodation.stayDate}`)}
       chinese={chinese}
-      onOpen={!selectionMode || editable ? () => openRow(row) : undefined}
-      onSelect={editable && !selectionMode && !busy ? () => {
-        lightTap();
-        openSwipe.current?.close();
-        setSelection(new Set([row.id]));
-      } : undefined}
-      onPool={canSwipe ? () => { void removeRows([row.id], 'pool'); } : undefined}
-      onDelete={canSwipe ? () => { void removeRows([row.id], 'delete'); } : undefined}
-      onSwipe={(methods) => {
-        if (openSwipe.current && openSwipe.current !== methods) openSwipe.current.close();
-        openSwipe.current = methods;
-      }}
+      onOpen={!selectionMode || editable ? callbacks?.open : undefined}
+      onSelect={editable && !selectionMode && !busy ? callbacks?.select : undefined}
+      onPool={canSwipe ? callbacks?.pool : undefined}
+      onDelete={canSwipe ? callbacks?.remove : undefined}
+      onSwipe={trackSwipe}
       measureRef={registerRow}
-      drag={canDrag && geometry ? {
-        owner,
-        point: dragPoint,
-        presentation: dragPresentation,
-        sequence: dragSequence,
-        geometry,
-        landing: dragLanding,
-        onStart: (token, point, geometry) => startDrag(row, token, point, geometry, dragScope),
-        onEnd: endDrag,
-        onCancel: endDrag,
-        onStep: (step) => {
-          const other = ordinaryRows[index + step];
-          if (other?.kind === 'destination' && !other.isLegacyStay) {
-            void move(row, { kind: 'row', id: other.id, edge: step < 0 ? 'above' : 'below', slot: index + step });
-          }
-        },
-      } : undefined}
-      reorder={row.kind === 'destination' && !row.isLegacyStay ? { index, plan: reorderPlan } : undefined}
+      drag={canDrag ? rowDrags.get(row.id) : undefined}
+      reorder={ordinary ? reorderSlots[index] : undefined}
     />;
   };
 
@@ -533,15 +591,15 @@ export function D6RoutePane({
         onCancel={() => setSelection(null)}
         onAction={(action) => { void removeRows(selectedIds, action); }}
       />
-      <View style={styles.strip} onLayout={({ nativeEvent: { layout } }) => panel?.reportContent?.({ leading: layout.height + STRIP_GAP })}>
+      <View ref={commitActions} style={styles.strip}
+        onLayout={({ nativeEvent: { layout } }) => panel?.reportContent?.({ leading: layout.height + STRIP_GAP })}>
         <View style={styles.month} accessibilityElementsHidden>
           <Text style={styles.monthText}>{days[0].date.getMonth() + 1}</Text>
           <Text style={styles.monthText}>{chinese ? '月' : ''}</Text>
         </View>
         <D6RouteDayStrip days={days} day={day} busy={busy} canAddDay={canEditDates && !selectionMode} chinese={chinese}
           accent={accent} displayFont={displayFont} flashedDay={flashedDay} dragTarget={dragTarget} gesture={stripGesture}
-          stripRef={stripRef} dayBounds={dayBounds} onChangeDay={changeDay}
-          onAddDay={() => { void changeRange(count + 1, outgoing).then((saved) => { if (saved) onSelectDay(count + 1); }); }} />
+          stripRef={stripRef} dayBounds={dayBounds} onChangeDay={actions.changeDay} onAddDay={actions.addDay} />
         {selectionMode ? (
           <Pressable
             style={styles.selectAll}

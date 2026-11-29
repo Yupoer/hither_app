@@ -2,7 +2,7 @@ import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaskedView } from '@expo/ui/community/masked-view';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { memo, useCallback, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -45,9 +45,10 @@ const WEEKDAYS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
 const WEEKDAYS_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 /**
- * The swipeable day strip. It owns its scroll state so a swipe re-renders only the chips, never the itinerary rows.
+ * The swipeable day strip. It owns its scroll state so a swipe re-renders only the chips, never the itinerary rows,
+ * and it renders again only when its own props change.
  */
-export function D6RouteDayStrip({
+export const D6RouteDayStrip = memo(function D6RouteDayStrip({
   days, day, busy, canAddDay, chinese, accent, displayFont, flashedDay, dragTarget, gesture, stripRef, dayBounds,
   onChangeDay, onAddDay,
 }: Props) {
@@ -264,7 +265,7 @@ export function D6RouteDayStrip({
       </MaskedView>
     </View>
   );
-}
+});
 
 function D6DropDayHighlight({ day, target, accent }: {
   day: number;

@@ -7,7 +7,6 @@ import { lightTap, selectionTick } from '../utils/haptics';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { D6RoutePane, type D6RoutePaneProps, type D6RouteSelection } from '../screens/MapScreen/components/D6RoutePane';
 import type { Destination } from '../types';
-import * as routeRows from '../screens/MapScreen/components/D6RouteRow';
 import { D6RouteRow } from '../screens/MapScreen/components/D6RouteRow';
 import { D6PaneInteractionContext } from '../screens/MapScreen/components/D6PaneInteraction';
 import { applyReorderUpdates } from '../screens/MapScreen/itineraryReorder';
@@ -25,6 +24,15 @@ jest.mock('react-native', () => ({
   Text: 'Text',
   View: 'View',
 }));
+let mockRouteRowRenders = 0;
+jest.mock('../screens/MapScreen/components/D6RouteRow', () => {
+  const actual = jest.requireActual<typeof import('../screens/MapScreen/components/D6RouteRow')>('../screens/MapScreen/components/D6RouteRow');
+  function D6RouteRow(rowProps: Parameters<typeof actual.D6RouteRow>[0]) {
+    mockRouteRowRenders += 1;
+    return actual.D6RouteRow(rowProps);
+  }
+  return { ...actual, D6RouteRow };
+});
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('expo-linear-gradient', () => ({ LinearGradient: 'LinearGradient' }));
 jest.mock('@expo/ui/community/masked-view', () => ({ MaskedView: 'MaskedView' }));
@@ -647,9 +655,11 @@ describe('D6 itinerary panel', () => {
   });
 
   /** Like MapScreen, each render passes fresh callbacks while the itinerary data keeps its identity. */
-  function Rerendering({ selectedDay = 1, onDelete: remove = onDelete }: { selectedDay?: number; onDelete?: D6RoutePaneProps['onDelete'] }) {
+  function Rerendering({ selectedDay = 1, onDelete: remove = onDelete, onOpenStop = () => undefined }: {
+    selectedDay?: number; onDelete?: D6RoutePaneProps['onDelete']; onOpenStop?: D6RoutePaneProps['onOpenStop'];
+  }) {
     return React.createElement(D6RoutePane, {
-      ...props, tripDays: 4, selectedDay, onDelete: remove, onSelectDay: () => undefined, onOpenStop: () => undefined,
+      ...props, tripDays: 4, selectedDay, onDelete: remove, onSelectDay: () => undefined, onOpenStop: (stop: Destination) => onOpenStop(stop),
       onAdd: () => undefined, onImport: () => undefined, onSuggestion: () => undefined,
     });
   }
@@ -703,18 +713,34 @@ describe('D6 itinerary panel', () => {
   });
 
   it('keeps the itinerary rows still while the date strip scrubs across days', async () => {
-    const rowRenders = jest.spyOn(routeRows, 'D6RouteRow');
     await act(async () => { renderer = mount(React.createElement(Rerendering)); });
     const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
     const at = (x: number) => ({ nativeEvent: { contentOffset: { x }, contentSize: { width: 400 }, layoutMeasurement: { width: 200 } } });
-    rowRenders.mockClear();
+    mockRouteRowRenders = 0;
     act(() => strip().onScrollBeginDrag());
     for (const x of [10, 30, 60, 90, 120]) act(() => strip().onScroll(at(x)));
     expect(selectionTick).toHaveBeenCalledTimes(2);
     const filled = (style: unknown): boolean => Array.isArray(style) ? style.some(filled)
       : !!style && typeof style === 'object' && (style as { backgroundColor?: string }).backgroundColor === 'white';
     expect([1, 2, 3, 4].filter(day => filled(byId(`d6-route-day-${day}`).props.style))).toEqual([3]);
-    expect(rowRenders).not.toHaveBeenCalled();
+    expect(mockRouteRowRenders).toBe(0);
+  });
+
+  it('keeps the rows and day strip still through parent renders and opens and moves rows with the latest callbacks', async () => {
+    const opened = jest.fn();
+    await act(async () => { renderer = mount(React.createElement(Rerendering)); });
+    const chipPress = byId('d6-route-day-1').props.onPress;
+    mockRouteRowRenders = 0;
+    for (let render = 0; render < 3; render++) {
+      await act(async () => { renderer.update(React.createElement(Rerendering, { onOpenStop: opened })); });
+    }
+    expect(mockRouteRowRenders).toBe(0);
+    expect(byId('d6-route-day-1').props.onPress).toBe(chipPress);
+
+    act(() => byId('d6-route-row-a').props.onPress());
+    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+    await act(async () => { byId('d6-route-drag-a').props.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } }); });
+    expect(props.onReorder).toHaveBeenLastCalledWith(expect.arrayContaining([{ id: 'a', day: 1, position: 1 }]));
   });
 
   it('shows members the selected day without mounting edit gestures', async () => {
