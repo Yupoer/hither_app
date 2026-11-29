@@ -271,6 +271,7 @@ import { logEvent, logError } from '../utils/activityLog';
 import { lightTap, mediumTap, selectionTick, alertBuzz } from '../utils/haptics';
 import type {
   Coordinates,
+  DailyAccommodation,
   Destination,
   GatherPointRequestItem,
   MemberLocation,
@@ -299,6 +300,7 @@ if (
 type Props = NativeStackScreenProps<RootStackParamList, 'Map'>;
 
 const EMPTY_DESTINATIONS: Destination[] = [];
+const EMPTY_DAILY_ACCOMMODATIONS: DailyAccommodation[] = [];
 
 type StopDetailDismissal =
   | { kind: 'close' }
@@ -465,7 +467,7 @@ export default function MapScreen({ route, navigation }: Props) {
     highAccuracy,
   });
   const group = state?.group ?? membership?.group ?? null;
-  const serverDailyAccommodations = state?.dailyAccommodations ?? [];
+  const serverDailyAccommodations = state?.dailyAccommodations ?? EMPTY_DAILY_ACCOMMODATIONS;
 
   const mapRef = useRef<GroupMapHandle | null>(null);
   const mapCameraState = useRef<GroupMapCameraState>({});
@@ -4828,7 +4830,7 @@ export default function MapScreen({ route, navigation }: Props) {
               accent={accent}
               displayFont={d6DisplayFont}
               destinations={allScopedDestinations}
-              dailyAccommodations={myScopeId ? [] : dailyAccommodations}
+              dailyAccommodations={myScopeId ? EMPTY_DAILY_ACCOMMODATIONS : dailyAccommodations}
               departureDate={homeDeparture}
               tripDays={homeTripDays}
               selectedDay={homeSelectedDay}
