@@ -3546,6 +3546,24 @@
     "hash": "c41d847dc28cacce13740ce8a5f7fa0a25b1225782b66eb7ef38d5d12f7bef13"
   },
   {
+    "file": "src/components/SectionErrorBoundary.tsx",
+    "kind": "export",
+    "name": "SectionErrorBoundary",
+    "hash": "522b95019788db25acf70b0aac22a4073d1c1162908ee5c2d2478d5e4f99300c"
+  },
+  {
+    "file": "src/components/SectionErrorBoundary.tsx",
+    "kind": "callback",
+    "name": "onRetry",
+    "hash": "ecfb77a7cafa078c8f755440a8a732c17a66f0e0f44c4a703b2c80c76ba93b8b"
+  },
+  {
+    "file": "src/components/SectionErrorBoundary.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "2fe9d2ca0b20808b0564fa09aff524796217969addfbe864b5ba4df85dc90694"
+  },
+  {
     "file": "src/components/SheetHeaderAction.ios.tsx",
     "kind": "export-alias",
     "name": "{ SheetHeaderActionKind }",
@@ -6231,7 +6249,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "e03060360abc6670f9eb49f5e103913ec4aebfe1aed84207b66f50d5e1955ab0"
+    "hash": "18d7ac9aa5667afb249c3ac6e83b4bf2a53217533a55cafaa2a1456357981aa6"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -6777,7 +6795,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onLocationRecovery",
-    "hash": "bbd23d1c914ac17528228bf19e24da5b936c80c0a13eda5070ff449d14f9dfef"
+    "hash": "5c0cdf2bec825f98f6cfaa8190a85d6ff3606422342f35cc3f66e721caf74b9e"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -6789,79 +6807,79 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onEnableSharing",
-    "hash": "b6feaf694aad264ce93931a2ea8cdc397107ba2cf23d6844eee9d54da0c0df16"
+    "hash": "da91d9b284fa05b5604e7b3c7a24eb3848507ab4aee9c5ef17f96b80738a264f"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onTemporarilyLeave",
-    "hash": "de7742338cc0bb890b2cd10520b6355ab6de8432338b8dda1862898c7cca10d4"
+    "hash": "338cb8acb385514cb5bca984fb20663ad74b07ee5c1802bd6095fd30f6963f5a"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onOpenTeamSettings",
-    "hash": "e9f5ba912d60698cc1c97d58307d2b31bffe70fd742c69b19d3ab9799e8e73ca"
+    "hash": "ef276b6de7c2d1f344aa7ca7509a24388f6486fb03a765b7bfc314d475b65ea8"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onInviteTeam",
-    "hash": "9321e867bde3c30e22bd7b9ce634ed3d61d248c39840cb60527537eb9e750525"
+    "hash": "32901fdf6dfb0cabce50c90b46e3615e393721cc709e4f08fb87f94d02c08045"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onAcceptInvite",
-    "hash": "c1e4eb41b31e1449740e8e69ee8da323a4659400a972960342f0a68a44e60d24"
+    "hash": "6860594dfeff2a197da4635b918c40b2cc41a062f00d60bc5e18e2dd1eb68bc6"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onDeclineInvite",
-    "hash": "59bec8214cf30a5a39a034556cd8d47f8b05391e8d49ed1528d64dbdb6417d79"
+    "hash": "1b3c7968fa118eff908ddc420dc1b4aceb93ec6084cda2614fd5f02a542ef658"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onInviteToSubgroup",
-    "hash": "83946fd0907ec0a0263c11fa4c77d4a95fbdddfa2320e321dfed230eadd21b9f"
+    "hash": "b8cc152b0fae885e148edf4fa81e141b2a362a286afc1df961e23fd04ba07da8"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onLeaveSubgroup",
-    "hash": "f21b4facdd3a1ec0e2c2a35fc7a10b31232538deca323c5c95671cfa195f9218"
+    "hash": "7b10a1cdf75df1206f9405a66b3f1312e3f16a838574fb93eadffc5550a22bbb"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onStartSplit",
-    "hash": "a6d40d0a7f728437e9d9d5bcaace40e50feb25cf6e71a6cf003a800df96bd072"
+    "hash": "ff3b3bdcf1bdd2372a909a0a3fbeed3c4fba9bbaa21eb6194f0c0113d36e71f6"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onToggleMember",
-    "hash": "ed6f6279eb50a24b879ff72b747f93b6a276bbfc55a66da2a4a6afde2ab37239"
+    "hash": "18c1583087f4554dd38d98192aeb8767112bc77e0dade96f094ecfa190e8eeed"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onLocateMember",
-    "hash": "b910d7175b06988028967b2077eb2cf8036a0c76e1158a72fc1ca1a0b4f1ad4a"
+    "hash": "e6ff7c03f0da357ac766b93f3e85198a4b4a688bf262162e83a0f54cbdd799d8"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onKickMember",
-    "hash": "6b4aa65831d707c257f57639a4e89c40a1a5b6e89fcadce507782cfb90af3d26"
+    "hash": "cfad2b631301adebc07cd59f2c85c6a96939a8efab372856bbf78e188451887a"
   },
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
     "name": "onOpenMemberInbox",
-    "hash": "177ad22f317ea492096c2f3c34a5fa31051e1e38b45acd6fbdc83703309659e3"
+    "hash": "2ec2156585bac90986cfe249be82fe58e81648993f188fe0fba01b870610a1d6"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -7983,7 +8001,7 @@
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "export",
     "name": "D6HomeChrome",
-    "hash": "58d60726b9a9d29c4ef88c2cc9ade9d8f3c5099e30566bf37cc2d39a68afda2d"
+    "hash": "b5ef2601722151113bba7dbe6a962e55e138790a6e71d074f4cbed969e51a631"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -8102,8 +8120,8 @@
   {
     "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
     "kind": "export",
-    "name": "D6MembersPane",
-    "hash": "3318676a452ee1cf529f000cf72024dfd615b6384b534ea681bb2765cde457a0"
+    "name": "createSelfSampleSource",
+    "hash": "0e57a5a2010e67ebabe2b603e0b3e314ef46e8cf93d782cce6856fbb09521dca"
   },
   {
     "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
@@ -10845,7 +10863,7 @@
     "file": "src/screens/MapScreen/components/useD6PaneDrag.ts",
     "kind": "export",
     "name": "useD6PaneDrag",
-    "hash": "0619f9dceb92710c6e55b9192ec33b05067696d6743e03789471982963014660"
+    "hash": "76ebe3f3ddb0ee632be58c5e2b67f62bb39c094d44d1ee8a88b6f64cf8c9c50c"
   },
   {
     "file": "src/screens/MapScreen/components/useD6PaneDrag.ts",
@@ -11367,7 +11385,7 @@
     "file": "src/screens/MapScreen/hooks/useMemberPresence.ts",
     "kind": "export",
     "name": "useMemberPresence",
-    "hash": "b8825332b33806f27f889d42acfa3eada32fa8c49f2ef63d0fee33064886ec3c"
+    "hash": "cc7def756cdf16da0cbbb39d62cf2377d12b50276b06d29a6ad1cac2dadd1edf"
   },
   {
     "file": "src/screens/MapScreen/hooks/useMemberPresence.ts",
