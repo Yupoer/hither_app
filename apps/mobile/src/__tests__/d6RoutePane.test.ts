@@ -7,6 +7,7 @@ import { lightTap, selectionTick } from '../utils/haptics';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { D6RoutePane, type D6RoutePaneProps, type D6RouteSelection } from '../screens/MapScreen/components/D6RoutePane';
 import type { Destination } from '../types';
+import * as routeRows from '../screens/MapScreen/components/D6RouteRow';
 import { D6RouteRow } from '../screens/MapScreen/components/D6RouteRow';
 import { D6PaneInteractionContext } from '../screens/MapScreen/components/D6PaneInteraction';
 import { applyReorderUpdates } from '../screens/MapScreen/itineraryReorder';
@@ -648,7 +649,7 @@ describe('D6 itinerary panel', () => {
   /** Like MapScreen, each render passes fresh callbacks while the itinerary data keeps its identity. */
   function Rerendering({ selectedDay = 1, onDelete: remove = onDelete }: { selectedDay?: number; onDelete?: D6RoutePaneProps['onDelete'] }) {
     return React.createElement(D6RoutePane, {
-      ...props, selectedDay, onDelete: remove, onSelectDay: () => undefined, onOpenStop: () => undefined,
+      ...props, tripDays: 4, selectedDay, onDelete: remove, onSelectDay: () => undefined, onOpenStop: () => undefined,
       onAdd: () => undefined, onImport: () => undefined, onSuggestion: () => undefined,
     });
   }
@@ -699,6 +700,21 @@ describe('D6 itinerary panel', () => {
     await act(async () => { jest.advanceTimersByTime(220); });
     expect(onDelete).not.toHaveBeenCalled();
     expect(latest).toHaveBeenCalledWith(['a']);
+  });
+
+  it('keeps the itinerary rows still while the date strip scrubs across days', async () => {
+    const rowRenders = jest.spyOn(routeRows, 'D6RouteRow');
+    await act(async () => { renderer = mount(React.createElement(Rerendering)); });
+    const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
+    const at = (x: number) => ({ nativeEvent: { contentOffset: { x }, contentSize: { width: 400 }, layoutMeasurement: { width: 200 } } });
+    rowRenders.mockClear();
+    act(() => strip().onScrollBeginDrag());
+    for (const x of [10, 30, 60, 90, 120]) act(() => strip().onScroll(at(x)));
+    expect(selectionTick).toHaveBeenCalledTimes(2);
+    const filled = (style: unknown): boolean => Array.isArray(style) ? style.some(filled)
+      : !!style && typeof style === 'object' && (style as { backgroundColor?: string }).backgroundColor === 'white';
+    expect([1, 2, 3, 4].filter(day => filled(byId(`d6-route-day-${day}`).props.style))).toEqual([3]);
+    expect(rowRenders).not.toHaveBeenCalled();
   });
 
   it('shows members the selected day without mounting edit gestures', async () => {
