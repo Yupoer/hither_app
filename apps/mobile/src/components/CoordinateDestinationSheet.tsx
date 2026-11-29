@@ -18,6 +18,7 @@ import {
   type CoordinateDestinationInput,
   type CoordinateValidationError,
 } from '../utils/coordinateDestination';
+import { MotionView } from './MotionView';
 
 export type { CoordinateDestinationInput, CoordinateValidationError };
 export { validateCoordinateDestination };
@@ -139,9 +140,11 @@ export default React.memo(function CoordinateDestinationSheet({
       />
 
       {errorMessage ? (
-        <Text style={styles.error} accessibilityLiveRegion="polite">
-          {errorMessage}
-        </Text>
+        <MotionView key={errorMessage} enter="rise">
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {errorMessage}
+          </Text>
+        </MotionView>
       ) : null}
 
       <View style={styles.actions}>

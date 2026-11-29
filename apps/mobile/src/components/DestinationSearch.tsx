@@ -2,7 +2,7 @@ import { APP_TEXT_SIZE, APP_TEXT_LINE_HEIGHT } from '../theme/typeScale';
 import { useForegroundUi } from '../state/foregroundUi';
 import React, { useMemo, useRef, useState } from 'react';
 import { useMountEffect } from '../hooks/useMountEffect';
-import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, View, type ViewProps } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from './AppText';
 import Pressable from './MotionPressable';
 import { maps, type PlaceResult, type MapRegion } from '../native';
@@ -15,6 +15,7 @@ import { classifyOperationError } from '../utils/operationError';
 import { normalizePlaceSearchResults, placeSearchResultKey } from '../utils/normalizePlaceSearchResults';
 import CrookIcon from './CrookIcon';
 import OverlaySheet from './OverlaySheet';
+import { MotionView } from './MotionView';
 
 const DEBOUNCE_MS = 450;
 
@@ -224,6 +225,7 @@ export default React.memo(function DestinationSearch({
           keyExtractor={placeSearchResultKey}
           keyboardShouldPersistTaps="handled"
           style={styles.list}
+          CellRendererComponent={FadeInCell}
           renderItem={({ item }) => (
             <Pressable
               style={({ pressed }) => [
@@ -261,6 +263,10 @@ export default React.memo(function DestinationSearch({
     </>
   );
 });
+
+function FadeInCell({ children, style, onLayout }: ViewProps) {
+  return <MotionView enter="fade" style={style} onLayout={onLayout}>{children}</MotionView>;
+}
 
 // Dark "Liquid Glass" surface to match the map's sheet/overlays (opened from
 // there), independent of the light/dark map theme. Accent still follows theme.

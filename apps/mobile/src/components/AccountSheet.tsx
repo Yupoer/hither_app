@@ -31,6 +31,7 @@ import {
   KEYBOARD_SURFACE_GAP_PT,
   keyboardScrollPaddingBottom,
 } from '../utils/keyboardSurface';
+import { MotionView } from './MotionView';
 
 export function AccountSheetContent({
   visible,
@@ -228,7 +229,7 @@ export function AccountSheetContent({
         <AuthProviderButton provider="email" testID="account-open-email" disabled={upgradeBusy} expanded={homeEmailOpen}
           label={t('entry.continueEmail')} onPress={() => setHomeEmailOpen(previous => !previous)} />
         {homeEmailOpen ? (
-          <>
+          <MotionView enter="rise" exit="fade" style={homeAccountStyles.emailForm}>
             <TextInput style={[styles.accountInput, homeAccountStyles.input]} testID="account-email"
               value={upgradeEmail} onChangeText={setUpgradeEmail} placeholder="you@example.com"
               placeholderTextColor={glass.textTertiary} keyboardAppearance="dark"
@@ -243,9 +244,13 @@ export function AccountSheetContent({
               disabled={!/\S+@\S+\.\S+/.test(upgradeEmail.trim()) || upgradePassword.length < 6 || upgradeBusy}>
               <Text style={homeAccountStyles.lightText}>{t('account.submit')}</Text>
             </Pressable>
-          </>
+          </MotionView>
         ) : null}
-        {upgradeBusy ? <ActivityIndicator color={accent} accessibilityRole="progressbar" /> : null}
+        {upgradeBusy ? (
+          <MotionView enter="fade" exit="fade">
+            <ActivityIndicator color={accent} accessibilityRole="progressbar" />
+          </MotionView>
+        ) : null}
       </View>
     );
   }
@@ -444,7 +449,9 @@ export function AccountSheetContent({
                   textContentType="newPassword"
                 />
                 {accountPasswordConfirm && upgradePassword !== accountPasswordConfirm ? (
-                  <Text style={styles.passwordError}>{t('login.confirmPasswordMismatch')}</Text>
+                  <MotionView enter="rise">
+                    <Text style={styles.passwordError}>{t('login.confirmPasswordMismatch')}</Text>
+                  </MotionView>
                 ) : null}
                 <Pressable
                   style={({ pressed }) => [
@@ -530,7 +537,7 @@ export function AccountSheetContent({
     <Modal
       visible={deleting}
       transparent
-      animationType="none"
+      animationType="fade"
       onRequestClose={() => undefined}
     >
       <View style={styles.deleteLoadingScrim} testID="account-delete-loading" accessibilityRole="progressbar">
@@ -753,4 +760,5 @@ const homeAccountStyles = StyleSheet.create({
   button: { minHeight: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, paddingVertical: 8, backgroundColor: 'rgba(255,255,255,0.12)' },
   lightText: { color: '#fff', fontSize: APP_TEXT_SIZE.body, fontWeight: '700' },
   input: { marginTop: 0 },
+  emailForm: { gap: 14 },
 });

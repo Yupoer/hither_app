@@ -1,5 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import type { ComponentType } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useTheme } from '../state/PreferencesContext';
 import { nextStep, prevStep } from './flow';
 import { writeOnboardingCompleted } from './sync';
 import type { OnboardingAnswers, StepId, StepProps } from './types';
@@ -20,6 +22,7 @@ import C1WhyStep from './steps/C1WhyStep';
 import C2CompanionsStep from './steps/C2CompanionsStep';
 import C3WantedStep from './steps/C3WantedStep';
 import CelebrationStep from './steps/CelebrationStep';
+import { MotionView, SkipInitialEntering } from '../components/MotionView';
 
 /**
  * step id -> component. This is the whole UI surface: to reskin Onboarding,
@@ -46,7 +49,8 @@ const STEP_RENDERERS: Record<StepId, ComponentType<StepProps>> = {
 };
 
 export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
-  const [step, setStep] = useState<StepId>('intro');
+  const { colors } = useTheme();
+  const [{ step, direction }, setPosition] = useState<{ step: StepId; direction: 'forward' | 'back' }>({ step: 'intro', direction: 'forward' });
   const [answers, setAnswers] = useState<OnboardingAnswers>({});
 
   const finish = useCallback((finalAnswers: OnboardingAnswers) => {
@@ -66,13 +70,13 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
       }
       logEvent('onboarding_step', { from: step, to: next });
       selectionTick();
-      setStep(next);
+      setPosition({ step: next, direction: 'forward' });
     },
     [answers, step, finish],
   );
 
   const handleBack = useCallback(() => {
-    setStep((s) => prevStep(s, answers));
+    setPosition((current) => ({ step: prevStep(current.step, answers), direction: 'back' }));
   }, [answers]);
 
   const handleSkip = useCallback(() => {
@@ -83,6 +87,19 @@ export default function OnboardingScreen({ onDone }: { onDone: () => void }) {
 
   const Step = STEP_RENDERERS[step];
   return (
-    <Step answers={answers} onAnswer={handleAnswer} onSkip={handleSkip} onBack={handleBack} />
+    <View style={[styles.stage, { backgroundColor: colors.background }]}>
+      <SkipInitialEntering>
+        <MotionView
+          key={step}
+          enter={direction}
+          exit="fade"
+          style={StyleSheet.absoluteFill}
+        >
+          <Step answers={answers} onAnswer={handleAnswer} onSkip={handleSkip} onBack={handleBack} />
+        </MotionView>
+      </SkipInitialEntering>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({ stage: { flex: 1 } });

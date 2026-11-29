@@ -18,6 +18,7 @@ import {
 import { kmlImportErrorI18nKey } from '../utils/kmlBatch';
 import { FREE_LIMITS, remainingDestinationSlots } from '../entitlements';
 import { diagnostics } from '../state/diagnostics';
+import { MotionFill, MotionView } from './MotionView';
 
 type Step =
   | { kind: 'intro' }
@@ -174,7 +175,8 @@ export default React.memo(function KmlImportSheet({
       stageTwoRatio={0.88}
       wrapContentInScrollView={false}
     >
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+        <MotionView key={step.kind} enter="fade" style={styles.body}>
         {step.kind === 'intro' && (
           <>
             <Text style={styles.stepText}>1. {t('kml.step1')}</Text>
@@ -254,18 +256,14 @@ export default React.memo(function KmlImportSheet({
           <>
             <Text style={styles.stepText}>{t('kml.importing', { done: step.done, total: step.total })}</Text>
             <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { backgroundColor: accent, width: `${(step.done / step.total) * 100}%` },
-                ]}
-              />
+              <MotionFill fraction={step.done / step.total} style={[styles.progressFill, { backgroundColor: accent }]} />
             </View>
             <ActivityIndicator accessibilityRole="progressbar" color={accent} />
           </>
         )}
 
         {step.kind === 'done' && <Text style={styles.stepText}>{t('kml.done')}</Text>}
+        </MotionView>
       </ScrollView>
     </SettingsChildSheet>
   );

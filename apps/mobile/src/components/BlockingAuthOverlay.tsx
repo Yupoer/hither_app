@@ -1,6 +1,7 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import WaveLoading from './WaveLoading';
+import { MotionView } from './MotionView';
 
 export default function BlockingAuthOverlay({
   visible,
@@ -11,7 +12,9 @@ export default function BlockingAuthOverlay({
 }) {
   if (!visible) return null;
   return (
-    <View
+    <MotionView
+      enter="fade"
+      exit="fade"
       style={styles.scrim}
       pointerEvents="auto"
       accessibilityRole="progressbar"
@@ -21,7 +24,7 @@ export default function BlockingAuthOverlay({
       testID="auth-blocking-overlay"
     >
       <WaveLoading size="large" color={color} allowInactive />
-    </View>
+    </MotionView>
   );
 }
 
