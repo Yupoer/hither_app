@@ -6231,7 +6231,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "a58346952c84865bb9f7f78dce720c436d2bc237b7aae0b7d730f333139b3f95"
+    "hash": "e03060360abc6670f9eb49f5e103913ec4aebfe1aed84207b66f50d5e1955ab0"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -7983,7 +7983,7 @@
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "export",
     "name": "D6HomeChrome",
-    "hash": "4cb83b0154aefb458e7ac3bd5d98d3c42dd1d3e9d58ed12d0aff2fabe156ed40"
+    "hash": "58d60726b9a9d29c4ef88c2cc9ade9d8f3c5099e30566bf37cc2d39a68afda2d"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -8103,7 +8103,7 @@
     "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
     "kind": "export",
     "name": "D6MembersPane",
-    "hash": "e96cb621e5f84bc4a92e88ef0206936ee9083ee9a1d1ce419c3c91f16a544f26"
+    "hash": "3318676a452ee1cf529f000cf72024dfd615b6384b534ea681bb2765cde457a0"
   },
   {
     "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
@@ -8961,7 +8961,7 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "export",
     "name": "D6AddPlace",
-    "hash": "839aecad206e08bcec9b5701704b9b047d4b68e058bfe4c6f2d46f5b70d4b6c9"
+    "hash": "8fcdfdeb10dbb47cbd9cfd1dc871e2a72d11e390f22b4dffb93a7126550058ba"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -9213,7 +9213,7 @@
     "file": "src/screens/MapScreen/components/HomeSettings.tsx",
     "kind": "export",
     "name": "HomeSettings",
-    "hash": "0640bc5883c801af9c6f428db2160207f97a6821d89025791f41c330ec986f4e"
+    "hash": "3c6f009f9b0a24f2cecc0aab00a4ca45d19010e756ac880c75af036e00e4e107"
   },
   {
     "file": "src/screens/MapScreen/components/HomeSettings.tsx",
@@ -9753,7 +9753,7 @@
     "file": "src/screens/MapScreen/components/MemberInboxBadge.tsx",
     "kind": "export",
     "name": "MemberInboxBadge",
-    "hash": "f528426db57280276620c968191d12c8dcabb3dbcceed3d86c97ed4930efe788"
+    "hash": "9c4769d06ccdf09fd8b68331a50e4ab9d31bfac4264807104e3d3166df2740ca"
   },
   {
     "file": "src/screens/MapScreen/components/MemberInboxSheet.tsx",
@@ -13618,6 +13618,12 @@
     "kind": "export",
     "name": "MOTION_MS",
     "hash": "c1dcebeda29f26b22eeeacfabe4f724ea174c49c49b4e88cf02adda054cefc6f"
+  },
+  {
+    "file": "src/theme/motion.ts",
+    "kind": "export",
+    "name": "motionPopIn",
+    "hash": "586e8b0dece1d7e1bd56acedf21662b1ceafe5d0edd5fa72ee84873a5a6d6116"
   },
   {
     "file": "src/theme/motion.ts",

@@ -1,5 +1,6 @@
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import WaveLoading from '../../../components/WaveLoading';
+import { MotionView } from '../../../components/MotionView';
 import React, { useCallback, useRef, useState } from 'react';
 import { Alert, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import Pressable from '../../../components/MotionPressable';
@@ -144,9 +145,9 @@ export default function HomeSettings({
   const openRegistration = () => go('account');
   const surface = <D6Surface radius={MAP_SHEET_CORNER_RADIUS} thick />;
   const teamsOverlay = (page: SettingsPage | null) => visible && page === 'teams' && teamsLoading ? (
-    <View testID="settings-teams-loading-overlay" pointerEvents="none" style={styles.teamsLoadingOverlay}>
+    <MotionView enter="fade" exit="fade" testID="settings-teams-loading-overlay" pointerEvents="none" style={styles.teamsLoadingOverlay}>
       <WaveLoading size="large" color={colors.accent} />
-    </View>
+    </MotionView>
   ) : null;
 
   const renderPage = (page: SettingsPage) => (

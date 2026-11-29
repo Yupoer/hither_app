@@ -34,6 +34,7 @@ import { useGatheringCompletion } from './MapScreen/hooks/useGatheringCompletion
 import { reconcileRouteOnOpen } from '../utils/routeOpenSync';
 import { foregroundLocationConfiguration, isForegroundLocationState, locationStaleAfterMs } from '../utils/locationPolicy';
 import WaveLoading from '../components/WaveLoading';
+import { MotionView } from '../components/MotionView';
 import { useMountEffect } from '../hooks/useMountEffect';
 import { useForegroundReconcile } from '../state/useForegroundReconcile';
 import { refreshTeamLocations } from '../utils/refreshTeamLocations';
@@ -4616,7 +4617,7 @@ export default function MapScreen({ route, navigation }: Props) {
         <View style={styles.flex}>
           <View style={styles.loading}>
             <Text style={styles.loadingText}>{loadError?.kind === 'offline_transport' ? t('coreData.emptySnapshot') : loadError?.kind === 'unknown' ? t('coreData.loadFailed') : groupStateError ?? t('coreData.loadFailed')}</Text>
-            {refreshing ? <ActivityIndicator accessibilityRole="progressbar" color={accent} /> : null}
+            {refreshing ? <MotionView enter="fade"><ActivityIndicator accessibilityRole="progressbar" color={accent} /></MotionView> : null}
             <Pressable
               disabled={refreshing}
               accessibilityState={{ disabled: refreshing, busy: refreshing }}
@@ -4646,7 +4647,7 @@ export default function MapScreen({ route, navigation }: Props) {
     return <>{screenLifecycle}{(
       <View style={styles.loading}>
         <Text style={styles.loadingText}>{loadError?.kind === 'offline_transport' ? t('coreData.emptySnapshot') : loadError?.kind === 'unknown' ? t('coreData.loadFailed') : groupStateError ?? t('coreData.loadFailed')}</Text>
-        {refreshing ? <ActivityIndicator accessibilityRole="progressbar" color={accent} /> : null}
+        {refreshing ? <MotionView enter="fade"><ActivityIndicator accessibilityRole="progressbar" color={accent} /></MotionView> : null}
         <Pressable
           disabled={refreshing}
           accessibilityState={{ disabled: refreshing, busy: refreshing }}
@@ -4751,11 +4752,13 @@ export default function MapScreen({ route, navigation }: Props) {
   return <>{screenLifecycle}{(
     <>
     <View ref={commitHomeActions} style={styles.flex}>
-      {sharingEnabled && (sourceHealthKind === 'interrupted' || sourceHealthKind === 'permissionDenied') && (
-        <View accessibilityRole="alert" style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#6b3a20' }}>
-          <Text style={{ color: '#fff' }}>{t(sourceHealthKind === 'permissionDenied' ? 'map.locationPermissionDenied' : 'map.locationInterrupted')}</Text>
-        </View>
-      )}
+      <View collapsable={false}>
+        {sharingEnabled && (sourceHealthKind === 'interrupted' || sourceHealthKind === 'permissionDenied') && (
+          <MotionView enter="drop" exit="fade" accessibilityRole="alert" style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#6b3a20' }}>
+            <Text style={{ color: '#fff' }}>{t(sourceHealthKind === 'permissionDenied' ? 'map.locationPermissionDenied' : 'map.locationInterrupted')}</Text>
+          </MotionView>
+        )}
+      </View>
       {/* Passive mode unmounts the map to free GPU/native tiles; switch-back remounts. */}
       {!inPassiveMode ? (
         <GroupMap
@@ -5530,14 +5533,16 @@ export default function MapScreen({ route, navigation }: Props) {
         </View>
       ) : null}
       {purchaseUnlocking ? (
-        <View
+        <MotionView
+          enter="fade"
+          exit="fade"
           style={[styles.loading, StyleSheet.absoluteFill, { zIndex: 200 }]}
           pointerEvents="auto"
           testID="purchase-unlock-loading"
         >
           <WaveLoading color={accent} size="large" />
           <Text style={styles.loadingText}>{t('map.loading')}</Text>
-        </View>
+        </MotionView>
       ) : null}
 
       {homeAdd || (overlay === 'route' && d6Enabled) ? null : kmlSheet}
