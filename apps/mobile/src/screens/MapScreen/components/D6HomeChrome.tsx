@@ -46,6 +46,7 @@ import { d6MeetingDisplay, d6TravelTime } from '../d6GatheringHeader';
 import { glass } from '../../../glass';
 import { lightTap } from '../../../utils/haptics';
 import { cancelledD6Touch, d6ActivationKind, type D6DragOwner } from './d6DragOwnership';
+import SectionErrorBoundary from '../../../components/SectionErrorBoundary';
 export { d6MeetingDisplay } from '../d6GatheringHeader';
 
 export { HITHER_ACCENT as D6_ACCENT } from '../../../theme/brand';
@@ -687,7 +688,9 @@ export function D6HomeChrome(props: HomeChromeProps) {
               </MotionPressable>
             </View> : undefined}
             body={<Reanimated.View collapsable={false} testID="d6-route-viewport" onLayout={top.contentDidLayout}
-              style={[styles.topBody, compact && styles.topBodyCompact, itineraryContentFade]}>{itinerary}</Reanimated.View>}
+              style={[styles.topBody, compact && styles.topBodyCompact, itineraryContentFade]}>
+              <SectionErrorBoundary source="d6_itinerary_pane">{itinerary}</SectionErrorBoundary>
+            </Reanimated.View>}
             grabber={topGrabber}
           />
         </Reanimated.View>
@@ -721,7 +724,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
         <D6PaneFrame panel={island} direction={-1} cornerRadius={MAP_ISLAND_CORNER_RADIUS} grabberHeight={MAP_ISLAND_GRABBER_HEIGHT}
           style={islandStyle} open={teamOpen} surface={ISLAND_SURFACE}
           body={<View collapsable={false} testID="d6-team-viewport" onLayout={island.contentDidLayout} style={styles.teamBody}>
-            {team}
+            <SectionErrorBoundary source="d6_team_pane">{team}</SectionErrorBoundary>
           </View>}
           grabber={islandGrabber}
           footer={<View style={styles.islandControls} onLayout={({ nativeEvent: { layout: { height } } }) => {

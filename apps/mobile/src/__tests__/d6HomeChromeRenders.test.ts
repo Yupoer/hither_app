@@ -139,6 +139,7 @@ jest.mock('../native/d6Pane', () => ({
 jest.mock('../native/journeyHoldHaptics', () => ({ startJourneyHoldHaptics: () => () => undefined }));
 jest.mock('../utils/haptics', () => ({ lightTap: jest.fn(), selectionTick: jest.fn() }));
 jest.mock('../i18n', () => ({ useTranslation: () => ({ language: 'en', t: (key: string) => key }) }));
+jest.mock('../utils/activityLog', () => ({ logError: jest.fn(), logEvent: jest.fn() }));
 
 // eslint-disable-next-line import/first
 import { D6HomeChrome } from '../screens/MapScreen/components/D6HomeChrome';
@@ -158,6 +159,7 @@ const resolveFalse = () => Promise.resolve(false);
 const resolveTrue = () => Promise.resolve(true);
 const celebration = { value: 0, get: () => 0, set() {} } as never;
 let advance: (update: (value: number) => number) => void = () => undefined;
+let teamBody: (sample: number) => React.ReactElement = sample => React.createElement('View', { testID: 'team-body', sample });
 
 /** Stands in for MapScreen: a new chrome and pane element on every location sample, with stable callbacks and data. */
 function Screen() {
@@ -175,7 +177,7 @@ function Screen() {
       activeDestinationId: STOPS[0].id, onSuggestion: noop, onOpenStop: noop, onAdd: noop, onImport: noop,
       onReorder: resolveTrue, onDelete: resolveTrue, onTripDetails: resolveTrue, onAccommodation: resolveTrue,
     }),
-    team: React.createElement('View', { testID: 'team-body', sample }),
+    team: teamBody(sample),
   });
 }
 
@@ -208,5 +210,25 @@ describe('D6HomeChrome render cost', () => {
     expect(renderer.root.findAll(node => (node.type as unknown) === 'Text').map(text)).toContain('1.1 km');
     expect(renderer.root.findByProps({ testID: 'team-body' }).props.sample).toBe(10);
     expect(mockRenders).toEqual({ detector: 0, journeyButton: 0 });
+  });
+
+  it('keeps the chrome and itinerary mounted when the team pane body throws while rendering', async () => {
+    act(() => renderer.unmount());
+    function BrokenTeam(): React.ReactElement {
+      throw new TypeError("Cannot read properties of undefined (reading 'userId')");
+    }
+    teamBody = () => React.createElement(BrokenTeam);
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await act(async () => {
+        renderer = create(React.createElement(Screen), {
+          createNodeMock: () => ({ scrollTo: noop, measureInWindow: (deliver: (...values: number[]) => void) => deliver(0, 0, 46, 62) }),
+        });
+      });
+      expect(renderer.root.findAll(node => node.props.testID === 'section-error-d6_team_pane')).not.toHaveLength(0);
+      expect(renderer.root.findAll(node => node.props.testID === 'd6-route-viewport')).not.toHaveLength(0);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });
