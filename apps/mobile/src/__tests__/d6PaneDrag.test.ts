@@ -262,6 +262,22 @@ it('leaves pane height and scroll offset unchanged while reorder owns the touch'
   expect(onDragBegin).not.toHaveBeenCalled();
 });
 
+it('pins the list once while reorder owns the touch even when the pinned offset is out of reach', () => {
+  render({ open: true });
+  act(() => scrollContent(90));
+  panel().owner.set('reorder');
+  // Like React Native, a non-animated scrollTo clamps and re-dispatches onScroll synchronously into the handler.
+  mockScrollTo.mockImplementation((_ref: unknown, _x: number, y: number) => scrollContent(Math.min(y, 60)));
+  try {
+    expect(() => act(() => scrollContent(40))).not.toThrow();
+    expect(mockScrollTo).toHaveBeenCalledTimes(1);
+    expect(mockScrollTo).toHaveBeenCalledWith(expect.any(Function), 0, 90, false);
+    expect(panel().scrollOffset.get()).toBe(90);
+  } finally {
+    mockScrollTo.mockImplementation(() => {});
+  }
+});
+
 it('keeps the content layout fixed through a settled half detent and a regrab', () => {
   render();
   act(() => panel().snapTo('half'));

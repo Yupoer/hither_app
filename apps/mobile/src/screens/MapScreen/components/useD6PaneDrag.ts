@@ -111,15 +111,28 @@ export function useD6PaneDrag({
   const scrollViewport = useSharedValue(0);
   const contentDrag = useSharedValue<ContentDrag>({ kind: 'idle' });
   const scrollGesture = useMemo(() => Gesture.Native().disallowInterruption(false), []);
+  const pinning = useSharedValue(false);
+  // A non-animated scrollTo clamps to the reachable range and re-dispatches onScroll synchronously into this
+  // handler, so an out-of-reach pin would recurse until the UI runtime's stack overflows; pin once per event.
+  const pinScroll = (offset: number) => {
+    'worklet';
+    if (pinning.get()) return;
+    pinning.set(true);
+    try {
+      scrollTo(scrollRef, 0, offset, false);
+    } finally {
+      pinning.set(false);
+    }
+  };
   const scrollHandler = useAnimatedScrollHandler(event => {
     scrollContent.set(event.contentSize.height);
     scrollViewport.set(event.layoutMeasurement.height);
     const content = contentDrag.get();
     if (owner.get() === 'reorder') {
-      scrollTo(scrollRef, 0, scrollOffset.get(), false);
+      pinScroll(scrollOffset.get());
     } else if (content.kind === 'controlled') {
       if (Math.abs(event.contentOffset.y - content.offset) > 0.5) {
-        scrollTo(scrollRef, 0, content.offset, false);
+        pinScroll(content.offset);
       }
     } else {
       scrollOffset.set(event.contentOffset.y);
