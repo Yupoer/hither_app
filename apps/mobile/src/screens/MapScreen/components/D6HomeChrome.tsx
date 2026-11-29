@@ -499,6 +499,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const [teamContent, setTeamContent] = useState<PaneContent>({ leading: 0, content: null });
   const [controlsHeight, setControlsHeight] = useState(0);
   const [controlsCovered, setControlsCovered] = useState(false);
+  const [itinerarySurfaceShown, setItinerarySurfaceShown] = useState(Boolean(stop));
   const compact = !stop;
   const topOpen = pane === 'itinerary';
   const teamOpen = pane === 'team';
@@ -592,14 +593,21 @@ export function D6HomeChrome(props: HomeChromeProps) {
     : 1);
   const buttonScale = ITINERARY_BUTTON_SIZE / cardWidth;
   const itineraryMorph = useAnimatedStyle(() => {
-    if (!compact) return { width: cardWidth, height: topHeight.get(), opacity: 1, transform: [{ scale: 1 }] };
+    if (!compact) return { width: cardWidth, height: topHeight.get(), transform: [{ scale: 1 }] };
     const progress = cardShape.get();
     return {
       width: cardWidth,
       height: Math.max(topHeight.get(), itineraryOpenHeight),
-      opacity: Math.min(1, Math.max(0, (progress - COMPACT_FADE_START) / COMPACT_FADE_SPAN)),
       transform: [{ scale: buttonScale + (1 - buttonScale) * progress }],
     };
+  });
+  // iOS 26 glass mounted under an ancestor whose opacity animates up from 0 stays see-through after the fade ends.
+  // Only the content fades; the glass surface stays opaque and is unmounted while the card is folded into the button.
+  const itineraryContentFade = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.max(0, (cardShape.get() - COMPACT_FADE_START) / COMPACT_FADE_SPAN)),
+  }));
+  useAnimatedReaction(() => cardShape.get() > 0, (shown, previous) => {
+    if (shown !== previous) runOnJS(setItinerarySurfaceShown)(shown);
   });
   const itineraryButtonMorph = useAnimatedStyle(() => ({
     opacity: 1 - Math.min(1, Math.max(0, cardShape.get() / (COMPACT_FADE_START + COMPACT_FADE_SPAN))),
@@ -640,7 +648,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
           accessibilityElementsHidden={itineraryCollapsed} importantForAccessibility={itineraryCollapsed ? 'no-hide-descendants' : 'auto'}>
           <D6PaneFrame panel={top} direction={1} cornerRadius={MAP_GATHERING_CORNER_RADIUS} grabberHeight={TOP_GRABBER_HEIGHT}
             style={[styles.top, { width: cardWidth }]} open={topOpen}
-            surface={<D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />}
+            surface={itinerarySurfaceShown ? <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} /> : null}
             header={stop ? <View>
               {stop ? <Reanimated.View style={[styles.particleField, particleTone]} pointerEvents="none">
                 <GatheringCardParticles running={phase === 'going' && !suspended}
@@ -660,9 +668,11 @@ export function D6HomeChrome(props: HomeChromeProps) {
                   displayFont={props.displayFont} marqueeEnabled={props.marqueeEnabled} marqueeSpeed={props.marqueeSpeed} zh={zh} />
               </MotionPressable>
             </View> : undefined}
-            body={<View collapsable={false} testID="d6-route-viewport" onLayout={top.contentDidLayout}
-              style={[styles.topBody, compact && styles.topBodyCompact]}>{itinerary}</View>}
-            grabber={<Grabber gesture={top.gesture} detent={top.detent} snapTo={top.snapTo} pressCancelled={top.pressCancelled} label={topLabel} testID="home-itinerary-grabber" height={TOP_GRABBER_HEIGHT} />}
+            body={<Reanimated.View collapsable={false} testID="d6-route-viewport" onLayout={top.contentDidLayout}
+              style={[styles.topBody, compact && styles.topBodyCompact, itineraryContentFade]}>{itinerary}</Reanimated.View>}
+            grabber={<Reanimated.View style={itineraryContentFade}>
+              <Grabber gesture={top.gesture} detent={top.detent} snapTo={top.snapTo} pressCancelled={top.pressCancelled} label={topLabel} testID="home-itinerary-grabber" height={TOP_GRABBER_HEIGHT} />
+            </Reanimated.View>}
           />
         </Reanimated.View>
         {compact ? <Reanimated.View pointerEvents={itineraryCollapsed ? 'auto' : 'none'}
