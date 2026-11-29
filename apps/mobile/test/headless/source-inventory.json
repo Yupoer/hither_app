@@ -1587,7 +1587,7 @@
     "file": "src/components/AccountSheet.tsx",
     "kind": "export",
     "name": "AccountSheetContent",
-    "hash": "c37ff388dbcdcef6f3819d53db5ce41f280d289ac193127147e83073163d230c"
+    "hash": "5f225585ee715a3703f85d7202c166c76a64ead2b22d821b790cd5c0ec05756e"
   },
   {
     "file": "src/components/AccountSheet.tsx",
@@ -1881,7 +1881,7 @@
     "file": "src/components/BlockingAuthOverlay.tsx",
     "kind": "export",
     "name": "BlockingAuthOverlay",
-    "hash": "6d8b793a07cd175eb9d3796e610147dcf54e12c23fead777e96872712b2847e7"
+    "hash": "0267b1e8d6c2eef97ccd53d43b5063c9b23171e0dfa877d525d05ae9ea6557bf"
   },
   {
     "file": "src/components/BottomSheet.tsx",
@@ -2538,10 +2538,22 @@
     "hash": "be1abd3de252e64a9f00e7b87f10a8b102eb63edec864ce6003858b4795bb2db"
   },
   {
+    "file": "src/components/DestinationSearch.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "5030a203f592a2582e0559d02155957321638d0272d72eb7226e06b667e03960"
+  },
+  {
+    "file": "src/components/DestinationSearch.tsx",
+    "kind": "callback",
+    "name": "onFocusCapture",
+    "hash": "f5507629aae80dfdae39ec4ad9544bba5f0ea0cbf00f54e7b999f9d429bdb6f3"
+  },
+  {
     "file": "src/components/FeedbackSheet.tsx",
     "kind": "export",
     "name": "FeedbackSheet",
-    "hash": "78351af078314157da98afc2a284120be8f21964f5b384ef5a25b1e9dbeb43c4"
+    "hash": "7d9d6d0e2cffc2ee24eadfd066ac53dd3a004bc12180810b5c1a6e19f826b9fa"
   },
   {
     "file": "src/components/FeedbackSheet.tsx",
@@ -2962,6 +2974,30 @@
     "kind": "callback",
     "name": "onPressOut",
     "hash": "17308a03ccfa8bad59dc6eaf65584ea2226f4302c5798cbcf8cbd42052f6de3c"
+  },
+  {
+    "file": "src/components/MotionView.tsx",
+    "kind": "export",
+    "name": "MotionView",
+    "hash": "308f6a252f5b43690a122f27fc68ecfc4da83e47bfd81bb15fee309c770b6890"
+  },
+  {
+    "file": "src/components/MotionView.tsx",
+    "kind": "export",
+    "name": "SkipInitialEntering",
+    "hash": "c8734ada9298967ff6ccb720f5cee4fc0ddf022351aed9a6cec6e4b502aafbc7"
+  },
+  {
+    "file": "src/components/MotionView.tsx",
+    "kind": "export",
+    "name": "AllowInitialEntering",
+    "hash": "a808d2fa7a253544a295883e73e1cd36d03c91c08ddf4862ae02d35e8cc2a5f0"
+  },
+  {
+    "file": "src/components/MotionView.tsx",
+    "kind": "export",
+    "name": "MotionFill",
+    "hash": "d639aef162cbe4246358335d0af3e89e7e788f261881cd3918d42f411c569ef9"
   },
   {
     "file": "src/components/NativeGlassButton.ios.tsx",
@@ -5355,7 +5391,7 @@
     "file": "src/onboarding/OnboardingScreen.tsx",
     "kind": "export",
     "name": "OnboardingScreen",
-    "hash": "5d2f66feb76ec97be55ddaf7d20fe8c57e6ac8b0fdbe09e5c8f497241394b8ff"
+    "hash": "d6c0ebfe2cba12dba73632db78f3a9edaadb36e3bd71407840f2d0e4b83f2709"
   },
   {
     "file": "src/onboarding/OnboardingScreen.tsx",
@@ -5991,7 +6027,7 @@
     "file": "src/screens/AuthScreen.tsx",
     "kind": "export",
     "name": "AuthScreen",
-    "hash": "4faef7206bf6b2065e0c19cbfdc6b30d5a591f10f26a5fb585a14bc769110e6f"
+    "hash": "e2e2b1809413e8cc91b5748bbebebbb1ba8422a27a71f557a39755bd067f2735"
   },
   {
     "file": "src/screens/AuthScreen.tsx",
@@ -6069,7 +6105,7 @@
     "file": "src/screens/LoginScreen.tsx",
     "kind": "export",
     "name": "LoginScreen",
-    "hash": "f2686a49f5b1a8cc805374478aac8295a0d9894c554b6c345edc852790ab55cd"
+    "hash": "9871e27e94f44319b0879a76eeeb3b57dad05d80d90517289502feb40014fc1c"
   },
   {
     "file": "src/screens/LoginScreen.tsx",
@@ -11499,7 +11535,7 @@
     "file": "src/screens/MyTeamsScreen.tsx",
     "kind": "export",
     "name": "TeamEntryScreen",
-    "hash": "4565262ea27ee3eb3ea882461cfb80599919519b83ad4349d3647f73be545633"
+    "hash": "7cf35419a9f134055d527374e808a993d59ea1c732497c877b619572681e858a"
   },
   {
     "file": "src/screens/MyTeamsScreen.tsx",
@@ -11607,7 +11643,7 @@
     "file": "src/screens/PasswordRecoveryScreen.tsx",
     "kind": "export",
     "name": "PasswordRecoveryScreen",
-    "hash": "668213e98ec8381c738b3f42c16a73f7ffa4c845a65c521185a81e34e00619b0"
+    "hash": "cbcef5c1084722168650c95e3e050ea229a02328b11ba2241bd5724e02d40ca7"
   },
   {
     "file": "src/screens/PasswordRecoveryScreen.tsx",
@@ -13570,6 +13606,18 @@
     "kind": "export",
     "name": "radius",
     "hash": "56e07b1b13d884d177d861b18baa0ebbd931461b477145a954d40a5f3a566bc9"
+  },
+  {
+    "file": "src/theme/motion.ts",
+    "kind": "export",
+    "name": "MOTION_MS",
+    "hash": "c1dcebeda29f26b22eeeacfabe4f724ea174c49c49b4e88cf02adda054cefc6f"
+  },
+  {
+    "file": "src/theme/motion.ts",
+    "kind": "export",
+    "name": "motionTiming",
+    "hash": "c122fde111aff2aa47148927318f00bc7e270ea2741352f32e63210a8fd1d629"
   },
   {
     "file": "src/theme/typeScale.ts",

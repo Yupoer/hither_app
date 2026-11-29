@@ -12,6 +12,7 @@ import { glass, accentMix } from '../glass';
 import { submitFeedback } from '../api/feedback';
 import { logEvent, logError } from '../utils/activityLog';
 import { runUiAction } from '../utils/uiAction';
+import { MotionView } from './MotionView';
 
 type Status = 'form' | 'sending' | 'sent' | 'error';
 
@@ -162,8 +163,12 @@ export default function FeedbackSheet({
           textAlignVertical="top"
         />
 
-        {status === 'error' && <Text style={styles.error}>{t('feedback.failed')}</Text>}
-        {status === 'sent' && <Text style={styles.success}>{t('feedback.sent')}</Text>}
+        {status === 'error' ? (
+          <MotionView enter="rise"><Text style={styles.error}>{t('feedback.failed')}</Text></MotionView>
+        ) : null}
+        {status === 'sent' ? (
+          <MotionView enter="rise"><Text style={styles.success}>{t('feedback.sent')}</Text></MotionView>
+        ) : null}
 
         <Pressable
           style={[
