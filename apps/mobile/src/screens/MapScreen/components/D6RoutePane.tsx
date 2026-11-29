@@ -1,8 +1,6 @@
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { MaskedView } from '@expo/ui/community/masked-view';
-import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Modal,
@@ -10,14 +8,11 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  type GestureResponderEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from 'react-native';
 import { AppText as Text } from '../../../components/AppText';
 import Pressable from '../../../components/MotionPressable';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue, type AnimatedRef, type DerivedValue, type SharedValue } from 'react-native-reanimated';
+import { Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
@@ -33,13 +28,14 @@ import { localDayKey, openDestinationsForReorder, parseDateOnlyLocal } from '../
 import { d6DayRows, d6Reorder, d6TallestDayReserve, d6TripDays, type D6RouteRow as RouteRow } from '../d6Itinerary';
 import type { ReorderUpdate } from '../itineraryReorder';
 import { D6RouteDates } from './D6RouteDates';
+import { D6RouteDayStrip, type D6DayBounds } from './D6RouteDayStrip';
 import D6RouteMenu, { type D6RouteMenuItem } from './D6RouteMenu';
-import { D6RouteRow, D6RouteRowPreview, D6RowFlash } from './D6RouteRow';
+import { D6RouteRow, D6RouteRowPreview, D6RowFlash, type D6RouteDrag } from './D6RouteRow';
 import { D6PaneScrollView } from './D6PaneScrollView';
 import { D6PaneInteractionContext, D6PaneOverlay } from './D6PaneInteraction';
 import { releaseD6Drag, type D6DragOwner } from './d6DragOwnership';
 import { measureAttached } from './d6GestureGuard';
-import { d6DragTarget, d6DropDestination, type D6DragBounds, type D6DragGeometry, type D6DragPresentation, type D6DragSession, type D6DragTarget, type D6Point, type D6ReorderPlan } from './d6RouteDrag';
+import { d6DragTarget, d6DropDestination, type D6DragGeometry, type D6DragPresentation, type D6DragSession, type D6DragTarget, type D6Point, type D6ReorderPlan } from './d6RouteDrag';
 
 type Suggestion = { id: string; title: string; avatar?: string; avatarColor?: string };
 export type D6RouteSelection = {
@@ -87,8 +83,39 @@ type RoutePopup = { page: RoutePopupPage; phase: 'open' | 'closing' };
 
 const DATE_POPUP_DETENT = { fraction: 0.72 };
 
-const WEEKDAYS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
-const WEEKDAYS_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+/**
+ * Each row hosts up to three gesture detectors, and RNGH reconfigures every native handler of a detector on each of its
+ * renders. Rows therefore render only when their own data changes, and reach the pane through committed actions.
+ */
+const MemoRouteRow = memo(D6RouteRow);
+
+type RouteActions = {
+  open: (row: RouteRow) => void;
+  select: (row: RouteRow) => void;
+  remove: (row: RouteRow, action: 'delete' | 'pool') => void;
+  startDrag: (row: RouteRow, token: number, point: D6Point, geometry: D6DragGeometry) => void;
+  endDrag: (token: number, point?: D6Point) => void;
+  step: (row: RouteRow, step: -1 | 1) => void;
+  changeDay: (day: number) => void;
+  addDay: () => void;
+};
+
+/** Stable entry points that call the actions of the pane's latest commit, and nothing once the pane is gone. */
+function createRouteActions() {
+  let committed: RouteActions | undefined;
+  return {
+    commit: (next: RouteActions | undefined) => { committed = next; },
+    open: (row: RouteRow) => committed?.open(row),
+    select: (row: RouteRow) => committed?.select(row),
+    remove: (row: RouteRow, action: 'delete' | 'pool') => committed?.remove(row, action),
+    startDrag: (row: RouteRow, token: number, point: D6Point, geometry: D6DragGeometry) =>
+      committed?.startDrag(row, token, point, geometry),
+    endDrag: (token: number, point?: D6Point) => committed?.endDrag(token, point),
+    step: (row: RouteRow, step: -1 | 1) => committed?.step(row, step),
+    changeDay: (day: number) => committed?.changeDay(day),
+    addDay: () => committed?.addDay(),
+  };
+}
 
 export function D6RoutePane({
   accent, displayFont, destinations, dailyAccommodations, departureDate, tripDays, selectedDay,
@@ -116,7 +143,6 @@ export function D6RoutePane({
     return presentation ? d6DragTarget(presentation.geometry, dragPoint.get(), presentation.offset) : null;
   });
   const chinese = language === 'zh';
-  const weekdays = chinese ? WEEKDAYS_ZH : WEEKDAYS_EN;
   const [today] = useState(() => new Date());
   const departure = useMemo(() => parseDateOnlyLocal(departureDate) ?? today, [departureDate, today]);
   const outgoing = localDayKey(departure);
@@ -152,26 +178,12 @@ export function D6RoutePane({
   const [flashedDay, setFlashedDay] = useState<number | null>(null);
   const flashTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dayTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const settleTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selection, setSelection] = useState<Set<string> | null>(null);
   const [removing, setRemoving] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [transparencyReduced, setTransparencyReduced] = useState(false);
-  const [stripMore, setStripMore] = useState(false);
-  const [stripBefore, setStripBefore] = useState(false);
-  const stripScroll = useRef<ScrollView | null>(null);
-  const [stripWidth, setStripWidth] = useState(0);
-  const centeredWidth = useRef(0);
-  const stripDragging = useRef(false);
-  /** Where a touch on a strip chip went down; the chip can still report a press for a swipe the strip could not follow. */
-  const chipTouchX = useRef<number | null>(null);
-  /** The day under the strip's center while a drag is moving it, valid only until the selected day changes. */
-  const [scrub, setScrub] = useState<{ day: number; from: number } | null>(null);
-  const highlightedDay = scrub?.from === day.number ? scrub.day : day.number;
-  const tickedDay = useRef(selectedDay);
-  const stripMetrics = useRef({ offset: 0, width: 0, content: 0 });
   const dragSession = useRef<{ token: number; scope: string; session: D6DragSession } | null>(null);
   const lastDragToken = useRef(0);
   const rootRef = useAnimatedRef<View>();
@@ -185,9 +197,7 @@ export function D6RoutePane({
       return next;
     });
   }, []);
-  const dayViews = useRef(new Map<number, View>());
-  const dayBounds = useSharedValue<{ version: number; days: { day: number; bounds: D6DragBounds }[] }>({ version: 0, days: [] });
-  const dayMeasurementVersion = useRef(0);
+  const dayBounds = useSharedValue<D6DayBounds>({ version: 0, days: [] });
   const openSwipe = useRef<SwipeableMethods | null>(null);
   const insets = useSafeAreaInsets();
 
@@ -208,99 +218,8 @@ export function D6RoutePane({
       subscription.remove();
       if (flashTimeout.current) clearTimeout(flashTimeout.current);
       if (dayTimeout.current) clearTimeout(dayTimeout.current);
-      if (settleTimeout.current) clearTimeout(settleTimeout.current);
     };
   });
-
-  const updateStrip = useCallback((event?: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (event) {
-      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-      stripMetrics.current = { offset: contentOffset.x, width: layoutMeasurement.width, content: contentSize.width };
-    }
-    const { offset, width, content } = stripMetrics.current;
-    setStripMore(width > 0 && content - width - offset > 4);
-    setStripBefore(offset > 4);
-  }, []);
-
-  /** Day chips are drop targets for dragged rows; their window frames only change once the strip comes to rest. */
-  const measureDays = useCallback(() => {
-    const version = ++dayMeasurementVersion.current;
-    dayBounds.set({ version, days: [] });
-    for (const [dayNumber, view] of dayViews.current) {
-      view.measureInWindow((x, y, dayWidth, dayHeight) => {
-        if (dayWidth <= 0 || dayHeight <= 0) return;
-        dayBounds.modify(current => {
-          'worklet';
-          return current.version === version ? { version, days: [
-            ...current.days.filter(entry => entry.day !== dayNumber),
-            { day: dayNumber, bounds: { x, y, width: dayWidth, height: dayHeight } },
-          ] } : current;
-        });
-      });
-    }
-  }, [dayBounds]);
-
-  function scrollToDay(animated = true) {
-    tickedDay.current = day.number;
-    stripScroll.current?.scrollTo({ x: (day.number - 1) * DAY_STRIDE, animated });
-  }
-
-  function centeredDay(offset: number) {
-    return Math.max(1, Math.min(count, Math.round(offset / DAY_STRIDE) + 1));
-  }
-
-  function tickCenteredDay(offset: number) {
-    if (!stripDragging.current) return;
-    const next = centeredDay(offset);
-    const crossed = Math.abs(next - tickedDay.current);
-    if (crossed === 0) return;
-    tickedDay.current = next;
-    setScrub({ day: next, from: day.number });
-    for (let step = 0; step < crossed; step++) selectionTick();
-  }
-
-  function touchChip(event: GestureResponderEvent) {
-    chipTouchX.current = event.nativeEvent.pageX;
-  }
-
-  function swipedFromChip(event: GestureResponderEvent) {
-    const start = chipTouchX.current;
-    chipTouchX.current = null;
-    return start != null && Math.abs(event.nativeEvent.pageX - start) > CHIP_TAP_SLOP;
-  }
-
-  function cancelStripSettle() {
-    if (settleTimeout.current) clearTimeout(settleTimeout.current);
-    settleTimeout.current = null;
-  }
-
-  /** Native snapping leaves a release exactly on a snap point in place; any other release still decelerates onto one. */
-  function onSnapPoint(offset: number) {
-    return Math.abs(offset - Math.round(offset / DAY_STRIDE) * DAY_STRIDE) < 0.01;
-  }
-
-  /**
-   * A swiped-to day is only loaded once the strip has rested on it, so quick swipes never load the days they pass.
-   * Resting past the last day centers the add-day chip; the strip stays there so the chip can be tapped.
-   * Native snapping owns the resting position: on iOS an animated scroll issued from here cancels the strip's own
-   * snap and comes back as another momentum end, so a rest never scrolls the strip and only a swipe selects a day.
-   */
-  function settleStrip(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    measureDays();
-    if (!stripDragging.current) return;
-    const offset = event.nativeEvent.contentOffset.x;
-    tickCenteredDay(offset);
-    stripDragging.current = false;
-    cancelStripSettle();
-    if (canEditDates && !selectionMode && Math.round(offset / DAY_STRIDE) >= count) return setScrub(null);
-    const next = centeredDay(offset);
-    if (next === day.number) return;
-    setScrub({ day: next, from: day.number });
-    settleTimeout.current = setTimeout(() => {
-      settleTimeout.current = null;
-      changeDay(next);
-    }, STRIP_SETTLE_MS);
-  }
 
   const write = useCallback(async (action: () => Promise<boolean>) => {
     if (writing.current) return false;
@@ -475,6 +394,9 @@ export function D6RoutePane({
 
   const ordinaryRows = useMemo(() => rows.filter(row => row.kind === 'destination' && !row.isLegacyStay), [rows]);
   const ordinaryIds = useMemo(() => ordinaryRows.map(row => row.id), [ordinaryRows]);
+  /** The pane frame republishes the overlay whenever these children change identity, so they change only with the rows. */
+  const dragPreviews = useMemo(() => ordinaryRows.map(row => <D6DragPreview key={row.id} row={row}
+    presentation={dragPresentation} point={dragPoint} color={day.color} />), [day.color, dragPoint, dragPresentation, ordinaryRows]);
   const reorderPlan = useDerivedValue((): D6ReorderPlan | null => {
     const live = dragPresentation.get();
     const landing = live ? null : dragLanding.get();
@@ -535,55 +457,79 @@ export function D6RoutePane({
     }]));
   }, [ordinaryRows, rowRefs, panel?.overlayRef, panel?.viewport, rootRef, stripRef, dayBounds]);
 
-  const renderRouteRow = (row: RouteRow, index: number) => {
+  const [actions] = useState(createRouteActions);
+  const latestActions: RouteActions = {
+    open: openRow,
+    select: (row) => {
+      lightTap();
+      openSwipe.current?.close();
+      setSelection(new Set([row.id]));
+    },
+    remove: (row, action) => { void removeRows([row.id], action); },
+    startDrag: (row, token, point, geometry) => startDrag(row, token, point, geometry, dragScope),
+    endDrag,
+    step: (row, step) => {
+      const index = ordinaryRows.findIndex(item => item.id === row.id);
+      const other = index < 0 ? undefined : ordinaryRows[index + step];
+      if (other?.kind === 'destination' && !other.isLegacyStay) {
+        void move(row, { kind: 'row', id: other.id, edge: step < 0 ? 'above' : 'below', slot: index + step });
+      }
+    },
+    changeDay,
+    addDay: () => { void changeRange(count + 1, outgoing).then((saved) => { if (saved) onSelectDay(count + 1); }); },
+  };
+  const commitActions = (view: View | null) => actions.commit(view ? latestActions : undefined);
+  const rowCallbacks = useMemo(() => new Map(rows.map(row => [row.id, {
+    open: () => actions.open(row),
+    select: () => actions.select(row),
+    pool: () => actions.remove(row, 'pool'),
+    remove: () => actions.remove(row, 'delete'),
+    startDrag: (token: number, point: D6Point, geometry: D6DragGeometry) => actions.startDrag(row, token, point, geometry),
+    step: (step: -1 | 1) => actions.step(row, step),
+  }] as const)), [actions, rows]);
+  const trackSwipe = useCallback((methods: SwipeableMethods) => {
+    if (openSwipe.current && openSwipe.current !== methods) openSwipe.current.close();
+    openSwipe.current = methods;
+  }, []);
+  const rowDrags = useMemo(() => new Map(ordinaryRows.flatMap(row => {
     const geometry = dragGeometries.get(row.id);
-    const canDrag = canEdit && !selectionMode && !busy && row.kind === 'destination' && !row.isLegacyStay;
+    const callbacks = rowCallbacks.get(row.id);
+    if (!geometry || !callbacks) return [];
+    const drag: D6RouteDrag = {
+      owner, point: dragPoint, presentation: dragPresentation, sequence: dragSequence, geometry, landing: dragLanding,
+      onStart: callbacks.startDrag, onEnd: actions.endDrag, onCancel: actions.endDrag, onStep: callbacks.step,
+    };
+    return [[row.id, drag] as const];
+  })), [actions, dragGeometries, dragLanding, dragPoint, dragPresentation, dragSequence, ordinaryRows, owner, rowCallbacks]);
+  const reorderSlots = useMemo(() => ordinaryRows.map((_, index) => ({ index, plan: reorderPlan })), [ordinaryRows, reorderPlan]);
+
+  const renderRouteRow = (row: RouteRow, index: number) => {
+    const callbacks = rowCallbacks.get(row.id);
+    const ordinary = row.kind === 'destination' && !row.isLegacyStay;
+    const canDrag = canEdit && !selectionMode && !busy && ordinary;
     const editable = canEdit && (row.kind === 'destination' || canEditDates);
     const canSwipe = editable && !selectionMode && (!busy || removing.has(row.id));
-    return <D6RouteRow
+    return <MemoRouteRow
       key={row.id}
       row={row}
       color={day.color}
       accent={accent}
       active={!!activeDestinationId && row.destination?.id === activeDestinationId}
-      connectAbove={row.kind === 'destination' && !row.isLegacyStay && index > 0}
-      connectBelow={row.kind === 'destination' && !row.isLegacyStay && index < ordinaryRows.length - 1}
+      connectAbove={ordinary && index > 0}
+      connectBelow={ordinary && index < ordinaryRows.length - 1}
       selected={selectionMode && editable ? selectedIds.includes(row.id) : undefined}
       removing={removing.has(row.id)}
       flash={flashId === row.id || flashed === row.id || (!!row.destination && flashId === row.destination.id)
         || (row.kind === 'accommodation' && flashId === `stay-date:${row.accommodation.stayDate}`)}
       chinese={chinese}
-      onOpen={!selectionMode || editable ? () => openRow(row) : undefined}
-      onSelect={editable && !selectionMode && !busy ? () => {
-        lightTap();
-        openSwipe.current?.close();
-        setSelection(new Set([row.id]));
-      } : undefined}
-      onPool={canSwipe ? () => { void removeRows([row.id], 'pool'); } : undefined}
-      onDelete={canSwipe ? () => { void removeRows([row.id], 'delete'); } : undefined}
-      onSwipe={(methods) => {
-        if (openSwipe.current && openSwipe.current !== methods) openSwipe.current.close();
-        openSwipe.current = methods;
-      }}
+      onOpen={!selectionMode || editable ? callbacks?.open : undefined}
+      onSelect={editable && !selectionMode && !busy ? callbacks?.select : undefined}
+      onPool={canSwipe ? callbacks?.pool : undefined}
+      onDelete={canSwipe ? callbacks?.remove : undefined}
+      onSwipe={trackSwipe}
       measureRef={registerRow}
-      drag={canDrag && geometry ? {
-        owner,
-        point: dragPoint,
-        presentation: dragPresentation,
-        sequence: dragSequence,
-        geometry,
-        landing: dragLanding,
-        onStart: (token, point, geometry) => startDrag(row, token, point, geometry, dragScope),
-        onEnd: endDrag,
-        onCancel: endDrag,
-        onStep: (step) => {
-          const other = ordinaryRows[index + step];
-          if (other?.kind === 'destination' && !other.isLegacyStay) {
-            void move(row, { kind: 'row', id: other.id, edge: step < 0 ? 'above' : 'below', slot: index + step });
-          }
-        },
-      } : undefined}
-      reorder={row.kind === 'destination' && !row.isLegacyStay ? { index, plan: reorderPlan } : undefined}
+      drag={canDrag ? rowDrags.get(row.id) : undefined}
+      reorder={ordinary ? reorderSlots[index] : undefined}
     />;
   };
 
@@ -636,7 +582,6 @@ export function D6RoutePane({
 
   return (
     <View ref={bindDragScope} collapsable={false} style={styles.root} testID="d6-route-pane">
-      <D6RouteDayScroll key={day.number} onScrollToDay={scrollToDay} />
       <D6SelectionFooter
         key={`${selectionMode}-${selectionCount}-${busy}`}
         active={selectionMode}
@@ -646,108 +591,15 @@ export function D6RoutePane({
         onCancel={() => setSelection(null)}
         onAction={(action) => { void removeRows(selectedIds, action); }}
       />
-      <View style={styles.strip} onLayout={({ nativeEvent: { layout } }) => panel?.reportContent?.({ leading: layout.height + STRIP_GAP })}>
+      <View ref={commitActions} style={styles.strip}
+        onLayout={({ nativeEvent: { layout } }) => panel?.reportContent?.({ leading: layout.height + STRIP_GAP })}>
         <View style={styles.month} accessibilityElementsHidden>
           <Text style={styles.monthText}>{days[0].date.getMonth() + 1}</Text>
           <Text style={styles.monthText}>{chinese ? '月' : ''}</Text>
         </View>
-        <View ref={stripRef} collapsable={false} style={styles.stripInner}>
-          <MaskedView style={styles.stripMask} maskElement={<View style={styles.stripMaskRow}>
-            {stripBefore ? <LinearGradient colors={['#ffffff00', '#fff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.stripFade} /> : null}
-            <View style={styles.stripOpaque} />
-            {stripMore ? <LinearGradient colors={['#fff', '#ffffff00']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.stripFade} /> : null}
-          </View>}>
-          <GestureDetector gesture={stripGesture}>
-          <ScrollView
-            ref={stripScroll}
-            testID="d6-route-strip"
-            horizontal
-            directionalLockEnabled
-            showsHorizontalScrollIndicator={false}
-            scrollEventThrottle={32}
-            scrollEnabled={!busy}
-            decelerationRate="fast"
-            snapToInterval={DAY_STRIDE}
-            contentOffset={{ x: (day.number - 1) * DAY_STRIDE, y: 0 }}
-            onScrollBeginDrag={() => { stripDragging.current = true; cancelStripSettle(); }}
-            onScroll={(event) => { tickCenteredDay(event.nativeEvent.contentOffset.x); updateStrip(event); }}
-            onMomentumScrollEnd={settleStrip}
-            onScrollEndDrag={(event) => {
-              if (onSnapPoint(event.nativeEvent.contentOffset.x)) settleStrip(event);
-            }}
-            onLayout={({ nativeEvent: { layout } }) => {
-              stripMetrics.current.width = layout.width;
-              setStripWidth(layout.width);
-              updateStrip();
-              measureDays();
-              if (layout.width === stripWidth) scrollToDay(false);
-            }}
-            onContentSizeChange={(width) => {
-              stripMetrics.current.content = width;
-              updateStrip();
-              measureDays();
-              // Scrolls clamp to the current content, so a new width is centered only once its padding is laid out.
-              if (stripWidth > 0 && centeredWidth.current !== stripWidth) {
-                centeredWidth.current = stripWidth;
-                scrollToDay(false);
-              }
-            }}
-            contentContainerStyle={[styles.dayList, { paddingHorizontal: Math.max(6, (stripWidth - DAY_CHIP_WIDTH) / 2) }]}
-          >
-            {days.map((item) => {
-              const selected = item.number === day.number;
-              const highlighted = item.number === highlightedDay;
-              const drop = flashedDay === item.number;
-              return (
-                <Pressable
-                  key={item.number}
-                  ref={(element) => { if (element) dayViews.current.set(item.number, element); else dayViews.current.delete(item.number); }}
-                  testID={`d6-route-day-${item.number}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={item.date.toLocaleDateString(chinese ? 'zh-TW' : 'en', { month: 'long', day: 'numeric', weekday: 'long' })}
-                  accessibilityState={{ selected, disabled: busy }}
-                  disabled={busy}
-                  onPressIn={touchChip}
-                  onPress={(event) => {
-                  if (swipedFromChip(event)) return;
-                  cancelStripSettle();
-                  if (item.number === day.number) return setScrub(null);
-                  selectionTick();
-                  changeDay(item.number);
-                }}
-                  style={[styles.day, highlighted && styles.daySelected, drop && styles.dropDay, drop && { borderColor: accent }]}
-                >
-                  <Text style={[styles.weekday, highlighted && styles.daySelectedText]}>{weekdays[item.date.getDay()]}</Text>
-                  <Text style={[
-                    styles.date, highlighted && styles.daySelectedText,
-                    displayFont ? { fontFamily: displayFont, fontWeight: 'normal', fontStyle: 'normal' } : null,
-                  ]}>{item.date.getDate()}</Text>
-                  <View style={[styles.color, { backgroundColor: item.color }]} />
-                  <D6DropDayHighlight day={item.number} target={dragTarget} accent={accent} />
-                </Pressable>
-              );
-            })}
-            {canEditDates && !selectionMode ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={chinese ? '增加一天' : 'Add a day'}
-                disabled={busy}
-                testID="d6-route-add-day"
-                style={styles.addDay}
-                onPressIn={touchChip}
-                onPress={(event) => {
-                  if (swipedFromChip(event)) return;
-                  cancelStripSettle();
-                  void changeRange(count + 1, outgoing).then((saved) => { if (saved) onSelectDay(count + 1); });
-                }}
-              >
-                <Ionicons name="add" size={23} color="rgba(255,255,255,.65)" />
-              </Pressable>
-            ) : null}
-          </ScrollView>
-          </GestureDetector>
-          </MaskedView>
-        </View>
+        <D6RouteDayStrip days={days} day={day} busy={busy} canAddDay={canEditDates && !selectionMode} chinese={chinese}
+          accent={accent} displayFont={displayFont} flashedDay={flashedDay} dragTarget={dragTarget} gesture={stripGesture}
+          stripRef={stripRef} dayBounds={dayBounds} onChangeDay={actions.changeDay} onAddDay={actions.addDay} />
         {selectionMode ? (
           <Pressable
             style={styles.selectAll}
@@ -863,8 +715,7 @@ export function D6RoutePane({
         {showLegacy ? legacyContent : null}
       </D6PaneScrollView>
 
-      <D6PaneOverlay>{ordinaryRows.map(row => <D6DragPreview key={row.id} row={row}
-        presentation={dragPresentation} point={dragPoint} color={day.color} />)}</D6PaneOverlay>
+      <D6PaneOverlay>{dragPreviews}</D6PaneOverlay>
 
       {isIOS ? (
         <SheetPresentation
@@ -897,19 +748,6 @@ export function D6RoutePane({
       ) : null}
     </View>
   );
-}
-
-function D6DropDayHighlight({ day, target, accent }: {
-  day: number;
-  target: DerivedValue<D6DragTarget | null>;
-  accent: string;
-}) {
-  const highlight = useAnimatedStyle(() => {
-    const destination = target.get();
-    return { opacity: destination?.kind === 'day' && destination.day === day ? 1 : 0 };
-  });
-  return <Animated.View pointerEvents="none" accessibilityElementsHidden
-    style={[styles.dayHighlight, { borderColor: accent, backgroundColor: `${accent}33` }, highlight]} />;
 }
 
 function D6DragPreview({ row, presentation, point, color }: {
@@ -959,14 +797,6 @@ function D6SelectionFooter({ active, count, busy, onSelectionChange, onCancel, o
   return active ? <View ref={bindAction} collapsable={false} style={styles.noHeight} /> : null;
 }
 
-function D6RouteDayScroll({ onScrollToDay }: { onScrollToDay: () => void }) {
-  useMountEffect(() => {
-    const id = requestAnimationFrame(onScrollToDay);
-    return () => cancelAnimationFrame(id);
-  });
-  return null;
-}
-
 function RouteIcon({ label, icon, onPress, primary, disabled, testID }: {
   label: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
@@ -1007,15 +837,7 @@ function MenuRow({ title, onPress, testID, last }: { title: string; onPress: () 
   </Pressable>;
 }
 
-const STRIP_FADE_WIDTH = 28;
-const STRIP_SETTLE_MS = 500;
-const CHIP_TAP_SLOP = 10;
-const DAY_CHIP_WIDTH = 46;
-const DAY_GAP = 6;
-const DAY_STRIDE = DAY_CHIP_WIDTH + DAY_GAP;
 const STRIP_GAP = 2;
-const DAY_CHIP_HEIGHT = 62;
-const STRIP_VERTICAL_PADDING = 3;
 const STRIP_TRAILING_INSET = 4;
 const MENU_TRAILING_INSET = 12;
 
@@ -1023,23 +845,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   noHeight: { height: 0 },
   strip: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: STRIP_GAP },
-  stripInner: { flex: 1, minWidth: 0 },
-  stripMask: { height: DAY_CHIP_HEIGHT + STRIP_VERTICAL_PADDING * 2 },
-  stripMaskRow: { ...StyleSheet.absoluteFill, flexDirection: 'row' },
-  stripOpaque: { flex: 1, backgroundColor: '#fff' },
-  stripFade: { width: STRIP_FADE_WIDTH },
   month: { width: 28, alignItems: 'center', justifyContent: 'center' },
   monthText: { color: 'rgba(255,255,255,.5)', fontSize: APP_TEXT_SIZE.caption, fontWeight: '700', textAlign: 'center' },
-  dayList: { gap: DAY_GAP, alignItems: 'center', paddingVertical: STRIP_VERTICAL_PADDING },
-  day: { height: DAY_CHIP_HEIGHT, width: DAY_CHIP_WIDTH, borderRadius: 16, borderWidth: 2, borderColor: 'transparent', gap: 1, backgroundColor: 'rgba(255,255,255,.07)', alignItems: 'center', justifyContent: 'center', paddingTop: 3, paddingBottom: 5 },
-  daySelected: { backgroundColor: 'white' },
-  dropDay: { transform: [{ scale: 1.08 }] },
-  dayHighlight: { ...StyleSheet.absoluteFill, borderWidth: 2, borderRadius: 14 },
-  weekday: { color: 'rgba(255,255,255,.65)', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
-  date: { color: 'white', fontSize: APP_TEXT_SIZE.heading, fontWeight: '800', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
-  daySelectedText: { color: '#111' },
-  color: { width: 14, height: 3, borderRadius: 2, marginTop: 1 },
-  addDay: { width: DAY_CHIP_WIDTH, height: DAY_CHIP_HEIGHT, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,.3)' },
   selectAll: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginLeft: 6, marginRight: STRIP_TRAILING_INSET },
   selectAllPill: { minHeight: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,.2)' },
   selectAllText: { color: '#fff', fontWeight: '800', fontSize: APP_TEXT_SIZE.caption, letterSpacing: 0.5 },

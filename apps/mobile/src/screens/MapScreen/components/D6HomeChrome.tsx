@@ -485,6 +485,12 @@ type HomeChromeProps = HeaderProps & CtaProps & {
 type PaneContent = { leading: number; content: number | null };
 type ItineraryFit = { open: boolean; height: number };
 
+/** Layout passes report the same heights again; keeping the current state skips a whole-chrome render for each. */
+function mergeContent(current: PaneContent, part: D6PaneContentPart): PaneContent {
+  const next = { ...current, ...part };
+  return next.leading === current.leading && next.content === current.content ? current : next;
+}
+
 export function D6HomeChrome(props: HomeChromeProps) {
   const { pane, onPaneChange, itinerary, team, footer, floatingActions, selfEmoji, selfColor, statusColor, onProfile, onCommands,
     onFit, onLocate, suspended = false, commandsPresented, celebration, onTopHeight,
@@ -539,8 +545,8 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const beginTeamDrag = useCallback(() => {
     if (openPane.get() === 'itinerary') onPaneChange(null);
   }, [onPaneChange, openPane]);
-  const reportItinerary = useCallback((part: D6PaneContentPart) => setItineraryContent(current => ({ ...current, ...part })), []);
-  const reportTeam = useCallback((part: D6PaneContentPart) => setTeamContent(current => ({ ...current, ...part })), []);
+  const reportItinerary = useCallback((part: D6PaneContentPart) => setItineraryContent(current => mergeContent(current, part)), []);
+  const reportTeam = useCallback((part: D6PaneContentPart) => setTeamContent(current => mergeContent(current, part)), []);
   const topPaneHeight = useSharedValue(topClosed);
   const islandPaneHeight = useSharedValue(islandClosed);
   const top = useD6PaneDrag({
@@ -631,8 +637,8 @@ export function D6HomeChrome(props: HomeChromeProps) {
       {top.lifecycle}
       {island.lifecycle}
       <SyncPane key={pane ?? 'none'} pane={openPane} value={pane} />
-      <IslandVisibility key={String(islandHidden)} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
-      <FadePresence key={String(suspended)} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
+      <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
+      <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
       {compact ? <CompactTopHeight report={onTopHeight} /> : null}
       <Reanimated.View style={[StyleSheet.absoluteFill, topLift]} pointerEvents="box-none">
         <Reanimated.View style={[styles.topMorph, { top: topEdge }, itineraryMorph]}
