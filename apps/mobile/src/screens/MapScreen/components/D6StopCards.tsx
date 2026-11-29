@@ -1,6 +1,6 @@
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Keyboard,
   Platform,
@@ -325,7 +325,8 @@ function PlaceTitle({ title, name, zh, onTitle }: {
 }) {
   const [editing, setEditing] = useState(false);
   const edit = () => setEditing(true);
-  const doubleTap = Gesture.Tap().numberOfTaps(2).runOnJS(true).onEnd((_event, success) => { if (success) edit(); });
+  const doubleTap = useMemo(() => Gesture.Tap().numberOfTaps(2).runOnJS(true)
+    .onEnd((_event, success) => { if (success) setEditing(true); }), []);
   if (editing) return <TextInput testID="confirm-place-name" accessibilityLabel={zh ? '集合點名稱' : 'Place name'}
     autoFocus selectTextOnFocus value={title} onChangeText={onTitle} placeholder={name} placeholderTextColor="#ffffff80" returnKeyType="done"
     onEndEditing={({ nativeEvent }) => {

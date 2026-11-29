@@ -675,6 +675,32 @@ describe('D6 itinerary panel', () => {
     expect(setOverlay.mock.calls.slice(1).map(([node]) => node === null)).toEqual([true, false]);
   });
 
+  it('keeps each row\'s attached gestures through parent renders and deletes with the latest callback', async () => {
+    const latest = jest.fn(async () => true);
+    const gestures = () => {
+      const swipeable = renderer.root.findAllByType('Swipeable' as never)[0].props;
+      return { drag: byId('d6-route-drag-a').parent?.props.gesture, swipe: swipeable.simultaneousWithExternalGesture,
+        open: swipeable.onSwipeableOpenStartDrag };
+    };
+    await act(async () => { renderer = mount(React.createElement(Rerendering)); });
+    const mounted = gestures();
+    for (let render = 0; render < 3; render++) {
+      await act(async () => { renderer.update(React.createElement(Rerendering, { onDelete: latest })); });
+    }
+    const current = gestures();
+    expect(current.drag).toBe(mounted.drag);
+    expect(current.swipe).toBe(mounted.swipe);
+    expect(current.open).toBe(mounted.open);
+
+    await act(async () => {
+      mounted.swipe.callbacks.get('start')();
+      mounted.swipe.callbacks.get('end')({ translationX: -260 }, true);
+    });
+    await act(async () => { jest.advanceTimersByTime(220); });
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledWith(['a']);
+  });
+
   it('shows members the selected day without mounting edit gestures', async () => {
     await act(async () => { renderer = mount(React.createElement(Shell, { canEdit: false })); });
     expect(byId('d6-route-row-a').props.onLongPress).toBeUndefined();

@@ -183,6 +183,11 @@ export function D6RouteRow({
   const openOffset = useSharedValue(0);
   const dragOffset = useSharedValue(0);
   const closingBySwipe = useRef(false);
+  /** The swipe gestures read the committed callbacks, so a parent render with new closures keeps the attached gestures. */
+  const [swipeActions] = useState(createD6RouteSwipeCallbacks);
+  const bindSwipeActions = useCallback((view: View | null) => {
+    swipeActions.commit(view ? { onDelete, onSwipe } : undefined);
+  }, [onDelete, onSwipe, swipeActions]);
   const bindSwipe = useCallback((methods: SwipeableMethods | null) => {
     swipe.current = methods;
     if (!methods) {
@@ -193,8 +198,8 @@ export function D6RouteRow({
   const beginOpening = useCallback((direction: SwipeDirection) => {
     if (direction !== SwipeDirection.LEFT) return;
     setSwipePhase('dragging');
-    if (swipe.current) onSwipe?.(swipe.current);
-  }, [onSwipe]);
+    if (swipe.current) swipeActions.swipe(swipe.current);
+  }, [swipeActions]);
   const beginClosing = useCallback(() => {
     closingBySwipe.current = true;
     setSwipePhase('dragging');
@@ -219,10 +224,10 @@ export function D6RouteRow({
       .maxPointers(1)
       .onStart(() => { dragOffset.set(openOffset.get()); })
       .onEnd(({ translationX }, success) => {
-        if (success && onDelete && translationX + dragOffset.get() < -230) runOnJS(onDelete)();
+        if (success && translationX + dragOffset.get() < -230) runOnJS(swipeActions.delete)();
       });
     return paneGesture ? pan.requireExternalGestureToFail(paneGesture) : pan;
-  }, [dragOffset, onDelete, openOffset, paneGesture]);
+  }, [dragOffset, openOffset, paneGesture, swipeActions]);
   const { title, time, emoji } = routeRowDisplay(row);
   const collapse = useSharedValue(1);
   const height = useSharedValue(54);
@@ -281,7 +286,7 @@ export function D6RouteRow({
       <View style={styles.swipeBody}>
         {onDelete && onPool ? (
           <GestureDetector gesture={fullSwipe}>
-            <View collapsable={false}>
+            <View ref={bindSwipeActions} collapsable={false}>
               <ReanimatedSwipeable
                 ref={bindSwipe}
                 friction={1.4}
@@ -359,6 +364,15 @@ function createD6RouteDragCallbacks() {
     start: (token: number, point: D6Point, geometry: D6DragGeometry) => committed?.onStart(token, point, geometry),
     end: (token: number, point: D6Point) => committed?.onEnd(token, point),
     cancel: (token: number) => committed?.onCancel(token),
+  };
+}
+
+function createD6RouteSwipeCallbacks() {
+  let committed: { onDelete?: () => void; onSwipe?: (methods: SwipeableMethods) => void } | undefined;
+  return {
+    commit: (next: typeof committed) => { committed = next; },
+    delete: () => committed?.onDelete?.(),
+    swipe: (methods: SwipeableMethods) => committed?.onSwipe?.(methods),
   };
 }
 
