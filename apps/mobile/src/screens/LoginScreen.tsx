@@ -284,15 +284,11 @@ export default function LoginScreen({ navigation }: Props) {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            {step.kind === 'options' ? (
-              <MotionView key="brand" enter="fade" exit="fade"><Text style={styles.brand}>Hither</Text></MotionView>
-            ) : (
-              <MotionView key="back" enter="fade" exit="fade">
-                <SheetHeaderAction
-                  accessibilityLabel={t('common.back')} action="back"
-                  onPress={back} disabled={Boolean(busy)} testID={step.kind === 'reset' ? 'login-reset-back' : 'login-step-back'}
-                />
-              </MotionView>
+            {step.kind === 'options' ? <Text style={styles.brand}>Hither</Text> : (
+              <SheetHeaderAction
+                accessibilityLabel={t('common.back')} action="back"
+                onPress={back} disabled={Boolean(busy)} testID={step.kind === 'reset' ? 'login-reset-back' : 'login-step-back'}
+              />
             )}
             <SheetHeaderAction
               accessibilityLabel={t('common.close')} action="close"

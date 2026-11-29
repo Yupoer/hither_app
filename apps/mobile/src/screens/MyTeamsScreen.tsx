@@ -176,36 +176,40 @@ export function TeamEntryScreen({ origin, params, navigation }: {
               </Pressable>
             )}
           </View>
-          {loadingEntry ? null : returning ? (
-            <MotionView key="teams" enter="fade" style={styles.teams}>
-              {groups.map(info => (
-                <MotionView key={info.group.id} exit="fade" layout>
-                  <TeamCard info={info} onEnter={() => handleEnterGroup(info)} onLeave={() => handleLeaveGroup(info.group.id)} />
-                </MotionView>
-              ))}
-              {groups.length > 0 ? (
-                <MotionView exit="fade" layout>
-                  <Pressable testID="teams-clear" accessibilityRole="button" style={styles.clear} onPress={handleClearAllGroups}>
-                    <Ionicons name="trash-outline" size={17} color="#FFAAA5" />
-                    <HitherText style={styles.clearText}>{t('teams.clear')}</HitherText>
-                  </Pressable>
-                </MotionView>
-              ) : null}
-            </MotionView>
-          ) : (
-            <MotionView key="hero" enter="fade" style={styles.hero}>
-              <AllowInitialEntering>
-                <WelcomeHerd compact={height < 700} />
-              </AllowInitialEntering>
-              <HitherText typeRole="display" accessibilityRole="header" style={styles.word}>Hither</HitherText>
-              <HitherText style={styles.tagline}>{t('entry.tagline')}</HitherText>
-            </MotionView>
-          )}
-          {error ? (
-            <MotionView enter="fade" exit="fade">
-              <GroupLoadError error={error} loading={loading} retry={retry} color={ENTRY_ACCENT} />
-            </MotionView>
-          ) : null}
+          <View collapsable={false}>
+            {loadingEntry ? null : returning ? (
+              <MotionView key="teams" enter="fade" style={styles.teams}>
+                {groups.map(info => (
+                  <MotionView key={info.group.id} exit="fade" layout>
+                    <TeamCard info={info} onEnter={() => handleEnterGroup(info)} onLeave={() => handleLeaveGroup(info.group.id)} />
+                  </MotionView>
+                ))}
+                {groups.length > 0 ? (
+                  <MotionView exit="fade" layout>
+                    <Pressable testID="teams-clear" accessibilityRole="button" style={styles.clear} onPress={handleClearAllGroups}>
+                      <Ionicons name="trash-outline" size={17} color="#FFAAA5" />
+                      <HitherText style={styles.clearText}>{t('teams.clear')}</HitherText>
+                    </Pressable>
+                  </MotionView>
+                ) : null}
+              </MotionView>
+            ) : (
+              <MotionView key="hero" enter="fade" style={styles.hero}>
+                <AllowInitialEntering>
+                  <WelcomeHerd compact={height < 700} />
+                </AllowInitialEntering>
+                <HitherText typeRole="display" accessibilityRole="header" style={styles.word}>Hither</HitherText>
+                <HitherText style={styles.tagline}>{t('entry.tagline')}</HitherText>
+              </MotionView>
+            )}
+          </View>
+          <View collapsable={false}>
+            {error ? (
+              <MotionView enter="fade" exit="fade">
+                <GroupLoadError error={error} loading={loading} retry={retry} color={ENTRY_ACCENT} />
+              </MotionView>
+            ) : null}
+          </View>
           <View style={styles.grow} />
           <EntryCodeInput
             key={params?.rejectedInviteKey ?? 'code'}

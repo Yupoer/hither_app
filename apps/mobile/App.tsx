@@ -396,7 +396,9 @@ export default function App() {
         <SafeAreaProvider>
           <PreferencesProvider>
             <SessionProvider>
-              <ThemedNavigation />
+              <View collapsable={false} style={{ flex: 1 }}>
+                <ThemedNavigation />
+              </View>
               <PremiumPurchaseRecovery />
               <SessionNotifications />
               <OtaUpdateToast />

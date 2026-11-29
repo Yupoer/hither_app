@@ -264,8 +264,8 @@ export default React.memo(function DestinationSearch({
   );
 });
 
-function FadeInCell({ children, style, onLayout, onFocusCapture }: ViewProps) {
-  return <MotionView enter="fade" style={style} onLayout={onLayout} onFocusCapture={onFocusCapture}>{children}</MotionView>;
+function FadeInCell({ children, style, onLayout }: ViewProps) {
+  return <MotionView enter="fade" style={style} onLayout={onLayout}>{children}</MotionView>;
 }
 
 // Dark "Liquid Glass" surface to match the map's sheet/overlays (opened from

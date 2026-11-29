@@ -75,7 +75,7 @@
     "file": "App.tsx",
     "kind": "export",
     "name": "App",
-    "hash": "a5809b59e7cf41bfd5ed5fbc2ef01c0fcdf661900b3d24a4f0cf53f8ae9cbd8d"
+    "hash": "f2aaa5f0ac567a5d288a4eccf278840a6cc4d472d2bf6d06220de24d61e0cff7"
   },
   {
     "file": "App.tsx",
@@ -2542,12 +2542,6 @@
     "kind": "callback",
     "name": "onLayout",
     "hash": "5030a203f592a2582e0559d02155957321638d0272d72eb7226e06b667e03960"
-  },
-  {
-    "file": "src/components/DestinationSearch.tsx",
-    "kind": "callback",
-    "name": "onFocusCapture",
-    "hash": "f5507629aae80dfdae39ec4ad9544bba5f0ea0cbf00f54e7b999f9d429bdb6f3"
   },
   {
     "file": "src/components/FeedbackSheet.tsx",
@@ -6105,7 +6099,7 @@
     "file": "src/screens/LoginScreen.tsx",
     "kind": "export",
     "name": "LoginScreen",
-    "hash": "9871e27e94f44319b0879a76eeeb3b57dad05d80d90517289502feb40014fc1c"
+    "hash": "399f6791045e9896957347510e51f364638b60984b4fa55e417c31da6f8b4948"
   },
   {
     "file": "src/screens/LoginScreen.tsx",
@@ -11535,7 +11529,7 @@
     "file": "src/screens/MyTeamsScreen.tsx",
     "kind": "export",
     "name": "TeamEntryScreen",
-    "hash": "7cf35419a9f134055d527374e808a993d59ea1c732497c877b619572681e858a"
+    "hash": "907538d0d659623e7dc8181ed93bb37f6459044d217683648501703b740f6c7e"
   },
   {
     "file": "src/screens/MyTeamsScreen.tsx",
