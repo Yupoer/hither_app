@@ -15,6 +15,7 @@ import { AppText as Text, AppTextInput as TextInput } from '../../../components/
 import Pressable from '../../../components/MotionPressable';
 import Slider from '@react-native-community/slider';
 import { HitherText } from '../../../components/HitherText';
+import { MotionView } from '../../../components/MotionView';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -245,7 +246,7 @@ function StopCardContent(props: StopCardProps) {
         {canSetStay ? <CardRow label={zh ? '住宿' : 'Accommodation'}>
           <SystemToggle key={stayKey} accessibilityLabel={zh ? '住宿' : 'Accommodation'} testID="d6-stop-stay" value={stays} disabled={busy} onValueChange={changeStay} />
         </CardRow> : null}
-        {error ? <Text accessibilityRole="alert" style={styles.destructive}>{error}</Text> : null}
+        {error ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.destructive}>{error}</Text></MotionView> : null}
         <View style={[styles.actionRow, styles.detailActions]}>
           <Action testID="d6-stop-done" title={zh ? '完成' : 'Done'} primary onPress={onClose} />
           {onHistory ? <Action title={zh ? '抵達紀錄' : 'Arrivals'} onPress={onHistory} /> : null}
@@ -427,17 +428,24 @@ export function D6AddPlace(props: AddCardProps) {
   return (
     <View pointerEvents="box-none" style={styles.addLayer}>
       {!sheetVisible && (!needsSheet || sheetGone) ? <FinishWithoutSheet onFinish={onSheetDismiss} /> : null}
-      {sheetVisible && !needsSheet ? <View style={[styles.centerAction, { bottom: Math.max(24, insets.bottom - 8) + MAP_ISLAND_BOTTOM_INSET }]}>
-        <Action testID="d6-add-map-center" title={zh ? '設定集合點' : 'Add a stop at map center'} primary
-          onPress={() => { Keyboard.dismiss(); setShowSuggestions(false); onCenter(); }} />
-      </View> : null}
+      <View collapsable={false} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        {sheetVisible && !needsSheet ? <MotionView enter="fade" exit="fade"
+          style={[styles.centerAction, { bottom: Math.max(24, insets.bottom - 8) + MAP_ISLAND_BOTTOM_INSET }]}>
+          <Action testID="d6-add-map-center" title={zh ? '設定集合點' : 'Add a stop at map center'} primary
+            onPress={() => { Keyboard.dismiss(); setShowSuggestions(false); onCenter(); }} />
+        </MotionView> : null}
+      </View>
       {needsSheet ? null : nestedSheets}
       {sheetVisible && <>
         {visible && showSuggestions && !place && search ? <SearchPlaces
           key={searchKey} query={localized} region={biasRegion}
           onResult={results => setResponse({ key: searchKey, results })}
         /> : null}
-        {!place && !pinCoordinates ? <View pointerEvents="none" style={styles.crosshair}><Ionicons name="location" size={30} color={D6_ACCENT} /></View> : null}
+        <View collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {!place && !pinCoordinates ? <MotionView enter="fade" exit="fade" style={styles.crosshair}>
+            <Ionicons name="location" size={30} color={D6_ACCENT} />
+          </MotionView> : null}
+        </View>
         <View style={[styles.search, { top: Math.max(56, insets.top) }]}>
           <View style={styles.searchBar}>
             <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />
@@ -449,8 +457,10 @@ export function D6AddPlace(props: AddCardProps) {
             <SheetHeaderAction action="close" accessibilityLabel={zh ? '關閉搜尋' : 'Close search'} onPress={onClose} testID="d6-add-close" />
           </View>
           {showSuggestions && !place ? (
-            <View style={[styles.results, { maxHeight: height * .40 }]}>
+            <MotionView exit="fade" style={[styles.results, { maxHeight: height * .40 }]}>
               <D6Surface radius={24} />
+              {/* Only the rows rise in: native glass under an ancestor fading up from 0 stays see-through. */}
+              <MotionView enter="rise" style={styles.resultsContent}>
               <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 {currentResponse === null ? <Text accessibilityRole="alert" style={styles.destructive}>{zh ? '搜尋暫時無法使用' : 'Search is temporarily unavailable'}</Text> : null}
                 {currentResponse?.map(item => <Pressable key={item.id} accessibilityRole="button" style={styles.result}
@@ -466,7 +476,8 @@ export function D6AddPlace(props: AddCardProps) {
                   }}><Ionicons name="grid-outline" size={20} color="#fff" /><Label>{zh ? '座標' : 'Coordinates'}</Label></Pressable>
                 <Pressable accessibilityRole="button" style={[styles.result, styles.lastResult]} onPress={onImport}><Ionicons name="cloud-upload-outline" size={20} color="#fff" /><Label>{zh ? '匯入 KML' : 'Import KML'}</Label></Pressable>
               </ScrollView>
-            </View>
+              </MotionView>
+            </MotionView>
           ) : null}
         </View>
       </>}
@@ -475,10 +486,11 @@ export function D6AddPlace(props: AddCardProps) {
         backgroundColor="transparent" useSystemBackground surfaceTint={D6_SURFACE_COLORS.thin} allowBackgroundInteraction>
         {SYSTEM_SHEET_SURFACE ? null : <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />}
         <View testID="d6-add-card" style={[styles.addSheetBody, place && styles.addPlaceBody]}>
-          {!place ? <View testID="d6-coordinate-pin-hint" accessibilityLiveRegion="polite">
+          <View collapsable={false} style={[styles.addSwap, !place && styles.addSwapHint]}>
+          {!place ? <MotionView key="pin" enter="fade" exit="fade" testID="d6-coordinate-pin-hint" accessibilityLiveRegion="polite">
             <Text style={styles.pinTitle}>{zh ? '長按地圖選擇位置' : 'Touch and hold a spot on the map'}</Text>
             <Text style={styles.rowValue}>{zh ? '放下圖釘後，就能用該位置新增集合點。' : 'Drop a pin to use that location for your new stop.'}</Text>
-          </View> : <>
+          </MotionView> : <MotionView key={place.id} enter="fade" exit="fade" style={styles.addSwap}>
             <View style={[styles.cardHead, styles.addHead]}>
               <View style={styles.addIdentity}>
                 <View style={[styles.placeIcon, { backgroundColor: color }]}>
@@ -511,10 +523,11 @@ export function D6AddPlace(props: AddCardProps) {
                   disabled={favoriteBusy} onValueChange={next => { if (next !== favorite) onFavorite(); }} />
               </View>
             </ScrollView>
-            {error ? <Text accessibilityRole="alert" style={styles.destructive}>{error}</Text> : null}
+            {error ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.destructive}>{error}</Text></MotionView> : null}
             <Action testID="confirm-place-add" title={quota ? (zh ? '解鎖更多集合點' : 'Unlock more stops') : canEdit ? (zh ? '加入' : 'Add') : (zh ? '建議' : 'Suggest')}
               primary style={[styles.footerAction, styles.commitAction]} disabled={busy || !title.trim()} onPress={() => { if (!quota) lightTap(); onCommit(); }} />
-          </>}
+          </MotionView>}
+          </View>
           {needsSheet ? nestedSheets : null}
         </View>
       </SheetPresentation>
@@ -542,6 +555,8 @@ const styles = StyleSheet.create({
     boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
   commitAction: { width: '66.67%', alignSelf: 'center' },
   addPlaceBody: { justifyContent: 'flex-start' },
+  addSwap: { flex: 1, minHeight: 0 },
+  addSwapHint: { justifyContent: 'flex-end' },
   /** With no corner action, the place identity spans the header and clears the grabber by a fixed gap. */
   addHead: { marginTop: ADD_IDENTITY_TOP - PRESENTED_SHEET_CONTENT_TOP - SHEET_CORNER_ACTION_INSET, marginRight: 0 },
   editorClip: { overflow: 'hidden' },
@@ -577,6 +592,7 @@ const styles = StyleSheet.create({
   searchBar: { minHeight: 68, flexDirection: 'row', alignItems: 'center', borderRadius: MAP_SHEET_CORNER_RADIUS, gap: 6, padding: 12, backgroundColor: '#26302E99', boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
   searchIcon: { height: MAP_SHEET_ACTION_HIT_SIZE, justifyContent: 'center' },
   searchInput: { flex: 1, minHeight: MAP_SHEET_ACTION_HIT_SIZE, fontSize: APP_TEXT_SIZE.body, color: '#fff' },
+  resultsContent: { flexShrink: 1 },
   results: { marginTop: 8, borderRadius: 24, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: '#26302E99' },
   result: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#ffffff1a' },
   lastResult: { borderBottomWidth: 0 },

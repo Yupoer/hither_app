@@ -16,6 +16,7 @@ import Animated, { runOnJS, useAnimatedReaction, useAnimatedRef, useAnimatedStyl
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
+import { MotionView, SkipInitialEntering } from '../../../components/MotionView';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
 import SheetPresentation, { PRESENTED_SHEET_CONTENT_TOP } from '../../../components/SheetPresentation';
 import { MAP_FLOATING_EDGE_INSET, MAP_SHEET_CORNER_RADIUS, MAP_SHEET_ACTION_HIT_SIZE, SHEET_CORNER_ACTION_INSET, sheetCornerHeaderInset } from '../../../components/mapSheetChrome';
@@ -562,6 +563,8 @@ export const D6RoutePane = memo(function D6RoutePane({
           onPress={() => closePopup()} />
       </View>
       <ScrollView style={styles.popoverBody} keyboardShouldPersistTaps="handled">
+        <SkipInitialEntering>
+        <MotionView key={showingDates ? 'dates' : 'menu'} enter="fade" exit="fade">
         {showingDates ? <D6RouteDates
           days={days}
           accent={accent}
@@ -577,6 +580,8 @@ export const D6RoutePane = memo(function D6RoutePane({
             item.onPress();
           }} />)}
         </View>}
+        </MotionView>
+        </SkipInitialEntering>
       </ScrollView>
     </View>
   );
@@ -601,22 +606,26 @@ export const D6RoutePane = memo(function D6RoutePane({
         <D6RouteDayStrip days={days} day={day} busy={busy} canAddDay={canEditDates && !selectionMode} chinese={chinese}
           accent={accent} displayFont={displayFont} flashedDay={flashedDay} dragTarget={dragTarget} gesture={stripGesture}
           stripRef={stripRef} dayBounds={dayBounds} onChangeDay={actions.changeDay} onAddDay={actions.addDay} />
-        {selectionMode ? (
-          <Pressable
-            style={styles.selectAll}
-            accessibilityRole="button"
-            testID="d6-route-select-all"
-            onPress={() => setSelection(new Set(selectedAll ? [] : selectableRows.map((row) => row.id)))}
-          >
-            <View style={styles.selectAllPill}>
-              <Text style={styles.selectAllText}>{chinese ? selectedAll ? '取消全選' : '全選' : selectedAll ? 'Deselect all' : 'Select all'}</Text>
-            </View>
-          </Pressable>
-        ) : menuItems.length > 0 ? (
-          <View style={styles.menu}>
-            <D6RouteMenu label={chinese ? '更多' : 'More'} items={menuItems} onOpenFallback={() => openPopup('menu')} />
-          </View>
-        ) : null}
+        {selectionMode || menuItems.length > 0 ? <View collapsable={false}>
+          {selectionMode ? (
+            <MotionView key="select-all" enter="fade" exit="fade">
+              <Pressable
+                style={styles.selectAll}
+                accessibilityRole="button"
+                testID="d6-route-select-all"
+                onPress={() => setSelection(new Set(selectedAll ? [] : selectableRows.map((row) => row.id)))}
+              >
+                <View style={styles.selectAllPill}>
+                  <Text style={styles.selectAllText}>{chinese ? selectedAll ? '取消全選' : '全選' : selectedAll ? 'Deselect all' : 'Select all'}</Text>
+                </View>
+              </Pressable>
+            </MotionView>
+          ) : (
+            <MotionView key="menu" enter="fade" exit="fade" style={styles.menu}>
+              <D6RouteMenu label={chinese ? '更多' : 'More'} items={menuItems} onOpenFallback={() => openPopup('menu')} />
+            </MotionView>
+          )}
+        </View> : null}
       </View>
 
       <D6PaneScrollView
@@ -626,15 +635,16 @@ export const D6RoutePane = memo(function D6RoutePane({
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
       >
+        <SkipInitialEntering>
         {canEdit && !selectionMode ? suggestions.map((suggestion) => (
-          <View key={suggestion.id} style={styles.suggestion}>
+          <MotionView key={suggestion.id} enter="fade" layout style={styles.suggestion}>
             <View style={[styles.suggestionAvatar, { backgroundColor: suggestion.avatarColor ?? '#CDE2F1' }]}>
               {suggestion.avatar ? <Text style={styles.glyph}>{suggestion.avatar}</Text> : <Ionicons name="person" size={16} color="#273D4B" />}
             </View>
             <Text style={styles.rowTitle} numberOfLines={1}>{suggestion.title}</Text>
             <RouteIcon label={chinese ? '略過建議' : 'Dismiss suggestion'} icon="close" onPress={() => onSuggestion(suggestion.id, false, day.number)} />
             <RouteIcon label={chinese ? '加入建議' : 'Add suggestion'} icon="add" primary onPress={() => onSuggestion(suggestion.id, true, day.number)} />
-          </View>
+          </MotionView>
         )) : null}
 
         {completed.length > 0 && !selectionMode ? <>
@@ -643,21 +653,21 @@ export const D6RoutePane = memo(function D6RoutePane({
             open={showCompleted}
             onPress={() => setShowCompleted(!showCompleted)}
           />
-          {showCompleted ? completed.map((destination) => <D6RouteRow
+          {showCompleted ? <MotionView enter="fade">{completed.map((destination) => <D6RouteRow
             key={destination.id}
             row={{ kind: 'destination', id: destination.id, destination }}
             accent={accent}
             color={day.color}
             completed
             chinese={chinese}
-          />) : null}
+          />)}</MotionView> : null}
         </> : null}
 
         {ordinaryRows.map(renderRouteRow)}
-        {accommodationRows.length > 0 ? <View testID="d6-accommodation-section" style={styles.accommodationSection}>
+        {accommodationRows.length > 0 ? <MotionView enter="fade" testID="d6-accommodation-section" style={styles.accommodationSection}>
           <Text accessibilityRole="header" style={styles.accommodationTitle}>{chinese ? '住宿' : 'Accommodation'}</Text>
           {accommodationRows.map(renderRouteRow)}
-        </View> : null}
+        </MotionView> : null}
 
         {!selectionMode ? <>
           <View style={styles.addRow}>
@@ -672,14 +682,14 @@ export const D6RoutePane = memo(function D6RoutePane({
               </Pressable>
             ) : null}
           </View>
-          {pool.length > 0 ? <>
+          {pool.length > 0 ? <View collapsable={false}>
             <Fold
               title={chinese ? `待排 ${pool.length}` : `Unplanned ${pool.length}`}
               open={showPool}
               onPress={() => setPoolFold((current) => ({ ...current, open: !current.open, flash: null }))}
               testID="d6-route-pool"
             />
-            {showPool ? pool.map((destination) => (
+            {showPool ? <MotionView enter="fade" exit="fade">{pool.map((destination) => (
               <View key={destination.id} style={styles.poolRow}>
                 {poolFold.flash === destination.id ? <D6RowFlash key={poolFlashKey} accent={accent} /> : null}
                 <Pressable
@@ -708,12 +718,13 @@ export const D6RoutePane = memo(function D6RoutePane({
                   }}
                 /> : null}
               </View>
-            )) : null}
-          </> : null}
+            ))}</MotionView> : null}
+          </View> : null}
         </> : null}
 
-        {!popup && status ? <Text accessibilityRole="alert" style={styles.error}>{status}</Text> : null}
-        {showLegacy ? legacyContent : null}
+        {!popup && status ? <MotionView enter="rise" layout><Text accessibilityRole="alert" style={styles.error}>{status}</Text></MotionView> : null}
+        {showLegacy ? <MotionView layout>{legacyContent}</MotionView> : null}
+        </SkipInitialEntering>
       </D6PaneScrollView>
 
       <D6PaneOverlay>{dragPreviews}</D6PaneOverlay>
