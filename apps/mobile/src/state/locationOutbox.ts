@@ -16,6 +16,7 @@ import { createSingleFlightFlush } from '../utils/locationOutboxFlush';
 import { normalizeLocationSequence } from '../utils/locationSequence';
 import { getHitherDatabase } from './hitherDatabase';
 import { captureLocationAccess, isLocationAccessCurrent, isLocationAccessPending } from './locationPrivacy';
+import { keepReadableRows, parseStoredJson } from '../utils/storedJson';
 
 export const LOCATION_OUTBOX_KEY = '@hither/location-outbox';
 const TTL_MS = 24 * 60 * 60 * 1_000;
@@ -132,8 +133,10 @@ function eventOf(entry: LocationOutboxEntry): LocationUploadEvent {
   return { ...event, sequence: normalizeLocationSequence(event.sequence) };
 }
 
-function rowToEntry(row: LocationOutboxRow): LocationOutboxEntry {
-  const payload = JSON.parse(row.payload) as Pick<
+function rowToEntry(row: LocationOutboxRow): LocationOutboxEntry | null {
+  const stored = parseStoredJson(row.payload);
+  if (stored === undefined) return null;
+  const payload = stored as Pick<
     LocationUploadEvent,
     'actorId' | 'coords' | 'trackingMode' | 'source'
   >;
@@ -191,7 +194,7 @@ export class SQLiteLocationOutboxDatabase implements LocationOutboxDatabase {
       now,
       limit,
     );
-    return rows.map(rowToEntry);
+    return keepReadableRows(rows, rowToEntry, id => database.runAsync('DELETE FROM location_outbox WHERE id = ?', id));
   }
 
   async resolveBatch(

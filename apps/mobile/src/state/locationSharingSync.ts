@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLocationSharingEnabled, setLocationSharingEnabled } from '../api/services/NavigationService';
 import { LOCATION_SHARING_KEY, locationConsentRevision } from './locationPrivacy';
+import { parseStoredJson } from '../utils/storedJson';
 
 const KEY = '@hither/pending-location-sharing';
 let serial = Promise.resolve();
@@ -14,7 +15,12 @@ export function syncLocationSharing(userId: string): Promise<void> {
   const run = serial.then(async () => {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return;
-    const pending = JSON.parse(raw) as { userId: string; enabled: boolean };
+    const stored = parseStoredJson(raw);
+    if (stored === undefined) {
+      await AsyncStorage.removeItem(KEY);
+      return;
+    }
+    const pending = stored as { userId: string; enabled: boolean };
     if (pending.userId !== userId) return;
     await setLocationSharingEnabled(pending.enabled, userId);
     if (await AsyncStorage.getItem(KEY) === raw) await AsyncStorage.removeItem(KEY);

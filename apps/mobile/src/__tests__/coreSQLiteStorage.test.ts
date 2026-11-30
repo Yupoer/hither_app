@@ -633,6 +633,30 @@ describe('SQLite core storage adapters', () => {
     expect(listener.mock.calls.length).toBe(notificationsBeforeUnsubscribe);
   });
 
+  it('discards rows whose stored JSON no longer parses instead of failing every read', async () => {
+    const harness = await newHarness();
+    await harness.outbox.insert(makeOperation('corrupt-op'));
+    await harness.outbox.insert(makeOperation('kept-op', { sequence: 2, createdAt: 2_000 }));
+    harness.raw.prepare("UPDATE core_operation_outbox SET payload = ? WHERE id = ?").run('{"updates":[', 'corrupt-op');
+    expect((await harness.outbox.listByGroup('group-a')).map((item: CoreOperation) => item.id)).toEqual(['kept-op']);
+    expect(harness.raw.prepare('SELECT id FROM core_operation_outbox').all()).toEqual([{ id: 'kept-op' }]);
+
+    await harness.outbox.insert(makeOperation('corrupt-op'));
+    harness.raw.prepare("UPDATE core_operation_outbox SET dependency_ids = ? WHERE id = ?").run('["kept', 'corrupt-op');
+    expect(await harness.outbox.get('corrupt-op')).toBeNull();
+    await harness.outbox.insert(makeOperation('corrupt-op'));
+    expect(await harness.outbox.get('corrupt-op')).toEqual(makeOperation('corrupt-op'));
+
+    await harness.core.putSnapshot(makeSnapshot('group-a'));
+    harness.raw.prepare("UPDATE core_snapshots SET payload = ? WHERE group_id = ?").run('{"group":', 'group-a');
+    harness.raw.prepare("UPDATE core_active_gathering SET point_statuses = ? WHERE group_id = ?").run('{"local', 'group-a');
+    expect(await harness.core.getSnapshot('group-a')).toBeNull();
+    expect(await harness.core.getActiveGathering('group-a')).toBeNull();
+    expect(await harness.core.findSnapshotGroupForDestination('local-destination')).toBeNull();
+    await harness.core.putSnapshot(makeSnapshot('group-a'));
+    expect((await harness.core.getSnapshot('group-a'))?.destinations).toHaveLength(2);
+  });
+
   it('persists arrival/navigation queue methods and restores a gathering conflict', async () => {
     const harness = await newHarness();
     const queue = harness.createCoreOperationOutbox(

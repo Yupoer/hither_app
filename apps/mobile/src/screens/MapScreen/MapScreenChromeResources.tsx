@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { D6Pane } from './components/D6HomeChrome';
 import { Alert, Linking } from 'react-native';
 import { isDemoGroup } from "../../api/demo";
+import { parseStoredJson } from '../../utils/storedJson';
 
 type MapAccessLossInput = {
   user: Pick<NonNullable<ReturnType<typeof useSession>['user']>, 'id'> | null;
@@ -105,7 +106,7 @@ export function HomeRadiusPreferences({ storageKey, onLoad }: {
     let active = true;
     void AsyncStorage.getItem(storageKey).then(raw => {
       if (!raw || !active) return;
-      const decoded: unknown = JSON.parse(raw);
+      const decoded = parseStoredJson(raw);
       if (typeof decoded !== 'object' || !decoded) return;
       const entries = Object.entries(decoded).filter(([, radius]) =>
         typeof radius === 'number' && Number.isFinite(radius) && radius >= 20 && radius <= 200);
