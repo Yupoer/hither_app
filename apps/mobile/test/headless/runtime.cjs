@@ -227,7 +227,8 @@ exports.run = async function run(jest) {
       if (Object.hasOwn(externalNative.nativeModules, name)) return externalNative.nativeModules[name];
       if (Object.hasOwn(externalMap.nativeModules, name)) return externalMap.nativeModules[name];
       if (name === 'HitherMenu' && presentationMode && spec.capabilities?.menu !== false) return strict('HitherMenu', {});
-      if (!['HitherLocation', 'HitherMaps', 'HitherNotifications', 'HitherLiveActivity', 'HitherMetrics', 'HitherMenu'].includes(name)) {
+      if (name === 'HitherSheetPaneTabs' && presentationMode) return strict('HitherSheetPaneTabs', {});
+      if (!['HitherLocation', 'HitherMaps', 'HitherNotifications', 'HitherLiveActivity', 'HitherMetrics', 'HitherMenu', 'HitherSheetPaneTabs'].includes(name)) {
         return fatal(`Unknown optional native module ${name}`);
       }
       return null;

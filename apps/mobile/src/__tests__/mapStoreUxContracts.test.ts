@@ -133,7 +133,7 @@ describe('Sheet icon tabs (replaces CoverFlow ticket 08)', () => {
   });
 
   it('SheetPaneTabs exposes the Android fallback and iOS native selector seam', () => {
-    const tabs = read('screens/MapScreen/components/SheetPaneTabs.tsx');
+    const tabs = read('screens/MapScreen/components/SegmentedSheetPaneTabs.tsx');
     expect(tabs).toContain('testID="sheet-pane-tabs"');
     expect(tabs).toContain('@expo/ui/community/segmented-control');
     expect(tabs).toContain('selectionTick');
