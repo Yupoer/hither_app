@@ -26,7 +26,6 @@ import CrookIcon from './src/components/CrookIcon';
 import WaveLoading from './src/components/WaveLoading';
 import { installGlobalErrorLogger } from './src/utils/activityLog';
 import { SessionProvider, useSession } from './src/state/SessionContext';
-import { SessionNotifications } from './src/state/SessionNotifications';
 import {
   PreferencesProvider,
   usePreferences,
@@ -62,8 +61,7 @@ import {
 import { getDiagnosticConsentRevision, isDiagnosticConsentCurrent } from './src/state/diagnosticConsent';
 import { uploadLocalLogs } from './src/utils/uploadLocalLogs';
 import { startOtaUpdateBootstrap } from './src/utils/otaUpdates';
-import OtaUpdateToast from './src/components/OtaUpdateToast';
-import PremiumPurchaseRecovery from './src/components/PremiumPurchaseRecovery';
+import AppRuntimes from './src/components/AppRuntimes';
 import PasswordRecoveryScreen from './src/screens/PasswordRecoveryScreen';
 import { initializeCoreDataLayer } from './src/state/coreDataSync';
 import { startCoreSyncRuntime } from './src/state/coreSyncRuntime';
@@ -399,9 +397,7 @@ export default function App() {
               <View collapsable={false} style={{ flex: 1 }}>
                 <ThemedNavigation />
               </View>
-              <PremiumPurchaseRecovery />
-              <SessionNotifications />
-              <OtaUpdateToast />
+              <AppRuntimes />
             </SessionProvider>
           </PreferencesProvider>
         </SafeAreaProvider>

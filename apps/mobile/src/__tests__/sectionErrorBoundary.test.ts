@@ -9,9 +9,14 @@ jest.mock('react-native', () => ({
 jest.mock('../components/AppText', () => ({ AppText: 'Text' }));
 jest.mock('../utils/activityLog', () => ({ logError: (...args: unknown[]) => mockLogError(...args) }));
 jest.mock('../i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('../components/SheetPresentation', () => ({ __esModule: true,
+  default: ({ visible, children }: { visible: boolean; children: React.ReactNode }) =>
+    visible ? require('react').createElement('sheet', null, children) : null }));
 
 // eslint-disable-next-line import/first
 import SectionErrorBoundary from '../components/SectionErrorBoundary';
+// eslint-disable-next-line import/first
+import SheetErrorBoundary from '../components/SheetErrorBoundary';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -61,5 +66,48 @@ describe('SectionErrorBoundary', () => {
     expect(find('map')).toHaveLength(1);
     expect(find('section-error-d6_team_pane')).toHaveLength(1);
     expect(find('section-error-retry-d6_team_pane')).toHaveLength(0);
+  });
+
+  it('offers Close for a surface whose own close control failed and can stay invisible', () => {
+    broken = true;
+    const onClose = jest.fn();
+    act(() => {
+      renderer = create(React.createElement('View', null,
+        React.createElement(SectionErrorBoundary, { source: 'sheet', onClose, children: React.createElement(Team) }),
+        React.createElement(SectionErrorBoundary, { source: 'runtime', presentFallback: () => null, children: React.createElement(Team) })));
+    });
+    act(() => find('section-error-close-sheet')[0].props.onPress());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(find('section-error-runtime')).toHaveLength(0);
+    expect(mockLogError).toHaveBeenCalledWith('react_render', expect.any(TypeError), expect.objectContaining({ source: 'runtime' }));
+  });
+});
+
+describe('SheetErrorBoundary', () => {
+  let renderer: ReactTestRenderer;
+  let consoleError: jest.SpyInstance;
+  beforeEach(() => { consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
+  afterEach(() => {
+    act(() => renderer.unmount());
+    consoleError.mockRestore();
+  });
+  const sheet = (visible: boolean, onClose = jest.fn()) =>
+    React.createElement(SheetErrorBoundary, { source: 'account_sheet', visible, onClose, children: React.createElement(Team) });
+  const find = (testID: string) => renderer.root.findAll(node => node.props.testID === testID);
+
+  it('presents the fallback only while open and tries the surface again when it reopens', () => {
+    broken = true;
+    act(() => { renderer = create(sheet(false)); });
+    expect(find('section-error-account_sheet')).toHaveLength(0);
+
+    act(() => renderer.update(sheet(true)));
+    expect(find('section-error-account_sheet')).toHaveLength(1);
+    act(() => find('section-error-retry-account_sheet')[0].props.onPress());
+    expect(find('section-error-retry-account_sheet')).toHaveLength(0);
+
+    act(() => renderer.update(sheet(false)));
+    broken = false;
+    act(() => renderer.update(sheet(true)));
+    expect(find('team-body')).toHaveLength(1);
   });
 });
