@@ -26,6 +26,7 @@ import {
 } from '../utils/activeGatheringState';
 import { getHitherDatabase } from './hitherDatabase';
 import { projectOperationGroupState } from './coreOperationProjection';
+import { parseStoredJson } from '../utils/storedJson';
 
 /** Minimal executor so exclusive txn and plain DB share the same write path. */
 export interface CoreSqlExecutor {
@@ -149,8 +150,11 @@ export function snapshotPayloadOf(snapshot: CoreGroupSnapshot): string {
   });
 }
 
-function rowToSnapshot(row: SnapshotRow): CoreGroupSnapshot {
-  const payload = JSON.parse(row.payload) as {
+/** A snapshot is a cache of server state; an unreadable one is treated as absent and the next sync rewrites it. */
+function rowToSnapshot(row: SnapshotRow): CoreGroupSnapshot | null {
+  const stored = parseStoredJson(row.payload);
+  if (stored === undefined) return null;
+  const payload = stored as {
     ownerActorId?: string;
     projectedDestinationOperationIds?: CoreGroupSnapshot['projectedDestinationOperationIds'];
     group: CoreGroupSnapshot['group'];
@@ -179,12 +183,14 @@ function rowToSnapshot(row: SnapshotRow): CoreGroupSnapshot {
   };
 }
 
-function rowToGathering(row: GatheringRow): ActiveGatheringState {
+function rowToGathering(row: GatheringRow): ActiveGatheringState | null {
+  const pointStatuses = parseStoredJson(row.point_statuses);
+  if (pointStatuses === undefined) return null;
   return {
     groupId: row.group_id,
     journeyPhase: row.journey_phase as ActiveGatheringState['journeyPhase'],
     activeDestinationId: row.active_destination_id,
-    pointStatuses: JSON.parse(row.point_statuses) as ActiveGatheringState['pointStatuses'],
+    pointStatuses: pointStatuses as ActiveGatheringState['pointStatuses'],
     phaseChangedAt: row.phase_changed_at,
     entityVersion: row.entity_version,
   };
@@ -270,9 +276,9 @@ async function writeGatheringRows(
     'SELECT * FROM core_snapshots WHERE group_id = ?',
     state.groupId,
   );
-  if (!snap) return;
+  const existing = snap ? rowToSnapshot(snap) : null;
+  if (!existing) return;
 
-  const existing = rowToSnapshot(snap);
   const nextSource: CoreSnapshotSource =
     patchMode === 'optimistic'
       ? 'local_optimistic'
@@ -583,7 +589,7 @@ export class SQLiteCoreDataDatabase implements CoreDataDatabase {
     const database = await this.openDatabase();
     const rows = await database.getAllAsync<SnapshotRow>('SELECT * FROM core_snapshots');
     for (const row of rows) {
-      if (rowToSnapshot(row).destinations.some((destination) => destination.id === destinationId)) {
+      if (rowToSnapshot(row)?.destinations.some((destination) => destination.id === destinationId)) {
         return row.group_id;
       }
     }

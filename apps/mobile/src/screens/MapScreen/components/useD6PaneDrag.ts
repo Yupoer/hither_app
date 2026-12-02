@@ -60,7 +60,7 @@ type ChromeDrag = { kind: 'idle' }
 
 export function useD6PaneDrag({
   closed, full, openHeight, direction, open, reduceMotion, onOpenChange, onDragBegin,
-  enabled = true, owner: sharedOwner, onContentHeight, height: sharedHeight, peer,
+  enabled = true, owner: sharedOwner, onContentHeight, height: sharedHeight, peer, frameFloor = 0,
 }: {
   closed: number;
   full: number;
@@ -76,6 +76,8 @@ export function useD6PaneDrag({
   /** Lets a peer pane drive this pane's height; defaults to a private value. */
   height?: SharedValue<number>;
   peer?: D6PanePeer;
+  /** Minimum height of the drawn frame, for a pane that scales instead of cropping below it. */
+  frameFloor?: number;
 }) {
   const visible = useVisibleUi();
   const localOwner = useSharedValue<D6DragOwner>('idle');
@@ -109,24 +111,37 @@ export function useD6PaneDrag({
   const scrollViewport = useSharedValue(0);
   const contentDrag = useSharedValue<ContentDrag>({ kind: 'idle' });
   const scrollGesture = useMemo(() => Gesture.Native().disallowInterruption(false), []);
+  const pinning = useSharedValue(false);
+  // A non-animated scrollTo clamps to the reachable range and re-dispatches onScroll synchronously into this
+  // handler, so an out-of-reach pin would recurse until the UI runtime's stack overflows; pin once per event.
+  const pinScroll = (offset: number) => {
+    'worklet';
+    if (pinning.get()) return;
+    pinning.set(true);
+    try {
+      scrollTo(scrollRef, 0, offset, false);
+    } finally {
+      pinning.set(false);
+    }
+  };
   const scrollHandler = useAnimatedScrollHandler(event => {
     scrollContent.set(event.contentSize.height);
     scrollViewport.set(event.layoutMeasurement.height);
     const content = contentDrag.get();
     if (owner.get() === 'reorder') {
-      scrollTo(scrollRef, 0, scrollOffset.get(), false);
+      pinScroll(scrollOffset.get());
     } else if (content.kind === 'controlled') {
       if (Math.abs(event.contentOffset.y - content.offset) > 0.5) {
-        scrollTo(scrollRef, 0, content.offset, false);
+        pinScroll(content.offset);
       }
     } else {
       scrollOffset.set(event.contentOffset.y);
     }
   });
   const nativeRef = useAnimatedRef();
-  const animatedStyle = useAnimatedStyle(() => nativeD6PaneAvailable ? {} : ({ height: height.value }));
+  const animatedStyle = useAnimatedStyle(() => nativeD6PaneAvailable ? {} : ({ height: Math.max(frameFloor, height.value) }));
   useAnimatedReaction(
-    () => nativeD6PaneAvailable && nativeRef() ? height.get() : null,
+    () => nativeD6PaneAvailable && nativeRef() ? Math.max(frameFloor, height.get()) : null,
     value => { if (value !== null) dispatchCommand(nativeRef, 'setPanelHeight', [value]); },
   );
   const contentDidLayout = useCallback(() => {
@@ -157,7 +172,7 @@ export function useD6PaneDrag({
     }
   }, [detents, height, reduceMotion, visible, setPreview]);
 
-  const sync = () => {
+  const sync = useCallback(() => {
     const previous = detents.get();
     const boundsChanged = previous.closed !== closed || full < previous.full;
     detents.set({ closed, half, full });
@@ -179,10 +194,10 @@ export function useD6PaneDrag({
     contentDrag.set({ kind: 'idle' });
     dragging.set(false);
     animateTo(next, 0, { closed, half, full });
-  };
-  const lifecycle = createElement(SyncPaneHeight, {
-    key: `${open}:${closed}:${half}:${full}:${reduceMotion}:${visible}:${enabled}`, sync,
-  });
+  }, [animateTo, closed, contentDrag, detents, dragging, footerDrag, full, grabberDrag, half, headerDrag, interactionEnabled,
+    interactive, open, owner, requested, target]);
+  const syncKey = `${open}:${closed}:${half}:${full}:${reduceMotion}:${visible}:${enabled}`;
+  const lifecycle = useMemo(() => createElement(SyncPaneHeight, { key: syncKey, sync }), [syncKey, sync]);
 
   const snapTo = useCallback((next: Detent, velocity = 0) => {
     if (!interactionEnabled.get()) return;
@@ -232,7 +247,7 @@ export function useD6PaneDrag({
       if (remaining === 0) return;
       let nextHeight = height.get();
       const scrollRange = scrollContent.get() - scrollViewport.get();
-      const maximumOffset = Math.max(0, scrollRange + (nativeD6PaneAvailable ? fullHeight - nextHeight : 0));
+      const maximumOffset = Math.max(0, scrollRange + (nativeD6PaneAvailable ? fullHeight - Math.max(frameFloor, nextHeight) : 0));
       let offset = content.offset;
       if (content.kind === 'native') {
         const nativeOffset = scrollOffset.get();
@@ -263,7 +278,7 @@ export function useD6PaneDrag({
         remaining -= direction * (resized - nextHeight);
         nextHeight = resized;
       }
-      const nextMaximum = Math.max(0, scrollRange + (nativeD6PaneAvailable ? fullHeight - nextHeight : 0));
+      const nextMaximum = Math.max(0, scrollRange + (nativeD6PaneAvailable ? fullHeight - Math.max(frameFloor, nextHeight) : 0));
       offset = anchoredAtBottom ? nextMaximum : Math.max(0, Math.min(nextMaximum, offset));
       if (nextHeight === fullHeight) {
         const scrolled = Math.max(0, Math.min(nextMaximum, offset - remaining));
@@ -271,7 +286,7 @@ export function useD6PaneDrag({
         offset = scrolled;
         if (direction * remaining < 0) {
           nextHeight = Math.max(closedHeight, fullHeight + direction * remaining);
-          if (remaining < 0 && nativeD6PaneAvailable) offset = Math.max(0, scrollRange + fullHeight - nextHeight);
+          if (remaining < 0 && nativeD6PaneAvailable) offset = Math.max(0, scrollRange + fullHeight - Math.max(frameFloor, nextHeight));
         }
       }
       contentDrag.set({ kind: 'controlled', translation: translationY, offset });
@@ -279,7 +294,12 @@ export function useD6PaneDrag({
       scrollOffset.set(offset);
       height.set(nextHeight);
       // scrollTo dispatches onScroll synchronously back into this runtime; skip it when nothing moved.
-      if (offsetMoved) scrollTo(scrollRef, 0, offset, false);
+      if (offsetMoved) {
+        // The native pane widens the list's scroll range only when it receives the new height. Scrolling first would
+        // clamp to the old range, and the scroll handler would re-scroll to the unreachable offset until the stack overflows.
+        if (nativeD6PaneAvailable && nativeRef()) dispatchCommand(nativeRef, 'setPanelHeight', [Math.max(frameFloor, nextHeight)]);
+        scrollTo(scrollRef, 0, offset, false);
+      }
     }, resetContentDrag))
     .onEnd(guardGesture('pane-content-end', ({ velocityY }: { velocityY: number }, success: boolean) => {
       'worklet';
@@ -293,7 +313,7 @@ export function useD6PaneDrag({
     }, resetContentDrag))
     .onFinalize(guardGesture('pane-content-finalize', resetContentDrag, resetContentDrag)),
   [interactive, scrollGesture, scrollContent, scrollViewport, scrollOffset, scrollRef, contentDrag, detents,
-    height, dragging, direction, begin, snapTo, owner, origin, target, resetContentDrag, collapsePeer]);
+    height, dragging, direction, begin, snapTo, owner, origin, target, resetContentDrag, collapsePeer, frameFloor, nativeRef]);
   const makeChromeGesture = useCallback((chromeDrag: SharedValue<ChromeDrag>) => {
     const resetChromeDrag = () => {
       'worklet';
@@ -359,10 +379,14 @@ export function useD6PaneDrag({
   const footerGesture = useMemo(() => makeChromeGesture(footerDrag), [makeChromeGesture, footerDrag]);
   const gesture = useMemo(() => makeChromeGesture(grabberDrag), [makeChromeGesture, grabberDrag]);
 
-  return { detent, preview, height, animatedStyle, nativeRef, contentDidLayout, gesture, snapTo, lifecycle, onContentHeight,
+  const layoutHeight = nativeD6PaneAvailable ? full : closed;
+  return useMemo(() => ({ detent, preview, height, animatedStyle, nativeRef, contentDidLayout, gesture, snapTo, lifecycle, onContentHeight,
     headerGesture, footerGesture, owner, pressCancelled,
     contentGesture, scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset,
-    layoutHeight: nativeD6PaneAvailable ? full : closed, closed, full };
+    layoutHeight, closed, full }),
+  [detent, preview, height, animatedStyle, nativeRef, contentDidLayout, gesture, snapTo, lifecycle, onContentHeight,
+    headerGesture, footerGesture, owner, pressCancelled, contentGesture, scrollGesture, scrollRef, scrollHandler,
+    scrollContent, scrollViewport, scrollOffset, layoutHeight, closed, full]);
 }
 
 function SyncPaneHeight({ sync }: { sync: () => void }) {

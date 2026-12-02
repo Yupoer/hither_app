@@ -123,3 +123,13 @@ it.each(['previous-account', 'sharing-off', 'group-changed'] as const)('preserve
   await expect(outbox.flush()).resolves.toMatchObject({ sent: 0, discarded: 1, retryScheduled: 0, remaining: 0 });
   expect(mockRpc).not.toHaveBeenCalled();
 });
+
+it('deletes a row whose stored payload no longer parses and still sends the rows behind it', async () => {
+  const later = event({ id: '00000000-0000-4000-8000-000000000002', capturedAt: capturedAt - 1, sequence: capturedAt - 1 });
+  const fixture = sqliteFixture([event(), later]);
+  fixture.rows.set(event().id, { ...fixture.rows.get(event().id)!, payload: '{"actorId":"user-1","coo' });
+  const outbox = createLocationOutbox(fixture.database, ingestLocationBatch, () => capturedAt + 1_000);
+  await expect(outbox.flush()).resolves.toMatchObject({ sent: 1, remaining: 0 });
+  expect(mockRpc.mock.calls[0][1].p_events.map((item: LocationUploadEvent) => item.id)).toEqual([later.id]);
+  expect(fixture.rows.size).toBe(0);
+});

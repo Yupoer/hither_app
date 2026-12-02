@@ -8,6 +8,7 @@ import { nativeAppVersion, nativeBuildNumber } from '../native/buildInfo';
 import { getDiagnosticConsentEnabled } from './diagnosticConsent';
 import { getHitherDatabase } from './hitherDatabase';
 import { notifyErrorRecorded, notifyLogRecorded } from './logBatchScheduler';
+import { keepReadableRows, parseStoredJson } from '../utils/storedJson';
 
 const RETENTION_MS = 72 * 60 * 60 * 1_000;
 const MAX_RECORDS = 10_000;
@@ -105,14 +106,16 @@ interface DiagnosticRow {
   uploaded_at: number | null;
 }
 
-function rowToRecord(row: DiagnosticRow): DiagnosticRecord {
+function rowToRecord(row: DiagnosticRow): DiagnosticRecord | null {
+  const payload = parseStoredJson(row.payload);
+  if (payload === undefined) return null;
   return {
     id: row.id,
     timestamp: row.timestamp,
     sessionId: row.session_id,
     event: row.event,
     navigationSessionId: row.navigation_session_id,
-    payload: JSON.parse(row.payload) as DiagnosticPayload,
+    payload: payload as DiagnosticPayload,
     attempts: row.attempts,
     uploadedAt: row.uploaded_at,
   };
@@ -166,7 +169,7 @@ export class SQLiteDiagnosticDatabase implements DiagnosticDatabase {
        LIMIT ?`,
       limit,
     );
-    return rows.map(rowToRecord);
+    return keepReadableRows(rows, rowToRecord, id => database.runAsync('DELETE FROM diagnostic_events WHERE id = ?', id));
   }
 
   async getPending(limit: number): Promise<DiagnosticRecord[]> {
@@ -178,7 +181,7 @@ export class SQLiteDiagnosticDatabase implements DiagnosticDatabase {
        LIMIT ?`,
       limit,
     );
-    return rows.map(rowToRecord);
+    return keepReadableRows(rows, rowToRecord, id => database.runAsync('DELETE FROM diagnostic_events WHERE id = ?', id));
   }
 
   async resolveUpload(

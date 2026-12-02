@@ -1,13 +1,14 @@
 import React, { useCallback, useMemo } from 'react';
 import { StyleSheet, View, type ViewProps } from 'react-native';
 import { requireNativeView } from 'expo';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { MAP_SHEET_PANE_TABS_HEIGHT } from '../../../components/mapSheetChrome';
 import type { SheetPaneKey } from '../../../store/types';
 import { selectionTick } from '../../../utils/haptics';
 import { MemberInboxBadge } from './MemberInboxBadge';
-import type { SheetPaneTabOption } from './SheetPaneTabs';
+import { SegmentedSheetPaneTabs, type SheetPaneTabOption } from './SegmentedSheetPaneTabs';
 
-export type { SheetPaneTabOption } from './SheetPaneTabs';
+export type { SheetPaneTabOption } from './SegmentedSheetPaneTabs';
 
 type NativeSelectionEvent = {
   nativeEvent?: {
@@ -21,7 +22,9 @@ type NativeSheetPaneTabsProps = ViewProps & {
   onSelectionChange?: (event: NativeSelectionEvent) => void;
 };
 
-const NativeSheetPaneTabs = requireNativeView<NativeSheetPaneTabsProps>('HitherSheetPaneTabs');
+/** An OTA bundle can reach a binary built before this module existed; requiring a missing view throws at import. */
+const NativeSheetPaneTabs = requireOptionalNativeModule('HitherSheetPaneTabs')
+  ? requireNativeView<NativeSheetPaneTabsProps>('HitherSheetPaneTabs') : null;
 
 interface SheetPaneTabsProps {
   options: SheetPaneTabOption[];
@@ -30,7 +33,7 @@ interface SheetPaneTabsProps {
   onTabNode?: (key: SheetPaneKey, node: View | null) => void;
 }
 
-export const SheetPaneTabs = React.memo(function SheetPaneTabs({
+export const SheetPaneTabs = NativeSheetPaneTabs ? React.memo(function SheetPaneTabs({
   options,
   selectedSection,
   onChange,
@@ -78,7 +81,7 @@ export const SheetPaneTabs = React.memo(function SheetPaneTabs({
       </View>
     </View>
   );
-});
+}) : SegmentedSheetPaneTabs;
 
 const styles = StyleSheet.create({
   track: {

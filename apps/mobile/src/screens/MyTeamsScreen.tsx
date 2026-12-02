@@ -33,6 +33,7 @@ import { HitherText } from '../components/HitherText';
 import TeamSwipeActions from '../components/TeamSwipeActions';
 import EntryCodeInput from './entry/EntryCodeInput';
 import { ENTRY_ACCENT, EntryAvatar, WelcomeHerd } from './entry/EntryVisuals';
+import { AllowInitialEntering, MotionView, SkipInitialEntering } from '../components/MotionView';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MyTeams'>;
 
@@ -160,49 +161,69 @@ export function TeamEntryScreen({ origin, params, navigation }: {
         keyboardDismissMode="interactive"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          {returning ? (
-            <HitherText typeRole="display" accessibilityRole="header" style={styles.title}>{t('teams.title')}</HitherText>
-          ) : <View />}
-          {avatar && !isAnonymous ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('settings.signOut')} testID="role-signout" onPress={openSignOut}>
-              <EntryAvatar emoji={avatar.emoji} color={avatar.color} size={50} circle />
-            </Pressable>
-          ) : (
-            <Pressable accessibilityRole="button" style={styles.login} testID="entry-login" onPress={() => navigation.navigate('Login')}>
-              <HitherText style={styles.loginText}>{t('login.ctaSignIn')}</HitherText>
-            </Pressable>
-          )}
-        </View>
-        {loadingEntry ? null : returning ? (
-          <View style={styles.teams}>
-            {groups.map(info => (
-              <TeamCard key={info.group.id} info={info} onEnter={() => handleEnterGroup(info)} onLeave={() => handleLeaveGroup(info.group.id)} />
-            ))}
-            {groups.length > 0 ? (
-              <Pressable testID="teams-clear" accessibilityRole="button" style={styles.clear} onPress={handleClearAllGroups}>
-                <Ionicons name="trash-outline" size={17} color="#FFAAA5" />
-                <HitherText style={styles.clearText}>{t('teams.clear')}</HitherText>
+        <SkipInitialEntering>
+          <View style={styles.header}>
+            {returning ? (
+              <HitherText typeRole="display" accessibilityRole="header" style={styles.title}>{t('teams.title')}</HitherText>
+            ) : <View />}
+            {avatar && !isAnonymous ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={t('settings.signOut')} testID="role-signout" onPress={openSignOut}>
+                <EntryAvatar emoji={avatar.emoji} color={avatar.color} size={50} circle />
               </Pressable>
+            ) : (
+              <Pressable accessibilityRole="button" style={styles.login} testID="entry-login" onPress={() => navigation.navigate('Login')}>
+                <HitherText style={styles.loginText}>{t('login.ctaSignIn')}</HitherText>
+              </Pressable>
+            )}
+          </View>
+          <View collapsable={false}>
+            {loadingEntry ? null : returning ? (
+              <MotionView key="teams" enter="fade" style={styles.teams}>
+                {groups.map(info => (
+                  <MotionView key={info.group.id} exit="fade" layout>
+                    <TeamCard info={info} onEnter={() => handleEnterGroup(info)} onLeave={() => handleLeaveGroup(info.group.id)} />
+                  </MotionView>
+                ))}
+                {groups.length > 0 ? (
+                  <MotionView exit="fade" layout>
+                    <Pressable testID="teams-clear" accessibilityRole="button" style={styles.clear} onPress={handleClearAllGroups}>
+                      <Ionicons name="trash-outline" size={17} color="#FFAAA5" />
+                      <HitherText style={styles.clearText}>{t('teams.clear')}</HitherText>
+                    </Pressable>
+                  </MotionView>
+                ) : null}
+              </MotionView>
+            ) : (
+              <MotionView key="hero" enter="fade" style={styles.hero}>
+                <AllowInitialEntering>
+                  <WelcomeHerd compact={height < 700} />
+                </AllowInitialEntering>
+                <HitherText typeRole="display" accessibilityRole="header" style={styles.word}>Hither</HitherText>
+                <HitherText style={styles.tagline}>{t('entry.tagline')}</HitherText>
+              </MotionView>
+            )}
+          </View>
+          <View collapsable={false}>
+            {error ? (
+              <MotionView enter="fade" exit="fade">
+                <GroupLoadError error={error} loading={loading} retry={retry} color={ENTRY_ACCENT} />
+              </MotionView>
             ) : null}
           </View>
-        ) : (
-          <View style={styles.hero}>
-            <WelcomeHerd compact={height < 700} />
-            <HitherText typeRole="display" accessibilityRole="header" style={styles.word}>Hither</HitherText>
-            <HitherText style={styles.tagline}>{t('entry.tagline')}</HitherText>
-          </View>
-        )}
-        {error ? <GroupLoadError error={error} loading={loading} retry={retry} color={ENTRY_ACCENT} /> : null}
-        <View style={styles.grow} />
-        <EntryCodeInput
-          key={params?.rejectedInviteKey ?? 'code'}
-          rejected={params?.rejectedInviteKey !== undefined}
-          onJoin={code => navigation.navigate('Auth', { role: 'follower', code })}
-          onCreate={() => navigation.navigate('Auth', { role: 'leader' })}
-        />
+          <View style={styles.grow} />
+          <EntryCodeInput
+            key={params?.rejectedInviteKey ?? 'code'}
+            rejected={params?.rejectedInviteKey !== undefined}
+            onJoin={code => navigation.navigate('Auth', { role: 'follower', code })}
+            onCreate={() => navigation.navigate('Auth', { role: 'leader' })}
+          />
+        </SkipInitialEntering>
       </ScrollView>
-      {loadingEntry ? <View testID="teams-entry-loading" style={styles.loading}><WaveLoading color={ENTRY_ACCENT} /></View> : null}
+      {loadingEntry ? (
+        <MotionView testID="teams-entry-loading" enter="fade" exit="fade" style={styles.loading}>
+          <WaveLoading color={ENTRY_ACCENT} />
+        </MotionView>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }

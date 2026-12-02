@@ -43,3 +43,12 @@ test('a late remote enabled snapshot cannot undo an in-flight local stop', async
  expect(await hydrate).toBeNull();
  expect(await captureLocationAccess()).toBeNull();
 });
+
+test('a corrupt pending toggle is dropped instead of failing every retry', async () => {
+ mockStore.clear();
+ mockSetRemote.mockClear();
+ mockStore.set('@hither/pending-location-sharing','{"userId":"u","enab');
+ await expect(syncLocationSharing('u')).resolves.toBeUndefined();
+ expect(mockStore.has('@hither/pending-location-sharing')).toBe(false);
+ expect(mockSetRemote).not.toHaveBeenCalled();
+});

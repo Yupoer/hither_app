@@ -16,6 +16,7 @@ import { authCallbackOrigin } from '../auth/callbacks';
 import WaveLoading from '../components/WaveLoading';
 import { readInviteLink, readLastActiveTeam, writeLastActiveTeam } from './teamEntry';
 import { ENTRY_BACKGROUND, EntryBackdrop } from '../screens/entry/EntryVisuals';
+import { MotionView } from '../components/MotionView';
 
 type EntryParams = { rejectedInviteKey?: string } | undefined;
 export type RootStackParamList = {
@@ -53,13 +54,13 @@ function TeamStack({ actorId, consumedInitialInvite }: { actorId: string | undef
 
   if (startup === null && actorId) {
     return (
-      <View style={styles.loading}>
+      <MotionView exit="fade" style={styles.loading}>
         <RestoreTeam key={actorId} actorId={actorId} onRestored={(membership) => {
           if (membership) setMembership(membership);
           setStartup(membership ? { kind: 'team', groupId: membership.group.id } : { kind: 'entry' });
         }} />
         <WaveLoading size="large" color={colors.accent} />
-      </View>
+      </MotionView>
     );
   }
 

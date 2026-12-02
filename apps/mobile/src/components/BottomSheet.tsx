@@ -26,6 +26,7 @@ import SwiftUIGlassSurface from './SwiftUIGlassSurface';
 import { settleTarget } from './sheetMath';
 import { SHEET_ACTIVE_OFFSET_Y, SHEET_FAIL_OFFSET_X } from '../store/sheetPane';
 import { MAP_SHEET_CORNER_RADIUS, MAP_SHEET_GRABBER_HEIGHT, MAP_SHEET_COMPACT_GRABBER_HEIGHT, SHEET_CORNER_ACTION_INSET } from './mapSheetChrome';
+import { guardGesture } from '../screens/MapScreen/components/d6GestureGuard';
 
 // Height tolerance for "the spring actually reached the full detent".
 const EPS = 1;
@@ -337,16 +338,38 @@ export default React.memo(function BottomSheet({
       generation: motionInput.generation + 1 });
   }
 
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
+  const pan = useMemo(() => {
+    // Restores the latest controlled detent; also the recovery for a throwing callback.
+    const restoreControlledDetent = () => {
+      'worklet';
+      const controls = controlSnapshot.value;
+      if (gestureClosePending.value || controls.dismissRequested === false) return;
+      const d = controls.detents;
+      const target = d[Math.max(0, Math.min(controls.index, d.length - 1))];
+      cancelAnimation(height);
+      cancelAnimation(dismissY);
+      dismissY.value = 0;
+      gMode.value = MODE_NONE;
+      height.value = controls.foreground
+        ? withSpring(target, { ...SPRING, velocity: 0 })
+        : target;
+    };
+    // scrollTo dispatches onScroll synchronously back into this runtime, so pin
+    // only after the content actually drifted from where the drag started.
+    const pinContent = () => {
+      'worklet';
+      if (Math.abs(scrollOffset.value - gStartScroll.value) > TOP_EPS) {
+        scrollTo(scrollRef, 0, gStartScroll.value, false);
+      }
+    };
+    return Gesture.Pan()
         .enabled(foreground)
         .activeOffsetY([-SHEET_ACTIVE_OFFSET_Y, SHEET_ACTIVE_OFFSET_Y])
         // Fail when horizontal wins so CoverFlow (activeOffsetX) owns left/right swipes.
         .failOffsetX([-SHEET_FAIL_OFFSET_X, SHEET_FAIL_OFFSET_X])
         // AnimatedRef isn't a plain React ref; GH only reads the handler tag off it.
         .simultaneousWithExternalGesture(scrollRef as unknown as React.RefObject<React.ComponentType>)
-        .onBegin(() => {
+        .onBegin(guardGesture('sheet-begin', () => {
           'worklet';
           const controls = controlSnapshot.value;
           if (gestureClosePending.value || controls.dismissRequested === false) return;
@@ -358,8 +381,8 @@ export default React.memo(function BottomSheet({
           }
           gStartH.value = height.value;
           gMode.value = MODE_NONE;
-        })
-        .onUpdate((e) => {
+        }, restoreControlledDetent))
+        .onUpdate(guardGesture('sheet-update', (e: { translationY: number }) => {
           'worklet';
           const controls = controlSnapshot.value;
           if (gestureClosePending.value || controls.dismissRequested === false) return;
@@ -393,7 +416,7 @@ export default React.memo(function BottomSheet({
             if (fixedDismissDrag) {
               height.value = gStartH.value;
               dismissY.value = Math.min(dismissDistanceSV.value, e.translationY);
-              scrollTo(scrollRef, 0, gStartScroll.value, false);
+              pinContent();
               return;
             }
             if (dismissTranslateY != null) dismissY.value = 0;
@@ -407,10 +430,10 @@ export default React.memo(function BottomSheet({
             // simultaneous native scroll can't leak through. Not a reset-to-top:
             // it pins to wherever the drag started (≈0 whenever a sheet-drag is
             // possible), and only for the life of this gesture.
-            scrollTo(scrollRef, 0, gStartScroll.value, false);
+            pinContent();
           }
-        })
-        .onEnd((e, success) => {
+        }, restoreControlledDetent))
+        .onEnd(guardGesture('sheet-end', (e: { translationY: number; velocityY: number }, success: boolean) => {
           'worklet';
           const controls = controlSnapshot.value;
           if (gestureClosePending.value || controls.dismissRequested === false) return;
@@ -470,25 +493,15 @@ export default React.memo(function BottomSheet({
             }
           }
           gMode.value = MODE_NONE;
-        })
-        .onFinalize((_e, success) => {
+        }, restoreControlledDetent))
+        .onFinalize(guardGesture('sheet-finalize', (_e: unknown, success: boolean) => {
           'worklet';
           // onBegin also runs for taps and horizontal gestures. Those cancel
           // the in-flight spring but never reach onEnd when recognition fails.
           // Restore the latest controlled detent, not an intermediate height.
-          const controls = controlSnapshot.value;
-          if (success || gestureClosePending.value || controls.dismissRequested === false) return;
-          const d = controls.detents;
-          const target = d[Math.max(0, Math.min(controls.index, d.length - 1))];
-          cancelAnimation(height);
-          cancelAnimation(dismissY);
-          dismissY.value = 0;
-          gMode.value = MODE_NONE;
-          height.value = controls.foreground
-            ? withSpring(target, { ...SPRING, velocity: 0 })
-            : target;
-        }),
-    [
+          if (!success) restoreControlledDetent();
+        }, restoreControlledDetent));
+  }, [
       foreground,
       controlSnapshot,
       height,

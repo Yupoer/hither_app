@@ -47,7 +47,7 @@ export const SETTINGS_CHEVRON_COLOR = 'rgba(255,255,255,0.68)';
 export const OVERLAY_SHEET_GRABBER_HEIGHT = 20;
 export const MAP_SHEET_PANE_TABS_HEIGHT = { ios: 54, android: 84 } as const;
 
-export type SheetHeaderActionKind = 'close' | 'commit' | 'share' | 'back' | 'more' | 'favorite' | 'favorited';
+export type SheetHeaderActionKind = 'close' | 'commit' | 'share' | 'back' | 'more' | 'favorite' | 'favorited' | 'maps';
 
 export const SHEET_HEADER_SYMBOLS = {
   close: 'xmark',
@@ -57,4 +57,5 @@ export const SHEET_HEADER_SYMBOLS = {
   more: 'ellipsis',
   favorite: 'heart',
   favorited: 'heart.fill',
+  maps: 'map',
 } as const satisfies Record<SheetHeaderActionKind, string>;

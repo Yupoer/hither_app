@@ -1,4 +1,4 @@
-import React, { useMemo, useState, type ReactNode } from 'react';
+import React, { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View, processColor } from 'react-native';
 import Animated, { useAnimatedRef, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { MaskedView } from '@expo/ui/community/masked-view';
@@ -27,24 +27,51 @@ type Props = {
   grabberHeight?: number;
 };
 
-export function D6PaneFrame({ panel, direction, cornerRadius, style, surface, header, body, grabber, footer, open,
-  grabberHeight = MAP_FLOATING_GRABBER_HEIGHT }: Props) {
+type SlotContent = Pick<Props, 'header' | 'body' | 'footer'>;
+type ShellProps = Omit<Props, keyof SlotContent> & { hasHeader: boolean; hasBody: boolean; hasFooter: boolean };
+
+/**
+ * Header, body and footer change with every distance, ETA or member update. They reach the frame through context so
+ * the frame and its gesture detectors, which push their gesture config to native on every render, stay untouched.
+ */
+const SlotContext = createContext<SlotContent>({ body: null });
+function Slot({ name }: { name: keyof SlotContent }) {
+  return useContext(SlotContext)[name] ?? null;
+}
+const HEADER_SLOT = <Slot name="header" />;
+const BODY_SLOT = <Slot name="body" />;
+const FOOTER_SLOT = <Slot name="footer" />;
+
+export function D6PaneFrame({ header, body, footer, ...shell }: Props) {
+  const slots = useMemo(() => ({ header, body, footer }), [header, body, footer]);
+  return <SlotContext.Provider value={slots}>
+    <D6PaneShell {...shell} hasHeader={Boolean(header)} hasBody={body != null} hasFooter={Boolean(footer)} />
+  </SlotContext.Provider>;
+}
+
+const D6PaneShell = memo(function D6PaneShell({ panel, direction, cornerRadius, style, surface, hasHeader, hasBody, grabber, hasFooter, open,
+  grabberHeight = MAP_FLOATING_GRABBER_HEIGHT }: ShellProps) {
   const { nativeRef, full, closed, layoutHeight, animatedStyle } = panel;
   const visible = useVisibleUi();
   const [overlay, setOverlay] = useState<ReactNode>(null);
   const overlayRef = useAnimatedRef<View>();
   const bodyRef = useAnimatedRef<View>();
+  // Rows build their drag geometry from the viewport, so opening or closing the pane must not hand them a new one.
+  const viewport = useMemo(() => ({ ref: bodyRef, height: panel.height, closed }), [bodyRef, panel.height, closed]);
   const interaction = useMemo(() => ({ owner: panel.owner, paneGesture: panel.contentGesture,
     scrollGesture: panel.scrollGesture, overlayRef, setOverlay, open: open && visible,
-    viewport: { ref: bodyRef, height: panel.height, closed }, reportContent: panel.onContentHeight }),
-  [panel.owner, panel.contentGesture, panel.scrollGesture, overlayRef, bodyRef, panel.height, closed, open, visible, panel.onContentHeight]);
-  const draggableHeader = header ? <GestureDetector gesture={panel.headerGesture}><View collapsable={false}>{header}</View></GestureDetector> : null;
-  const draggableFooter = footer ? <GestureDetector gesture={panel.footerGesture}><View collapsable={false} style={styles.footer}>{footer}</View></GestureDetector> : null;
+    viewport, reportContent: panel.onContentHeight }),
+  [panel.owner, panel.contentGesture, panel.scrollGesture, overlayRef, viewport, open, visible, panel.onContentHeight]);
+  const { scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset, onContentHeight } = panel;
+  const scroll = useMemo(() => ({ scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset, onContentHeight }),
+    [scrollGesture, scrollRef, scrollHandler, scrollContent, scrollViewport, scrollOffset, onContentHeight]);
+  const draggableHeader = hasHeader ? <GestureDetector gesture={panel.headerGesture}><View collapsable={false}>{HEADER_SLOT}</View></GestureDetector> : null;
+  const draggableFooter = hasFooter ? <GestureDetector gesture={panel.footerGesture}><View collapsable={false} style={styles.footer}>{FOOTER_SLOT}</View></GestureDetector> : null;
   const content = <GestureDetector gesture={panel.contentGesture}>
-    <View collapsable={false} style={styles.viewport}>{body}</View>
+    <View collapsable={false} style={styles.viewport}>{BODY_SLOT}</View>
   </GestureDetector>;
-  const paneContent = <D6PaneScrollContext.Provider value={panel}>
-    {direction === -1 && body != null
+  const paneContent = <D6PaneScrollContext.Provider value={scroll}>
+    {direction === -1 && hasBody
       ? <TeamBodyFade height={panel.height} closed={closed} scrollOffset={panel.scrollOffset}>{content}</TeamBodyFade>
       : content}
   </D6PaneScrollContext.Provider>;
@@ -65,23 +92,23 @@ export function D6PaneFrame({ panel, direction, cornerRadius, style, surface, he
     <NativeD6PaneView ref={nativeRef} pointerEvents="box-none" style={[style, { height: full }]}
       closedHeight={closed} referenceHeight={layoutHeight}
       grabberHeight={grabberHeight} direction={direction} cornerRadius={cornerRadius}
-      contentVisible={body != null}>
-      {visible ? <NativeD6SurfaceView testID="d6-native-surface" pointerEvents="none" style={StyleSheet.absoluteFill}
+      contentVisible={hasBody}>
+      {visible && surface ? <NativeD6SurfaceView testID="d6-native-surface" pointerEvents="none" style={StyleSheet.absoluteFill}
         colors={D6_SURFACE_COLORS.thin.map(processColor)} cornerRadius={cornerRadius}
         borderWidth={StyleSheet.hairlineWidth} borderColor={D6_SURFACE_BORDER_COLOR} solidColor={D6_SURFACE_SOLID_COLOR}
         blurIntensity={48} /> : null}
-      {header ? <View collapsable={false} testID="d6-native-header" style={styles.slot}>{draggableHeader}</View> : null}
+      {hasHeader ? <View collapsable={false} testID="d6-native-header" style={styles.slot}>{draggableHeader}</View> : null}
       <View ref={bodyRef} collapsable={false} testID="d6-native-body" pointerEvents={open ? 'auto' : 'none'} accessibilityElementsHidden={!open}
         style={[styles.slot, { top: direction === 1 ? fixedHeight : grabberHeight,
           height: Math.max(0, layoutHeight - closed), overflow: 'hidden' }]}>{paneContent}</View>
       <View collapsable={false} testID="d6-native-grabber" style={[styles.slot, {
         top: direction === 1 ? full - grabberHeight : 0, height: grabberHeight,
       }]}>{grabber}</View>
-      {footer ? <View collapsable={false} testID="d6-native-footer" style={[styles.slot, { top: full - fixedHeight, height: fixedHeight }]}>{draggableFooter}</View> : null}
+      {hasFooter ? <View collapsable={false} testID="d6-native-footer" style={[styles.slot, { top: full - fixedHeight, height: fixedHeight }]}>{draggableFooter}</View> : null}
     </NativeD6PaneView>
     {overlayLayer}
   </D6PaneInteractionContext.Provider>;
-}
+});
 
 function TeamBodyFade({ height, closed, scrollOffset, children }: {
   height: SharedValue<number>;

@@ -59,7 +59,7 @@ describe('REVIEW_FIX: optional control step plan', () => {
 
 describe('REVIEW_FIX: Stage Two per-tab targets', () => {
   it('SheetPaneTabs exposes onTabNode for individual tab measurement', () => {
-    const tabs = read('screens/MapScreen/components/SheetPaneTabs.tsx');
+    const tabs = read('screens/MapScreen/components/SegmentedSheetPaneTabs.tsx');
     expect(tabs).toContain('onTabNode');
     expect(tabs).toContain('onTabNode?.(option.key, node)');
   });

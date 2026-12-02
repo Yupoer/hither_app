@@ -262,6 +262,22 @@ it('leaves pane height and scroll offset unchanged while reorder owns the touch'
   expect(onDragBegin).not.toHaveBeenCalled();
 });
 
+it('pins the list once while reorder owns the touch even when the pinned offset is out of reach', () => {
+  render({ open: true });
+  act(() => scrollContent(90));
+  panel().owner.set('reorder');
+  // Like React Native, a non-animated scrollTo clamps and re-dispatches onScroll synchronously into the handler.
+  mockScrollTo.mockImplementation((_ref: unknown, _x: number, y: number) => scrollContent(Math.min(y, 60)));
+  try {
+    expect(() => act(() => scrollContent(40))).not.toThrow();
+    expect(mockScrollTo).toHaveBeenCalledTimes(1);
+    expect(mockScrollTo).toHaveBeenCalledWith(expect.any(Function), 0, 90, false);
+    expect(panel().scrollOffset.get()).toBe(90);
+  } finally {
+    mockScrollTo.mockImplementation(() => {});
+  }
+});
+
 it('keeps the content layout fixed through a settled half detent and a regrab', () => {
   render();
   act(() => panel().snapTo('half'));
@@ -604,6 +620,35 @@ it('collapses content that fits with a light flick and leaves its scroll positio
   expect(panel().scrollOffset.get()).toBe(0);
   expect(panel().detent).toBe('closed');
   expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+it('collapses a list scrolled to its end in one touch while the native pane clamps scrolling to its applied height', () => {
+  Object.assign(globalThis, { __DEV__: false });
+  const failures = jest.fn();
+  const unsubscribe = subscribeGestureFailures(failures);
+  let panelHeight = 620;
+  mockCommand.mockImplementation((_ref, name, args) => { if (name === 'setPanelHeight') panelHeight = args[0] as number; });
+  // Like React Native, scrollTo clamps to the range the native inset currently allows and reports the result synchronously.
+  mockScrollTo.mockImplementation((_ref: unknown, _x: number, y: number) => scrollContent(Math.min(y, 300 + 620 - panelHeight)));
+  try {
+    render({ open: true, openHeight: 620 });
+    act(() => scrollContent(300));
+    const handlers = contentHandlers();
+    act(() => startContent(handlers));
+    act(() => handlers.update({ translationY: -10, velocityY: 0 }));
+    act(() => handlers.update({ translationY: -200, velocityY: 0 }));
+    expect(failures).not.toHaveBeenCalled();
+    expect(height().get()).toBe(420);
+    expect(panel().scrollOffset.get()).toBe(500);
+    act(() => handlers.end({ translationY: -200, velocityY: -400 }, true));
+    act(() => handlers.finalize());
+    expect(panel().detent).toBe('closed');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  } finally {
+    unsubscribe();
+    mockCommand.mockImplementation(() => {});
+    mockScrollTo.mockImplementation(() => {});
+  }
 });
 
 it('starts closing the peer pane on the UI thread the moment this pane opens', () => {

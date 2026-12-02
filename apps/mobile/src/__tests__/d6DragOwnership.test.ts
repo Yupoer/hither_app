@@ -1,5 +1,5 @@
 import { cancelledD6Touch, d6ActivationKind, claimD6Drag, releaseD6Drag, type D6DragOwner } from '../screens/MapScreen/components/d6DragOwnership';
-import { d6DragTarget, d6DropDestination, type D6DragSession } from '../screens/MapScreen/components/d6RouteDrag';
+import { d6DragTarget, d6DropDestination, d6ReorderShift, type D6DragSession } from '../screens/MapScreen/components/d6RouteDrag';
 
 function ownership(initial: D6DragOwner) {
   let value = initial;
@@ -48,26 +48,36 @@ const session: D6DragSession = {
   ],
 };
 
-it('moves the drop preview after crossing row midpoints and still supports another day', () => {
-  expect(d6DragTarget(session, { x: 270, y: 144 })).toEqual({ kind: 'row', id: 'b', edge: 'above' });
-  expect(d6DragTarget(session, { x: 270, y: 146 })).toEqual({ kind: 'row', id: 'c', edge: 'above' });
-  expect(d6DragTarget(session, { x: 270, y: 196 })).toEqual({ kind: 'row', id: 'c', edge: 'below' });
-  expect(d6DragTarget(session, { x: 80, y: 30 })).toEqual({ kind: 'day', day: 2 });
-  expect(d6DragTarget(session, { x: 320, y: 150 })).toBeNull();
+it('lands the dragged row in the slot its center crosses and still supports another day', () => {
+  const { offset } = session;
+  expect(d6DragTarget(session, { x: 270, y: 94 }, offset)).toEqual({ kind: 'row', id: 'b', edge: 'above', slot: 0 });
+  expect(d6DragTarget(session, { x: 270, y: 121 }, offset)).toEqual({ kind: 'row', id: 'c', edge: 'above', slot: 1 });
+  expect(d6DragTarget(session, { x: 270, y: 171 }, offset)).toEqual({ kind: 'row', id: 'c', edge: 'below', slot: 2 });
+  expect(d6DragTarget(session, { x: 80, y: 30 }, offset)).toEqual({ kind: 'day', day: 2 });
+  expect(d6DragTarget(session, { x: 320, y: 150 }, offset)).toBeNull();
+});
+
+it('opens a gap for the slot the source will take and moves the landed source there', () => {
+  const down = { sourceIndex: 0, slot: 2, height: 50 };
+  expect([0, 1, 2].map(index => d6ReorderShift(index, down))).toEqual([2, -1, -1]);
+  const up = { sourceIndex: 2, slot: 0, height: 50 };
+  expect([0, 1, 2].map(index => d6ReorderShift(index, up))).toEqual([1, 1, -2]);
+  const still = { sourceIndex: 1, slot: 1, height: 50 };
+  expect([0, 1, 2].map(index => d6ReorderShift(index, still))).toEqual([0, 0, 0]);
 });
 
 it('never commits a cancelled drag or a drag whose source or target disappeared', () => {
   expect(d6DropDestination(session, undefined, ['a', 'b', 'c'])).toBeNull();
   expect(d6DropDestination(null, { x: 270, y: 144 }, ['a', 'b', 'c'])).toBeNull();
   expect(d6DropDestination(session, { x: 270, y: 144 }, ['b', 'c'])).toBeNull();
-  expect(d6DropDestination(session, { x: 270, y: 144 }, ['a', 'c'])).toBeNull();
-  expect(d6DropDestination(session, { x: 270, y: 144 }, ['a', 'b', 'c'])).toEqual({ kind: 'row', id: 'b', edge: 'above' });
+  expect(d6DropDestination(session, { x: 270, y: 144 }, ['a', 'b'])).toBeNull();
+  expect(d6DropDestination(session, { x: 270, y: 144 }, ['a', 'b', 'c'])).toEqual({ kind: 'row', id: 'c', edge: 'above', slot: 1 });
 });
 
 it('rejects a drop below the visible half-height pane even when rows continue below it', () => {
   const half = { ...session, root: { ...session.root, height: 160 } };
-  expect(d6DragTarget(half, { x: 270, y: 159 })).toEqual({ kind: 'row', id: 'c', edge: 'above' });
-  expect(d6DragTarget(half, { x: 270, y: 161 })).toBeNull();
+  expect(d6DragTarget(half, { x: 270, y: 159 }, session.offset)).toEqual({ kind: 'row', id: 'c', edge: 'below', slot: 2 });
+  expect(d6DragTarget(half, { x: 270, y: 161 }, session.offset)).toBeNull();
   expect(d6DropDestination(half, { x: 270, y: 196 }, ['a', 'b', 'c'])).toBeNull();
 });
 

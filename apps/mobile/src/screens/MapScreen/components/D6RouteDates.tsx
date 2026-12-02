@@ -2,6 +2,8 @@ import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { useMountEffect } from '../../../hooks/useMountEffect';
 import { AppText as Text } from '../../../components/AppText';
 import Pressable from '../../../components/MotionPressable';
 import { localDayKey } from '../../../utils/tripDay';
@@ -10,6 +12,7 @@ import { D6_DAY_PALETTE, d6TripRange, type D6Day } from '../d6Itinerary';
 const describeDate = (date: Date) => `${date.getMonth() + 1}/${date.getDate()}`;
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 const EN_WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const TODAY_HIGHLIGHT_MS = 2000;
 
 export function D6RouteDates({
   days,
@@ -35,6 +38,9 @@ export function D6RouteDates({
   const [month, setMonth] = useState(() => new Date(start.getFullYear(), start.getMonth(), 1, 12));
   const [pendingStart, setPendingStart] = useState<Date | null>(null);
   const [colorDay, setColorDay] = useState<D6Day | null>(null);
+  /** Bumped by the Today button; the ring around today shows while this generation's timer runs. */
+  const [todayFlash, setTodayFlash] = useState(0);
+  const todayKey = localDayKey(new Date());
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
   const activeWeekdays = chinese ? WEEKDAYS : EN_WEEKDAYS;
@@ -73,9 +79,25 @@ export function D6RouteDates({
         >
           <Ionicons name="chevron-back" size={20} color="white" />
         </Pressable>
-        <Text style={styles.month}>
-          {chinese ? `${year} 年 ${monthIndex + 1} 月` : month.toLocaleDateString('en', { month: 'long', year: 'numeric' })}
-        </Text>
+        <View style={styles.monthTitle}>
+          <Text style={styles.month}>
+            {chinese ? `${year} 年 ${monthIndex + 1} 月` : month.toLocaleDateString('en', { month: 'long', year: 'numeric' })}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={chinese ? '跳到今天' : 'Go to today'}
+            testID="d6-dates-today"
+            hitSlop={6}
+            style={[styles.today, { backgroundColor: `${accent}40` }]}
+            onPress={() => {
+              const now = new Date();
+              setMonth(new Date(now.getFullYear(), now.getMonth(), 1, 12));
+              setTodayFlash(value => value + 1);
+            }}
+          >
+            <Text style={styles.todayText}>{chinese ? '今天' : 'Today'}</Text>
+          </Pressable>
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={chinese ? '下個月' : 'Next month'}
@@ -115,6 +137,7 @@ export function D6RouteDates({
                   last && styles.lastDay,
                 ]}
               >
+                {todayFlash > 0 && key === todayKey ? <TodayRing key={todayFlash} accent={accent} onDone={() => setTodayFlash(0)} /> : null}
                 <Text style={styles.number}>{number}</Text>
               </Pressable>
             );
@@ -161,12 +184,25 @@ export function D6RouteDates({
   );
 }
 
+function TodayRing({ accent, onDone }: { accent: string; onDone: () => void }) {
+  useMountEffect(() => {
+    const timer = setTimeout(onDone, TODAY_HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  });
+  return <Animated.View pointerEvents="none" entering={FadeIn.duration(180)} exiting={FadeOut.duration(320)}
+    style={[styles.todayRing, { borderColor: accent, backgroundColor: `${accent}33` }]} />;
+}
+
 const styles = StyleSheet.create({
   rangeHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 4, marginBottom: 10 },
   range: { color: 'white', fontSize: APP_TEXT_SIZE.heading, fontWeight: '800', fontStyle: 'italic', fontVariant: ['tabular-nums'], flexShrink: 1 },
   dayCount: { color: 'rgba(255,255,255,.60)', fontWeight: '600', marginLeft: 8 },
   monthHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  monthTitle: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   month: { color: 'white', fontSize: APP_TEXT_SIZE.caption, fontWeight: '700' },
+  today: { minHeight: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center' },
+  todayText: { color: 'white', fontSize: APP_TEXT_SIZE.caption, fontWeight: '700' },
+  todayRing: { position: 'absolute', width: 40, height: 40, borderRadius: 20, borderWidth: 2 },
   circle: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: 'rgba(255,255,255,.12)' },
   week: { flexDirection: 'row' },
   weekday: { flex: 1, color: 'rgba(255,255,255,.55)', fontSize: APP_TEXT_SIZE.caption, textAlign: 'center', paddingVertical: 8 },

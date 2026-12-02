@@ -31,6 +31,7 @@ import SheetHeaderAction from '../components/SheetHeaderAction';
 import { MAP_SHEET_ACTION_HIT_SIZE, SHEET_CORNER_ACTION_INSET } from '../components/mapSheetChrome';
 import { ENTRY_ACCENT, ENTRY_BACKGROUND, EntryBackdrop, EntryPrimaryButton } from './entry/EntryVisuals';
 import type { AuthBusyAction, AuthFieldErrors } from '../auth/types';
+import { MotionView } from '../components/MotionView';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 type AuthError = { field: keyof AuthFieldErrors; key: TranslationKey };
@@ -114,6 +115,7 @@ export default function LoginScreen({ navigation }: Props) {
   const { t } = useTranslation();
 
   const [step, setStep] = useState<Step>({ kind: 'options' });
+  const [stepDirection, setStepDirection] = useState<'forward' | 'back'>('forward');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -155,10 +157,11 @@ export default function LoginScreen({ navigation }: Props) {
     return () => { mounted = false; };
   });
 
-  function go(next: Exclude<Step['kind'], 'verification'>) {
+  function go(next: Exclude<Step['kind'], 'verification'>, direction: 'forward' | 'back' = 'forward') {
     setError(null);
     setPassword('');
     setShowPassword(false);
+    setStepDirection(direction);
     setStep({ kind: next });
   }
 
@@ -206,6 +209,7 @@ export default function LoginScreen({ navigation }: Props) {
         await upgradeToEmailAccount(address, password);
         if (isCurrent()) {
           setResendUntil(Date.now() + COOLDOWN_MS);
+          setStepDirection('forward');
           setStep({ kind: 'verification', email: address });
         }
         return;
@@ -215,6 +219,7 @@ export default function LoginScreen({ navigation }: Props) {
         if (!isCurrent()) return;
         if (result.status === 'verification_required') {
           setResendUntil(0);
+          setStepDirection('forward');
           setStep({ kind: 'verification', email: result.email });
           return;
         }
@@ -247,9 +252,9 @@ export default function LoginScreen({ navigation }: Props) {
   }
 
   function back() {
-    if (step.kind === 'reset') go('signin');
-    else if (step.kind === 'signin' || step.kind === 'signup') go('email');
-    else go('options');
+    if (step.kind === 'reset') go('signin', 'back');
+    else if (step.kind === 'signin' || step.kind === 'signup') go('email', 'back');
+    else go('options', 'back');
   }
 
   const titles = {
@@ -290,119 +295,125 @@ export default function LoginScreen({ navigation }: Props) {
               onPress={close} disabled={Boolean(busy)} testID="login-close"
             />
           </View>
-          <Text accessibilityRole="header" style={styles.title}>{t(titles[step.kind])}</Text>
+          <MotionView key={step.kind} enter={stepDirection} style={styles.step}>
+            <Text accessibilityRole="header" style={styles.title}>{t(titles[step.kind])}</Text>
 
-          {step.kind === 'options' ? (
-            <>
-              <Text style={styles.sub}>{t('entry.saveTeamsDescription')}</Text>
-              <View style={styles.providers}>
-                {appleAvailable ? (
-                  <AppleContinueButton disabled={Boolean(busy)} testID="login-apple" onPress={() => runSocial('apple')} />
-                ) : null}
-                <AuthProviderButton provider="google" disabled={Boolean(busy)} testID="login-google"
-                  label={t('entry.continueGoogle')} onPress={() => runSocial('google')} />
-                <AuthProviderButton provider="email" disabled={Boolean(busy)} testID="login-use-email"
-                  label={t('entry.continueEmail')} onPress={() => go('email')} />
-              </View>
-            </>
-          ) : null}
+            {step.kind === 'options' ? (
+              <>
+                <Text style={styles.sub}>{t('entry.saveTeamsDescription')}</Text>
+                <View style={styles.providers}>
+                  {appleAvailable ? (
+                    <AppleContinueButton disabled={Boolean(busy)} testID="login-apple" onPress={() => runSocial('apple')} />
+                  ) : null}
+                  <AuthProviderButton provider="google" disabled={Boolean(busy)} testID="login-google"
+                    label={t('entry.continueGoogle')} onPress={() => runSocial('google')} />
+                  <AuthProviderButton provider="email" disabled={Boolean(busy)} testID="login-use-email"
+                    label={t('entry.continueEmail')} onPress={() => go('email')} />
+                </View>
+              </>
+            ) : null}
 
-          {step.kind === 'reset' ? <Text style={styles.sub}>{t('login.resetHint')}</Text> : null}
-          {step.kind === 'email' || step.kind === 'reset' ? (
-            <>
-              <View style={styles.field}>
-                <AuthField
-                  value={email}
-                  onChangeText={next => { setEmail(next); setError(null); }}
-                  placeholder="name@example.com"
-                  placeholderTextColor="rgba(255,255,255,0.45)"
-                  keyboardAppearance="dark"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  textContentType="emailAddress"
-                  accessibilityLabel={t('login.email')}
-                  testID={step.kind === 'email' ? 'login-email' : 'login-reset-email'}
-                />
-              </View>
-              {step.kind === 'email' ? (
-                <EntryPrimaryButton
-                  label={t('entry.continue')} accent={ENTRY_ACCENT} disabled={!emailOk || Boolean(busy)}
-                  testID="login-email-next" onPress={() => { Keyboard.dismiss(); go(guest ? 'signup' : 'signin'); }} style={styles.next}
-                />
-              ) : (
-                <>
-                  {resetSent ? <Text accessibilityRole="alert" style={styles.sub}>{t('login.resetSent')}</Text> : null}
-                  <EntryPrimaryButton
-                    label={cooldown ? t('login.resendIn', { seconds: cooldown }) : t(resetSent ? 'login.resetResend' : 'login.resetSubmit')}
-                    accent={ENTRY_ACCENT} disabled={!emailOk || cooldown > 0 || Boolean(busy)}
-                    testID="login-reset-submit" onPress={submitReset} style={styles.next}
+            {step.kind === 'reset' ? <Text style={styles.sub}>{t('login.resetHint')}</Text> : null}
+            {step.kind === 'email' || step.kind === 'reset' ? (
+              <>
+                <View style={styles.field}>
+                  <AuthField
+                    value={email}
+                    onChangeText={next => { setEmail(next); setError(null); }}
+                    placeholder="name@example.com"
+                    placeholderTextColor="rgba(255,255,255,0.45)"
+                    keyboardAppearance="dark"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    textContentType="emailAddress"
+                    accessibilityLabel={t('login.email')}
+                    testID={step.kind === 'email' ? 'login-email' : 'login-reset-email'}
                   />
-                  {resetSent ? <Text style={styles.sub}>{t('login.resetHelp')}</Text> : null}
-                </>
-              )}
-            </>
-          ) : null}
+                </View>
+                {step.kind === 'email' ? (
+                  <EntryPrimaryButton
+                    label={t('entry.continue')} accent={ENTRY_ACCENT} disabled={!emailOk || Boolean(busy)}
+                    testID="login-email-next" onPress={() => { Keyboard.dismiss(); go(guest ? 'signup' : 'signin'); }} style={styles.next}
+                  />
+                ) : (
+                  <>
+                    {resetSent ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.sub}>{t('login.resetSent')}</Text></MotionView> : null}
+                    <MotionView layout>
+                      <EntryPrimaryButton
+                        label={cooldown ? t('login.resendIn', { seconds: cooldown }) : t(resetSent ? 'login.resetResend' : 'login.resetSubmit')}
+                        accent={ENTRY_ACCENT} disabled={!emailOk || cooldown > 0 || Boolean(busy)}
+                        testID="login-reset-submit" onPress={submitReset} style={styles.next}
+                      />
+                    </MotionView>
+                    {resetSent ? <MotionView enter="rise"><Text style={styles.sub}>{t('login.resetHelp')}</Text></MotionView> : null}
+                  </>
+                )}
+              </>
+            ) : null}
 
-          {step.kind === 'signin' || step.kind === 'signup' ? (
-            <>
-              <Text style={styles.sub}>{email.trim()}</Text>
-              <View style={styles.field}>
-                <AuthField
-                  value={password}
-                  onChangeText={next => { setPassword(next); setError(null); }}
-                  placeholder={t(step.kind === 'signup' ? 'entry.passwordMinimum' : 'login.password')}
-                  placeholderTextColor="rgba(255,255,255,0.45)"
-                  keyboardAppearance="dark"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  secureTextEntry={!showPassword}
-                  textContentType={step.kind === 'signup' ? 'newPassword' : 'password'}
-                  accessibilityLabel={t('login.password')}
-                  testID="login-password"
+            {step.kind === 'signin' || step.kind === 'signup' ? (
+              <>
+                <Text style={styles.sub}>{email.trim()}</Text>
+                <View style={styles.field}>
+                  <AuthField
+                    value={password}
+                    onChangeText={next => { setPassword(next); setError(null); }}
+                    placeholder={t(step.kind === 'signup' ? 'entry.passwordMinimum' : 'login.password')}
+                    placeholderTextColor="rgba(255,255,255,0.45)"
+                    keyboardAppearance="dark"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    secureTextEntry={!showPassword}
+                    textContentType={step.kind === 'signup' ? 'newPassword' : 'password'}
+                    accessibilityLabel={t('login.password')}
+                    testID="login-password"
+                  />
+                  <Pressable accessibilityRole="button" disabled={Boolean(busy)}
+                    accessibilityLabel={t(showPassword ? 'login.hidePassword' : 'login.showPassword')}
+                    testID="login-password-toggle" onPress={() => setShowPassword(value => !value)} style={styles.reveal}
+                  >
+                    <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} color="#fff" size={22} />
+                  </Pressable>
+                </View>
+                <EntryPrimaryButton
+                  label={t(step.kind === 'signup' ? 'entry.createAccount' : 'login.ctaSignIn')} accent={ENTRY_ACCENT}
+                  disabled={!passwordOk || Boolean(busy)} testID="login-submit" onPress={submitEmail} style={styles.next}
                 />
-                <Pressable accessibilityRole="button" disabled={Boolean(busy)}
-                  accessibilityLabel={t(showPassword ? 'login.hidePassword' : 'login.showPassword')}
-                  testID="login-password-toggle" onPress={() => setShowPassword(value => !value)} style={styles.reveal}
-                >
-                  <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} color="#fff" size={22} />
-                </Pressable>
+                {step.kind === 'signin' ? (
+                  <>
+                    <AuthLink label={t('login.forgotPassword')} onPress={() => go('reset')} disabled={Boolean(busy)} testID="login-forgot-password" />
+                    <AuthLink label={t('entry.createAccount')} onPress={() => go('signup')} disabled={Boolean(busy)} testID="login-create-account" />
+                  </>
+                ) : !guest ? (
+                  <AuthLink label={t('login.backToSignIn')} onPress={() => go('signin')} disabled={Boolean(busy)} testID="login-back-to-signin" />
+                ) : null}
+              </>
+            ) : null}
+
+            {step.kind === 'verification' ? (
+              <>
+                <Text style={styles.sub}>{step.email}</Text>
+                <Text style={styles.sub}>{t('login.verificationPending')}</Text>
+                {!guest ? <EntryPrimaryButton
+                  label={cooldown ? t('login.resendIn', { seconds: cooldown }) : t('login.resendConfirmation')}
+                  accent={ENTRY_ACCENT} disabled={cooldown > 0 || Boolean(busy)} testID="login-resend-confirmation"
+                  onPress={() => resendConfirmation(step.email)} style={styles.next}
+                /> : null}
+              </>
+            ) : null}
+            {error ? (
+              <MotionView enter="rise" exit="fade"><Text accessibilityRole="alert" style={styles.error}>{t(error.key)}</Text></MotionView>
+            ) : null}
+
+            {step.kind === 'options' ? (
+              <View style={styles.legalWrap}>
+                <Text style={styles.legal}>
+                  {t('entry.legalPrefix')} <LegalLink document="terms" label={t('login.terms')} /> {t('login.signupAgreementAnd')} <LegalLink document="privacy" label={t('login.privacy')} />
+                </Text>
               </View>
-              <EntryPrimaryButton
-                label={t(step.kind === 'signup' ? 'entry.createAccount' : 'login.ctaSignIn')} accent={ENTRY_ACCENT}
-                disabled={!passwordOk || Boolean(busy)} testID="login-submit" onPress={submitEmail} style={styles.next}
-              />
-              {step.kind === 'signin' ? (
-                <>
-                  <AuthLink label={t('login.forgotPassword')} onPress={() => go('reset')} disabled={Boolean(busy)} testID="login-forgot-password" />
-                  <AuthLink label={t('entry.createAccount')} onPress={() => go('signup')} disabled={Boolean(busy)} testID="login-create-account" />
-                </>
-              ) : !guest ? (
-                <AuthLink label={t('login.backToSignIn')} onPress={() => go('signin')} disabled={Boolean(busy)} testID="login-back-to-signin" />
-              ) : null}
-            </>
-          ) : null}
-
-          {step.kind === 'verification' ? (
-            <>
-              <Text style={styles.sub}>{step.email}</Text>
-              <Text style={styles.sub}>{t('login.verificationPending')}</Text>
-              {!guest ? <EntryPrimaryButton
-                label={cooldown ? t('login.resendIn', { seconds: cooldown }) : t('login.resendConfirmation')}
-                accent={ENTRY_ACCENT} disabled={cooldown > 0 || Boolean(busy)} testID="login-resend-confirmation"
-                onPress={() => resendConfirmation(step.email)} style={styles.next}
-              /> : null}
-            </>
-          ) : null}
-          {error ? <Text accessibilityRole="alert" style={styles.error}>{t(error.key)}</Text> : null}
-
-          {step.kind === 'options' ? (
-            <View style={styles.legalWrap}>
-              <Text style={styles.legal}>
-                {t('entry.legalPrefix')} <LegalLink document="terms" label={t('login.terms')} /> {t('login.signupAgreementAnd')} <LegalLink document="privacy" label={t('login.privacy')} />
-              </Text>
-            </View>
-          ) : null}
+            ) : null}
+          </MotionView>
         </ScrollView>
       </KeyboardAvoidingView>
       <BlockingAuthOverlay visible={blocking} color={ENTRY_ACCENT} />
@@ -446,6 +457,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingHorizontal: SHEET_CORNER_ACTION_INSET },
   header: { minHeight: MAP_SHEET_ACTION_HIT_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: '#DCE5FF', fontSize: APP_TEXT_SIZE.title, fontWeight: '800', letterSpacing: 0.2 },
+  step: { flexGrow: 1 },
   title: { color: '#fff', fontSize: APP_TEXT_SIZE.heading, fontFamily: 'BricolageGrotesque', fontWeight: '800', letterSpacing: -0.51, marginTop: 26 },
   sub: { color: '#D9DDF0', fontSize: APP_TEXT_SIZE.body, lineHeight: 25, marginTop: 12 },
   providers: { gap: 10, marginTop: 27 },

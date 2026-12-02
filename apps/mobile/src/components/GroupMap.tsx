@@ -76,6 +76,7 @@ import {
   STAY_MARKER_EMOJI,
 } from '../utils/destinationMarkerChrome';
 import { mergeMapMarkers } from '../utils/mapMarkerMerge';
+import { useArrivalRadiusPreview, type ArrivalRadiusPreview } from './arrivalRadiusPreview';
 
 export {
   DEFAULT_LATITUDE_DELTA,
@@ -226,7 +227,7 @@ export interface GroupMapProps {
     subgroupColors: ReadonlyMap<string, string>;
     onStopPress: (destination: Destination) => void;
     onBlankPress: () => void;
-    arrivalArea?: { coordinates: Coordinates; radius: number; color: string };
+    arrivalArea?: ArrivalArea;
     command?: { coordinates: Coordinates; text: string };
   };
 }
@@ -392,6 +393,14 @@ function DestinationPulseAnimation({ canPulse, isActiveTarget, reduceMotion, sca
     };
   });
   return null;
+}
+
+type ArrivalArea = { coordinates: Coordinates; radius: number; color: string; radiusPreview: ArrivalRadiusPreview };
+
+function ArrivalAreaCircle({ coordinates, radius, radiusPreview }: ArrivalArea) {
+  const previewRadius = useArrivalRadiusPreview(radiusPreview);
+  return <Circle center={coordinates} radius={previewRadius ?? radius}
+    strokeColor="rgba(90,200,250,0.9)" strokeWidth={1.5} fillColor="rgba(90,200,250,0.22)" />;
 }
 
 function DestinationMarkerPulse(props: DestinationPulseProps) {
@@ -1129,8 +1138,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
         ));
       }}
     >
-      {homePresentation?.arrivalArea ? <Circle center={homePresentation.arrivalArea.coordinates} radius={homePresentation.arrivalArea.radius}
-        strokeColor="#ffffffc9" strokeWidth={2} lineDashPattern={[5, 4]} fillColor={homePresentation.arrivalArea.color + '38'} /> : null}
+      {homePresentation?.arrivalArea ? <ArrivalAreaCircle {...homePresentation.arrivalArea} /> : null}
       {displayRoute.length > 1 ? (
         <Polyline
           coordinates={displayRoute}

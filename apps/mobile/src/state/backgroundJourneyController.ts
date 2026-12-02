@@ -9,6 +9,7 @@ import {
 } from '../utils/locationPolicy';
 import type { ArrivalState } from '../utils/navigationArrival';
 import { getActiveLanguage, translate } from '../i18n';
+import { parseStoredJson } from '../utils/storedJson';
 
 export const BACKGROUND_JOURNEY_TASK = 'hither-background-journey-location';
 export const BACKGROUND_JOURNEY_KEY = '@hither/background-journey';
@@ -241,7 +242,7 @@ export function createBackgroundJourneyController(
       return runSerial(async () => {
         if (!isCurrent(config)) return false;
         const raw = await storage.getItem(BACKGROUND_JOURNEY_KEY);
-        const current = raw ? JSON.parse(raw) as BackgroundJourneyConfig : null;
+        const current = raw ? parseStoredJson(raw) as BackgroundJourneyConfig | undefined : null;
         if (!isCurrent(config) || !current || current.sequence !== config.sequence || current.sequence > next.sequence) return false;
         await storage.setItem(BACKGROUND_JOURNEY_KEY, JSON.stringify(next));
         return true;

@@ -14,7 +14,7 @@ private final class MetricKitSubscriber: NSObject, MXMetricManagerSubscriber {
     let root = FileManager.default.urls(
       for: .applicationSupportDirectory,
       in: .userDomainMask
-    ).first!
+    ).first ?? FileManager.default.temporaryDirectory
     let directory = root.appendingPathComponent("HitherMetrics", isDirectory: true)
     try? FileManager.default.createDirectory(
       at: directory,

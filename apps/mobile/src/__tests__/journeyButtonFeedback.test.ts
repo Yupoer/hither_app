@@ -81,15 +81,25 @@ jest.mock('../components/MapRecenterControl', () => 'RecenterControl');
 jest.mock('../state/foregroundUi', () => ({ useForegroundUi: () => true, useVisibleUi: () => true }));
 jest.mock('../native', () => ({ liquidGlass: { isLiquidGlassAvailable: () => false } }));
 jest.mock('../native/d6Pane', () => ({ NativeD6GradientView: null }));
+const mockContentReports = new Map<number, (part: { leading?: number; content?: number | null }) => void>();
 jest.mock('../screens/MapScreen/components/useD6PaneDrag', () => ({
-  useD6PaneDrag: ({ closed, open, openHeight }: { closed: number; open: boolean; openHeight?: number }) => ({
-    pressCancelled: mockCancelled, detent: open ? 'half' : 'closed', preview: false,
-    height: { get: () => open && openHeight != null ? openHeight : closed },
-  }),
+  useD6PaneDrag: ({ closed, open, openHeight, direction, onContentHeight }: {
+    closed: number; open: boolean; openHeight?: number; direction: number;
+    onContentHeight: (part: { leading?: number; content?: number | null }) => void;
+  }) => {
+    mockContentReports.set(direction, onContentHeight);
+    return {
+      pressCancelled: mockCancelled, detent: open ? 'half' : 'closed', preview: false,
+      height: { get: () => open && openHeight != null ? openHeight : closed },
+    };
+  },
 }));
+let mockFrameRenders = 0;
 jest.mock('../screens/MapScreen/components/D6PaneFrame', () => ({
-  D6PaneFrame: ({ header, body, footer }: React.ComponentProps<typeof import('../screens/MapScreen/components/D6PaneFrame').D6PaneFrame>) =>
-    React.createElement(React.Fragment, null, header, body, footer),
+  D6PaneFrame: ({ header, body, footer }: React.ComponentProps<typeof import('../screens/MapScreen/components/D6PaneFrame').D6PaneFrame>) => {
+    mockFrameRenders += 1;
+    return React.createElement(React.Fragment, null, header, body, footer);
+  },
 }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const touch = { nativeEvent: { changedTouches: [{}] } };
@@ -145,9 +155,10 @@ it.each(['ready', 'empty'] as const)('renders the %s press shadow and release sp
 });
 it('cancels a dragged press and rejects its stale release after the gesture resets', async () => {
   const { tree, button, depth } = await render();
-  expect(mockReactions.size).toBe(1);
+  const mounted = mockReactions.size;
+  expect(mounted).toBeGreaterThan(0);
   await act(async () => { button().props.onPressIn(); });
-  expect(mockReactions.size).toBe(1);
+  expect(mockReactions.size).toBe(mounted);
   await act(async () => { mockCancelled.set(true); for (const reaction of mockReactions) reaction(); });
   expect(depth()).toBe(0);
   mockCancelled.set(false);
@@ -316,4 +327,29 @@ it.each([
   expect(time.props.accessibilityLabel).toBe(accessibilityLabel);
   expect(Array.isArray(label) ? time.findAll(node => String(node.type) === 'Text').map(node => node.props.children) : time.props.children).toEqual(label);
   await act(async () => { tree.unmount(); });
+});
+
+it('keeps both panes from rendering again when a pane reports the content height it already has', async () => {
+  const { tree } = await render({ pane: 'itinerary' });
+  const report = mockContentReports.get(1)!;
+  await act(async () => { report({ leading: 70 }); report({ content: 240 }); });
+  mockFrameRenders = 0;
+  await act(async () => { report({ leading: 70 }); report({ content: 240 }); mockContentReports.get(-1)!({ content: null }); });
+  expect(mockFrameRenders).toBe(0);
+  await act(async () => { report({ content: 260 }); });
+  expect(mockFrameRenders).toBe(2);
+  await act(async () => { tree.unmount(); });
+});
+
+it('keys the island and presence transitions apart so both remount when commands and a sheet toggle', async () => {
+  const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    const { tree } = await render();
+    await settle(tree, { commandsPresented: true, suspended: true });
+    await settle(tree, { commandsPresented: false, suspended: false });
+    expect(errors.mock.calls.flat().filter(message => String(message).includes('same key'))).toEqual([]);
+    await act(async () => { tree.unmount(); });
+  } finally {
+    errors.mockRestore();
+  }
 });

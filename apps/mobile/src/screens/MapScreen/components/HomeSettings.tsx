@@ -1,5 +1,6 @@
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import WaveLoading from '../../../components/WaveLoading';
+import { MotionView } from '../../../components/MotionView';
 import React, { useCallback, useRef, useState } from 'react';
 import { Alert, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import Pressable from '../../../components/MotionPressable';
@@ -23,6 +24,7 @@ import type { UseCoordinationRequestsResult } from '../hooks/useCoordinationRequ
 import type { SettingsOverlayProps } from './SettingsOverlay';
 import SettingsChildSheet from './SettingsChildSheet';
 import { SettingsPageStack, type SettingsStackPage } from './SettingsPageStack';
+import SectionErrorBoundary from '../../../components/SectionErrorBoundary';
 import { AvatarColors, EmojiCarousel } from './IdentityPicker';
 import { ProfileEditor } from './ProfileEditor';
 import HomeTeamsPage, { HomeTeamCard } from './HomeTeamsPage';
@@ -144,9 +146,9 @@ export default function HomeSettings({
   const openRegistration = () => go('account');
   const surface = <D6Surface radius={MAP_SHEET_CORNER_RADIUS} thick />;
   const teamsOverlay = (page: SettingsPage | null) => visible && page === 'teams' && teamsLoading ? (
-    <View testID="settings-teams-loading-overlay" pointerEvents="none" style={styles.teamsLoadingOverlay}>
+    <MotionView enter="fade" exit="fade" testID="settings-teams-loading-overlay" pointerEvents="none" style={styles.teamsLoadingOverlay}>
       <WaveLoading size="large" color={colors.accent} />
-    </View>
+    </MotionView>
   ) : null;
 
   const renderPage = (page: SettingsPage) => (
@@ -234,11 +236,11 @@ export default function HomeSettings({
 
   const pages: SettingsStackPage<SettingsPage>[] = [
     { key: basePage, fill: basePage === 'teams', content: <View testID="settings-slide-page" style={basePage === 'teams' ? styles.fillPage : undefined}>
-      {renderPage(basePage)}
+      <SectionErrorBoundary source={`settings_${basePage}`}>{renderPage(basePage)}</SectionErrorBoundary>
       {mounted && !stack.includes('store') ? renderStore(basePage === 'store' ? 'shop' : 'hidden', openRegistration) : null}
     </View> },
     ...stack.map(page => ({ key: page, fill: page === 'teams', content: <View testID="settings-child-page" style={page === 'teams' ? styles.fillPage : undefined}>
-      {renderPage(page)}
+      <SectionErrorBoundary source={`settings_${page}`}>{renderPage(page)}</SectionErrorBoundary>
       {page === 'store' ? renderStore('shop', openRegistration) : null}
     </View> })),
   ];

@@ -34,6 +34,7 @@ import { useGatheringCompletion } from './MapScreen/hooks/useGatheringCompletion
 import { reconcileRouteOnOpen } from '../utils/routeOpenSync';
 import { foregroundLocationConfiguration, isForegroundLocationState, locationStaleAfterMs } from '../utils/locationPolicy';
 import WaveLoading from '../components/WaveLoading';
+import { MotionView } from '../components/MotionView';
 import { useMountEffect } from '../hooks/useMountEffect';
 import { useForegroundReconcile } from '../state/useForegroundReconcile';
 import { refreshTeamLocations } from '../utils/refreshTeamLocations';
@@ -84,9 +85,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { D6_ACCENT, D6HomeChrome, d6ChromeStyles, d6DayColor, useD6Numbers, type D6Journey, type D6Pane } from './MapScreen/components/D6HomeChrome';
-import { D6RoutePane, type D6RouteSelection } from './MapScreen/components/D6RoutePane';
+import { D6RoutePane, type D6RoutePaneProps, type D6RouteSelection } from './MapScreen/components/D6RoutePane';
 import { D6AddPlace, D6StopCard, defaultD6Departure, type D6StopEditor } from './MapScreen/components/D6StopCards';
-import { D6MembersPane } from './MapScreen/components/D6MembersPane';
+import { createSelfSampleSource, D6MembersPane, type D6MembersPaneProps } from './MapScreen/components/D6MembersPane';
 import { D6CommandsSheet } from './MapScreen/components/D6CommandsSheet';
 import { D6_MEMBER_STATUS_COLORS, getD6MemberStatus, getD6SubgroupPresentation } from './MapScreen/d6TeamPresentation';
 import { useD6TravelMode } from './MapScreen/hooks/useD6TravelMode';
@@ -96,6 +97,7 @@ import type { RootStackParamList } from '../navigation/RootNavigator';
 import { useVisibleUi, isForegroundUi, subscribeForegroundUi } from '../state/foregroundUi';
 import { useNearMeeting } from '../state/useNearMeeting';
 import GroupMap, { type GroupMapHandle, type GroupMapCameraState } from '../components/GroupMap';
+import { createArrivalRadiusPreview } from '../components/arrivalRadiusPreview';
 import { PLACE_ALTITUDE, PLACE_ZOOM } from '../components/mapCameraMath';
 import { D6_SURFACE_SOLID_COLOR, MAP_ISLAND_ACTION_HEIGHT, MAP_ISLAND_BOTTOM_INSET, MAP_ISLAND_HEIGHT, MAP_SHEET_PANE_TABS_HEIGHT } from '../components/mapSheetChrome';
 import {
@@ -221,6 +223,8 @@ import type { SheetPaneTabOption } from './MapScreen/components/SheetPaneTabs';
 import { StorePane } from './MapScreen/components/StorePane';
 import type { SheetPaneKey } from '../store/types';
 import AccountSheet from '../components/AccountSheet';
+import SectionErrorBoundary from '../components/SectionErrorBoundary';
+import SheetErrorBoundary from '../components/SheetErrorBoundary';
 import { useGroupState } from '../state/useGroupState';
 import { useNavigationSession } from '../state/useNavigationSession';
 import { useOrganizerExceptions } from '../state/useOrganizerExceptions';
@@ -270,6 +274,7 @@ import { logEvent, logError } from '../utils/activityLog';
 import { lightTap, mediumTap, selectionTick, alertBuzz } from '../utils/haptics';
 import type {
   Coordinates,
+  DailyAccommodation,
   Destination,
   GatherPointRequestItem,
   MemberLocation,
@@ -298,6 +303,81 @@ if (
 type Props = NativeStackScreenProps<RootStackParamList, 'Map'>;
 
 const EMPTY_DESTINATIONS: Destination[] = [];
+const EMPTY_DAILY_ACCOMMODATIONS: DailyAccommodation[] = [];
+const EMPTY_HOME_SUGGESTIONS: D6RoutePaneProps['suggestions'] = [];
+
+type HomeActions = {
+  journey: () => void;
+  endJourney: () => Promise<boolean>;
+  profile: () => void;
+  commands: () => void;
+  suggestion: D6RoutePaneProps['onSuggestion'];
+  openStop: D6RoutePaneProps['onOpenStop'];
+  add: D6RoutePaneProps['onAdd'];
+  completeEarly: () => void;
+  manageArrivals: () => void;
+  importKml: () => void;
+  reorder: D6RoutePaneProps['onReorder'];
+  remove: D6RoutePaneProps['onDelete'];
+  tripDetails: D6RoutePaneProps['onTripDetails'];
+  accommodation: D6RoutePaneProps['onAccommodation'];
+  locationRecovery: () => void;
+  enableSharing: () => Promise<boolean>;
+  temporarilyLeave: () => Promise<boolean>;
+  teamSettings: () => void;
+  inviteTeam: () => void;
+  acceptInvite: D6MembersPaneProps['onAcceptInvite'];
+  declineInvite: D6MembersPaneProps['onDeclineInvite'];
+  inviteToSubgroup: () => void;
+  leaveSubgroup: () => Promise<boolean>;
+  startSplit: () => void;
+  toggleMember: (id: string) => void;
+  locateMember: (id: string) => void;
+  kickMember: NonNullable<D6MembersPaneProps['onKickMember']>;
+  openMemberInbox: (id: string) => void;
+  applyPresence: D6MembersPaneProps['applyPresenceMacroKind'];
+};
+
+/**
+ * Stable entry points for the home chrome, itinerary and team pane that call the actions of the screen's latest commit, so the
+ * memoized panes skip the renders MapScreen makes for every location sample.
+ */
+function createHomeActions() {
+  let committed: HomeActions | undefined;
+  return {
+    commit: (next: HomeActions | undefined) => { committed = next; },
+    journey: () => committed?.journey(),
+    endJourney: () => committed?.endJourney() ?? Promise.resolve(false),
+    profile: () => committed?.profile(),
+    commands: () => committed?.commands(),
+    suggestion: (id: string, approve: boolean, day: number) => committed?.suggestion(id, approve, day),
+    openStop: (stop: Destination) => committed?.openStop(stop),
+    add: (day: number, kind: 'stop' | 'accommodation') => committed?.add(day, kind),
+    completeEarly: () => committed?.completeEarly(),
+    manageArrivals: () => committed?.manageArrivals(),
+    importKml: () => committed?.importKml(),
+    reorder: (updates: Parameters<HomeActions['reorder']>[0]) => committed?.reorder(updates) ?? Promise.resolve(false),
+    remove: (ids: string[]) => committed?.remove(ids) ?? Promise.resolve(false),
+    tripDetails: (days: number, departureDate: string) => committed?.tripDetails(days, departureDate) ?? Promise.resolve(false),
+    accommodation: (stay: DailyAccommodation, action: 'delete' | 'pool') =>
+      committed?.accommodation(stay, action) ?? Promise.resolve(false),
+    locationRecovery: () => committed?.locationRecovery(),
+    enableSharing: () => committed?.enableSharing() ?? Promise.resolve(false),
+    temporarilyLeave: () => committed?.temporarilyLeave() ?? Promise.resolve(false),
+    teamSettings: () => committed?.teamSettings(),
+    inviteTeam: () => committed?.inviteTeam(),
+    acceptInvite: (id: string) => committed?.acceptInvite(id) ?? Promise.resolve(),
+    declineInvite: (id: string) => committed?.declineInvite(id) ?? Promise.resolve(),
+    inviteToSubgroup: () => committed?.inviteToSubgroup(),
+    leaveSubgroup: () => committed?.leaveSubgroup() ?? Promise.resolve(false),
+    startSplit: () => committed?.startSplit(),
+    toggleMember: (id: string) => committed?.toggleMember(id),
+    locateMember: (id: string) => committed?.locateMember(id),
+    kickMember: (member: Parameters<HomeActions['kickMember']>[0]) => committed?.kickMember(member),
+    openMemberInbox: (id: string) => committed?.openMemberInbox(id),
+    applyPresence: (kind: Parameters<HomeActions['applyPresence']>[0]) => committed?.applyPresence(kind) ?? Promise.resolve(false),
+  };
+}
 
 type StopDetailDismissal =
   | { kind: 'close' }
@@ -362,7 +442,7 @@ export default function MapScreen({ route, navigation }: Props) {
   const homeDetail = homeDetailSheet?.stop ?? null;
   const [homeStopEditor, setHomeStopEditor] = useState<D6StopEditor>(null);
   const [homeRadiusDraft, setHomeRadiusDraft] = useState<{ key: string; values: Readonly<Record<string, number>> } | null>(null);
-  const [homeRadiusPreview, setHomeRadiusPreview] = useState<number>();
+  const [arrivalRadiusPreview] = useState(createArrivalRadiusPreview);
   const [liveActivityAvailability, setLiveActivityAvailability] = useState<{
     scope: string; state: 'active' | 'unavailable' | 'inactive';
   } | null>(null);
@@ -464,7 +544,7 @@ export default function MapScreen({ route, navigation }: Props) {
     highAccuracy,
   });
   const group = state?.group ?? membership?.group ?? null;
-  const serverDailyAccommodations = state?.dailyAccommodations ?? [];
+  const serverDailyAccommodations = state?.dailyAccommodations ?? EMPTY_DAILY_ACCOMMODATIONS;
 
   const mapRef = useRef<GroupMapHandle | null>(null);
   const mapCameraState = useRef<GroupMapCameraState>({});
@@ -3336,7 +3416,6 @@ export default function MapScreen({ route, navigation }: Props) {
     travelMode,
     navTarget,
     activeDestinationArrivals,
-    deviceCoordsAcceptedAtMs: progressSampledAt,
     myScopeId,
     sharingEnabled,
     handleSharingEnabledChange,
@@ -4221,7 +4300,7 @@ export default function MapScreen({ route, navigation }: Props) {
   const finishHomeDetailDismiss = () => {
     setHomeDetailSheet(null);
     setHomeStopEditor(null);
-    setHomeRadiusPreview(undefined);
+    arrivalRadiusPreview.set(undefined);
     const dismissal = homeDetailSheet?.dismissal;
     if (dismissal?.kind === 'drop') {
       openHomeAdd();
@@ -4323,7 +4402,7 @@ export default function MapScreen({ route, navigation }: Props) {
     setHomeSelection(null);
     setHomeDetailSheet({ stop });
     setHomeStopEditor(null);
-    setHomeRadiusPreview(undefined);
+    arrivalRadiusPreview.set(undefined);
     setLocalActionError(null);
     setHomeSplit(null);
   };
@@ -4340,7 +4419,7 @@ export default function MapScreen({ route, navigation }: Props) {
     if (meters == null) delete next[homeDetailLive.id];
     else next[homeDetailLive.id] = meters;
     setHomeRadiusDraft({ key: radiusKey, values: next });
-    setHomeRadiusPreview(undefined);
+    arrivalRadiusPreview.set(undefined);
     void AsyncStorage.setItem(radiusKey, JSON.stringify(next)).catch(error =>
       showOperationFailure(t('map.setFailedTitle'), getOperationErrorMessage(error)));
   };
@@ -4362,12 +4441,16 @@ export default function MapScreen({ route, navigation }: Props) {
       if (mapMountedRef.current) setHomeStopBusy(false);
     }
   };
-  const homeSuggestions = gatherPointRequests.filter(request => (request.subgroupId ?? null) === (myScopeId ?? null) && request.status === 'pending').map(request => {
-    const member = members.find(m => m.userId === request.requesterId);
-    const avatar = displayMemberAvatar(member?.avatar, request.requesterId, member?.avatarColor);
-    return { id: request.id, title: request.items[0]?.title ?? t('map.placesCount', { count: request.items.length }),
-      avatar: avatar.emoji, avatarColor: avatar.color };
-  });
+  const homeSuggestions = useMemo(() => {
+    const pending = gatherPointRequests.filter(request => (request.subgroupId ?? null) === (myScopeId ?? null) && request.status === 'pending');
+    if (!pending.length) return EMPTY_HOME_SUGGESTIONS;
+    return pending.map(request => {
+      const member = members.find(m => m.userId === request.requesterId);
+      const avatar = displayMemberAvatar(member?.avatar, request.requesterId, member?.avatarColor);
+      return { id: request.id, title: request.items[0]?.title ?? t('map.placesCount', { count: request.items.length }),
+        avatar: avatar.emoji, avatarColor: avatar.color };
+    });
+  }, [gatherPointRequests, members, myScopeId, t]);
   const goHomeJourney = () => {
     setLocalActionError(null);
     if (!homeStop) { openHomeAdd(); return; }
@@ -4422,6 +4505,72 @@ export default function MapScreen({ route, navigation }: Props) {
       </Pressable>
     </View>
   ) : undefined;
+
+  const [homeActions] = useState(createHomeActions);
+  const latestHomeActions: HomeActions = {
+    journey: goHomeJourney,
+    endJourney: () => homeStop ? requestTeamEnd(homeStop, Math.max(0, destinations.indexOf(homeStop))) : Promise.resolve(false),
+    profile: () => openHomeSettings('root'),
+    commands: () => {
+      if (!groupId || commandSheet) return;
+      const id = ++commandSequence.current;
+      setCommandSheet(current => current ?? { id, groupId, phase: 'open' });
+    },
+    suggestion: (id, approve) => void handleGatherPointRequest(id, approve),
+    openStop: onHomeStop,
+    add: openHomeAdd,
+    completeEarly: () => { if (homeStop) promptCompleteAfterArrival(homeStop); },
+    manageArrivals: () => setOverlay('arrivalManage'),
+    importKml: () => openKmlImportForScope(myScopeId),
+    reorder: handleReorder,
+    remove: deleteD6Destinations,
+    tripDetails: updateD6TripDetails,
+    accommodation: mutateD6Accommodation,
+    locationRecovery: () => {
+      if (!sharingEnabled) void handleSharingEnabledChange(true);
+      else if (sourceHealthKind === 'permissionDenied') void Linking.openSettings();
+      else void refreshDeviceLocation();
+    },
+    enableSharing: () => handleSharingEnabledChange(true),
+    temporarilyLeave: doSelfSplit,
+    teamSettings: () => openHomeSettings('team'),
+    inviteTeam: () => setOverlay('invite'),
+    acceptInvite: handleAcceptInvite,
+    declineInvite: handleDeclineInvite,
+    inviteToSubgroup: () => setInviteSheetOpen(true),
+    leaveSubgroup: doSelfMerge,
+    startSplit: () => setHomeSplit(user?.id ? [user.id] : []),
+    toggleMember: id => setHomeSplit(current => current ? current.includes(id) ? current.filter(value => value !== id) : [...current, id] : [id]),
+    locateMember: id => {
+      const member = members.find(item => item.userId === id);
+      if (!member?.coordinates || member.sharingEnabled === false) return;
+      focusHomePane(null);
+      mapRef.current?.centerOn(member.coordinates);
+    },
+    kickMember: confirmKickMember,
+    openMemberInbox,
+    applyPresence: applyPresenceMacroKind,
+  };
+  const [selfSample] = useState(createSelfSampleSource);
+  const commitHomeActions = (view: View | null) => {
+    homeActions.commit(view ? latestHomeActions : undefined);
+    if (view) selfSample.publish(deviceCoordsAcceptedAtMs);
+  };
+  const { requests: coordinationRequests, respond: respondToCoordination, busyRequestId: coordinationBusyId,
+    error: coordinationError } = coordination;
+  const teamCoordination = useMemo(() => ({
+    requests: coordinationRequests, respond: respondToCoordination, busyRequestId: coordinationBusyId, error: coordinationError,
+  }), [coordinationRequests, respondToCoordination, coordinationBusyId, coordinationError]);
+  const selectHomeDay = useCallback((day: number) => startTransition(() => setHomeDay(day)), []);
+  const hasHistory = historyGroups.length > 0;
+  const homeLegacyContent = useMemo(() => hasHistory || myScopeId ? <View style={d6MapStyles.secondary}>
+    <Pressable accessibilityRole="button" style={d6ChromeStyles.softButton} onPress={() => setOverlay('history')}>
+      <Text style={d6ChromeStyles.text}>{zh ? '歷史行程' : 'Journey history'}</Text>
+    </Pressable>
+    {myScopeId ? <Pressable accessibilityRole="button" style={d6ChromeStyles.softButton} onPress={() => setOverlay('route')}>
+      <Text style={d6ChromeStyles.text}>{zh ? '主隊行程' : 'Main-team itinerary'}</Text>
+    </Pressable> : null}
+  </View> : null, [hasHistory, myScopeId, zh]);
 
   const mapScreenLifecycle = (<>
     {d6Enabled ? <>
@@ -4532,7 +4681,7 @@ export default function MapScreen({ route, navigation }: Props) {
         <View style={styles.flex}>
           <View style={styles.loading}>
             <Text style={styles.loadingText}>{loadError?.kind === 'offline_transport' ? t('coreData.emptySnapshot') : loadError?.kind === 'unknown' ? t('coreData.loadFailed') : groupStateError ?? t('coreData.loadFailed')}</Text>
-            {refreshing ? <ActivityIndicator accessibilityRole="progressbar" color={accent} /> : null}
+            {refreshing ? <MotionView enter="fade"><ActivityIndicator accessibilityRole="progressbar" color={accent} /></MotionView> : null}
             <Pressable
               disabled={refreshing}
               accessibilityState={{ disabled: refreshing, busy: refreshing }}
@@ -4562,7 +4711,7 @@ export default function MapScreen({ route, navigation }: Props) {
     return <>{screenLifecycle}{(
       <View style={styles.loading}>
         <Text style={styles.loadingText}>{loadError?.kind === 'offline_transport' ? t('coreData.emptySnapshot') : loadError?.kind === 'unknown' ? t('coreData.loadFailed') : groupStateError ?? t('coreData.loadFailed')}</Text>
-        {refreshing ? <ActivityIndicator accessibilityRole="progressbar" color={accent} /> : null}
+        {refreshing ? <MotionView enter="fade"><ActivityIndicator accessibilityRole="progressbar" color={accent} /></MotionView> : null}
         <Pressable
           disabled={refreshing}
           accessibilityState={{ disabled: refreshing, busy: refreshing }}
@@ -4579,7 +4728,9 @@ export default function MapScreen({ route, navigation }: Props) {
     )}</>;
   }
 
+  const closeOverlay = () => setOverlay(null);
   const inviteMembersSheet = (
+    <SheetErrorBoundary source="invite_members_sheet" visible={overlay === 'invite'} onClose={closeOverlay}>
     <InviteMembersOverlay
       accent={accent}
       codeCopied={codeCopied}
@@ -4593,17 +4744,21 @@ export default function MapScreen({ route, navigation }: Props) {
       styles={styles}
       t={t}
     />
+    </SheetErrorBoundary>
   );
 
   const feedbackSheet = (
+    <SheetErrorBoundary source="feedback_sheet" visible={overlay === 'feedback'} onClose={closeOverlay}>
     <FeedbackSheet
       visible={overlay === 'feedback'}
       fromSettings={settingsOpen}
-      onClose={() => setOverlay(null)}
+      onClose={closeOverlay}
     />
+    </SheetErrorBoundary>
   );
 
   const paywallSheet = (
+    <SheetErrorBoundary source="paywall_sheet" visible={paywallVisible} onClose={() => setPaywallVisible(false)}>
     <PaywallSheet
       visible={paywallVisible}
       onClose={() => setPaywallVisible(false)}
@@ -4612,9 +4767,11 @@ export default function MapScreen({ route, navigation }: Props) {
       onUnlockingChange={setPurchaseUnlocking}
       onEntitlementActivated={handleEntitlementActivated}
     />
+    </SheetErrorBoundary>
   );
 
   const kmlSheet = (
+    <SheetErrorBoundary source="kml_import_sheet" visible={kmlVisible} onClose={() => setKmlVisible(false)}>
     <KmlImportSheet
       visible={kmlVisible}
       onClose={() => setKmlVisible(false)}
@@ -4638,6 +4795,7 @@ export default function MapScreen({ route, navigation }: Props) {
         kmlAfterDismiss.current = 'paywall';
       }}
     />
+    </SheetErrorBoundary>
   );
 
   const routeTourOverlay = (
@@ -4660,18 +4818,45 @@ export default function MapScreen({ route, navigation }: Props) {
     />
   );
 
+  const commandSheetId = commandSheet?.id;
+  const closeCommandSheet = () => setCommandSheet(current => current && current.id === commandSheetId && current.phase === 'open'
+    ? { ...current, phase: 'closing' } : current);
+  const finishCommandSheet = () => setCommandSheet(current => current?.id === commandSheetId ? null : current);
+  const closeRouteEditor = () => {
+    setRouteScrollEnabled(true);
+    setRouteOverlayOpenComplete(false);
+    setEditButtonActive(false);
+    setOverlay(null);
+    void flushRouteDraft();
+  };
+  const memberInboxName = members.find(member => member.userId === memberInboxActorId)?.name ?? null;
+  const closeMemberInbox = () => {
+    setMemberInboxSelection(null);
+    if (overlay === 'coordination') setOverlay(null);
+  };
+  const closeArrivalTime = () => {
+    setArrivalDestination(null);
+    setOverlay(null);
+  };
+  const closeCoordinateSheet = () => {
+    setCoordSheetVisible(false);
+    setCoordSheetInitial(undefined);
+  };
+
   const settingsSubSheets = settingsPresented ? <>{inviteMembersSheet}{feedbackSheet}{paywallSheet}</> : null;
   const homeAddKmlSheet = homeAdd ? <>{kmlSheet}{settingsPresented ? null : paywallSheet}</> : null;
   const paywallNested = d6Enabled && (settingsPresented || homeAdd != null || overlay === 'route');
 
   return <>{screenLifecycle}{(
     <>
-    <View style={styles.flex}>
-      {sharingEnabled && (sourceHealthKind === 'interrupted' || sourceHealthKind === 'permissionDenied') && (
-        <View accessibilityRole="alert" style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#6b3a20' }}>
-          <Text style={{ color: '#fff' }}>{t(sourceHealthKind === 'permissionDenied' ? 'map.locationPermissionDenied' : 'map.locationInterrupted')}</Text>
-        </View>
-      )}
+    <View ref={commitHomeActions} style={styles.flex}>
+      <View collapsable={false}>
+        {sharingEnabled && (sourceHealthKind === 'interrupted' || sourceHealthKind === 'permissionDenied') && (
+          <MotionView enter="drop" exit="fade" accessibilityRole="alert" style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#6b3a20' }}>
+            <Text style={{ color: '#fff' }}>{t(sourceHealthKind === 'permissionDenied' ? 'map.locationPermissionDenied' : 'map.locationInterrupted')}</Text>
+          </MotionView>
+        )}
+      </View>
       {/* Passive mode unmounts the map to free GPU/native tiles; switch-back remounts. */}
       {!inPassiveMode ? (
         <GroupMap
@@ -4714,7 +4899,8 @@ export default function MapScreen({ route, navigation }: Props) {
             onBlankPress: () => { if (!homeAdd && (homePane || homeDetail)) focusHomePane(null); },
             arrivalArea: homeDetailLive && (homeStopEditor === 'radius' || homeDetailLive.id === homeStop?.id) ? {
               coordinates: homeDetailLive.coordinates,
-              radius: homeRadiusPreview ?? homeRadii[homeDetailLive.id] ?? 50,
+              radius: homeRadii[homeDetailLive.id] ?? 50,
+              radiusPreview: arrivalRadiusPreview,
               color: homeColor(homeDetailLive.day),
             } : undefined,
             command: homeCommand && deviceCoords && sharingEnabled ? { coordinates: deviceCoords, text: homeCommand } : undefined,
@@ -4781,7 +4967,7 @@ export default function MapScreen({ route, navigation }: Props) {
       </Animated.View>
       )}
 
-      {d6Enabled && showDenseChrome && (!homeAdd || homeAdd.dismissal === 'close') ? <D6HomeChrome
+      {d6Enabled && showDenseChrome ? <D6HomeChrome
             zh={zh}
             pane={homePane}
             onPaneChange={focusHomePane}
@@ -4805,17 +4991,13 @@ export default function MapScreen({ route, navigation }: Props) {
             selfEmoji={homeSelf.emoji}
             selfColor={homeSelf.color ?? '#F3C443'}
             statusColor={homeStatusColor}
-            suspended={Boolean(homeDetail)}
+            suspended={Boolean(homeDetail) || Boolean(homeAdd && homeAdd.dismissal !== 'close')}
             commandsPresented={commandSheet?.phase === 'open'}
             celebration={homeCelebration}
-            onAction={goHomeJourney}
-            onStop={() => homeStop ? requestTeamEnd(homeStop, Math.max(0, destinations.indexOf(homeStop))) : Promise.resolve(false)}
-            onProfile={() => openHomeSettings('root')}
-            onCommands={() => {
-              if (!groupId || commandSheet) return;
-              const id = ++commandSequence.current;
-              setCommandSheet(current => current ?? { id, groupId, phase: 'open' });
-            }}
+            onAction={homeActions.journey}
+            onStop={homeActions.endJourney}
+            onProfile={homeActions.profile}
+            onCommands={homeActions.commands}
             onFit={fitAllMembers}
             onLocate={locateMe}
             onTopHeight={setCarouselHeight}
@@ -4826,47 +5008,39 @@ export default function MapScreen({ route, navigation }: Props) {
               accent={accent}
               displayFont={d6DisplayFont}
               destinations={allScopedDestinations}
-              dailyAccommodations={myScopeId ? [] : dailyAccommodations}
+              dailyAccommodations={myScopeId ? EMPTY_DAILY_ACCOMMODATIONS : dailyAccommodations}
               departureDate={homeDeparture}
               tripDays={homeTripDays}
               selectedDay={homeSelectedDay}
-              onSelectDay={day => startTransition(() => setHomeDay(day))}
+              onSelectDay={selectHomeDay}
               activeDestinationId={homeStop?.id}
               canEdit={canEditItinerary}
               canEditDates={canEditHomeTrip}
               dayColors={dayColors}
               onDayColor={setDayColor}
-              suggestions={canEditItinerary ? homeSuggestions : []}
-              onSuggestion={(id, approve) => void handleGatherPointRequest(id, approve)}
-              onOpenStop={onHomeStop}
-              onAdd={openHomeAdd}
-              onCompleteEarly={canEditItinerary && homePhase === 'going' && homeStop
-                ? () => promptCompleteAfterArrival(homeStop) : undefined}
-              onManageArrivals={canEditItinerary && destinations.length > 0 ? () => setOverlay('arrivalManage') : undefined}
-              onImport={() => openKmlImportForScope(myScopeId)}
-              onReorder={handleReorder}
-              onDelete={deleteD6Destinations}
-              onTripDetails={updateD6TripDetails}
-              onAccommodation={mutateD6Accommodation}
+              suggestions={canEditItinerary ? homeSuggestions : EMPTY_HOME_SUGGESTIONS}
+              onSuggestion={homeActions.suggestion}
+              onOpenStop={homeActions.openStop}
+              onAdd={homeActions.add}
+              onCompleteEarly={canEditItinerary && homePhase === 'going' && homeStop ? homeActions.completeEarly : undefined}
+              onManageArrivals={canEditItinerary && destinations.length > 0 ? homeActions.manageArrivals : undefined}
+              onImport={homeActions.importKml}
+              onReorder={homeActions.reorder}
+              onDelete={homeActions.remove}
+              onTripDetails={homeActions.tripDetails}
+              onAccommodation={homeActions.accommodation}
               onSelectionChange={setHomeSelection}
               flashId={homeFlashId}
               poolFlashKey={homePoolFlashKey}
               error={homeDetail ? null : homeError}
-              legacyContent={historyGroups.length || myScopeId ? <View style={d6MapStyles.secondary}>
-                <Pressable accessibilityRole="button" style={d6ChromeStyles.softButton} onPress={() => setOverlay('history')}>
-                  <Text style={d6ChromeStyles.text}>{zh ? '歷史行程' : 'Journey history'}</Text>
-                </Pressable>
-                {myScopeId ? <Pressable accessibilityRole="button" style={d6ChromeStyles.softButton} onPress={() => setOverlay('route')}>
-                  <Text style={d6ChromeStyles.text}>{zh ? '主隊行程' : 'Main-team itinerary'}</Text>
-                </Pressable> : null}
-              </View> : null}
+              legacyContent={homeLegacyContent}
             />}
             team={<D6MembersPane
-                selfSampleAtMs={deviceCoordsAcceptedAtMs}
+                selfSample={selfSample}
                 locationWarning={!sharingEnabled ? t('map.locationSharingStopped') : sourceHealthKind === 'permissionDenied'
                   ? t('map.locationNotStarted') : sourceHealthKind === 'interrupted' ? t('map.locationInterrupted')
                     : !deviceCoords ? t('locationUpdate.missing') : null}
-                onLocationRecovery={() => { if (!sharingEnabled) void handleSharingEnabledChange(true); else if (sourceHealthKind === 'permissionDenied') void Linking.openSettings(); else void refreshDeviceLocation(); }}
+                onLocationRecovery={homeActions.locationRecovery}
                 accent={accent}
                 onAccent="#fff"
                 group={group}
@@ -4877,38 +5051,33 @@ export default function MapScreen({ route, navigation }: Props) {
                 myStatusKind={myStatusKind}
                 sharingEnabled={sharingEnabled}
                 statusMenuItems={statusMenuItems}
-                applyPresenceMacroKind={applyPresenceMacroKind}
-                onEnableSharing={() => handleSharingEnabledChange(true)}
-                onTemporarilyLeave={doSelfSplit}
+                applyPresenceMacroKind={homeActions.applyPresence}
+                onEnableSharing={homeActions.enableSharing}
+                onTemporarilyLeave={homeActions.temporarilyLeave}
                 mySubgroupId={mySubgroupId}
                 subgroups={subgroups}
                 pendingInvites={pendingInvites}
                 sentInvites={sentInvites}
-                coordination={coordination}
-                onOpenTeamSettings={() => openHomeSettings('team')}
-                onInviteTeam={() => setOverlay('invite')}
-                onAcceptInvite={handleAcceptInvite}
-                onDeclineInvite={handleDeclineInvite}
-                onInviteToSubgroup={() => setInviteSheetOpen(true)}
-                onLeaveSubgroup={doSelfMerge}
-                onStartSplit={() => setHomeSplit(user?.id ? [user.id] : [])}
+                coordination={teamCoordination}
+                onOpenTeamSettings={homeActions.teamSettings}
+                onInviteTeam={homeActions.inviteTeam}
+                onAcceptInvite={homeActions.acceptInvite}
+                onDeclineInvite={homeActions.declineInvite}
+                onInviteToSubgroup={homeActions.inviteToSubgroup}
+                onLeaveSubgroup={homeActions.leaveSubgroup}
+                onStartSplit={homeActions.startSplit}
                 selectedMemberIds={homeSplit}
-                onToggleMember={id => setHomeSplit(current => current ? current.includes(id) ? current.filter(value => value !== id) : [...current, id] : [id])}
-                onLocateMember={id => {
-                  const member = members.find(item => item.userId === id);
-                  if (!member?.coordinates || member.sharingEnabled === false) return;
-                  focusHomePane(null);
-                  mapRef.current?.centerOn(member.coordinates);
-                }}
-                onKickMember={isLeader ? confirmKickMember : undefined}
+                onToggleMember={homeActions.toggleMember}
+                onLocateMember={homeActions.locateMember}
+                onKickMember={isLeader ? homeActions.kickMember : undefined}
                 memberInbox={memberInbox.byMember}
-                onOpenMemberInbox={openMemberInbox}
+                onOpenMemberInbox={homeActions.openMemberInbox}
               />}
           /> : null}
       {d6Enabled && uiVisible && showDenseChrome ? (
         <>
-          {homeAdd ? <D6AddPlace
-            key={homeAdd.id}
+          {homeAdd ? <SheetErrorBoundary key={homeAdd.id} source="d6_add_place" visible={!settingsPresented && !homeAdd.dismissal}
+            onClose={closeHomeAdd} onDismiss={finishHomeAddDismiss}><D6AddPlace
             zh={zh}
             session={homeAdd}
             place={pendingPlace}
@@ -4939,8 +5108,9 @@ export default function MapScreen({ route, navigation }: Props) {
             onFavorite={() => void togglePendingFavorite()}
             onImport={() => openKmlImportForScope(myScopeId)}
             onCommit={() => void commitHomePlace()}
-          /> : null}
-          {homeDetailLive && !homeAdd ? <D6StopCard
+          /></SheetErrorBoundary> : null}
+          {homeDetailLive && !homeAdd ? <SheetErrorBoundary source="d6_stop_card" visible={!homeDetailSheet?.dismissal}
+            onClose={closeHomeDetail} onDismiss={finishHomeDetailDismiss}><D6StopCard
             visible={!homeDetailSheet?.dismissal}
             onDismiss={finishHomeDetailDismiss}
             stop={homeDetailLive}
@@ -4954,10 +5124,10 @@ export default function MapScreen({ route, navigation }: Props) {
             busy={homeStopBusy}
             displayFont={d6DisplayFont}
             edit={homeStopEditor}
-            onEdit={edit => { setHomeStopEditor(edit); setHomeRadiusPreview(undefined); }}
-            radius={homeRadiusPreview ?? homeRadii[homeDetailLive.id] ?? 50}
+            onEdit={edit => { setHomeStopEditor(edit); arrivalRadiusPreview.set(undefined); }}
+            radius={homeRadii[homeDetailLive.id] ?? 50}
             radiusOverride={homeRadii[homeDetailLive.id]}
-            onRadiusPreview={setHomeRadiusPreview}
+            radiusPreview={arrivalRadiusPreview}
             onRadius={onHomeStopRadius}
             travelMode={homeTravel.selectedMode}
             modeEtas={homeTravel.etaByMode}
@@ -4973,7 +5143,7 @@ export default function MapScreen({ route, navigation }: Props) {
               await updateDestinationEmojiColor(groupId, homeDetailLive.id, { emoji });
               await syncFromDatabase();
             }, 'editor')}
-            onStay={next => void changeHomeStop(async () => {
+            onStay={next => changeHomeStop(async () => {
               if (!next) {
                 const regular = await unsetD6Accommodation(homeDetailLive, homeDaily);
                 if (!regular) return false;
@@ -5005,21 +5175,22 @@ export default function MapScreen({ route, navigation }: Props) {
               return deleted;
             }, 'card')}
             onHistory={homeDetailLive.closedAt ? () => dismissHomeDetail({ kind: 'arrival', stop: homeDetailLive }) : undefined}
-          /> : null}
+          /></SheetErrorBoundary> : null}
         </>
       ) : null}
 
-      {commandSheet ? <D6CommandsSheet
-        key={commandSheet.id}
-        open={commandSheet.phase === 'open'}
-        groupId={commandSheet.groupId}
-        isLeader={isLeader}
-        requestStartDestinationId={homeStop?.id}
-        onCommandSent={setHomeCommand}
-        onClose={() => setCommandSheet(current => current?.id === commandSheet.id && current.phase === 'open'
-          ? { ...current, phase: 'closing' } : current)}
-        onDismiss={() => setCommandSheet(current => current?.id === commandSheet.id ? null : current)}
-      /> : null}
+      {commandSheet ? <SheetErrorBoundary key={commandSheet.id} source="d6_commands_sheet" visible={commandSheet.phase === 'open'}
+        onClose={closeCommandSheet} onDismiss={finishCommandSheet}>
+        <D6CommandsSheet
+          open={commandSheet.phase === 'open'}
+          groupId={commandSheet.groupId}
+          isLeader={isLeader}
+          requestStartDestinationId={homeStop?.id}
+          onCommandSent={setHomeCommand}
+          onClose={closeCommandSheet}
+          onDismiss={finishCommandSheet}
+        />
+      </SheetErrorBoundary> : null}
 
       {!d6Enabled ? <AddPlaceConfirmCard
         accent={accent}
@@ -5208,6 +5379,7 @@ export default function MapScreen({ route, navigation }: Props) {
       </BottomSheet>
       </Animated.View> : null}
 
+      <SheetErrorBoundary source="route_editor_sheet" visible={overlay === 'route'} onClose={closeRouteEditor}>
       <RouteEditorSheet
         accent={accent}
         canEditItinerary={canEditItinerary}
@@ -5254,7 +5426,9 @@ export default function MapScreen({ route, navigation }: Props) {
         t={t}
         user={user}
       />
+      </SheetErrorBoundary>
 
+      <SheetErrorBoundary source="settings" visible={settingsOpen} onClose={closeSettings} onDismiss={handleSettingsDismissComplete}>
       <SettingsOverlay
         {...(d6Enabled ? {
           initialPage: homeSettingsPage,
@@ -5275,7 +5449,8 @@ export default function MapScreen({ route, navigation }: Props) {
           onJoinTeam: () => openAfterSettings('join'),
           nestedSheets: settingsSubSheets,
           nestedSheetOpen: overlay === 'invite' || overlay === 'feedback' || paywallVisible,
-          renderStore: (presentation, onRequireRegistration) => <StorePane
+          renderStore: (presentation, onRequireRegistration) => <SectionErrorBoundary source="store_pane"
+            presentFallback={presentation === 'hidden' ? () => null : undefined}><StorePane
             presentation={presentation}
             groupId={groupId}
             groupName={group?.name ?? null}
@@ -5286,7 +5461,7 @@ export default function MapScreen({ route, navigation }: Props) {
             onRequireRegistration={onRequireRegistration}
             onEntitlementChanged={() => { void refreshStoreEntitlements(); }}
             onOpenSubscribe={() => openPaywall(undefined, { showRestore: false })}
-          />,
+          /></SectionErrorBoundary>,
         } satisfies Partial<React.ComponentProps<typeof SettingsOverlay>> : {})}
         visible={settingsOpen}
         onClose={closeSettings}
@@ -5316,26 +5491,27 @@ export default function MapScreen({ route, navigation }: Props) {
         }}
         styles={styles}
       />
+      </SheetErrorBoundary>
 
       {settingsPresented && d6Enabled ? null : inviteMembersSheet}
 
+      <SheetErrorBoundary source="member_inbox_sheet" visible={memberInboxName !== null || overlay === 'coordination'}
+        onClose={closeMemberInbox}>
       <MemberInboxSheet
         accent={accent}
-        name={members.find(member => member.userId === memberInboxActorId)?.name ?? null}
+        name={memberInboxName}
         entries={memberInbox.byMember.get(memberInboxActorId ?? '')?.entries ?? []}
         coordination={coordination}
         isLeader={isLeader}
         manageCoordination={overlay === 'coordination'}
         busy={resolvingGatherRequestId !== null}
         onResolve={handleMemberInboxRequest}
-        onClose={() => {
-          setMemberInboxSelection(null);
-          if (overlay === 'coordination') setOverlay(null);
-        }}
+        onClose={closeMemberInbox}
         styles={styles}
         subgroups={subgroups}
         t={t}
       />
+      </SheetErrorBoundary>
 
       <OverlaySheet
         visible={!d6Enabled && overlay === 'commands'}
@@ -5362,23 +5538,28 @@ export default function MapScreen({ route, navigation }: Props) {
         pointerEvents="box-none"
         style={[StyleSheet.absoluteFill, styles.settingsChildLayer]}
       >
+      <SheetErrorBoundary source="account_sheet" visible={overlay === 'account'} onClose={closeOverlay}>
       <AccountSheet
         visible={overlay === 'account'}
-        onClose={() => setOverlay(null)}
+        onClose={closeOverlay}
         accent={accent}
         onAccountDeleted={() => {
           navigation.reset({ index: 0, routes: [{ name: 'RoleSelect' }] });
         }}
       />
+      </SheetErrorBoundary>
       </View>
 
+      <SheetErrorBoundary source="profile_sheet" visible={overlay === 'profile'} onClose={closeOverlay}>
       <ProfileOverlay
         visible={overlay === 'profile'}
-        onClose={() => setOverlay(null)}
+        onClose={closeOverlay}
         refresh={refresh}
         styles={styles}
       />
+      </SheetErrorBoundary>
 
+      <SheetErrorBoundary source="arrival_manage_sheet" visible={overlay === 'arrivalManage'} onClose={closeOverlay}>
       <ArrivalManageSheet
         accent={accent}
         allScopedDestinations={allScopedDestinations}
@@ -5391,7 +5572,9 @@ export default function MapScreen({ route, navigation }: Props) {
         styles={styles}
         t={t}
       />
+      </SheetErrorBoundary>
 
+      <SheetErrorBoundary source="arrival_time_sheet" visible={overlay === 'arrival'} onClose={closeArrivalTime}>
       <ArrivalTimeSheet
         accent={accent}
         activeDestinationArrivals={activeDestinationArrivals}
@@ -5405,7 +5588,9 @@ export default function MapScreen({ route, navigation }: Props) {
         styles={styles}
         t={t}
       />
+      </SheetErrorBoundary>
 
+      <SheetErrorBoundary source="history_sheet" visible={overlay === 'history'} onClose={closeOverlay}>
       <HistorySheet
         accent={accent}
         handleDeleteHistory={handleDeleteHistory}
@@ -5417,6 +5602,7 @@ export default function MapScreen({ route, navigation }: Props) {
         t={t}
         user={user}
       />
+      </SheetErrorBoundary>
 
       {settingsPresented && d6Enabled ? null : (
         <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.settingsChildLayer]}>
@@ -5424,12 +5610,15 @@ export default function MapScreen({ route, navigation }: Props) {
         </View>
       )}
 
+      <SheetErrorBoundary source="custom_quick_command_sheet" visible={overlay === 'custom'} onClose={closeOverlay}>
       <CustomQuickCommandSheet
         visible={overlay === 'custom'}
         slot={customSlot}
-        onClose={() => setOverlay(null)}
+        onClose={closeOverlay}
       />
+      </SheetErrorBoundary>
 
+      <SheetErrorBoundary source="invite_teammate_sheet" visible={inviteSheetOpen} onClose={() => setInviteSheetOpen(false)}>
       <InviteTeammateSheet
         accent={accent}
         handleInvite={handleInvite}
@@ -5440,6 +5629,7 @@ export default function MapScreen({ route, navigation }: Props) {
         styles={styles}
         t={t}
       />
+      </SheetErrorBoundary>
 
       <DestinationSearch
         visible={!d6Enabled && searchVisible}
@@ -5457,28 +5647,30 @@ export default function MapScreen({ route, navigation }: Props) {
         </View>
       ) : null}
       {purchaseUnlocking ? (
-        <View
+        <MotionView
+          enter="fade"
+          exit="fade"
           style={[styles.loading, StyleSheet.absoluteFill, { zIndex: 200 }]}
           pointerEvents="auto"
           testID="purchase-unlock-loading"
         >
           <WaveLoading color={accent} size="large" />
           <Text style={styles.loadingText}>{t('map.loading')}</Text>
-        </View>
+        </MotionView>
       ) : null}
 
       {homeAdd || (overlay === 'route' && d6Enabled) ? null : kmlSheet}
 
+      <SheetErrorBoundary source="coordinate_destination_sheet" visible={coordSheetVisible} onClose={closeCoordinateSheet}>
       <CoordinateDestinationSheet
         visible={coordSheetVisible}
         initialCoordinates={coordSheetInitial}
-        onClose={() => {
-          setCoordSheetVisible(false);
-          setCoordSheetInitial(undefined);
-        }}
+        onClose={closeCoordinateSheet}
         onSubmit={handleCoordinateDestination}
       />
+      </SheetErrorBoundary>
 
+      <SheetErrorBoundary source="meet_time_sheet" visible={!!meetTimeEditor} onClose={() => setMeetTimeEditor(null)}>
       <MeetTimeSheet
         accent={accent}
         meetTimeEditor={meetTimeEditor}
@@ -5488,6 +5680,7 @@ export default function MapScreen({ route, navigation }: Props) {
         styles={styles}
         t={t}
       />
+      </SheetErrorBoundary>
 
       {!d6Enabled ? routeTourOverlay : null}
 

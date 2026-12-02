@@ -193,14 +193,17 @@ exports.install = ({ jest, spec, strict, fatal, appState, alertQueue }) => {
     ReduceMotion: { System: 'system', Always: 'always', Never: 'never' },
     Extrapolation: { CLAMP: 'clamp' }, Easing: { linear: value => value, ease: value => value, quad: value => value, cubic: value => value,
       out: fn => fn, in: fn => fn, inOut: fn => fn, bezier: () => value => value },
-    LinearTransition: {
-      springify: () => ({ animation: 'LinearTransition' }),
-      duration: value => ({ easing: () => ({ animation: 'LinearTransition', duration: value }) }),
-    },
+    LayoutAnimationConfig: ({ children }) => children,
   });
-  for (const name of ['FadeIn', 'FadeInDown', 'FadeInRight', 'FadeOut', 'FadeOutUp', 'FadeOutRight', 'ZoomIn', 'ZoomOut']) animation[name] = { duration: value => ({ animation: name, duration: value }) };
-  for (const name of ['SlideInRight', 'SlideOutRight']) animation[name] = { duration: value => ({ easing: () => ({ animation: name, duration: value }) }) };
-  animation.SlideInDown = { duration: value => ({ reduceMotion: motion => ({ animation: 'SlideInDown', duration: value, motion }) }) };
+  const builderMethods = new Set(['duration', 'delay', 'easing', 'reduceMotion', 'withInitialValues', 'withCallback',
+    'springify', 'damping', 'dampingRatio', 'stiffness', 'mass', 'overshootClamping']);
+  const layoutAnimation = (name, config = {}) => new Proxy({ animation: name, ...config }, {
+    has: (target, key) => builderMethods.has(key) || Reflect.has(target, key),
+    get: (target, key) => typeof key === 'string' && builderMethods.has(key)
+      ? value => layoutAnimation(name, { ...config, [key]: value }) : target[key],
+  });
+  for (const name of ['LinearTransition', 'FadeIn', 'FadeInDown', 'FadeInUp', 'FadeInLeft', 'FadeInRight', 'FadeOut', 'FadeOutUp',
+    'FadeOutRight', 'ZoomIn', 'ZoomOut', 'SlideInRight', 'SlideOutRight', 'SlideInDown']) animation[name] = layoutAnimation(name);
   jest.doMock('react-native-reanimated', () => animation);
   jest.doMock('react-native-gesture-handler/ReanimatedSwipeable', () => ({ __esModule: true, SwipeDirection: { LEFT: 'left', RIGHT: 'right' }, default: React.forwardRef(function ReanimatedSwipeable(props, ref) {
     const [open, setOpen] = React.useState(false);
@@ -339,7 +342,7 @@ exports.install = ({ jest, spec, strict, fatal, appState, alertQueue }) => {
       if (kind === 'panResponder') assert(['onStartShouldSetPanResponder', 'onMoveShouldSetPanResponder',
         'onPanResponderGrant', 'onPanResponderMove', 'onPanResponderRelease', 'onPanResponderTerminate'].includes(phase), `Unknown PanResponder phase ${phase}`);
       const nativeEvents = ['onLongPress', 'onPress', 'onPressIn', 'onPressOut', 'onMapReady', 'onMapLoaded', 'onRegionChangeComplete', 'onUserLocationChange',
-        'onSelectionChange', 'onChange', 'onLayout', 'onSelect', 'onValueChange', 'onSlidingComplete', 'onScrollBeginDrag', 'onMomentumScrollEnd', 'onBlur', 'onSwipeableOpen', 'onAccessibilityAction', 'onIsPresentedChange', 'onDismiss'];
+        'onSelectionChange', 'onChange', 'onLayout', 'onSelect', 'onValueChange', 'onSlidingComplete', 'onScrollBeginDrag', 'onMomentumScrollEnd', 'onBlur', 'onFocus', 'onSwipeableOpen', 'onAccessibilityAction', 'onIsPresentedChange', 'onDismiss'];
       if (kind === 'nativeEvent') assert(nativeEvents.includes(value?.event), `Unknown native event ${value?.event}`);
       const property = kind === 'panResponder' ? phase : kind === 'nativeEvent' ? value.event : { press: 'onPress', changeText: 'onChangeText', toggle: 'onValueChange', submit: 'onSubmitEditing', selection: 'onSelectionChange' }[kind];
       assert(property, `Unknown host event ${kind}`);

@@ -17,6 +17,7 @@ import {
 } from './energyObservability';
 import { getHitherDatabase } from './hitherDatabase';
 import { notifyErrorRecorded, notifyLogRecorded } from './logBatchScheduler';
+import { keepReadableRows, parseStoredJson } from '../utils/storedJson';
 
 const TRACE_START_KEY = 'hither.performance.trace.startedAt.v1';
 const TRACE_TTL_MS = 2 * 60 * 60 * 1_000;
@@ -635,14 +636,17 @@ async function getPending(limit = MAX_UPLOAD_BATCH): Promise<PerformanceUploadRe
      LIMIT ?`,
     limit,
   );
-  return rows.map((row) => ({
-    id: row.id,
-    timestamp: row.timestamp,
-    sessionId: row.session_id,
-    eventType: row.event_type,
-    operation: row.operation,
-    payload: JSON.parse(row.payload) as PerformancePayload,
-  }));
+  return keepReadableRows(rows, (row) => {
+    const payload = parseStoredJson(row.payload);
+    return payload === undefined ? null : {
+      id: row.id,
+      timestamp: row.timestamp,
+      sessionId: row.session_id,
+      eventType: row.event_type,
+      operation: row.operation,
+      payload: payload as PerformancePayload,
+    };
+  }, id => database.runAsync('DELETE FROM performance_events WHERE id = ?', id));
 }
 
 async function resolveUpload(

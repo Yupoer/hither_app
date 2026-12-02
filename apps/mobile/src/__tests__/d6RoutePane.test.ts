@@ -8,6 +8,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { D6RoutePane, type D6RoutePaneProps, type D6RouteSelection } from '../screens/MapScreen/components/D6RoutePane';
 import type { Destination } from '../types';
 import { D6RouteRow } from '../screens/MapScreen/components/D6RouteRow';
+import { D6PaneInteractionContext } from '../screens/MapScreen/components/D6PaneInteraction';
 import { applyReorderUpdates } from '../screens/MapScreen/itineraryReorder';
 
 jest.mock('react-native', () => ({
@@ -23,6 +24,15 @@ jest.mock('react-native', () => ({
   Text: 'Text',
   View: 'View',
 }));
+let mockRouteRowRenders = 0;
+jest.mock('../screens/MapScreen/components/D6RouteRow', () => {
+  const actual = jest.requireActual<typeof import('../screens/MapScreen/components/D6RouteRow')>('../screens/MapScreen/components/D6RouteRow');
+  function D6RouteRow(rowProps: Parameters<typeof actual.D6RouteRow>[0]) {
+    mockRouteRowRenders += 1;
+    return actual.D6RouteRow(rowProps);
+  }
+  return { ...actual, D6RouteRow };
+});
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('expo-linear-gradient', () => ({ LinearGradient: 'LinearGradient' }));
 jest.mock('@expo/ui/community/masked-view', () => ({ MaskedView: 'MaskedView' }));
@@ -97,6 +107,7 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     default: { View: AnimatedView },
+    Easing: { cubic: (value: number) => value ** 3, out: (easing: (value: number) => number) => (value: number) => 1 - easing(1 - value) },
     runOnJS: (callback: () => void) => callback,
     measure: jest.fn(() => null),
     useAnimatedRef: () => {
@@ -104,6 +115,16 @@ jest.mock('react-native-reanimated', () => {
       return useState(() => () => ({ attached: true }))[0];
     },
     useAnimatedStyle: (style: () => object) => style(),
+    useAnimatedReaction: <T,>(prepare: () => T, respond: (next: T, previous: T | null) => void) => {
+      const { useRef } = jest.requireActual<typeof import('react')>('react');
+      const previous = useRef<T | null>(null);
+      const next = prepare();
+      if (!Object.is(next, previous.current)) {
+        const last = previous.current;
+        previous.current = next;
+        respond(next, last);
+      }
+    },
     useDerivedValue: (compute: () => unknown) => {
       const { useRef, useState } = jest.requireActual<typeof import('react')>('react');
       const current = useRef(compute);
@@ -370,14 +391,14 @@ describe('D6 itinerary panel', () => {
       });
     }
     await act(async () => { renderer = mount(React.createElement(EditableRoute)); });
-    const pane = renderer.root.findByType(D6RoutePane);
+    const pane = renderer.root.findByType(D6RoutePane.type);
     const row = renderer.root.findAllByType(D6RouteRow)[0];
     const first = measuredDrag();
     act(() => first.get('start')({ absoluteX: 270, absoluteY: 95 }));
     await act(async () => first.get('end')({ absoluteX: 270, absoluteY: 170 }, true));
     expect(props.onReorder).toHaveBeenCalledTimes(1);
     expect(renderer.root.findAllByType(D6RouteRow).map(row => row.props.row.id)).toEqual(['b', 'a']);
-    expect(renderer.root.findByType(D6RoutePane)).toBe(pane);
+    expect(renderer.root.findByType(D6RoutePane.type)).toBe(pane);
     expect(renderer.root.findAllByType(D6RouteRow)[1]).toBe(row);
 
     for (const day of [1, 2]) {
@@ -514,9 +535,212 @@ describe('D6 itinerary panel', () => {
     const highlighted = () => [1, 2, 3, 4].filter(day => filled(byId(`d6-route-day-${day}`).props.style));
     expect(highlighted()).toEqual([3]);
     act(() => strip().onScrollEndDrag(at(110, 1)));
-    act(() => strip().onMomentumScrollEnd(at(400)));
+    act(() => strip().onMomentumScrollEnd(at(156)));
     expect(selectionTick).toHaveBeenCalledTimes(3);
+    act(() => { jest.advanceTimersByTime(499); });
+    expect(onSelectDay).not.toHaveBeenCalled();
+    act(() => { jest.advanceTimersByTime(1); });
     expect(onSelectDay.mock.calls).toEqual([[4]]);
+  });
+
+  it('drops a pending strip selection when the user swipes again before it settles', async () => {
+    const onSelectDay = jest.fn();
+    await act(async () => { renderer = mount(React.createElement(D6RoutePane, { ...props, tripDays: 4, onSelectDay })); });
+    const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
+    const at = (x: number) => ({ nativeEvent: { contentOffset: { x }, velocity: { x: 0 }, contentSize: { width: 400 }, layoutMeasurement: { width: 200 } } });
+    act(() => strip().onScrollBeginDrag());
+    act(() => strip().onMomentumScrollEnd(at(104)));
+    act(() => { jest.advanceTimersByTime(300); });
+    act(() => strip().onScrollBeginDrag());
+    act(() => strip().onMomentumScrollEnd(at(156)));
+    act(() => { jest.advanceTimersByTime(500); });
+    expect(onSelectDay.mock.calls).toEqual([[4]]);
+  });
+
+  it('centers the selected day once the strip has laid out the padding for its measured width', async () => {
+    const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
+    const native = { offset: 0 };
+    // Native scrollTo clamps to the content laid out so far: two paddings, ten days and the add-day chip.
+    const content = () => 2 * strip().contentContainerStyle[1].paddingHorizontal + 52 * 10 + 46;
+    const scrollTo = ({ x }: { x: number }) => { native.offset = Math.min(x, Math.max(0, content() - 248)); };
+    await act(async () => {
+      renderer = create(React.createElement(D6RoutePane, { ...props, tripDays: 10, selectedDay: 8 }), {
+        createNodeMock: (element) => (element.props as { testID?: string }).testID === 'd6-route-strip'
+          ? { scrollTo, measureInWindow: () => undefined }
+          : { scrollTo: () => undefined, measureInWindow: () => undefined },
+      });
+    });
+    act(() => { jest.advanceTimersByTime(16); });
+    act(() => strip().onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 248, height: 68 } } }));
+    act(() => strip().onContentSizeChange(content(), 68));
+    expect(native.offset).toBe(7 * 52);
+  });
+
+  it('adds a day for a tap on the add-day chip but not for a swipe that starts on it', async () => {
+    const onTripDetails = jest.fn(async () => true);
+    await act(async () => { renderer = mount(React.createElement(D6RoutePane, { ...props, tripDays: 4, onTripDetails })); });
+    const addDay = () => byId('d6-route-add-day').props;
+    const touch = (pageX: number) => ({ nativeEvent: { pageX, pageY: 107 } });
+    await act(async () => {
+      addDay().onPressIn(touch(184));
+      addDay().onPress(touch(84));
+    });
+    expect(onTripDetails).not.toHaveBeenCalled();
+    await act(async () => {
+      addDay().onPressIn(touch(184));
+      addDay().onPress(touch(187));
+    });
+    expect(onTripDetails).toHaveBeenCalledWith(5, '2026-11-01');
+  });
+
+  it('keeps the selected day when the strip comes to rest without a swipe', async () => {
+    const onSelectDay = jest.fn();
+    await act(async () => { renderer = mount(React.createElement(D6RoutePane, { ...props, tripDays: 9, selectedDay: 7, onSelectDay })); });
+    const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
+    act(() => strip().onMomentumScrollEnd({ nativeEvent: { contentOffset: { x: 270 } } }));
+    act(() => { jest.advanceTimersByTime(1000); });
+    expect(onSelectDay).not.toHaveBeenCalled();
+  });
+
+  it('lets a strip released between days finish its native snap and selects that day once', async () => {
+    const onSelectDay = jest.fn();
+    const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
+    const at = (x: number) => ({ nativeEvent: { contentOffset: { x }, velocity: { x: 0 }, contentSize: { width: 716 }, layoutMeasurement: { width: 248 } } });
+    // iOS reports an animated scrollTo that cancels the strip's in-flight snap as a momentum end at the unchanged offset.
+    const native = { offset: 312, snap: null as ReturnType<typeof setTimeout> | null, rests: 0 };
+    const report = (x: number) => {
+      native.rests += 1;
+      strip().onMomentumScrollEnd(at(x));
+    };
+    const rest = (x: number) => {
+      native.offset = x;
+      native.snap = null;
+      report(x);
+    };
+    const scrollTo = ({ x }: { x: number }) => {
+      if (native.snap) {
+        clearTimeout(native.snap);
+        setTimeout(() => report(native.offset), 5);
+      }
+      native.snap = setTimeout(() => rest(x), 250);
+    };
+    await act(async () => {
+      renderer = create(React.createElement(D6RoutePane, { ...props, tripDays: 9, selectedDay: 7, onSelectDay }), {
+        createNodeMock: (element) => (element.props as { testID?: string }).testID === 'd6-route-strip'
+          ? { scrollTo, measureInWindow: () => undefined }
+          : { scrollTo: () => undefined, measureInWindow: () => undefined },
+      });
+    });
+    act(() => { jest.advanceTimersByTime(300); });
+    native.rests = 0;
+
+    act(() => strip().onScrollBeginDrag());
+    act(() => strip().onScroll(at(282)));
+    act(() => strip().onScroll(at(252)));
+    act(() => {
+      native.offset = 255;
+      native.snap = setTimeout(() => rest(260), 250);
+      strip().onScrollEndDrag(at(252));
+    });
+    for (let step = 0; step < 100; step++) act(() => { jest.advanceTimersByTime(20); });
+
+    expect(onSelectDay.mock.calls).toEqual([[6]]);
+    expect(native.rests).toBe(1);
+
+    act(() => strip().onScrollBeginDrag());
+    act(() => strip().onScroll(at(208)));
+    act(() => strip().onScrollEndDrag(at(208)));
+    act(() => { jest.advanceTimersByTime(500); });
+    expect(onSelectDay.mock.calls).toEqual([[6], [5]]);
+  });
+
+  /** Like MapScreen, each render passes fresh callbacks while the itinerary data keeps its identity. */
+  function Rerendering({ selectedDay = 1, onDelete: remove = onDelete, onOpenStop = () => undefined }: {
+    selectedDay?: number; onDelete?: D6RoutePaneProps['onDelete']; onOpenStop?: D6RoutePaneProps['onOpenStop'];
+  }) {
+    return React.createElement(D6RoutePane, {
+      ...props, tripDays: 4, selectedDay, onDelete: remove, onSelectDay: () => undefined, onOpenStop: (stop: Destination) => onOpenStop(stop),
+      onAdd: () => undefined, onImport: () => undefined, onSuggestion: () => undefined,
+    });
+  }
+
+  it('publishes the drag overlay to its pane only when the shown rows change', async () => {
+    const setOverlay = jest.fn();
+    const owner = { value: 'idle', get() { return this.value; }, set(next: string) { this.value = next; } };
+    const panel = {
+      owner, setOverlay, open: true, paneGesture: undefined, scrollGesture: undefined,
+      overlayRef: () => ({ attached: true }), viewport: { ref: () => ({ attached: true }), height: { get: () => 600 }, closed: 100 },
+    } as unknown as NonNullable<React.ContextType<typeof D6PaneInteractionContext>>;
+    const element = (selectedDay = 1) => React.createElement(D6PaneInteractionContext.Provider, { value: panel },
+      React.createElement(Rerendering, { selectedDay }));
+    await act(async () => { renderer = mount(element()); });
+    expect(setOverlay).toHaveBeenCalledTimes(1);
+    for (let render = 0; render < 3; render++) await act(async () => { renderer.update(element()); });
+    const at = (x: number) => ({ nativeEvent: { contentOffset: { x }, contentSize: { width: 400 }, layoutMeasurement: { width: 200 } } });
+    const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
+    act(() => strip().onScrollBeginDrag());
+    act(() => strip().onScroll(at(30)));
+    expect(setOverlay).toHaveBeenCalledTimes(1);
+
+    await act(async () => { renderer.update(element(2)); });
+    expect(setOverlay.mock.calls.slice(1).map(([node]) => node === null)).toEqual([true, false]);
+  });
+
+  it('keeps each row\'s attached gestures through parent renders and deletes with the latest callback', async () => {
+    const latest = jest.fn(async () => true);
+    const gestures = () => {
+      const swipeable = renderer.root.findAllByType('Swipeable' as never)[0].props;
+      return { drag: byId('d6-route-drag-a').parent?.props.gesture, swipe: swipeable.simultaneousWithExternalGesture,
+        open: swipeable.onSwipeableOpenStartDrag };
+    };
+    await act(async () => { renderer = mount(React.createElement(Rerendering)); });
+    const mounted = gestures();
+    for (let render = 0; render < 3; render++) {
+      await act(async () => { renderer.update(React.createElement(Rerendering, { onDelete: latest })); });
+    }
+    const current = gestures();
+    expect(current.drag).toBe(mounted.drag);
+    expect(current.swipe).toBe(mounted.swipe);
+    expect(current.open).toBe(mounted.open);
+
+    await act(async () => {
+      mounted.swipe.callbacks.get('start')();
+      mounted.swipe.callbacks.get('end')({ translationX: -260 }, true);
+    });
+    await act(async () => { jest.advanceTimersByTime(220); });
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledWith(['a']);
+  });
+
+  it('keeps the itinerary rows still while the date strip scrubs across days', async () => {
+    await act(async () => { renderer = mount(React.createElement(Rerendering)); });
+    const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
+    const at = (x: number) => ({ nativeEvent: { contentOffset: { x }, contentSize: { width: 400 }, layoutMeasurement: { width: 200 } } });
+    mockRouteRowRenders = 0;
+    act(() => strip().onScrollBeginDrag());
+    for (const x of [10, 30, 60, 90, 120]) act(() => strip().onScroll(at(x)));
+    expect(selectionTick).toHaveBeenCalledTimes(2);
+    const filled = (style: unknown): boolean => Array.isArray(style) ? style.some(filled)
+      : !!style && typeof style === 'object' && (style as { backgroundColor?: string }).backgroundColor === 'white';
+    expect([1, 2, 3, 4].filter(day => filled(byId(`d6-route-day-${day}`).props.style))).toEqual([3]);
+    expect(mockRouteRowRenders).toBe(0);
+  });
+
+  it('keeps the rows and day strip still through parent renders and opens and moves rows with the latest callbacks', async () => {
+    const opened = jest.fn();
+    await act(async () => { renderer = mount(React.createElement(Rerendering)); });
+    const chipPress = byId('d6-route-day-1').props.onPress;
+    mockRouteRowRenders = 0;
+    for (let render = 0; render < 3; render++) {
+      await act(async () => { renderer.update(React.createElement(Rerendering, { onOpenStop: opened })); });
+    }
+    expect(mockRouteRowRenders).toBe(0);
+    expect(byId('d6-route-day-1').props.onPress).toBe(chipPress);
+
+    act(() => byId('d6-route-row-a').props.onPress());
+    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+    await act(async () => { byId('d6-route-drag-a').props.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } }); });
+    expect(props.onReorder).toHaveBeenLastCalledWith(expect.arrayContaining([{ id: 'a', day: 1, position: 1 }]));
   });
 
   it('shows members the selected day without mounting edit gestures', async () => {
