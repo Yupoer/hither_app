@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useMountEffect } from '../hooks/useMountEffect';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import type { D6MembersPaneProps } from '../screens/MapScreen/components/D6MembersPane';
 
@@ -57,7 +58,7 @@ let advance: (update: (value: number) => number) => void = () => undefined;
 /** Stands in for MapScreen: a new team pane element on every own location sample, with stable data and callbacks. */
 function Screen() {
   const [, setSample] = useState(0);
-  advance = setSample;
+  useMountEffect(() => { advance = setSample; });
   return React.createElement(D6MembersPane, { ...TEAM, selfSample });
 }
 

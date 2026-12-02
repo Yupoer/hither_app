@@ -26,10 +26,15 @@ function Team() {
   return React.createElement('View', { testID: 'team-body' });
 }
 
+/** createElement without `children` in props (react/no-children-prop) while the boundaries still require it by type. */
+function boundary<P extends { children: React.ReactNode }>(type: React.ComponentType<P>, props: Omit<P, 'children'>, child: React.ReactNode) {
+  return React.createElement(type, props as P, child);
+}
+
 function Screen() {
   return React.createElement('View', null,
     React.createElement('View', { testID: 'map' }),
-    React.createElement(SectionErrorBoundary, { source: 'd6_team_pane', children: React.createElement(Team) }));
+    boundary(SectionErrorBoundary, { source: 'd6_team_pane' }, React.createElement(Team)));
 }
 
 describe('SectionErrorBoundary', () => {
@@ -73,8 +78,8 @@ describe('SectionErrorBoundary', () => {
     const onClose = jest.fn();
     act(() => {
       renderer = create(React.createElement('View', null,
-        React.createElement(SectionErrorBoundary, { source: 'sheet', onClose, children: React.createElement(Team) }),
-        React.createElement(SectionErrorBoundary, { source: 'runtime', presentFallback: () => null, children: React.createElement(Team) })));
+        boundary(SectionErrorBoundary, { source: 'sheet', onClose }, React.createElement(Team)),
+        boundary(SectionErrorBoundary, { source: 'runtime', presentFallback: () => null }, React.createElement(Team))));
     });
     act(() => find('section-error-close-sheet')[0].props.onPress());
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -92,7 +97,7 @@ describe('SheetErrorBoundary', () => {
     consoleError.mockRestore();
   });
   const sheet = (visible: boolean, onClose = jest.fn()) =>
-    React.createElement(SheetErrorBoundary, { source: 'account_sheet', visible, onClose, children: React.createElement(Team) });
+    boundary(SheetErrorBoundary, { source: 'account_sheet', visible, onClose }, React.createElement(Team));
   const find = (testID: string) => renderer.root.findAll(node => node.props.testID === testID);
 
   it('presents the fallback only while open and tries the surface again when it reopens', () => {

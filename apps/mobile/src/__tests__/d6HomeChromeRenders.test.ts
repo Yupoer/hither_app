@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useMountEffect } from '../hooks/useMountEffect';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import type { Destination } from '../types';
 
@@ -164,7 +165,7 @@ let teamBody: (sample: number) => React.ReactElement = sample => React.createEle
 /** Stands in for MapScreen: a new chrome and pane element on every location sample, with stable callbacks and data. */
 function Screen() {
   const [sample, setSample] = useState(0);
-  advance = setSample;
+  useMountEffect(() => { advance = setSample; });
   return React.createElement(D6HomeChrome, {
     zh: false, pane: 'itinerary', onPaneChange: noop, stop: STOPS[0], phase: 'going', canLead: true, travelMode: 'walk',
     distance: 1200 - sample * 10, eta: 900 - sample, arrived: 0, total: 3, asked: false, busy: false, progress: 0.4,
