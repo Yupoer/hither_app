@@ -22,6 +22,17 @@ There is no server, port, Expo Go, device, or emulator to keep alive. The Drive 
 
 On Windows, use `test/headless/run.ps1` for the CPU budget. It caps its own launch and descendants with a 4.5% Windows Job CPU rate, restores the caller's environment and its own rate on exit, and writes actual CPU time, elapsed time and owned host CPU share to `-ResourceReport`. Other programs are outside that budget. Each device keeps its own process, globals, SDK fixtures and durable storage. Only source-derived compilation data is cached under this checkout's `node_modules/.cache/hither-headless`; input changes invalidate it. The first cold compilation can cost more than a warm iteration. V8 compilation caching is disabled when `NODE_V8_COVERAGE` is present. On other hosts, invoke the same Node drivers directly; the Windows resource cap is separate from functional verification.
 
+On macOS, the primary host, run the same drivers from `apps/mobile` without the CPU cap:
+
+```sh
+sed -n "/^@'$/,/^'@ | node$/p" ../../.cursor/skills/verify-hither/SKILL.md | sed '1d;$d' | node   # Doctor
+node test/headless/tokyo-trip.cjs "$verifyOutput"                                                   # recorded trip, new directory
+node test/headless/run.cjs --json --outputFile="$verifySuiteOutput"                                 # full suite
+node node_modules/jest/bin/jest.js --runInBand --runTestsByPath <test file> --testNamePattern '<pattern>'
+```
+
+The PowerShell blocks below are the Windows form of these commands.
+
 `app.boot` alone is not usable readiness. The trip waits for `entry-welcome`, then uses the rendered create or join flow. Require `membership.confirmed` with route `Map`, the expected membership, and `home-itinerary-grabber` on iOS or `map-search` on Android. `trio.roster` must show all three travelers. World shutdown runs in `finally`, including after a failed drive.
 
 ## Doctor

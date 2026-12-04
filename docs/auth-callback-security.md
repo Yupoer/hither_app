@@ -1,10 +1,8 @@
 # HTTPS authentication and installation revocation
 
 The controlled origin is `https://hither-legal.pages.dev`, served by the existing
-Cloudflare Pages project `hither-legal`. Production deployment
-`7aa769ef-8d68-4f38-b06b-78b83489aaa1` on 2026-10-02 serves the associations and
-recovery pages from commit `db81bbce84db0de2daac0df5bd6925778a439ccd`.
-The existing privacy and terms content was preserved byte-for-byte.
+Cloudflare Pages project `hither-legal`, which serves the associations and
+recovery pages.
 
 The HTTPS browser fallback preserves recovery for older binaries that lack
 associated domains. Both callback and recovery pages accept only an implicit
@@ -67,24 +65,6 @@ Before releasing a compatible binary:
    verified HTTPS intent filter. Validate email signup/recovery and Android hosted
    Google login/linking on real devices, including cold launch. This cannot be
    completed by an OTA update to a binary lacking those associations.
-
-Production readback on 2026-10-02 verified both association URLs as HTTP 200
-`application/json`, with exact source contents. The canonical callback/recovery
-pages and recovery module return HTTP 200 with the expected CSP, no-store and
-no-referrer headers. Bare callback/recovery paths return HTTP 308 to their
-canonical trailing-slash pages and preserve the state query.
-
-After those checks, Supabase Auth was changed to the HTTPS site URL above and
-the two HTTPS state-bearing redirects. All 241 unrelated Auth/SMTP/OAuth fields
-were compared and remained unchanged. Invalid-token verification requests
-confirmed that `hither://auth/recovery` and the former
-`exp://192.168.0.191:8081` redirect fall back to HTTPS, while an allowed HTTPS
-recovery redirect preserves its state. Supabase still accepts a loopback
-`exp://127.0.0.1:8081` redirect; this is not an assertion that every local URL is
-blocked. The mobile handler independently requires the exact HTTPS origin and
-pending state. No emails were sent. This proves
-hosting and server configuration; native link delivery still requires the
-compatible binary and real-device validation described above.
 
 `20261002061707_revoke_installation_capabilities.sql` adds installation IDs to
 normal push and per-activity tokens. Logout/account transitions wait for in-flight

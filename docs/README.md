@@ -1,6 +1,6 @@
 # Hither docs
 
-工作任務、Spec、ticket、code review **一律走 GitHub Issues / PRs**（Sol／Luna 流程）。  
+工作任務、Spec、ticket 與 code review 不存放在本目錄；需要追蹤時用 GitHub Issues／PRs。  
 本目錄只放**長期仍需要查閱**的產品／架構／運維／設計系統資料。
 
 ## 根目錄 Markdown
@@ -10,7 +10,7 @@
 | [`README.md`](./README.md) | 本索引；說明 `docs/` 邊界（什麼該放 GitHub） |
 | [`PRODUCT.md`](./PRODUCT.md) | 依目前 App 實作整理的產品定位、核心流程與能力邊界 |
 | [`product-decision-log.md`](./product-decision-log.md) | 已確認／未定案的產品決策與取捨（文件衝突時以此為準） |
-| [`current-app-functional-architecture.md`](./current-app-functional-architecture.md) | **以程式碼為準**的功能與架構盤點（模組邊界、平台能力） |
+| [`current-app-functional-architecture.md`](./current-app-functional-architecture.md) | 模組地圖：目錄擁有權、local-first 資料流、iOS／Android 平台能力 |
 | [`android-release-runbook.md`](./android-release-runbook.md) | Android EAS build／secrets／驗收指令手冊 |
 
 ## Hither Design System

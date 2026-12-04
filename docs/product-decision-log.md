@@ -2,7 +2,7 @@
 
 最後更新：2026-11-05
 
-本文件記錄已確認的產品策略、尚未定案的方案與主要取捨。若舊文件與本文件衝突，以較新的已確認決策為準；程式現況則以 `current-app-functional-architecture.md` 為準。  
+本文件記錄已確認的產品策略、尚未定案的方案與主要取捨。若舊文件與本文件衝突，以較新的已確認決策為準；程式現況以程式碼與測試為準。  
 任務與 Spec 不寫在本目錄，一律走 **GitHub Issues／PRs**。
 
 ## 已確認決策
@@ -46,12 +46,17 @@
 - 第一批 Local-first 資料包含 group snapshot、itinerary、active gathering state 與 navigation responses。
 - 有網路時使用 Supabase Auth、Postgres、Realtime、Storage 與 Edge Functions；附近無網路互傳只先做技術 spike。
 - 不加入網際網路 WebRTC P2P；只有 Supabase 成本或延遲出現實際問題時才重新評估。
+- 行程、抵達、完成後歷史與離線同步的契約見 [地圖靜默同步與行程規劃](silent-journey-sync-plan.md)。
+- 成員完整 `profiles` 只限本人讀取；同隊成員只讀 `public_profiles`（`id`、`nickname`、`avatar`、`avatar_color`）。這是刻意的隱私切斷，不得為舊客戶端恢復寬鬆讀取作為相容 fallback。
+- `Destination.day = null` 是未排程池。回滾前須先讓使用者安排或匯出池內地點；不得直接恢復 NOT NULL，也不得把池內地點全部塞進第一天。
+- 被動定位通過既有頻率門檻後立即送出，不另加上傳延遲；累積事件由持久 outbox 批次處理（Issue #304）。
+- 本機停止分享位置永遠優先；另一台裝置啟用分享不會自行解除。
 
 ### 商業化與解鎖
 
 - 正式收費由 OTA-08 負責方案限制、Paywall、server entitlement 與兌換碼授權。
 - Free Plan 最多 5 人（含 Leader），每個 itinerary 最多 5 個**未完成**集合點（`closed_at IS NULL`）。
-- 2–5 人旅程可購買 7 天 Small Trip Premium Pass；權益綁定 trip。
+- 2–5 人旅程可購買 10 天 Small Trip Premium Pass；權益綁定 trip。
 - 兌換碼直接寫入同一套 entitlement，不建立獨立 Early Access 功能層。
 - StoreKit／Play Billing、購買、恢復、收據驗證與退款／撤銷處理屬 BUILD-02。
 - 6–20 人正式方案的價格與功能牆尚未定案；未定案前不先實作該方案。
@@ -100,7 +105,7 @@
   - **停靠點格數與比例**：對齊 Image #3（趨勢設定）標準高度（52~54px）與 15px 字體比例，**格內僅顯示停靠點名稱**，去除過量 Emoji 與多餘雜訊；右側保留 44px 寬裕熱區的拖曳把手與多選勾選鈕。
 - **設定 Sheet 手勢與動作分流**：
   - 入口為 bottom sheet（預設半開，左右留 10px）。半開時往下捲／往上拖一定先全開（貼齊螢幕邊緣）。
-  - **子頁面**：點擊設定項目彈出**預設半開的子 bottom sheet**，用戶可手動拖曳／滾動將其展開為全開，或按右上角叉叉 `✕` 關閉。禁止 settings 內 stack push。
+  - **子頁面**：2026-11-26 起改為在同一設定 sheet 內 push 子頁面（`SettingsPageStack`），取代原本的子 bottom sheet。
   - **動作類**：`回到主畫面`（關閉設定並直接跳轉）、`離開群組` 與 `登出`（直接觸發確認對話框 Alert，不彈任何 Sheet）。
 - **訂閱**：從下蓋滿的**全螢幕**（無 grabber、不是 sheet）。修正文字斷行，結構與 FocusFlight 一致，文案用 Hither。
 ## 尚未定案
@@ -111,6 +116,10 @@
 | 6–20 人方案 | 可能採 Large Free／Premium。 | 功能界線、價格與是否限時完整體驗尚未確認。 |
 | 廣告營收規模 | 已定：只限商店靜態頁、Rewarded + SSV；非主收入。 | eCPM、AdMob 帳號 readiness、正式 fill 率仍依 Google。 |
 | Nearby Connections | 先做小型跨平台技術 spike。 | 背景執行、權限、裝置數量與跨平台可靠性尚未證實。 |
+| 停止分享後的最後位置 | 目前保留真實時間並標示過期，不刪除已分享的位置。 | 立即隱藏需要伺服器可見性與即時清除事件。 |
+| 每台裝置獨立分享 | 目前伺服器設定為帳號層級，本機停止優先。 | 需新增裝置範圍的產品模型。 |
+| 最低 iOS 版本 | 目前舊版走 fallback，未提高最低版本。 | 完整自動暫停接口需 iOS 17+，需先實測舊版。 |
+| 隊長例外處理紀錄 | 「已處理／重新開啟」目前只存在本機 AsyncStorage。 | 換機一致需新增 group＋actor＋rootCauseKey 的 versioned server table。 |
 | Live Activity 互動 | 先維持資訊優先，必要時再加入單一情境動作。 | iOS 版本、驗證與跨平台一致性成本高。 |
 
 ## 主要取捨

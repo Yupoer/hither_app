@@ -140,6 +140,6 @@ Premium 目前有月訂閱、年訂閱與 2–5 人適用的 Small Trip Pass（�
 
 ## 9. 相關長期文件
 
-- [目前 App 功能與架構](./current-app-functional-architecture.md)
+- [模組地圖](./current-app-functional-architecture.md)：模組邊界、資料流與平台能力
 - [產品決策紀錄](./product-decision-log.md)
 - [文件索引](./README.md)

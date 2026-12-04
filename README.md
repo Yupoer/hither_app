@@ -21,7 +21,7 @@ Hither is a mobile group rendezvous app built around a Leader–Follower model. 
 
 ### Prerequisites
 
-- Node.js 20 or later
+- Node.js 22.16 or later
 - npm
 - Expo Go installed on an iPhone for local development
 - A Supabase project

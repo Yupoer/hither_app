@@ -14,7 +14,7 @@ The existing metadata lookup and checks run before the expensive suites. Compone
 
 Registry tests require module and contract producer selectors to match tracked sources. Shared Deno inputs under `supabase/functions/_shared/` propose every group because their wire consumers are not fully declared.
 
-The report is **shadow only**. It is written for observation and is never read by job conditions, `ci-required`, Jest selection or command routing. It names proposed groups, not executable arguments. Full current checks continue to run. No import parser, result cache, selection framework or scheduled workflow is added. This registry is not evidence that unknown dynamic dependencies are complete. Future selection needs a separate reviewed exclusion policy and measured regression corpus.
+`scripts/check-workflow-scope.py` runs the planner and publishes its `expected_jobs`; the `verify`, `mobile-checks`, `backend` and JSI jobs run only when selected. It names groups, not executable arguments. This registry is not evidence that unknown dynamic dependencies are complete.
 
 ## Artifacts and evidence limits
 
