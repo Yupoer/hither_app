@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Entry</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../kit.css">
+<style>
+  .screen { width: 393px; padding: 24px 20px; box-sizing: border-box; border-radius: 22px; display: flex; flex-direction: column; gap: 14px; }
+  .hero { display: flex; flex-direction: column; align-items: center; }
+  .header { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+  .login { color: var(--text-primary); font-size: var(--text-caption); font-weight: 600; }
+</style>
+</head>
+<body class="kit">
+<h1>Entry</h1>
+<p>First run and team picking: <code>MyTeamsScreen.tsx</code>, <code>entry/EntryCodeInput.tsx</code>, <code>entry/EntryVisuals.tsx</code>, <code>LoginScreen.tsx</code>. Everything sits on the MetalForge shader. The kit approximates it with a dimmed nine-colour mesh. Styles: <code>components/entry/entry.css</code>.</p>
+
+<div class="kit-row">
+  <div class="kit-cell">
+    <div class="h-entry screen">
+      <div class="header"><span></span><span class="login">登入</span></div>
+      <div class="hero">
+        <div class="h-herd">
+          <span style="--x:-57px;--y:2px;background:var(--herd-sheep)">🐑</span>
+          <span style="--x:57px;--y:2px;background:var(--herd-panda)">🐼</span>
+          <span style="--x:-110px;--y:29px;background:var(--herd-penguin)">🐧</span>
+          <span style="--x:110px;--y:29px;background:var(--herd-koala)">🐨</span>
+          <span style="--x:0px;--y:-21px;background:var(--herd-fox)">🦊</span>
+        </div>
+        <p class="h-entry-word">Hither</p>
+        <p class="h-entry-tagline">一起出發，一起到。</p>
+      </div>
+      <div style="height:40px"></div>
+      <div class="h-code-cells"><span class="is-active">A</span><span>7</span><span>K</span><span></span><span></span><span></span></div>
+      <div class="h-entry-divider">或</div>
+      <button class="h-glass-button is-fill">建立隊伍</button>
+    </div>
+    <span class="kit-label">first run: herd, word mark, invite code, create team</span>
+  </div>
+
+  <div class="kit-cell">
+    <div class="h-entry screen">
+      <div class="header"><p class="h-entry-title">我的隊伍</p><span class="h-entry-avatar is-circle" style="background:var(--avatar-home-6)">🐑</span></div>
+      <div class="kit-col" style="gap:10px">
+        <div class="h-entry-team-card"><span class="h-entry-avatar" style="background:var(--avatar-home-5)">🏕️</span><span class="h-entry-team-card__name">東京五日遊</span><i class="i i-chevron-forward"></i></div>
+        <div class="h-entry-team-card"><span class="h-entry-avatar" style="background:var(--avatar-home-2)">🏔️</span><span class="h-entry-team-card__name">合歡山健行</span><i class="i i-chevron-forward"></i></div>
+        <button class="h-clear-pill" style="align-self:flex-end"><i class="i i-trash-outline"></i>清空</button>
+      </div>
+      <div style="height:20px"></div>
+      <div class="h-code-cells"><span class="is-active"></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="h-entry-divider">或</div>
+      <button class="h-glass-button is-fill">建立隊伍</button>
+    </div>
+    <span class="kit-label">returning: team cards, clear, code entry</span>
+  </div>
+
+  <div class="kit-cell">
+    <div class="h-entry screen">
+      <span class="h-entry-brand">Hither</span>
+      <p class="h-entry-title">建立帳號</p>
+      <p class="h-entry-sub" style="margin-top:0">換手機也找得回隊伍和金幣。</p>
+      <div class="h-entry-field" style="color:var(--system-text-tertiary)">電子信箱</div>
+      <div class="h-entry-field" style="color:var(--system-text-tertiary)">密碼</div>
+      <button class="h-entry-primary">繼續</button>
+      <button class="h-entry-primary" disabled>繼續</button>
+      <p class="h-entry-legal">繼續即表示你同意服務條款與隱私權政策</p>
+    </div>
+    <span class="kit-label">sign-in: brand, field, primary (enabled, disabled), legal</span>
+  </div>
+</div>
+<script src="../../kit.js"></script>
+</body>
+</html>

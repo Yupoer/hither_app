@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Home chrome</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../kit.css">
+<style>
+  .stage { padding: 20px 12px; border-radius: 22px; display: flex; flex-direction: column; gap: 16px; width: 393px; box-sizing: border-box; }
+  .island-demo { width: 369px; }
+</style>
+</head>
+<body class="kit">
+<h1>Home chrome</h1>
+<p>iOS map home: <code>src/screens/MapScreen/components/D6HomeChrome.tsx</code>. The gathering card floats at the top and the island at the bottom, both 12pt from the screen edges. Styles: <code>components/chrome/chrome.css</code>.</p>
+
+<h2>Gathering card</h2>
+<div class="stage h-map">
+  <div class="h-surface h-gathering">
+    <div class="h-gathering__head">
+      <div class="h-gathering__main">
+        <div class="h-gathering__title">淺草寺 雷門</div>
+        <div class="h-gathering__facts">
+          <span class="h-fact is-travel"><i class="i i-walk-outline"></i>12 分</span>
+          <span class="h-fact is-location"><i class="i i-location-outline"></i>850 m</span>
+        </div>
+      </div>
+      <div class="h-gathering__trailing">
+        <div class="h-metric"><span class="h-metric__value">14:30</span></div>
+        <span class="h-day-label">第 1 天</span>
+      </div>
+    </div>
+  </div>
+  <span class="kit-label">ready: travel time, distance, meeting time, trip day</span>
+
+  <div class="h-surface h-gathering">
+    <div class="h-gathering__head">
+      <div class="h-gathering__main">
+        <div class="h-gathering__title">淺草寺 雷門</div>
+        <div class="h-gathering__facts">
+          <span class="h-fact is-travel"><i class="i i-walk-outline"></i>9 分</span>
+          <span class="h-fact is-location"><i class="i i-location-outline"></i>650 m</span>
+        </div>
+      </div>
+      <div class="h-gathering__trailing">
+        <div class="h-metric is-hot"><span class="h-metric__value">8</span><span class="h-metric__unit">分</span></div>
+      </div>
+    </div>
+  </div>
+  <span class="kit-label">ready, meeting within 15 minutes: countdown in #7993FF at 1.25×</span>
+
+  <div class="h-surface h-gathering is-going">
+    <div class="h-gathering__head">
+      <div class="h-gathering__main">
+        <div class="h-gathering__title">淺草寺 雷門</div>
+        <div class="h-gathering__facts">
+          <span class="h-fact is-location"><i class="i i-location-outline"></i>420 m</span>
+          <span class="h-fact is-people"><i class="i i-people-outline"></i>3/5 已到</span>
+        </div>
+      </div>
+      <div class="h-gathering__trailing">
+        <div class="h-metric is-hot"><span class="h-metric__value">6</span><span class="h-metric__unit">分</span></div>
+      </div>
+    </div>
+  </div>
+  <span class="kit-label">going: distance, arrivals, ETA</span>
+
+  <div class="h-surface h-gathering is-going">
+    <div class="h-gathering__head">
+      <div class="h-gathering__main">
+        <div class="h-gathering__title">淺草寺 雷門</div>
+        <div class="h-gathering__facts"><span class="h-fact is-location"><i class="i i-location-outline"></i>1.2 km</span></div>
+      </div>
+      <div class="h-gathering__trailing"><span class="h-calculating"><i class="i i-navigate-outline"></i>估算中</span></div>
+    </div>
+  </div>
+  <span class="kit-label">going, ETA unknown</span>
+</div>
+
+<h2>Island and journey button</h2>
+<p>Labels by state come from <code>JourneyButton</code>. The leader's raised accent button sits on a 4pt <code>#354FC5</code> ledge. While going, the face turns grey and an accent fill tracks progress; holding it for 1.5s ends the journey. Members' waiting states are quiet: no ledge, no accent.</p>
+<div class="stage h-map">
+  <div class="h-surface h-island island-demo">
+    <div class="h-grabber"></div>
+    <div class="h-island__row">
+      <span class="h-island__avatar" style="background:var(--avatar-home-6)">🐑</span>
+      <button class="h-journey"><span class="h-journey__face">出發</span></button>
+      <button class="h-island__commands" aria-label="快捷指令"><i class="i i-chatbubble-outline"></i><i class="i i-flash"></i></button>
+    </div>
+  </div>
+  <div class="h-surface h-island island-demo">
+    <div class="h-grabber"></div>
+    <div class="h-island__row">
+      <span class="h-island__avatar" style="background:var(--avatar-home-6)">🐑</span>
+      <button class="h-journey is-going" style="--progress:.42"><span class="h-journey__face"><span>前往中</span></span></button>
+      <button class="h-island__commands" aria-label="快捷指令"><i class="i i-chatbubble-outline"></i><i class="i i-flash"></i></button>
+    </div>
+  </div>
+  <div class="h-surface h-island island-demo">
+    <div class="h-grabber"></div>
+    <div class="h-island__row">
+      <span class="h-island__avatar" style="background:var(--avatar-home-3);border-color:var(--status-solo)">🦊</span>
+      <button class="h-journey is-quiet"><span class="h-journey__face"><i class="i i-checkmark" style="font-size:18px"></i>已通知隊長</span></button>
+      <button class="h-island__commands" aria-label="快捷指令"><i class="i i-chatbubble-outline"></i><i class="i i-flash"></i></button>
+    </div>
+  </div>
+  <div class="kit-row">
+    <div style="width:176px"><button class="h-journey" style="width:100%"><span class="h-journey__face">新增集合點</span></button></div>
+    <div style="width:176px"><button class="h-journey is-quiet" style="width:100%"><span class="h-journey__face">請隊長出發</span></button></div>
+    <div style="width:176px"><button class="h-journey" style="width:100%"><span class="h-journey__face">完成</span></button></div>
+    <div style="width:176px"><button class="h-journey is-quiet" style="width:100%"><span class="h-journey__face">已抵達</span></button></div>
+  </div>
+</div>
+
+<h2>Sheet header actions and map controls</h2>
+<p><code>SheetHeaderAction</code> is a 44pt Liquid Glass circle with a 17pt semibold SF Symbol (<code>SHEET_HEADER_SYMBOLS</code>). The kit shows the matching Ionicons glyphs. The last button shows the fallback for when native glass is unavailable.</p>
+<div class="stage h-map" style="flex-direction:row;flex-wrap:wrap;align-items:center">
+  <button class="h-header-action" aria-label="close"><i class="i i-close"></i></button>
+  <button class="h-header-action" aria-label="commit"><i class="i i-checkmark"></i></button>
+  <button class="h-header-action" aria-label="share"><i class="i i-share-outline"></i></button>
+  <button class="h-header-action" aria-label="more"><i class="i i-ellipsis-horizontal"></i></button>
+  <button class="h-header-action is-favorited" aria-label="favorited"><i class="i i-heart"></i></button>
+  <button class="h-header-action" aria-label="maps"><i class="i i-map-outline"></i></button>
+  <button class="h-header-action is-fallback" aria-label="close"><i class="i i-close"></i></button>
+  <div class="h-recenter"><button aria-label="縮放到全隊"><i class="i i-expand-outline"></i></button><hr><button aria-label="回到我的位置"><i class="i i-navigate"></i></button></div>
+  <div class="h-surface h-itinerary-button"><i class="i i-calendar-outline"></i></div>
+</div>
+
+<h2>Segmented</h2>
+<p>The meeting-time sheet's warning options (<code>MeetTimeSheet.tsx</code>, <code>MEET_RED_OPTIONS</code>). The iOS pane tabs use the native SegmentedControl instead.</p>
+<div class="stage" style="background:var(--d6-solid);width:393px">
+  <div class="h-segmented" role="tablist">
+    <button role="tab" aria-selected="false">剩 3 分</button>
+    <button role="tab" aria-selected="true">剩 5 分</button>
+    <button role="tab" aria-selected="false">剩 10 分</button>
+  </div>
+</div>
+<script src="../../kit.js"></script>
+</body>
+</html>

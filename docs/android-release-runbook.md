@@ -12,7 +12,7 @@
 | `google-services.json` | EAS file secret or local (client config only) | Admin service-account JSON never in Git |
 | FCM send | Edge secret `FIREBASE_SERVICE_ACCOUNT_JSON` | send-push only |
 | APNs | Edge secrets `APNS_*` | iOS path only |
-| Places/Routes server key | Edge secret `GOOGLE_MAPS_SERVER_API_KEY` | google-maps function only |
+| Places/Routes server key | Edge secret `GOOGLE_MAPS_SERVER_API_KEY` | google-maps function only (the function currently returns 503 `upstream_unavailable`) |
 | Push webhook | `PUSH_WEBHOOK_SECRET` | Vault / Edge |
 
 ## 2. EAS profiles
@@ -49,17 +49,14 @@ cd ../../supabase/functions/send-push
 deno test --allow-env fcm_test.ts
 
 cd ../google-maps
-deno test --allow-env google_test.ts
+deno test --allow-env index_test.ts
 ```
 
 Optional DB: `supabase test db` (requires local Supabase).
 
-## 4. Quota & cost guards (production Places/Routes)
+## 4. Places/Routes proxy
 
-- Per-user daily hard limits (default 100 search / 100 route) via `consume_google_maps_quota`
-- Fail closed: 429 → App keeps coordinate add, haversine ETA, KML, external Maps
-- Billing budget alerts on Google Cloud project
-- Keep Places/Routes production flag **off** until smoke + quota tests pass
+`supabase/functions/google-maps` currently answers every POST with 503 `upstream_unavailable`. The App keeps coordinate add, haversine ETA, KML and external Maps as fallbacks. Re-enabling the proxy needs its own quota, billing-alert and smoke review.
 
 ## 5. Device matrix (manual evidence)
 
@@ -87,7 +84,6 @@ Same group: iPhone + Android — create gathering, search/coordinate, start nav,
 | Maps key restriction screenshot ref | _fill_ |
 | Quota values | search 100 / route 100 (default) |
 | Supabase function versions | send-push, google-maps |
-| Platform-equivalent diffs | see `android-parity-qa-matrix-2026-07-20.md` |
 | Rollback build id | _fill_ |
 
 ## 8. Rollback

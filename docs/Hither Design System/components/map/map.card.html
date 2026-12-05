@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Map annotations</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../kit.css">
+<style>
+  .stage { position: relative; width: 393px; height: 300px; border-radius: 22px; }
+  .stage > * { position: absolute; }
+</style>
+</head>
+<body class="kit">
+<h1>Map annotations</h1>
+<p>Drawn by <code>src/components/GroupMap.tsx</code> on MapKit (iOS) or Google Maps (Android). The basemap here is a flat stand-in and does not come from code. Styles: <code>components/map/map.css</code>.</p>
+
+<div class="stage h-map">
+  <div class="h-stop-marker" style="left:60px;top:40px;--day:var(--day-1)"><span class="h-stop-marker__pin">⛩️</span></div>
+  <div class="h-stop-marker is-current" style="left:170px;top:110px;--day:var(--day-1)"><span class="h-stop-marker__pin">🍜</span></div>
+  <div class="h-stop-marker" style="left:300px;top:190px;--day:var(--day-1)"><span class="h-stop-marker__pin">🗼</span></div>
+  <div class="h-member-marker is-leader" style="left:120px;top:200px;background:var(--avatar-home-6)">🐑</div>
+  <div class="h-member-marker" style="left:210px;top:220px;background:var(--avatar-home-2)">🐼</div>
+  <div class="h-member-marker" style="left:250px;top:60px;background:var(--avatar-home-1);--ring:var(--subgroup-1)">🦊</div>
+  <div class="h-command-bubble" style="left:178px;top:178px">集合</div>
+</div>
+
+<h2>Parts</h2>
+<div class="kit-row" style="align-items:center;gap:28px">
+  <div class="kit-cell"><div class="h-member-marker" style="background:var(--avatar-home-7)">🐧</div><span class="kit-label">member, white ring</span></div>
+  <div class="kit-cell"><div class="h-member-marker" style="background:var(--avatar-home-1);--ring:var(--subgroup-2)">🦊</div><span class="kit-label">member in subgroup</span></div>
+  <div class="kit-cell"><div class="h-stop-marker" style="--day:var(--day-3)"><span class="h-stop-marker__pin">☕️</span></div><span class="kit-label">stop, day colour</span></div>
+  <div class="kit-cell"><div class="h-stop-marker is-current" style="--day:var(--day-3)"><span class="h-stop-marker__pin">🏯</span></div><span class="kit-label">current stop with halo</span></div>
+  <div class="kit-cell"><span class="h-command-bubble">找集合點</span><span class="kit-label">command bubble</span></div>
+</div>
+<script src="../../kit.js"></script>
+</body>
+</html>

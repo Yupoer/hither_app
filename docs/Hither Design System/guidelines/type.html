@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hither type</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="../kit.css">
+<style>
+  .sample { color: #fff; margin: 0; }
+  .kit-table td:first-child { width: 150px; }
+</style>
+</head>
+<body class="kit">
+<h1>Type</h1>
+<p>Most text uses the platform system font: SF Pro on iOS, with PingFang TC for Chinese. <code>APP_TEXT_SIZE</code> in <code>src/theme/typeScale.ts</code> has five roles. System text scales with Dynamic Type up to <code>GLOBAL_FONT_SCALE_CAP</code> (1.25×), then stops growing. Avatar emoji and the gathering metric opt out of scaling.</p>
+
+<h2>Scale</h2>
+<table class="kit-table">
+  <tr><th>Role</th><th>Size / line</th><th>Sample</th></tr>
+  <tr><td>caption</td><td><code>16 / 21</code></td><td><p class="sample" style="font-size:var(--text-caption);line-height:var(--lh-caption)">3 分鐘前更新 · Updated 3 min ago</p></td></tr>
+  <tr><td>body</td><td><code>18 / 24</code></td><td><p class="sample" style="font-size:var(--text-body);line-height:var(--lh-body);font-weight:600">12 分 · 850 m · 3/5 已到</p></td></tr>
+  <tr><td>title</td><td><code>22 / 29</code></td><td><p class="sample" style="font-size:var(--text-title);line-height:var(--lh-title);font-weight:800">淺草寺 雷門 · 第 1 天</p></td></tr>
+  <tr><td>heading</td><td><code>28 / 37</code></td><td><p class="sample" style="font-size:var(--text-heading);line-height:var(--lh-heading);font-weight:800">指令 · Commands</p></td></tr>
+  <tr><td>metric</td><td><code>50 / 65</code></td><td><p class="sample h-metric"><span class="h-metric__value">14:30</span></p></td></tr>
+</table>
+
+<h2>Families</h2>
+<table class="kit-table">
+  <tr><th>Token</th><th>Used for</th><th>Sample</th></tr>
+  <tr><td><code>--font-system</code></td><td>All UI text (RN Text with no fontFamily)</td><td><p class="sample" style="font:600 18px/24px var(--font-system)">一起出發，一起到。 Set out together. Arrive together.</p></td></tr>
+  <tr><td><code>--font-numeral</code></td><td>Barlow Condensed ExtraBold Italic: meeting time, countdown, day-chip dates, invite code, coin balance</td><td><p class="sample" style="font:italic 800 40px/1 var(--font-numeral);font-variant-numeric:tabular-nums">14:30 8 A7K-2Q9</p></td></tr>
+  <tr><td><code>--font-entry</code></td><td>Bricolage Grotesque ExtraBold: team entry and sign-in headings</td><td><p class="sample" style="font:800 40px/1.1 var(--font-entry);letter-spacing:var(--tracking-entry-word)">Hither</p></td></tr>
+  <tr><td><code>--font-display</code></td><td>Fredoka: Android legacy map chrome headings (<code>MapScreen/styles.ts</code>)</td><td><p class="sample" style="font:600 26px/1.2 var(--font-display)">Gather point</p></td></tr>
+</table>
+
+<h2>Countdown</h2>
+<p>When the meeting is 15 minutes away or less (<code>d6MeetingDisplay</code>), the minutes turn countdown blue and grow by <code>REMAINING_TIME_SCALE</code> (1.25). While going, the ETA is 70pt on a 56pt line.</p>
+<div class="kit-row" style="align-items:flex-end;gap:40px">
+  <div class="kit-cell"><div class="h-metric"><span class="h-metric__value">14:30</span></div><span class="kit-label">ready, scheduled</span></div>
+  <div class="kit-cell"><div class="h-metric is-hot"><span class="h-metric__value">8</span><span class="h-metric__unit">分</span></div><span class="kit-label">ready, within 15 min</span></div>
+  <div class="kit-cell h-gathering is-going"><div class="h-metric is-hot"><span class="h-metric__value">6</span><span class="h-metric__unit">分</span></div><span class="kit-label">going, ETA</span></div>
+</div>
+
+<h2>Voice</h2>
+<p>Two locales ship, <code>zh</code> (Traditional Chinese, the default) and <code>en</code> (<code>src/i18n/locales</code>). The copy is short and direct. Actions are verbs (出發, 集合, 邀請) and counts carry units (<code>12 分</code>, <code>3/5 已到</code>). Exclamation marks are rare; the only one is in the onboarding celebration. The tagline is <em>一起出發，一起到。</em> / <em>Set out together. Arrive together.</em></p>
+<script src="../kit.js"></script>
+</body>
+</html>

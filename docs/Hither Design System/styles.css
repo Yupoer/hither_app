@@ -1,11 +1,17 @@
-/* Hither Design System — global entry point.
- * Consumers link THIS file. It is an @import manifest only. */
-
-@import url('./tokens/fonts.css');
-@import url('./tokens/colors.css');
+/* Hither design system entry point. Link this file to get every token and component class. */
 @import url('./tokens/typography.css');
+@import url('./tokens/colors.css');
 @import url('./tokens/spacing.css');
-@import url('./tokens/radius.css');
-@import url('./tokens/glass.css');
-@import url('./tokens/shadows.css');
+@import url('./tokens/surfaces.css');
 @import url('./tokens/motion.css');
+@import url('./components/icons.css');
+@import url('./components/chrome/chrome.css');
+@import url('./components/itinerary/itinerary.css');
+@import url('./components/team/team.css');
+@import url('./components/sheets/sheets.css');
+@import url('./components/entry/entry.css');
+@import url('./components/map/map.css');
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-system); -webkit-font-smoothing: antialiased; }
+button { font-family: inherit; cursor: pointer; }

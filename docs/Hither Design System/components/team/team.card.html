@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Team pane</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../kit.css">
+<style>
+  .pane { width: 369px; padding: 4px 16px 16px; box-sizing: border-box; }
+</style>
+</head>
+<body class="kit">
+<h1>Team pane</h1>
+<p>Opens up from the island: <code>D6MembersPane.tsx</code>, with status colours from <code>d6TeamPresentation.ts</code>. Your own row comes first and carries the status menu (跟隨 / 獨自 / 隱身). Other rows show distance or 已到. Styles: <code>components/team/team.css</code>.</p>
+
+<h2>Pane</h2>
+<div class="kit-stage h-map">
+  <div class="h-surface pane" style="--radius:var(--island-radius)">
+    <div class="h-grabber"></div>
+    <div class="h-team-header">
+      <div class="h-team-header__identity">
+        <span class="h-team-header__avatar" style="background:var(--avatar-home-5)">🏕️</span>
+        <span class="h-team-header__name">東京五日遊</span>
+      </div>
+      <button class="h-invite-button"><i class="i i-share-outline"></i>邀請</button>
+    </div>
+    <div class="h-member-row">
+      <span class="h-member-row__avatar" style="background:var(--avatar-home-6)">🐑<span class="h-member-row__status" style="background:var(--status-follow)"></span></span>
+      <span class="h-member-row__identity"><span class="h-member-row__name">你</span><span class="h-member-row__meta">剛剛更新</span></span>
+      <span class="h-status-pill">跟隨<i class="i i-chevron-down"></i></span>
+    </div>
+    <div class="h-member-row">
+      <span class="h-member-row__avatar" style="background:var(--avatar-home-2)">🐼</span>
+      <span class="h-member-row__identity"><span class="h-member-row__name">小美</span><span class="h-member-row__meta">2 分鐘前更新</span></span>
+      <span class="h-member-row__trailing is-arrived">已到</span>
+    </div>
+    <div class="h-member-row">
+      <span class="h-member-row__avatar" style="background:var(--avatar-home-7)">🐧</span>
+      <span class="h-member-row__identity"><span class="h-member-row__name">阿哲</span><span class="h-member-row__meta">5 分鐘前更新</span></span>
+      <span class="h-member-row__trailing">320 m</span>
+    </div>
+    <div class="h-member-row">
+      <span class="h-member-row__avatar is-stealth" style="background:var(--avatar-home-4)">🐨</span>
+      <span class="h-member-row__identity"><span class="h-member-row__name">Ken</span><span class="h-member-row__meta">已停止分享位置</span></span>
+    </div>
+    <div class="h-split-row">
+      <button class="h-split-button"><i class="i i-add"></i>小隊</button>
+      <button class="h-split-button"><i class="i i-exit-outline"></i>暫時離隊</button>
+    </div>
+  </div>
+</div>
+
+<h2>Your row: status and location warning</h2>
+<div class="kit-stage" style="background:var(--d6-solid);width:369px;box-sizing:border-box">
+  <div class="h-member-row">
+    <span class="h-member-row__avatar" style="background:var(--avatar-home-6)">🐑<span class="h-member-row__status" style="background:var(--status-solo)"></span></span>
+    <span class="h-member-row__identity"><span class="h-member-row__name">你</span><span class="h-member-row__meta">3 分鐘前更新</span></span>
+    <span class="h-status-pill">獨自<i class="i i-chevron-down"></i></span>
+  </div>
+  <div class="h-member-row">
+    <span class="h-member-row__avatar" style="background:var(--avatar-home-6)">🐑<span class="h-member-row__status" style="background:var(--status-follow)"></span></span>
+    <span class="h-member-row__identity"><span class="h-member-row__name">你</span><span class="h-member-row__meta">6 分鐘前更新</span><span class="h-member-row__warning">定位更新已中斷，正在等待新的 GPS 位置。</span></span>
+    <span class="h-status-pill">跟隨<i class="i i-chevron-down"></i></span>
+  </div>
+  <div class="h-member-row">
+    <span class="h-member-row__avatar is-stealth" style="background:var(--avatar-home-6)">🐑<span class="h-member-row__status" style="background:var(--status-stealth)"></span></span>
+    <span class="h-member-row__identity"><span class="h-member-row__name">你</span><span class="h-member-row__meta">已停止分享位置</span></span>
+    <span class="h-status-pill">隱身<i class="i i-chevron-down"></i></span>
+  </div>
+</div>
+
+<h2>New team invite code and subgroup</h2>
+<p>A new team shows its six-character code on an accent tint (<code>accentMix(accent, 22)</code>), split 3-3 by <code>formatInviteCode</code>. Subgroups take a colour from <code>D6_SUBGROUP_COLORS</code>.</p>
+<div class="kit-stage" style="background:var(--d6-solid);width:369px;box-sizing:border-box">
+  <div class="h-invite-code"><span class="h-invite-code__code">A7K-2Q9</span><button class="h-invite-button"><i class="i i-share-outline"></i>邀請</button></div>
+  <div class="h-subgroup" style="--subgroup:var(--subgroup-1)">
+    <div class="h-subgroup__head">小隊 A</div>
+    <div class="h-member-row">
+      <span class="h-member-row__avatar" style="background:var(--avatar-home-1)">🦊</span>
+      <span class="h-member-row__identity"><span class="h-member-row__name">Yuki</span><span class="h-member-row__meta">1 分鐘前更新</span></span>
+      <span class="h-member-row__trailing">1.4 km</span>
+    </div>
+  </div>
+</div>
+<script src="../../kit.js"></script>
+</body>
+</html>

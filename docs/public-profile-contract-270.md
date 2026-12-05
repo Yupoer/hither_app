@@ -25,9 +25,3 @@ The four-column table supports the existing Postgres Changes UPDATE subscription
 The cutoff intentionally removes direct peer `profiles` reads and their full-row Realtime UPDATE access. Older binaries using those paths can lose teammate identity updates until upgraded. The original recovery endpoint remains available with safe roster identities, but callers requiring its former private fields are no longer supported. No claim is made that every historic binary tolerates this change. Do not restore co-member private reads as a compatibility fallback. Forward repair or a compatible client preserves the privacy boundary.
 
 Production database mutation, credential rotation, history rewriting, OTA publication, and store releases remain outside this issue's implementation scope. Deployment and installed-client acceptance must be reported separately.
-
-## Verification
-
-Real PostgreSQL 17.11 with upstream pgTAP 1.3.4 replayed all 125 migrations in an isolated local database. The corrected profile suite passed 54 assertions and the security role matrix passed 46. Unchanged anonymous-expiry, legacy recovery authorization, and public recovery suites passed 17, 8, and 17 assertions in the prior run against the identical migration manifest. The runner validates TAP numbering/plans and rejects an intentional negative control. Its auth, Storage, cron, and external HTTP bootstrap does not validate hosted infrastructure.
-
-The headless backend now enforces owner-only private reads and safe profiles through both recovery names. Its contract script passes. Four focused mobile suites passed 40 tests, including real group, notification, and Realtime hook behavior through controlled external adapters on iOS and Android. Live Realtime delivery, production data, physical devices, and installed-client adoption remain unverified. Detailed commands and artifact paths are saved in the local issue handoff.

@@ -1,82 +1,213 @@
-/* Hither — Color tokens
- * Dark-first, built to sit over a dark Apple-Maps navy basemap under glass.
- * The theme accent is a SINGLE swappable token (--accent + friends). Default is
- * Signal Orange (the "gather beacon"); retheme by repointing the aliases below.
- * Base values first, semantic aliases second. */
+/* Hither colour tokens, copied from apps/mobile/src. Each comment names the RN line.
+ * iOS renders the D6 home chrome (MapScreen.tsx: d6Enabled = Platform.OS === 'ios').
+ * Android and a few shared overlays read the theme palettes at the end of this file. */
 
 :root {
-  /* ---- Accent families (any can become the theme via the aliases) ---- */
-  --signal-500: #FF6B35;   /* Signal Orange — beacon / gather (DEFAULT THEME) */
-  --signal-400: #FF8757;
-  --signal-600: #F0521A;
-  --signal-glow: rgba(255, 107, 53, 0.42);
+  /* Brand */
+  --hither-accent: #4C6FFF;                 /* apps/mobile/src/theme/brand.ts:1 */
+  --entry-accent: #4C6FFF;                  /* apps/mobile/src/screens/entry/EntryVisuals.tsx:11 */
+  --hither-accent-depth: #354FC5;           /* apps/mobile/src/components/mapSheetChrome.ts:42 */
+  --hither-countdown: #7993FF;              /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:75 */
+  --store-highlight: rgba(76,111,255,0.14); /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1150 */
 
-  --sky-500: #37B6FF;      /* Electric Sky — navigation / leader path */
-  --sky-400: #5FC6FF;
-  --sky-600: #1C9BEC;
-  --sky-glow: rgba(55, 182, 255, 0.40);
+  /* Gathering card */
+  --fact-travel: #AAC0FF;                   /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:78 */
+  --fact-location: #F9D48F;                 /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:78 */
+  --fact-people: #9CE6C7;                   /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:78 */
+  --calculating-fill: #B4C7FF1F;            /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:829 */
+  --calculating-text: #E0E9FF;              /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:830 */
+  --link-rename: #BDCAFA;                   /* apps/mobile/src/screens/MapScreen/components/D6StopCards.tsx:603 */
+  --text-option-detail: #C1C8DA;            /* apps/mobile/src/screens/MapScreen/components/D6StopCards.tsx:607 */
 
-  --grass-500: #4ADE80;    /* Grass — arrived / success / go */
-  --grass-400: #6EE79B;
-  --grass-600: #2FC468;
-  --grass-glow: rgba(74, 222, 128, 0.40);
+  /* D6 surface: the map chrome material behind cards, island, sheets */
+  --d6-thin-top: rgba(47,62,59,.33);        /* apps/mobile/src/components/mapSheetChrome.ts:37 */
+  --d6-thin-bottom: rgba(28,43,40,.35);     /* apps/mobile/src/components/mapSheetChrome.ts:37 */
+  --d6-thick-top: rgba(42,54,52,.56);       /* apps/mobile/src/components/mapSheetChrome.ts:38 */
+  --d6-thick-bottom: rgba(25,37,35,.73);    /* apps/mobile/src/components/mapSheetChrome.ts:38 */
+  --d6-border: #ffffff67;                   /* apps/mobile/src/components/mapSheetChrome.ts:40 */
+  --d6-solid: #26302E;                      /* apps/mobile/src/components/mapSheetChrome.ts:41 */
+  --d6-popover: rgba(25,36,34,.75);         /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:890 */
+  --d6-dragged: #34423E;                    /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:885 */
+  --d6-search: #26302E99;                   /* apps/mobile/src/screens/MapScreen/components/D6StopCards.tsx:592 */
+  --d6-day-unscheduled: #64716E;            /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:94 */
+  --glass-button-tint: #ffffff26;           /* apps/mobile/src/components/SheetHeaderActionContent.ios.tsx:58 */
 
-  /* ---- Playful member / delight palette (from the SETLOG art direction) ---- */
-  --pink-500: #FF44C4;
-  --pink-400: #FF66D2;
-  --cyan-500: #33E0D6;
-  --cyan-400: #5CEBE2;
-  --sun-500: #FFD84D;
-  --sun-400: #FFE477;
-  --plum-500: #A97BFF;
-  --plum-400: #BE9BFF;
+  /* White fills on glass. RN writes them as rgba() or 8-digit hex */
+  --fill-07: rgba(255, 255, 255, 0.07);     /* apps/mobile/src/glass.ts:34 */
+  --fill-08: rgba(255,255,255,0.08);        /* apps/mobile/src/screens/MyTeamsScreen.tsx:272 */
+  --fill-09: rgba(255,255,255,0.09);        /* apps/mobile/src/screens/MapScreen/components/HomeTeamsPage.tsx:154 */
+  --fill-10: rgba(255, 255, 255, 0.1);      /* apps/mobile/src/glass.ts:36 */
+  --fill-12: #ffffff1f;                     /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:790 */
+  --fill-16: rgba(255,255,255,0.16);        /* apps/mobile/src/screens/MapScreen/components/Segmented.tsx:285 */
+  --fill-20: rgba(255,255,255,.2);          /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:863 */
+  --hairline-row: rgba(255,255,255,0.08);   /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:579 */
+  --hairline-settings: rgba(255,255,255,0.12); /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:579 */
+  --hairline-field: rgba(255,255,255,0.14); /* apps/mobile/src/screens/LoginScreen.tsx:469 */
+  --dashed-border: rgba(255,255,255,0.28);  /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:609 */
+  --grabber: #ffffff52;                     /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:849 */
 
-  /* ---- Neutrals (dark, faintly cool to match the navy basemap) ---- */
-  --black: #060709;
-  --ink-900: #0C0E12;      /* app background */
-  --ink-850: #12151A;      /* raised background */
-  --ink-800: #191C22;      /* card / sheet surface */
-  --ink-750: #1F232A;      /* elevated surface */
-  --ink-700: #282C34;      /* input / hover surface */
-  --ink-600: #363B44;      /* borders, dividers */
-  --ink-500: #4B515B;      /* disabled / muted UI */
-  --ink-400: #6C737F;      /* muted icon */
-  --ink-300: #969CA7;      /* secondary text */
-  --ink-200: #C4C9D1;      /* tertiary-strong text */
-  --ink-100: #ECEEF2;      /* primary text on dark */
-  --white: #FFFFFF;
+  /* Text on glass */
+  --text-primary: #FFFFFF;                  /* apps/mobile/src/glass.ts:52 */
+  --text-fact: #ffffffe8;                   /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:817 */
+  --text-unit: #ffffffd0;                   /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:833 */
+  --text-row-value: #ffffffba;              /* apps/mobile/src/screens/MapScreen/components/D6StopCards.tsx:578 */
+  --text-secondary: rgba(255,255,255,0.68); /* apps/mobile/src/components/mapSheetChrome.ts:46 */
+  --text-muted: rgba(255,255,255,0.6);      /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:552 */
+  --text-time: rgba(255,255,255,.55);       /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:500 */
+  --text-on-white: #111;                    /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1620 */
+  --system-text-secondary: rgba(235, 235, 245, 0.6);  /* apps/mobile/src/glass.ts:53 */
+  --system-text-tertiary: rgba(235, 235, 245, 0.45);  /* apps/mobile/src/glass.ts:54 */
 
-  /* Apple-Maps-style basemap navy (kit backdrops behind glass) */
-  --map-navy: #16264A;
-  --map-navy-deep: #101B36;
+  /* Status */
+  --status-follow: #34C759;                 /* apps/mobile/src/screens/MapScreen/d6TeamPresentation.ts:7 */
+  --status-solo: #FFD60A;                   /* apps/mobile/src/screens/MapScreen/d6TeamPresentation.ts:8 */
+  --status-stealth: #8E8E93;                /* apps/mobile/src/screens/MapScreen/d6TeamPresentation.ts:9 */
+  --ok: #5FD08A;                            /* apps/mobile/src/glass.ts:59 */
+  --warn: #FF9F6B;                          /* apps/mobile/src/glass.ts:61 */
+  --danger: #FF6B6B;                        /* apps/mobile/src/glass.ts:57 */
+  --swipe-remove: #E5484D;                  /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:519 */
+  --swipe-pool: #5C6662;                    /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:518 */
+  --location-warning: #FF8585;              /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:584 */
+  --destructive-text: #FF8686;              /* apps/mobile/src/screens/MapScreen/components/D6StopCards.tsx:582 */
+  --chrome-error: #ffb5b5;                  /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:875 */
+  --entry-error: #FF9F95;                   /* apps/mobile/src/screens/LoginScreen.tsx:476 */
+  --favorited: #FF8AA6;                     /* apps/mobile/src/components/SheetHeaderActionContent.ios.tsx:70 */
+  --clear-fill: #FF8C8614;                  /* apps/mobile/src/screens/MyTeamsScreen.tsx:270 */
+  --clear-text: #FFAAA5;                    /* apps/mobile/src/screens/MyTeamsScreen.tsx:271 */
 
-  /* ---- Semantic aliases ---- (retheme by changing these) */
-  --bg-app: var(--ink-900);
-  --bg-raised: var(--ink-850);
-  --surface-card: var(--ink-800);
-  --surface-card-elevated: var(--ink-750);
-  --surface-input: var(--ink-700);
-  --surface-hover: var(--ink-700);
+  /* Itinerary day colours (new trips cycle these) */
+  --day-1: #A35FC9;                         /* apps/mobile/src/screens/MapScreen/d6Itinerary.ts:5 */
+  --day-2: #2FA394;                         /* apps/mobile/src/screens/MapScreen/d6Itinerary.ts:5 */
+  --day-3: #E07A2E;                         /* apps/mobile/src/screens/MapScreen/d6Itinerary.ts:5 */
+  --day-4: #3D7FD9;                         /* apps/mobile/src/screens/MapScreen/d6Itinerary.ts:5 */
+  --day-5: #D9578F;                         /* apps/mobile/src/screens/MapScreen/d6Itinerary.ts:5 */
+  --day-6: #4E9F5A;                         /* apps/mobile/src/screens/MapScreen/d6Itinerary.ts:5 */
 
-  --border-subtle: var(--ink-600);
-  --border-strong: var(--ink-500);
+  /* Subgroups, by creation order */
+  --subgroup-1: #4FD1C5;                    /* apps/mobile/src/screens/MapScreen/d6TeamPresentation.ts:4 */
+  --subgroup-2: #B794F4;                    /* apps/mobile/src/screens/MapScreen/d6TeamPresentation.ts:4 */
+  --subgroup-3: #F687B3;                    /* apps/mobile/src/screens/MapScreen/d6TeamPresentation.ts:4 */
 
-  --text-primary: var(--ink-100);
-  --text-secondary: var(--ink-300);
-  --text-muted: var(--ink-400);
-  --text-inverse: var(--ink-900);
+  /* Avatar backgrounds the profile picker offers */
+  --avatar-home-1: #E0634A;                 /* apps/mobile/src/constants/avatars.ts:30 */
+  --avatar-home-2: #F08A3C;                 /* apps/mobile/src/constants/avatars.ts:30 */
+  --avatar-home-3: #F3C443;                 /* apps/mobile/src/constants/avatars.ts:30 */
+  --avatar-home-4: #5FB36B;                 /* apps/mobile/src/constants/avatars.ts:30 */
+  --avatar-home-5: #3FB3A6;                 /* apps/mobile/src/constants/avatars.ts:31 */
+  --avatar-home-6: #4A90E2;                 /* apps/mobile/src/constants/avatars.ts:31 */
+  --avatar-home-7: #8A6AD9;                 /* apps/mobile/src/constants/avatars.ts:31 */
+  --avatar-home-8: #E06A9E;                 /* apps/mobile/src/constants/avatars.ts:31 */
+  --avatar-fallback-1: #2a3450;             /* apps/mobile/src/glass.ts:65 */
+  --avatar-fallback-2: #34507a;             /* apps/mobile/src/glass.ts:65 */
+  --avatar-fallback-3: #4a3a6a;             /* apps/mobile/src/glass.ts:65 */
+  --avatar-fallback-4: #6a4a3a;             /* apps/mobile/src/glass.ts:65 */
+  --entry-avatar-fallback: #34394D;         /* apps/mobile/src/screens/entry/EntryVisuals.tsx:89 */
 
-  --accent: var(--signal-500);
-  --accent-hover: var(--signal-400);
-  --accent-press: var(--signal-600);
-  --accent-glow: var(--signal-glow);
-  --on-accent: #2A0E00;    /* dark text on the bright accent */
+  /* Entry screens */
+  --entry-background: #0F1220;              /* apps/mobile/src/screens/entry/EntryVisuals.tsx:10 */
+  --entry-veil: #10132644;                  /* apps/mobile/src/screens/entry/EntryVisuals.tsx:120 */
+  --entry-herd-ring: rgba(15,18,32,0.9);    /* apps/mobile/src/screens/entry/EntryVisuals.tsx:125 */
+  --entry-brand: #DCE5FF;                   /* apps/mobile/src/screens/LoginScreen.tsx:459 */
+  --entry-subtitle: #D9DDF0;                /* apps/mobile/src/screens/LoginScreen.tsx:462 */
+  --entry-card-pressed: #2A2F3F;            /* apps/mobile/src/screens/MyTeamsScreen.tsx:273 */
+  --herd-sheep: #DCE5EF;                    /* apps/mobile/src/screens/entry/EntryVisuals.tsx:14 */
+  --herd-panda: #E6E6E6;                    /* apps/mobile/src/screens/entry/EntryVisuals.tsx:15 */
+  --herd-penguin: #CDE2F1;                  /* apps/mobile/src/screens/entry/EntryVisuals.tsx:16 */
+  --herd-koala: #DAD3E8;                    /* apps/mobile/src/screens/entry/EntryVisuals.tsx:17 */
+  --herd-fox: #F3C443;                      /* apps/mobile/src/screens/entry/EntryVisuals.tsx:18 */
+  --metalforge-1: #9A502B;                  /* apps/mobile/src/components/MetalforgeBackground.tsx:102 */
+  --metalforge-2: #83809B;                  /* apps/mobile/src/components/MetalforgeBackground.tsx:102 */
+  --metalforge-3: #002142;                  /* apps/mobile/src/components/MetalforgeBackground.tsx:102 */
+  --metalforge-4: #3A3F5E;                  /* apps/mobile/src/components/MetalforgeBackground.tsx:103 */
+  --metalforge-5: #04172E;                  /* apps/mobile/src/components/MetalforgeBackground.tsx:103 */
+  --metalforge-6: #BE5704;                  /* apps/mobile/src/components/MetalforgeBackground.tsx:103 */
+  --metalforge-7: #04172E;                  /* apps/mobile/src/components/MetalforgeBackground.tsx:104 */
+  --metalforge-8: #AD4F03;                  /* apps/mobile/src/components/MetalforgeBackground.tsx:104 */
+  --metalforge-9: #9B7683;                  /* apps/mobile/src/components/MetalforgeBackground.tsx:104 */
 
-  --nav: var(--sky-500);
-  --success: var(--grass-500);
-  --highlight: var(--sun-500);
+  /* Store */
+  --coin-light: #FFF6D6;                    /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1111 */
+  --coin-mid: #E8C25A;                      /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1111 */
+  --coin-dark: #A57A1C;                     /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1111 */
+  --paywall-cta-start: #37B6FF;             /* apps/mobile/src/components/PremiumPresentation.tsx:610 */
+  --paywall-cta-end: #1B6FB8;               /* apps/mobile/src/components/PremiumPresentation.tsx:610 */
 
-  /* Role colors */
-  --role-leader: var(--signal-500);
-  --role-follower: var(--sky-500);
+  /* Fallback glass when Liquid Glass is unavailable (iOS < 26, Android) */
+  --glass-sheet: rgba(40, 44, 52, 0.9);     /* apps/mobile/src/glass.ts:16 */
+  --glass-overlay: rgba(22, 26, 34, 0.9);   /* apps/mobile/src/glass.ts:20 */
+  --glass-header-veil: rgba(22, 26, 34, 0.35); /* apps/mobile/src/glass.ts:24 */
+  --glass-pill: rgba(40, 44, 52, 0.9);      /* apps/mobile/src/glass.ts:26 */
+  --glass-card: rgba(28, 32, 40, 0.9);      /* apps/mobile/src/glass.ts:28 */
+  --glass-card-active: rgba(38, 44, 54, 0.94); /* apps/mobile/src/glass.ts:30 */
+  --glass-tour-card: rgba(52, 59, 72, 0.96); /* apps/mobile/src/glass.ts:32 */
+  --glass-hairline: rgba(142, 142, 147, 0.36);        /* apps/mobile/src/glass.ts:41 */
+  --glass-hairline-soft: rgba(142, 142, 147, 0.22);   /* apps/mobile/src/glass.ts:43 */
+  --glass-hairline-strong: rgba(142, 142, 147, 0.48); /* apps/mobile/src/glass.ts:45 */
+  --glass-scrim: rgba(4, 7, 12, 0.5);       /* apps/mobile/src/glass.ts:47 */
+  --glass-grabber: rgba(142, 142, 147, 0.55); /* apps/mobile/src/glass.ts:49 */
+  --glass-default-tint: rgba(22, 26, 34, 0.28); /* apps/mobile/src/native/liquidGlass.tsx:88 */
+
+  /* Legacy itinerary marker colours (Android chrome, destination markers) */
+  --legacy-day-1: #E5575C;                  /* apps/mobile/src/theme.ts:117 */
+  --legacy-day-2: #6FA8FF;                  /* apps/mobile/src/theme.ts:118 */
+  --legacy-day-3: #F5B142;                  /* apps/mobile/src/theme.ts:119 */
+  --legacy-day-4: #7BC47F;                  /* apps/mobile/src/theme.ts:120 */
+  --legacy-day-5: #F08FB0;                  /* apps/mobile/src/theme.ts:121 */
+  --legacy-day-6: #9B5DE5;                  /* apps/mobile/src/theme.ts:122 */
+  --legacy-day-7: #00BBF9;                  /* apps/mobile/src/theme.ts:123 */
+}
+
+/* Theme palettes. Settings and onboarding pick one; night is DEFAULT_THEME.
+ * The Android map chrome (MapScreen/styles.ts) and shared overlays read these. */
+:root, [data-theme="night"] {
+  --theme-background: #0E1320;              /* apps/mobile/src/theme.ts:44 */
+  --theme-surface: #1A2236;                 /* apps/mobile/src/theme.ts:45 */
+  --theme-glass: rgba(26, 34, 54, 0.92);    /* apps/mobile/src/theme.ts:46 */
+  --theme-border: #2A3450;                  /* apps/mobile/src/theme.ts:47 */
+  --theme-accent: #F5B142;                  /* apps/mobile/src/theme.ts:48 */
+  --theme-accent-text: #1A1206;             /* apps/mobile/src/theme.ts:49 */
+  --theme-text-primary: #F5F7FB;            /* apps/mobile/src/theme.ts:50 */
+  --theme-text-secondary: #9AA6BF;          /* apps/mobile/src/theme.ts:51 */
+  --theme-danger: #E5575C;                  /* apps/mobile/src/theme.ts:52 */
+  --theme-leader: #F5B142;                  /* apps/mobile/src/theme.ts:53 */
+  --theme-follower: #6FA8FF;                /* apps/mobile/src/theme.ts:54 */
+}
+[data-theme="day"] {
+  --theme-background: #F7F5F0;              /* apps/mobile/src/theme.ts:57 */
+  --theme-surface: #FFFFFF;                 /* apps/mobile/src/theme.ts:58 */
+  --theme-glass: rgba(255, 255, 255, 0.92); /* apps/mobile/src/theme.ts:59 */
+  --theme-border: #E3DDD1;                  /* apps/mobile/src/theme.ts:60 */
+  --theme-accent: #E0912B;                  /* apps/mobile/src/theme.ts:61 */
+  --theme-accent-text: #FFFFFF;             /* apps/mobile/src/theme.ts:62 */
+  --theme-text-primary: #1B2030;            /* apps/mobile/src/theme.ts:63 */
+  --theme-text-secondary: #5B6478;          /* apps/mobile/src/theme.ts:64 */
+  --theme-danger: #C8434A;                  /* apps/mobile/src/theme.ts:65 */
+  --theme-leader: #E0912B;                  /* apps/mobile/src/theme.ts:66 */
+  --theme-follower: #2F6FD0;                /* apps/mobile/src/theme.ts:67 */
+}
+[data-theme="dusk"] {
+  --theme-background: #15101F;              /* apps/mobile/src/theme.ts:70 */
+  --theme-surface: #241B33;                 /* apps/mobile/src/theme.ts:71 */
+  --theme-glass: rgba(36, 27, 51, 0.92);    /* apps/mobile/src/theme.ts:72 */
+  --theme-border: #3A2D52;                  /* apps/mobile/src/theme.ts:73 */
+  --theme-accent: #F08FB0;                  /* apps/mobile/src/theme.ts:74 */
+  --theme-accent-text: #2A0A16;             /* apps/mobile/src/theme.ts:75 */
+  --theme-text-primary: #F4EEFB;            /* apps/mobile/src/theme.ts:76 */
+  --theme-text-secondary: #B0A3C8;          /* apps/mobile/src/theme.ts:77 */
+  --theme-danger: #E5707A;                  /* apps/mobile/src/theme.ts:78 */
+  --theme-leader: #F08FB0;                  /* apps/mobile/src/theme.ts:79 */
+  --theme-follower: #8FB8FF;                /* apps/mobile/src/theme.ts:80 */
+}
+[data-theme="forest"] {
+  --theme-background: #0D1A14;              /* apps/mobile/src/theme.ts:83 */
+  --theme-surface: #16261D;                 /* apps/mobile/src/theme.ts:84 */
+  --theme-glass: rgba(22, 38, 29, 0.92);    /* apps/mobile/src/theme.ts:85 */
+  --theme-border: #27402F;                  /* apps/mobile/src/theme.ts:86 */
+  --theme-accent: #7BC47F;                  /* apps/mobile/src/theme.ts:87 */
+  --theme-accent-text: #0A1A0E;             /* apps/mobile/src/theme.ts:88 */
+  --theme-text-primary: #EFF7F0;            /* apps/mobile/src/theme.ts:89 */
+  --theme-text-secondary: #9BB8A4;          /* apps/mobile/src/theme.ts:90 */
+  --theme-danger: #E5575C;                  /* apps/mobile/src/theme.ts:91 */
+  --theme-leader: #7BC47F;                  /* apps/mobile/src/theme.ts:92 */
+  --theme-follower: #6FA8FF;                /* apps/mobile/src/theme.ts:93 */
 }

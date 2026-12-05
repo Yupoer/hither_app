@@ -177,9 +177,8 @@ as the authoritative compatibility comparison baseline. This operator source
 attestation is distinct from observed binary provenance. Missing historical
 build 79 IPA bytes alone are not a mandatory blocker for that approved path.
 The guarded CD route can now represent that attestation through a version 2
-record. The [2026-11-03 review](ios-production-compatibility-20261103.md) records
-build 79 and runtime `0.1.13` against the working `017bf952` OTA baseline. It does
-not manufacture Build 79 source provenance. Real runtime compatibility,
+record. The current record, `release/ios-production-binary.json`, names its review in
+its `evidence` field. It does not manufacture binary source provenance. Real runtime compatibility,
 authentication and a publication receipt still need their own evidence.
 
 The gate compares every mobile change since the recorded binary source or

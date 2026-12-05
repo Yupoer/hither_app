@@ -1,0 +1,27 @@
+/* Hither surface tokens: the D6 material, Liquid Glass stand-ins, depth and scrims.
+ * On iOS 26 the system Liquid Glass (SwiftUIGlassSurface / expo-glass-effect) refracts
+ * the map. CSS cannot refract, so the kit draws the documented fallback layers:
+ * a dark blur plus the D6 gradient and its hairline rim. */
+
+:root {
+  /* D6 surface = blur + top-to-bottom gradient + hairline border */
+  --d6-surface-thin: linear-gradient(180deg, var(--d6-thin-top), var(--d6-thin-bottom));    /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:120 */
+  --d6-surface-thick: linear-gradient(180deg, var(--d6-thick-top), var(--d6-thick-bottom)); /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:111 */
+  --d6-blur-thin: blur(24px) saturate(140%);   /* approximation of BlurView intensity 48 apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:117 */
+  --d6-blur-thick: blur(36px) saturate(140%);  /* approximation of BlurView intensity 72 apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:117 */
+  --glass-fallback-blur: blur(14px);           /* approximation of BlurView intensity 28 apps/mobile/src/native/liquidGlass.tsx:93 */
+
+  /* Pressed depth: a hard 4pt ledge under raised buttons */
+  --depth-accent: 0 4px 0 var(--hither-accent-depth);  /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:863 */
+  --depth-going: 0 4px 0 #00000066;                    /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:864 */
+  --depth-default: 0 4px 0 rgba(0,0,0,0.28);           /* apps/mobile/src/components/MotionPressable.tsx:13 */
+
+  /* Soft shadows */
+  --shadow-floating: 0 5px 18px rgba(0,0,0,.24);       /* apps/mobile/src/screens/MapScreen/components/D6StopCards.tsx:555 */
+  --shadow-dragged: 0 12px 26px rgba(0,0,0,.4);        /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:885 */
+  --shadow-herd: 0 10px 10px rgba(0,0,0,0.4);          /* derived: shadowOpacity 0.4 on #000 apps/mobile/src/screens/entry/EntryVisuals.tsx:127 */
+
+  /* Scrims */
+  --scrim-celebration: #00000059;                      /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:797 */
+  --scrim-popover: rgba(0,0,0,.4);                     /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:888 */
+}

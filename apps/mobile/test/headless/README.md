@@ -11,7 +11,7 @@ npm run test:headless
 npm run test:headless -- --testNamePattern="offline GPS"
 ```
 
-The list is generated from the callable registry in `actions.cjs` and the domain `operations-*.cjs` files. Each entry names its production source, input, level and completion condition. The initial nine entries remain available, but are not a limit. `--inventory` checks the reviewed source families, automatic lifecycle entries and narrowly documented unreachable source. Registry counts measure available calls, not passed scenarios. The runner discovers all `src/__tests__/headless*.test.ts[x]` suites; ordinary `npm test` also runs them. Actors start through World IPC and never discover parent test suites.
+The list is generated from the callable registry in `actions.cjs` and the domain `operations-*.cjs` files. Each entry names its production source, input, level and completion condition. `--inventory` checks the reviewed source families, automatic lifecycle entries and narrowly documented unreachable source. Registry counts measure available calls, not passed scenarios. The runner discovers all `src/__tests__/headless*.test.ts[x]` suites; ordinary `npm test` also runs them. Actors start through World IPC and never discover parent test suites.
 
 Set `HITHER_HEADLESS_EVIDENCE` to a new evidence root before running scenarios to record every World's existing commands and responses without adding app actions. Each `world-*` directory identifies its Jest case and keeps `events.jsonl`, final `backend.json`, and `cleanup.json` after scratch removal. Backend Maps serialize as key/value entry pairs so actor ownership survives. Programmatic callers can pass `new World({ evidenceRoot })`. The verification skill contains the PowerShell invocation and result checks.
 
@@ -115,3 +115,9 @@ Map rendering, gestures, native sensor accuracy, Swift/Kotlin execution, OS back
 The location fixture follows the bounded ingestion contract in `supabase/migrations/20260929173500_location_rejection_idempotency.sql`. A new event must have a strictly newer captured timestamp; an equal timestamp returns `stale_sample`. An existing accepted event ID with the same actor, group, captured timestamp and coordinates is ACKed without another Realtime update. Device-local sequence is not a cross-device ordering authority.
 
 Membership participation alerts mirror `supabase/migrations/20261029164903_journey_membership_notification_events.sql`. A changed solo flag emits one durable solo/follow row; an unchanged flag emits none. Self membership deletion emits leave only while the group still exists. Fixture execution does not prove that the SQL trigger has been deployed.
+
+### Authentication and Store suites
+
+`scenarios-auth.cjs` maps authentication families to `headlessAuthScenario.test.ts`; `operations-store.cjs` maps Store and native families to `headlessStoreScenario.test.ts` and `headlessStoreNativeScenario.test.ts`. `headlessInventoryContract.test.ts` checks both maps. Store purchases use fake expo-iap events for the selected platform; ad earned events enter verification and cannot grant tokens, and only the backend SSV input grants the wallet.
+
+These are function and state proofs. They do not establish native UI layout, physical-device sign-in dialogs, delivery of real email, production OAuth configuration, real StoreKit/Play, advertising SSV, APNs/FCM, Supabase SQL/RLS, OS scheduling or physical background execution. AppNotice subscription state does not prove the app renders a visible notice.
