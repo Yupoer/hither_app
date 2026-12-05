@@ -8,7 +8,7 @@ name: CI
 #   5. iOS runtime / OTA alignment           -> verify:runtime
 #   6. Expo dependency version drift         -> expo install --check
 #   7. Expo doctor                           -> expo-doctor (blocking)
-#   8. All SQL regressions + promo race      -> supabase test db (pgTAP)
+#   8. All SQL regressions + promo race      -> supabase test db (pgTAP) + PGlite *.mjs
 #
 # Store/TestFlight release must pass runtime alignment so incompatible native
 # binaries cannot load an OTA built for a different engine/RN/Hermes set.
@@ -89,7 +89,9 @@ jobs:
           python3 -B scripts/test_ios_release_local.py
           python3 -B scripts/test_ios_release_upload.py
           node scripts/test-ci-meta.mjs
-          node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/check-release-ci.test.mjs
+          node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/check-release-ci.test.mjs
+          node scripts/check-skill-refs.mjs
+          node scripts/check-native-location-accuracy.mjs
           bash -n scripts/install-git-hooks.sh scripts/ota-auto-ship.sh scripts/task-end-ship.sh scripts/install-mobile-dependencies.sh
 
       - name: Look for an already validated tree
@@ -351,6 +353,23 @@ jobs:
             "$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js" \
             --before-migration=20261102152223_scheduled_navigation_start.sql:../verification-probes/scheduled_navigation_upgrade.seed.sql \
             ../verification-probes/scheduled_navigation_upgrade.sql
+
+      - name: Isolated PGlite SQL regressions
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          pglite="$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js"
+          shopt -s nullglob
+          wired=(supabase/tests/run-security-local.mjs supabase/tests/promo_redemption_concurrency.mjs supabase/tests/trip_storekit_refund_concurrency.mjs)
+          ran=0
+          for test in supabase/tests/*.mjs; do
+            [[ " ${wired[*]} " == *" $test "* ]] && continue
+            echo "::group::$test"
+            node "$test" "$pglite"
+            echo "::endgroup::"
+            ran=$((ran + 1))
+          done
+          test "$ran" -gt 0
 
       - name: All Supabase SQL regressions (pgTAP)
         shell: bash
