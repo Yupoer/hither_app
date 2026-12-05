@@ -36,7 +36,7 @@
 
 - iOS 自身位置使用 MapKit 原生藍點，包含系統提供的方向與精度顯示。不可換成自繪成員標記。
 - 右下角自身定位與團隊定位操作共用一個膠囊，保留兩個可獨立操作的觸控目標。
-- 前景、背景與開始行程的一次性取樣，App 要求的最高精度為一般定位 `High`，即 Expo accuracy 4。禁止 `Highest`、`BestForNavigation`、fitness 或 automotive navigation 定位模式。背景使用 `activityType: 1`，原生串流使用 `.default`。
+- 前景、背景與開始行程的一次性取樣，App 要求的最高精度為一般定位 `High`，即 Expo accuracy 4。禁止 `Highest`、`BestForNavigation`、fitness 或 automotive navigation 定位模式。背景使用 `activityType: 1`，原生串流使用 `.default`。JS 端由 `apps/mobile/eslint.config.js` 的 Accuracy 規則、Swift 端由 `scripts/check-native-location-accuracy.mjs` 在 CI 強制。
 - 定位授權的前景／背景範圍與感測精度是不同設定。背景授權不代表導航級精度；地圖的原生藍點由 MapKit 管理，App 不另行要求導航級精度。
 - 這些設定變更須有使用者明確要求。粒子大小、數量與速度屬可調外觀參數，不改動上述定位與控制契約。
 
