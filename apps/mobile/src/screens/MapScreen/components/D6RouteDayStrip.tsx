@@ -14,9 +14,10 @@ import {
 import { AppText as Text } from '../../../components/AppText';
 import Pressable from '../../../components/MotionPressable';
 import { GestureDetector, type NativeGesture } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, type AnimatedRef, type DerivedValue, type SharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedStyle, withSpring, withTiming, type AnimatedRef, type DerivedValue,
+  type EntryAnimationsValues, type SharedValue } from 'react-native-reanimated';
 import { useMountEffect } from '../../../hooks/useMountEffect';
-import { selectionTick } from '../../../utils/haptics';
+import { mediumTap, selectionTick } from '../../../utils/haptics';
 import type { D6Day } from '../d6Itinerary';
 import type { D6DragBounds, D6DragTarget } from './d6RouteDrag';
 
@@ -70,6 +71,10 @@ export const D6RouteDayStrip = memo(function D6RouteDayStrip({
   const settleTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dayViews = useRef(new Map<number, View>());
   const dayMeasurementVersion = useRef(0);
+  /** Later offsets come from animated scrolls, so the strip slides to a new day instead of jumping to it. */
+  const [initialOffset] = useState(() => ({ x: (day.number - 1) * DAY_STRIDE, y: 0 }));
+  /** The day the add-day chip asked for; it springs in when the saved range mounts its chip. */
+  const [addedDay, setAddedDay] = useState<number | null>(null);
 
   useMountEffect(() => () => {
     if (settleTimeout.current) clearTimeout(settleTimeout.current);
@@ -184,7 +189,7 @@ export const D6RouteDayStrip = memo(function D6RouteDayStrip({
         scrollEnabled={!busy}
         decelerationRate="fast"
         snapToInterval={DAY_STRIDE}
-        contentOffset={{ x: (day.number - 1) * DAY_STRIDE, y: 0 }}
+        contentOffset={initialOffset}
         onScrollBeginDrag={() => { stripDragging.current = true; cancelStripSettle(); }}
         onScroll={(event) => { tickCenteredDay(event.nativeEvent.contentOffset.x); updateStrip(event); }}
         onMomentumScrollEnd={settleStrip}
@@ -215,8 +220,8 @@ export const D6RouteDayStrip = memo(function D6RouteDayStrip({
           const highlighted = item.number === highlightedDay;
           const drop = flashedDay === item.number;
           return (
+            <Animated.View key={item.number} entering={item.number === addedDay ? popDayIn : undefined}>
             <Pressable
-              key={item.number}
               ref={(element) => { if (element) dayViews.current.set(item.number, element); else dayViews.current.delete(item.number); }}
               testID={`d6-route-day-${item.number}`}
               accessibilityRole="button"
@@ -241,9 +246,11 @@ export const D6RouteDayStrip = memo(function D6RouteDayStrip({
               <View style={[styles.color, { backgroundColor: item.color }]} />
               <D6DropDayHighlight day={item.number} target={dragTarget} accent={accent} />
             </Pressable>
+            </Animated.View>
           );
         })}
         {canAddDay ? (
+          <Animated.View key={count} entering={addedDay === count ? ADD_DAY_RETURN : undefined}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={chinese ? '增加一天' : 'Add a day'}
@@ -254,11 +261,14 @@ export const D6RouteDayStrip = memo(function D6RouteDayStrip({
             onPress={(event) => {
               if (swipedFromChip(event)) return;
               cancelStripSettle();
+              mediumTap();
+              setAddedDay(count + 1);
               onAddDay();
             }}
           >
             <Ionicons name="add" size={23} color="rgba(255,255,255,.65)" />
           </Pressable>
+          </Animated.View>
         ) : null}
       </ScrollView>
       </GestureDetector>
@@ -280,9 +290,24 @@ function D6DropDayHighlight({ day, target, accent }: {
     style={[styles.dayHighlight, { borderColor: accent, backgroundColor: `${accent}33` }, highlight]} />;
 }
 
+/** The add-day chip steps aside for the day it created and fades back in one slot further on. */
+const ADD_DAY_RETURN = FadeIn.delay(160).duration(200);
+
+/** A new day swells out of the add-day chip's slot while the strip slides the earlier days left. */
+function popDayIn(_: EntryAnimationsValues) {
+  'worklet';
+  return {
+    initialValues: { opacity: 0, transform: [{ scale: 0.3 }] },
+    animations: {
+      opacity: withTiming(1, { duration: 160 }),
+      transform: [{ scale: withSpring(1, { damping: 13, stiffness: 170, mass: 0.9 }) }],
+    },
+  };
+}
+
 function D6RouteDayScroll({ onScrollToDay }: { onScrollToDay: () => void }) {
   useMountEffect(() => {
-    const id = requestAnimationFrame(onScrollToDay);
+    const id = requestAnimationFrame(() => onScrollToDay());
     return () => cancelAnimationFrame(id);
   });
   return null;
