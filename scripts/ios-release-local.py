@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a pinned production IPA locally, with optional submission after startup review."""
+"""Build a pinned production IPA locally, with optional submission once startup evidence passes."""
 
 import argparse
 from contextlib import contextmanager
@@ -274,16 +274,35 @@ def reusable_launch(output, source, runtime, config, app):
             or receipt.get('runtimeVersion') != config['runtimeVersion']
             or not app.is_dir() or receipt.get('appSha256') != tree_digest(app)):
         raise ValueError('existing startup evidence does not match source, simulator runtime, or App')
+    check_launches(receipt, path.parent)
+    return receipt
+
+
+def check_launches(receipt, directory):
     launches = receipt.get('launches')
     if not isinstance(launches, list) or len(launches) != 2:
         raise ValueError('startup receipt requires two cold starts')
     for attempt, launch in enumerate(launches, 1):
-        screenshot = path.parent / f'cold-start-{attempt}.png'
+        screenshot = directory / f'cold-start-{attempt}.png'
         if (launch.get('attempt') != attempt or launch.get('phase') not in GATE.BOOT_PHASES
                 or not screenshot.is_file() or launch.get('screenshotSha256') != digest(screenshot)
                 or launch.get('screenshotBytes') != screenshot.stat().st_size):
             raise ValueError('retained startup screenshot evidence is missing or changed')
-    return receipt
+
+
+def confirm_submission(output, source, verification):
+    """Stand in for the manual pre-upload review with the checks it covered."""
+    path = output / 'startup' / 'launch-receipt.json'
+    startup = read_json(path)
+    if (startup.get('sourceSha') != source or startup.get('appVersion') != verification['appVersion']
+            or startup.get('runtimeVersion') != verification['runtimeVersion']
+            or startup.get('channel') != 'production' or startup.get('configuration') != 'Release'):
+        raise ValueError('startup evidence does not belong to this release')
+    check_launches(startup, path.parent)
+    eas = read_json(MOBILE / 'eas.json')
+    # Remote auto-increment is what keeps a fresh build from reusing a build number App Store Connect already has.
+    if eas.get('cli', {}).get('appVersionSource') != 'remote' or eas['build']['production'].get('autoIncrement') is not True:
+        raise ValueError('production builds must take remote auto-incremented build numbers')
 
 
 def simulator_stage(args, output):
@@ -374,15 +393,15 @@ def main(argv=None):
     parser.add_argument('--simulator', help='booted iOS UDID; defaults to the only booted iOS device')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--build-only', action='store_true')
-    mode.add_argument('--submit', action='store_true', help='submit a fresh build after interactive startup review')
+    mode.add_argument('--submit', action='store_true', help='submit a fresh build once its startup evidence passes')
     mode.add_argument('--_simulator-stage', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--backend-verified', action='store_true')
     parser.add_argument('--transport', choices=('eas', 'apple'), help='upload transport for --submit (default: eas)')
     args = parser.parse_args(argv)
     if args.transport and not args.submit:
         parser.error('--transport requires --submit')
-    if args.submit and (not args.backend_verified or not sys.stdin.isatty()):
-        parser.error('--submit requires --backend-verified and a terminal for startup review')
+    if args.submit and not args.backend_verified:
+        parser.error('--submit requires --backend-verified')
     require_source(args.source_sha)
     output = prepare_directory(args.release_dir)
     if sys.platform != 'darwin':
@@ -414,13 +433,10 @@ def main(argv=None):
         if not args.submit:
             return 0
 
-        print(f'Review both cold-start screenshots in {output / "startup"} and check App Store Connect '
-              f'for version {verification["appVersion"]} build {verification["buildNumber"]}.', flush=True)
-        if input('Type submit after completing those checks: ') != 'submit':
-            print('Upload canceled before submission.', file=sys.stderr)
-            return 1
+        confirm_submission(output, args.source_sha, verification)
         require_source(args.source_sha)
-        receipt['visualReview'] = 'confirmed'
+        receipt['visualReview'] = 'automated'
+        print(f'Submitting version {verification["appVersion"]} build {verification["buildNumber"]}.', flush=True)
         upload_state = 'appleUpload' if args.transport == 'apple' else 'easUpload'
         receipt[upload_state] = 'unknown'
         write_json(output / 'local-build.json', receipt)

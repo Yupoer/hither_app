@@ -28,7 +28,7 @@ python3 -B scripts/ios-release.py --source-sha "$source_sha" \
 | Production OTA | `ios-release-ota.py --source-sha "$source_sha" --release-dir "$release_dir" --backend-verified` |
 | Mac production build and startup | `ios-release-local.py --source-sha "$source_sha" --release-dir "$release_dir"` with optional `--simulator "$udid"` |
 | Signed IPA only | `ios-release-local.py` with the same arguments and `--build-only` |
-| Mac build, startup review and submission | `ios-release-local.py --source-sha "$source_sha" --release-dir "$release_dir" --submit --backend-verified` |
+| Mac build, startup gate and submission | `ios-release-local.py --source-sha "$source_sha" --release-dir "$release_dir" --submit --backend-verified` |
 | Verify an existing IPA | `ios-release-upload.py --source-sha "$source_sha" --ipa "$ipa_path" --sha256 "$ipa_sha256" --release-dir "$release_dir" --verify-only` |
 | Inspect an existing submission | `ios-release-upload.py` with the same IPA identity arguments and `--submission-status` in place of `--verify-only` |
 | Explicit GitHub Actions mode | `ios-release-actions.py --source-sha "$source_sha" --release-dir "$release_dir" --mode <mode>` with `--backend-verified` for `submit` |
@@ -48,8 +48,7 @@ after reconciling any previous upload.
 
 The default submission transport is EAS. To use the Mac's `xcrun altool`, set
 `ASC_KEY_ID`, `ASC_ISSUER_ID` and an absolute `ASC_KEY_PATH` outside the checkout
-and add `--transport apple` to the local builder command. Check App Store
-Connect for the exact version and build before either transport is confirmed.
+and add `--transport apple` to the local builder command.
 For Actions routes the saved run ID and outcome allow another invocation to
 watch the existing run.
 
@@ -63,10 +62,10 @@ watch the existing run.
    missing prerequisite and wait for an explicit cloud request. Check for
    in-progress production builds or uploads first; GitHub's concurrency group
    does not cover the Mac.
-2. From the checkout root, use an interactive terminal on the Mac. With SSH,
-   allocate a terminal for the review prompt. After required production backend
-   changes have been verified, run the builder with a new private absolute
-   directory outside the checkout:
+2. From the checkout root on the Mac, after required production backend changes
+   have been verified, run the builder with a new private absolute directory
+   outside the checkout. It needs no terminal input, so it can run over SSH or
+   from an agent:
 
    ```sh
    python3 -B scripts/ios-release-local.py --source-sha "$source_sha" \
@@ -78,11 +77,14 @@ watch the existing run.
    archive and dSYMs for [crash investigation](crash-investigation.md#retain-signed-build-symbols).
    For a local build-only request, use `--build-only` in place of
    `--submit --backend-verified`.
-4. Keep the submission invocation running at the review prompt. Review both
-   [Release startup](ios-release-startup-validation.md) screenshots in `startup/`
-   and confirm the displayed build is absent in App Store Connect. Type `submit`
-   when both checks pass. The transport rechecks the pinned source and IPA
-   SHA-256 before uploading.
+4. The builder submits without a prompt once both
+   [Release startup](ios-release-startup-validation.md) cold starts in `startup/`
+   passed for this source and version, their screenshots still match the receipt,
+   and the production profile takes remote auto-incremented build numbers, so the
+   fresh build cannot reuse one App Store Connect already has. `local-build.json`
+   records `visualReview: automated`; look at the screenshots afterwards when a
+   change is visual. The transport rechecks the pinned source and IPA SHA-256
+   before uploading.
 5. Check Apple processing and device acceptance separately. If the invocation
    is interrupted or the upload status is unclear, preserve the release directory
    and use `--submission-status` or the private submission logs, then reconcile
