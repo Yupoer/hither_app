@@ -60,7 +60,7 @@ type ChromeDrag = { kind: 'idle' }
 
 export function useD6PaneDrag({
   closed, full, openHeight, direction, open, reduceMotion, onOpenChange, onDragBegin,
-  enabled = true, owner: sharedOwner, onContentHeight, height: sharedHeight, peer, frameFloor = 0,
+  enabled = true, owner: sharedOwner, onContentHeight, height: sharedHeight, peer, frameFloor: sharedFrameFloor,
 }: {
   closed: number;
   full: number;
@@ -77,7 +77,7 @@ export function useD6PaneDrag({
   height?: SharedValue<number>;
   peer?: D6PanePeer;
   /** Minimum height of the drawn frame, for a pane that scales instead of cropping below it. */
-  frameFloor?: number;
+  frameFloor?: Readonly<SharedValue<number>>;
 }) {
   const visible = useVisibleUi();
   const localOwner = useSharedValue<D6DragOwner>('idle');
@@ -95,6 +95,8 @@ export function useD6PaneDrag({
   const requested = useSharedValue(open);
   const ownHeight = useSharedValue(open ? half : closed);
   const height = sharedHeight ?? ownHeight;
+  const noFrameFloor = useSharedValue(0);
+  const frameFloor = sharedFrameFloor ?? noFrameFloor;
   const peerHeight = peer?.height;
   const peerClosed = peer?.closed ?? 0;
   const collapsePeer = useCallback(() => {
@@ -139,9 +141,9 @@ export function useD6PaneDrag({
     }
   });
   const nativeRef = useAnimatedRef();
-  const animatedStyle = useAnimatedStyle(() => nativeD6PaneAvailable ? {} : ({ height: Math.max(frameFloor, height.value) }));
+  const animatedStyle = useAnimatedStyle(() => nativeD6PaneAvailable ? {} : ({ height: Math.max(frameFloor.get(), height.value) }));
   useAnimatedReaction(
-    () => nativeD6PaneAvailable && nativeRef() ? Math.max(frameFloor, height.get()) : null,
+    () => nativeD6PaneAvailable && nativeRef() ? Math.max(frameFloor.get(), height.get()) : null,
     value => { if (value !== null) dispatchCommand(nativeRef, 'setPanelHeight', [value]); },
   );
   const contentDidLayout = useCallback(() => {
@@ -247,7 +249,7 @@ export function useD6PaneDrag({
       if (remaining === 0) return;
       let nextHeight = height.get();
       const scrollRange = scrollContent.get() - scrollViewport.get();
-      const maximumOffset = Math.max(0, scrollRange + (nativeD6PaneAvailable ? fullHeight - Math.max(frameFloor, nextHeight) : 0));
+      const maximumOffset = Math.max(0, scrollRange + (nativeD6PaneAvailable ? fullHeight - Math.max(frameFloor.get(), nextHeight) : 0));
       let offset = content.offset;
       if (content.kind === 'native') {
         const nativeOffset = scrollOffset.get();
@@ -278,7 +280,7 @@ export function useD6PaneDrag({
         remaining -= direction * (resized - nextHeight);
         nextHeight = resized;
       }
-      const nextMaximum = Math.max(0, scrollRange + (nativeD6PaneAvailable ? fullHeight - Math.max(frameFloor, nextHeight) : 0));
+      const nextMaximum = Math.max(0, scrollRange + (nativeD6PaneAvailable ? fullHeight - Math.max(frameFloor.get(), nextHeight) : 0));
       offset = anchoredAtBottom ? nextMaximum : Math.max(0, Math.min(nextMaximum, offset));
       if (nextHeight === fullHeight) {
         const scrolled = Math.max(0, Math.min(nextMaximum, offset - remaining));
@@ -286,7 +288,7 @@ export function useD6PaneDrag({
         offset = scrolled;
         if (direction * remaining < 0) {
           nextHeight = Math.max(closedHeight, fullHeight + direction * remaining);
-          if (remaining < 0 && nativeD6PaneAvailable) offset = Math.max(0, scrollRange + fullHeight - Math.max(frameFloor, nextHeight));
+          if (remaining < 0 && nativeD6PaneAvailable) offset = Math.max(0, scrollRange + fullHeight - Math.max(frameFloor.get(), nextHeight));
         }
       }
       contentDrag.set({ kind: 'controlled', translation: translationY, offset });
@@ -297,7 +299,7 @@ export function useD6PaneDrag({
       if (offsetMoved) {
         // The native pane widens the list's scroll range only when it receives the new height. Scrolling first would
         // clamp to the old range, and the scroll handler would re-scroll to the unreachable offset until the stack overflows.
-        if (nativeD6PaneAvailable && nativeRef()) dispatchCommand(nativeRef, 'setPanelHeight', [Math.max(frameFloor, nextHeight)]);
+        if (nativeD6PaneAvailable && nativeRef()) dispatchCommand(nativeRef, 'setPanelHeight', [Math.max(frameFloor.get(), nextHeight)]);
         scrollTo(scrollRef, 0, offset, false);
       }
     }, resetContentDrag))

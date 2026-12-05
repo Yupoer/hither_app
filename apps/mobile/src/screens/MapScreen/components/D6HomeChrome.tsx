@@ -24,6 +24,7 @@ import * as Haptics from 'expo-haptics';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { Easing, FadeIn, FadeOut, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useD6PaneDrag, type D6PaneContentPart } from './useD6PaneDrag';
+import { cardMorphFrame, cardMorphProgress, nextCardMorph, type CardMorph } from './d6CardMorph';
 import { D6PaneFrame } from './D6PaneFrame';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
@@ -552,11 +553,18 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const reportTeam = useCallback((part: D6PaneContentPart) => setTeamContent(current => mergeContent(current, part)), []);
   const topPaneHeight = useSharedValue(topClosed);
   const islandPaneHeight = useSharedValue(islandClosed);
+  const cardMorph = useSharedValue<CardMorph>({ span: itineraryOpenHeight, open: topOpen });
+  useAnimatedReaction(() => topPaneHeight.get(), height => {
+    const current = cardMorph.get();
+    const next = nextCardMorph(current, { height, closed: topClosed, open: topOpen, target: itineraryOpenHeight });
+    if (next !== current) cardMorph.set(next);
+  }, [topOpen, topClosed, itineraryOpenHeight]);
+  const cardFrameFloor = useDerivedValue(() => compact ? cardMorph.get().span : 0);
   const top = useD6PaneDrag({
     height: topPaneHeight, peer: { height: islandPaneHeight, closed: islandClosed },
     closed: topClosed,
     openHeight: itineraryOpenHeight,
-    frameFloor: compact ? itineraryOpenHeight : 0,
+    frameFloor: cardFrameFloor,
     enabled: interactive,
     full: topFull,
     direction: 1, open: topOpen, reduceMotion: props.reduceMotion, owner,
@@ -596,18 +604,17 @@ export function D6HomeChrome(props: HomeChromeProps) {
   });
   const cardWidth = screenWidth - MAP_FLOATING_EDGE_INSET * 2;
   // With no stop the whole card scales into the calendar button at its top-right corner instead of being cropped.
-  const cardShape = useDerivedValue(() => compact
-    ? Math.min(1, Math.max(0, (topHeight.get() - topClosed) / Math.max(1, itineraryOpenHeight - topClosed)))
-    : 1);
-  const buttonScale = ITINERARY_BUTTON_SIZE / cardWidth;
+  const cardShape = useDerivedValue(() => compact ? cardMorphProgress(topHeight.get(), topClosed, cardMorph.get().span) : 1);
+  const compactFrame = useDerivedValue(() => cardMorphFrame({ progress: cardShape.get(), height: topHeight.get(),
+    span: cardMorph.get().span, width: cardWidth, button: ITINERARY_BUTTON_SIZE, radius: MAP_GATHERING_CORNER_RADIUS }));
+  const [cardFolding, setCardFolding] = useState(false);
+  useAnimatedReaction(() => compact && cardShape.get() < 1, (folding, previous) => {
+    if (folding !== previous) runOnJS(setCardFolding)(folding);
+  });
   const itineraryMorph = useAnimatedStyle(() => {
     if (!compact) return { width: cardWidth, height: topHeight.get(), transform: [{ scale: 1 }] };
-    const progress = cardShape.get();
-    return {
-      width: cardWidth,
-      height: Math.max(topHeight.get(), itineraryOpenHeight),
-      transform: [{ scale: buttonScale + (1 - buttonScale) * progress }],
-    };
+    const frame = compactFrame.get();
+    return { width: cardWidth, height: frame.height, borderRadius: frame.radius, transform: [{ scale: frame.scale }] };
   });
   // iOS 26 glass mounted under an ancestor whose opacity animates up from 0 stays see-through after the fade ends.
   // Only the content fades; the glass surface stays opaque and is unmounted while the card is folded into the button.
@@ -625,9 +632,8 @@ export function D6HomeChrome(props: HomeChromeProps) {
   // It runs on the UI thread so the controls fade with a drag and return as soon as the pane clears them.
   const controlsClearance = useDerivedValue(() => {
     const controlsFloor = screenHeight - controlsBottom;
-    const cardHeight = compact
-      ? Math.max(topHeight.get(), itineraryOpenHeight) * (buttonScale + (1 - buttonScale) * cardShape.get())
-      : topHeight.get();
+    const frame = compactFrame.get();
+    const cardHeight = compact ? frame.height * frame.scale : topHeight.get();
     const islandCeiling = screenHeight - bottom - islandHeight.get();
     return Math.min(controlsFloor - controlsHeight - (topEdge + cardHeight), islandCeiling - controlsFloor);
   });
@@ -663,7 +669,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
       <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
       {compact ? <CompactTopHeight report={onTopHeight} /> : null}
       <Reanimated.View style={[StyleSheet.absoluteFill, topLift]} pointerEvents="box-none">
-        <Reanimated.View style={[styles.topMorph, { top: topEdge }, itineraryMorph]}
+        <Reanimated.View style={[styles.topMorph, { top: topEdge }, cardFolding && styles.topFolding, itineraryMorph]}
           pointerEvents={itineraryCollapsed ? 'none' : 'box-none'}
           accessibilityElementsHidden={itineraryCollapsed} importantForAccessibility={itineraryCollapsed ? 'no-hide-descendants' : 'auto'}>
           <D6PaneFrame panel={top} direction={1} cornerRadius={MAP_GATHERING_CORNER_RADIUS} grabberHeight={TOP_GRABBER_HEIGHT}
@@ -797,6 +803,7 @@ const styles = StyleSheet.create({
     borderRadius: MAP_GATHERING_CORNER_RADIUS, alignItems: 'center', justifyContent: 'center', backgroundColor: '#00000059' },
   celebrationBadge: { width: 42, height: 42, borderRadius: 21, backgroundColor: glass.ok, alignItems: 'center', justifyContent: 'center' },
   topMorph: { position: 'absolute', right: MAP_FLOATING_EDGE_INSET, transformOrigin: 'right top' },
+  topFolding: { overflow: 'hidden' },
   top: { position: 'absolute', right: 0, top: 0, borderRadius: MAP_GATHERING_CORNER_RADIUS },
   headingButton: { flexShrink: 0, paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: 20, paddingBottom: 4 },
   particleField: { ...StyleSheet.absoluteFill, overflow: 'hidden',
