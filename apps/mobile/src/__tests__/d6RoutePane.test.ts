@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { measure } from 'react-native-reanimated';
 import { SwipeDirection } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { D6RouteMenuProps } from '../screens/MapScreen/components/D6RouteMenu';
-import { lightTap, selectionTick } from '../utils/haptics';
+import { lightTap, mediumTap, selectionTick } from '../utils/haptics';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { D6RoutePane, type D6RoutePaneProps, type D6RouteSelection } from '../screens/MapScreen/components/D6RoutePane';
 import type { Destination } from '../types';
@@ -143,12 +143,14 @@ jest.mock('react-native-reanimated', () => {
       })[0];
     },
     withTiming: (value: number) => value,
+    withSpring: (value: number) => value,
+    FadeIn: { delay: () => ({ duration: () => 'add-day-fade-in' }) },
   };
 });
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 62, bottom: 34, left: 0, right: 0 }) }));
 jest.mock('../components/SheetPresentation', () => 'NativeSheet');
 jest.mock('../components/SwiftUIGlassSurface', () => ({ __esModule: true, default: 'SwiftUIGlassSurface' }));
-jest.mock('../utils/haptics', () => ({ lightTap: jest.fn(), selectionTick: jest.fn() }));
+jest.mock('../utils/haptics', () => ({ lightTap: jest.fn(), mediumTap: jest.fn(), selectionTick: jest.fn() }));
 jest.mock('../i18n', () => ({ useTranslation: () => ({ language: 'zh', t: (key: string) => key }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -591,6 +593,37 @@ describe('D6 itinerary panel', () => {
       addDay().onPress(touch(187));
     });
     expect(onTripDetails).toHaveBeenCalledWith(5, '2026-11-01');
+    expect(mediumTap).toHaveBeenCalledTimes(1);
+  });
+
+  it('slides the strip to an added day that springs in where the add-day chip was', async () => {
+    const scrolls: { x: number; animated?: boolean }[] = [];
+    function Trip() {
+      const [tripDays, setTripDays] = useState(3);
+      const [selectedDay, setSelectedDay] = useState(3);
+      return React.createElement(D6RoutePane, { ...props, tripDays, selectedDay, onSelectDay: setSelectedDay,
+        onTripDetails: async (days: number) => { setTripDays(days); return true; } });
+    }
+    await act(async () => {
+      renderer = create(React.createElement(Trip), { createNodeMock: () => ({
+        scrollTo: (to: { x: number; animated?: boolean }) => { scrolls.push(to); }, measureInWindow: () => undefined,
+      }) });
+    });
+    const strip = () => renderer.root.findAll(node => node.props.snapToInterval != null)[0].props;
+    const dayWrapper = (day: number) => byId(`d6-route-day-${day}`).parent?.parent;
+    const startOffset = strip().contentOffset;
+    const touch = { nativeEvent: { pageX: 184, pageY: 107 } };
+    await act(async () => {
+      byId('d6-route-add-day').props.onPressIn(touch);
+      byId('d6-route-add-day').props.onPress(touch);
+    });
+    act(() => { jest.advanceTimersByTime(16); });
+    expect(byId('d6-route-day-4')).toBeDefined();
+    expect(strip().contentOffset).toBe(startOffset);
+    expect(scrolls.at(-1)).toEqual({ x: 3 * 52, animated: true });
+    expect(dayWrapper(4)?.props.entering).toEqual(expect.any(Function));
+    expect(dayWrapper(3)?.props.entering).toBeUndefined();
+    expect(byId('d6-route-add-day').parent?.parent?.props.entering).toBe('add-day-fade-in');
   });
 
   it('keeps the selected day when the strip comes to rest without a swipe', async () => {
