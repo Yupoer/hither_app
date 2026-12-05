@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Itinerary pane</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../kit.css">
+<style>
+  .pane { width: 369px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
+</style>
+</head>
+<body class="kit">
+<h1>Itinerary pane</h1>
+<p>Opens down from the gathering card: <code>D6RoutePane.tsx</code>, <code>D6RouteDayStrip.tsx</code>, <code>D6RouteRow.tsx</code>. Each day takes its colour from <code>D6_DAY_PALETTE</code>, and the colour runs through the chip underline, the row badges and the connector line. Styles: <code>components/itinerary/itinerary.css</code>.</p>
+
+<h2>Day strip, rows and add actions</h2>
+<div class="kit-stage h-map">
+  <div class="h-surface pane">
+    <div class="h-day-strip">
+      <div class="h-day-strip__month">5<br>月</div>
+      <div class="h-day-strip__days">
+        <div class="h-day-chip is-selected" style="--day:var(--day-1)"><span class="h-day-chip__weekday">一</span><span class="h-day-chip__date">12</span><span class="h-day-chip__color"></span></div>
+        <div class="h-day-chip" style="--day:var(--day-2)"><span class="h-day-chip__weekday">二</span><span class="h-day-chip__date">13</span><span class="h-day-chip__color"></span></div>
+        <div class="h-day-chip" style="--day:var(--day-3)"><span class="h-day-chip__weekday">三</span><span class="h-day-chip__date">14</span><span class="h-day-chip__color"></span></div>
+        <div class="h-day-chip" style="--day:var(--day-4)"><span class="h-day-chip__weekday">四</span><span class="h-day-chip__date">15</span><span class="h-day-chip__color"></span></div>
+        <div class="h-day-chip is-add" aria-label="增加一天"><i class="i i-add"></i></div>
+      </div>
+    </div>
+    <div style="--day:var(--day-1)">
+      <div class="h-route-row is-first is-active"><span class="h-route-row__connector"></span><span class="h-route-row__rim"><span class="h-route-row__badge">⛩️</span></span><span class="h-route-row__title">淺草寺 雷門</span><span class="h-route-row__time">09:30</span><span class="h-route-row__handle"><i class="i i-reorder-three-outline"></i></span></div>
+      <div class="h-route-row"><span class="h-route-row__connector"></span><span class="h-route-row__rim"><span class="h-route-row__badge">🍜</span></span><span class="h-route-row__title">一蘭拉麵 淺草店</span><span class="h-route-row__time">12:00</span><span class="h-route-row__handle"><i class="i i-reorder-three-outline"></i></span></div>
+      <div class="h-route-row is-last"><span class="h-route-row__connector"></span><span class="h-route-row__rim"><span class="h-route-row__badge">🗼</span></span><span class="h-route-row__title">東京晴空塔</span><span class="h-route-row__time">15:00</span><span class="h-route-row__handle"><i class="i i-reorder-three-outline"></i></span></div>
+    </div>
+    <div class="h-add-row"><button class="h-add-pill"><i class="i i-add"></i>地點</button></div>
+  </div>
+</div>
+
+<h2>Row states</h2>
+<div class="kit-stage" style="background:var(--d6-solid);width:369px;box-sizing:border-box">
+  <div style="--day:var(--day-3)">
+    <div class="h-route-row is-first is-active"><span class="h-route-row__connector"></span><span class="h-route-row__rim"><span class="h-route-row__badge">📍</span></span><span class="h-route-row__title">active stop: accent rim</span><span class="h-route-row__time">10:00</span></div>
+    <div class="h-route-row is-done"><span class="h-route-row__connector"></span><span class="h-route-row__rim"><span class="h-route-row__badge">☕️</span></span><span class="h-route-row__title">completed: 45% opacity</span><span class="h-route-row__time">08:30</span></div>
+    <div class="h-route-row is-last"><span class="h-route-row__connector"></span><span class="h-route-row__rim"><span class="h-route-row__badge">🏯</span></span><span class="h-route-row__title">no meeting time</span></div>
+  </div>
+</div>
+
+<h2>Swipe, selection and suggestion controls</h2>
+<div class="kit-stage" style="background:var(--d6-solid);display:flex;flex-wrap:wrap;gap:20px;align-items:center">
+  <div class="h-swipe-actions"><button class="is-pool">待排</button><button class="is-remove">刪除</button></div>
+  <button class="h-select-all">全選</button>
+  <button class="h-circle-button" aria-label="略過建議"><i class="i i-close"></i></button>
+  <button class="h-circle-button is-primary" aria-label="加入建議"><i class="i i-add"></i></button>
+</div>
+<script src="../../kit.js"></script>
+</body>
+</html>

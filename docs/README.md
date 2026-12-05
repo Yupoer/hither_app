@@ -19,15 +19,13 @@
 
 | 路徑 | 用途 |
 | --- | --- |
-| `readme.md` | 設計系統總覽與使用說明 |
-| `SKILL.md` | Agent／工具讀取設計系統時的 skill 入口 |
-| `design-system.html` / `styles.css` | 可瀏覽的設計系統頁面與樣式 |
-| `_ds_manifest.json` / `_ds_bundle.js` / `_adherence.oxlintrc.json` | DS 打包與 lint 輔助設定 |
-| `tokens/*.css` | 設計 token（色、字、間距、玻璃、動效等） |
-| `guidelines/*.html` | 設計準則頁（色板、字級、radius、glass…） |
-| `components/**` | 元件參考實作（core／forms／glass／hither） |
-| `templates/hither-map-screen/` | 地圖主畫面 HTML 模板原型 |
-| `ui_kits/hither_ios/` | iOS 畫面級 UI kit 原型（MapHome、Onboarding…） |
+| `readme.md` / `SKILL.md` | 從 RN 程式碼反推的 HTML 參考 kit；真相在 `apps/mobile/src` |
+| `design-system.html` | 總覽頁 |
+| `tokens/*.css` | 顏色、字級、間距、表面、動效 token，每行註明 RN 來源 |
+| `guidelines/*.html` | colors、type、spacing、surfaces、motion |
+| `components/<group>/` | chrome、itinerary、team、sheets、entry、map 的 CSS、卡片與 prompt |
+| `ui_kits/hither_ios/index.html` | 7 個靜態畫面 |
+| `kit.css` / `kit.js` | kit 自身頁面版面 |
 
 ## 不要放這裡
 

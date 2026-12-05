@@ -1,0 +1,26 @@
+/* Map annotations drawn by GroupMap on the iOS home (homeMapStyles). */
+
+/* Basemap stand-in. Not from code: the app shows MapKit (iOS) or Google Maps (Android)
+ * in dark mode. The kit paints a flat dark map so the chrome reads the same way. */
+.h-map {
+  position: relative; overflow: hidden; background-color: #1f2326;
+  background-image:
+    linear-gradient(115deg, transparent 46%, #2d3236 46.5%, #2d3236 48.5%, transparent 49%),
+    linear-gradient(25deg, transparent 58%, #2d3236 58.4%, #2d3236 60%, transparent 60.4%),
+    linear-gradient(170deg, transparent 30%, #292d31 30.4%, #292d31 31.6%, transparent 32%),
+    radial-gradient(60% 40% at 80% 75%, #1b2a2f, transparent 70%),
+    radial-gradient(35% 25% at 20% 30%, #22302a, transparent 70%);
+}
+
+/* Member marker: emoji on the member colour, ringed white (or subgroup colour) */
+.h-member-marker { width: 38px; height: 38px; border-radius: 19px; display: flex; align-items: center; justify-content: center; font-size: 20px; border: 2.5px solid var(--ring, white); box-sizing: border-box; } /* apps/mobile/src/components/GroupMap.tsx:1277, apps/mobile/src/components/GroupMap.tsx:598 */
+.h-member-marker.is-leader { border-width: 3px; }
+
+/* Stop marker: day-colour disc in a white ring; the current stop grows and gets a halo */
+.h-stop-marker { position: relative; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; } /* apps/mobile/src/components/GroupMap.tsx:1269 */
+.h-stop-marker__pin { width: 20.8px; height: 20.8px; border-radius: 50%; border: 1.6px solid #fff; background: var(--day); box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 10.4px; } /* derived: 26 x ITINERARY_MARKER_SCALE apps/mobile/src/components/GroupMap.tsx:1272 */
+.h-stop-marker.is-current .h-stop-marker__pin { width: 28.8px; height: 28.8px; font-size: 14.4px; } /* derived: 36 x 1/1.25 apps/mobile/src/components/GroupMap.tsx:1274 */
+.h-stop-marker.is-current::before { content: ''; position: absolute; width: 38.4px; height: 38.4px; border-radius: 50%; background: color-mix(in srgb, var(--day) 35%, transparent); } /* derived: 48 x 1/1.25, colour + '59' apps/mobile/src/components/GroupMap.tsx:496 */
+
+/* Command bubble above a member who sent a quick command */
+.h-command-bubble { display: inline-block; max-width: 200px; padding: 7px 13px; border-radius: 16px; background: #fff; color: var(--text-on-white); font-size: var(--text-caption); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* apps/mobile/src/components/GroupMap.tsx:1278, apps/mobile/src/components/GroupMap.tsx:1279 */

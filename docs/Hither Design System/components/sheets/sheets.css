@@ -1,0 +1,56 @@
+/* Sheets over the map: commands, settings, store. On iOS 26 stop and add-place cards use
+ * the system sheet (26pt top corners); the settings sheet draws a thick D6 surface. */
+
+.h-sheet { --radius: var(--sheet-corner-radius); padding: 16px; } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:147 */
+.h-sheet__header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; } /* apps/mobile/src/screens/MapScreen/components/QuickCommandGrid.tsx:239 */
+.h-sheet__title { flex: 1; min-height: 44px; padding: 13px 0 13px 4px; color: var(--text-primary); font-size: var(--text-body); font-weight: 700; } /* apps/mobile/src/screens/MapScreen/components/QuickCommandGrid.tsx:241 */
+.h-sheet__heading { color: var(--text-primary); font-size: var(--text-heading); font-weight: 800; } /* apps/mobile/src/screens/MapScreen/components/D6StopCards.tsx:567 */
+
+/* Quick commands: three-up grid of soft tiles */
+.h-command-grid { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 1.9%; row-gap: 8px; } /* apps/mobile/src/screens/MapScreen/components/QuickCommandGrid.tsx:243 */
+.h-command-tile { min-height: 52px; border-radius: 16px; border: 0; background: var(--fill-10); color: var(--text-primary); display: flex; align-items: center; justify-content: center; padding: 9px 5px; font: 600 var(--text-caption) var(--font-system); text-align: center; } /* apps/mobile/src/screens/MapScreen/components/QuickCommandGrid.tsx:244 */
+.h-command-tile.is-add { background: none; border: 1px dashed rgba(255,255,255,0.3); font-size: 22px; } /* apps/mobile/src/screens/MapScreen/components/QuickCommandGrid.tsx:246 */
+.h-command-tile.is-sent { background: var(--hither-accent); } /* apps/mobile/src/screens/MapScreen/components/D6CommandsSheet.tsx:20 */
+
+/* Settings */
+.h-profile-header { display: flex; align-items: center; gap: 14px; padding: 2px 4px 16px; } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:589 */
+.h-profile-header__avatar { width: 64px; height: 64px; border-radius: 32px; border: 3px solid transparent; display: flex; align-items: center; justify-content: center; font-size: 36px; flex: none; } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:590 */
+.h-profile-header__name { flex: 1; color: var(--text-primary); font-size: var(--text-title); font-weight: 800; } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:592 */
+.h-settings-box { background: var(--fill-07); border-radius: 18px; padding: 0 16px; margin-top: 14px; } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:576 */
+.h-settings-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 2px 0; color: var(--text-primary); font-size: 17px; font-weight: 500; } /* derived: caption + 1 apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:580 */
+.h-settings-row + .h-settings-row { border-top: 0.5px solid var(--hairline-settings); } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:579 */
+.h-settings-row__label { flex: 1; min-width: 0; }
+.h-settings-row__value { color: var(--text-secondary); font-size: var(--text-caption); font-weight: 400; } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:582 */
+.h-settings-row .i { color: var(--text-secondary); font-size: var(--settings-chevron); }
+.h-settings-row.is-destructive { color: var(--danger); } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:68 */
+.h-settings-row.is-accent, .h-settings-row.is-accent .i { color: var(--hither-accent); }
+.h-settings-row .i-checkmark { color: var(--status-follow); } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:67 */
+.h-chip { min-height: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid transparent; background: var(--fill-07); color: var(--text-primary); font: 600 var(--text-caption) var(--font-system); } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:607 */
+.h-chip[aria-pressed="true"] { background: rgba(255,255,255,0.15); border-color: rgba(255,255,255,0.66); } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:608 */
+.h-sheet-button { min-height: 48px; border-radius: 24px; border: 0; background: var(--hither-accent); color: var(--text-primary); font: 700 var(--text-body) var(--font-system); flex: 1; } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:612 */
+.h-sheet-button.is-secondary { background: rgba(255,255,255,0.12); } /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:613 */
+
+/* Current team card inside settings */
+.h-team-card { display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 10px 12px; border-radius: 20px; background: var(--fill-09); color: var(--text-primary); } /* apps/mobile/src/screens/MapScreen/components/HomeTeamsPage.tsx:154 */
+.h-team-card__avatar { width: 44px; height: 44px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 26px; flex: none; } /* apps/mobile/src/screens/MapScreen/components/HomeTeamsPage.tsx:156 */
+.h-team-card__name { flex: 1; font-size: var(--text-body); font-weight: 700; } /* apps/mobile/src/screens/MapScreen/components/HomeTeamsPage.tsx:158 */
+.h-team-card__count { color: rgba(255,255,255,0.67); font-size: var(--text-body); font-weight: 600; } /* apps/mobile/src/screens/MapScreen/components/HomeTeamsPage.tsx:159 */
+
+/* Store: coin wallet, products, premium plans */
+.h-wallet { display: flex; align-items: center; gap: 12px; min-height: 64px; margin-top: 14px; padding: 0 16px; border-radius: 18px; background: var(--fill-07); } /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1611 */
+.h-coin { width: 34px; height: 34px; border-radius: 17px; flex: none; background: linear-gradient(150deg, var(--coin-light), var(--coin-mid) 50%, var(--coin-dark)); } /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1612 */
+.h-coin.is-small { width: 14px; height: 14px; border-radius: 7px; } /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1613 */
+.h-wallet__balance { flex: 1; color: var(--text-primary); font-family: var(--font-numeral); font-style: italic; font-weight: 800; font-size: var(--text-heading); font-variant-numeric: tabular-nums; } /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1615 */
+.h-claim { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 72px; min-height: 44px; padding: 10px 14px; border-radius: 22px; border: 0; background: #fff; color: var(--text-on-white); font: 700 var(--text-body) var(--font-system); } /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1616 */
+.h-claim.is-unavailable { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.5); } /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1618, apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1621 */
+.h-products { background: var(--fill-07); border-radius: 18px; padding: 0 16px; margin-top: 5px; } /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1622 */
+.h-product { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 12px 0; } /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1623 */
+.h-product + .h-product { border-top: 0.5px solid rgba(255,255,255,0.09); } /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1625 */
+.h-product__name { flex: 1; color: var(--text-primary); font-size: var(--text-caption); font-weight: 600; } /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1624 */
+.h-plans { display: flex; gap: 8px; } /* apps/mobile/src/components/PremiumPresentation.tsx:850 */
+.h-plan { flex: 1; min-height: 76px; padding: 12px 4px; border-radius: 18px; border: 2px solid transparent; background: rgba(255,255,255,0.08); color: var(--text-primary); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; } /* apps/mobile/src/components/PremiumPresentation.tsx:851 */
+.h-plan[aria-pressed="true"] { background: rgba(255,255,255,0.14); border-color: var(--text-primary); } /* apps/mobile/src/components/PremiumPresentation.tsx:852 */
+.h-plan__title { font-size: var(--text-caption); font-weight: 700; } /* apps/mobile/src/components/PremiumPresentation.tsx:853 */
+.h-plan__price { font-family: var(--font-numeral); font-size: var(--text-title); font-weight: 800; font-style: italic; } /* Barlow via storeNumberFont (useD6Numbers in StorePane.tsx); size apps/mobile/src/components/PremiumPresentation.tsx:854 */
+.h-plan-cta { width: 100%; margin-top: 12px; min-height: 48px; border-radius: 24px; border: 0; background: var(--hither-accent); color: var(--text-primary); font: 700 var(--text-caption) var(--font-system); } /* apps/mobile/src/components/PremiumPresentation.tsx:855 */
+.h-paywall-cta { min-height: 48px; border-radius: 24px; border: 0; color: var(--text-primary); font: 700 var(--text-caption) var(--font-system); background: linear-gradient(135deg, var(--paywall-cta-start), var(--paywall-cta-end)); } /* PaywallSheet CTA (non-home presentation) apps/mobile/src/components/PremiumPresentation.tsx:610 */

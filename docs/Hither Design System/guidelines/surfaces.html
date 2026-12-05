@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hither surfaces</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="../kit.css">
+<style>
+  .stage { padding: 24px; border-radius: 22px; display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .tile { width: 200px; height: 120px; padding: 14px; box-sizing: border-box; font-size: 14px; font-weight: 600; }
+  .tile small { display: block; margin-top: 6px; font: 500 11px var(--font-mono); color: var(--text-secondary); }
+  .shadow-tile { width: 180px; height: 90px; border-radius: 20px; background: var(--d6-solid); display: flex; align-items: flex-end; padding: 12px; box-sizing: border-box; font: 500 11px var(--font-mono); color: var(--text-secondary); }
+</style>
+</head>
+<body class="kit">
+<h1>Surfaces</h1>
+<p>On iOS 26 the home chrome floats on the map as <code>D6Surface</code>: native Liquid Glass (<code>SwiftUIGlassSurface</code>, when <code>src/native/liquidGlass.tsx</code> reports it available) or else an <code>expo-blur</code> BlurView, tinted with a two-stop gradient and edged with a 0.5pt white hairline. CSS cannot refract, so the kit draws the blur plus the gradient. The blur radii are approximations of BlurView intensity 48 and 72.</p>
+
+<h2>D6 surface over the map</h2>
+<div class="stage h-map">
+  <div class="h-surface tile">Thin<small>D6_SURFACE_COLORS.thin, intensity 48</small><small>gathering card, island, itinerary button</small></div>
+  <div class="h-surface is-thick tile">Thick<small>D6_SURFACE_COLORS.thick, intensity 72</small><small>settings sheet only</small></div>
+  <div class="h-surface is-solid tile">Solid<small>#26302E</small><small>Reduce Transparency</small></div>
+  <div class="tile" style="border-radius:26px;background:var(--glass-sheet);border:0.5px solid var(--glass-hairline)">Shared overlay glass<small>glass.sheet + glass.hairline</small><small>src/glass.ts, Android and overlays</small></div>
+</div>
+
+<h2>Depth ledge</h2>
+<p>Raised buttons (<code>MotionPressable motion="depth"</code>) sit on a hard 4pt ledge with no blur. On press the face drops 4pt onto the ledge, then springs back.</p>
+<div class="stage" style="background:var(--d6-solid)">
+  <div class="kit-cell" style="width:220px"><button class="h-journey"><span class="h-journey__face">出發</span></button><span class="kit-label">--depth-accent (journey, invite)</span></div>
+  <div class="kit-cell" style="width:220px"><button class="h-journey is-going" style="--progress:.42"><span class="h-journey__face"><span>前往中</span></span></button><span class="kit-label">--depth-going (going)</span></div>
+  <div class="kit-cell"><button class="h-island__commands" style="box-shadow:var(--depth-default)"><i class="i i-chatbubble-outline"></i><i class="i i-flash"></i></button><span class="kit-label">--depth-default</span></div>
+</div>
+
+<h2>Shadows and scrims</h2>
+<div class="stage h-map">
+  <div class="shadow-tile" style="box-shadow:var(--shadow-floating)">--shadow-floating</div>
+  <div class="shadow-tile" style="box-shadow:var(--shadow-dragged);background:var(--d6-dragged)">--shadow-dragged</div>
+  <div class="shadow-tile" style="background:var(--scrim-celebration)">--scrim-celebration</div>
+  <div class="shadow-tile" style="background:var(--scrim-popover)">--scrim-popover</div>
+</div>
+<script src="../kit.js"></script>
+</body>
+</html>

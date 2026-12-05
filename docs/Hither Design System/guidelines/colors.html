@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hither colours</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="../kit.css">
+</head>
+<body class="kit">
+<h1>Colour</h1>
+<p>Every value comes from <code>tokens/colors.css</code>, and each token there names its RN line. The iOS home (D6 chrome) is dark and translucent: white text on a green-grey glass over the map, with one blue accent. Android and some shared overlays use the theme palettes at the end of this page.</p>
+
+<h2>Brand</h2>
+<p><code>HITHER_ACCENT</code> in <code>src/theme/brand.ts</code> drives the journey button, invite pill, selected command and active route rim. The 4pt ledge under raised accent buttons is <code>--hither-accent-depth</code>. Countdowns of 15 minutes or less turn <code>--hither-countdown</code>.</p>
+<div class="kit-row" data-tokens="--hither-accent --hither-accent-depth --hither-countdown --entry-accent --store-highlight"></div>
+
+<h2>D6 surface</h2>
+<p>Floating cards use a two-stop gradient (<code>D6_SURFACE_COLORS</code>) over a blur, edged with a white hairline. With Reduce Transparency on, they use <code>--d6-solid</code> instead.</p>
+<div class="kit-row" data-tokens="--d6-thin-top --d6-thin-bottom --d6-thick-top --d6-thick-bottom --d6-border --d6-solid --d6-popover --d6-dragged --d6-search --d6-day-unscheduled --glass-button-tint"></div>
+
+<h2>Fills and hairlines</h2>
+<p>Controls inside a surface are white at low alpha. The suffix is the alpha in percent.</p>
+<div class="kit-row" data-tokens="--fill-07 --fill-08 --fill-09 --fill-10 --fill-12 --fill-16 --fill-20 --hairline-row --hairline-settings --hairline-field --dashed-border --grabber"></div>
+
+<h2>Text</h2>
+<div class="kit-row" data-tokens="--text-primary --text-fact --text-unit --text-row-value --text-secondary --text-muted --text-time --text-on-white --system-text-secondary --system-text-tertiary"></div>
+
+<h2>Gathering facts</h2>
+<p>Icon tints for travel time, place and arrivals in the gathering card, plus the "calculating" pill.</p>
+<div class="kit-row" data-tokens="--fact-travel --fact-location --fact-people --calculating-fill --calculating-text --link-rename --text-option-detail"></div>
+
+<h2>Member status and feedback</h2>
+<p>Follow, solo and stealth map onto the iOS system green, yellow and grey (<code>d6TeamPresentation.ts</code>).</p>
+<div class="kit-row" data-tokens="--status-follow --status-solo --status-stealth --ok --warn --danger --swipe-remove --swipe-pool --location-warning --destructive-text --chrome-error --entry-error --favorited --clear-fill --clear-text"></div>
+
+<h2>Day palette</h2>
+<p><code>D6_DAY_PALETTE</code> colours each itinerary day: route badges, connectors, day chips and map stop markers. Day 7 wraps back to day 1.</p>
+<div class="kit-row" data-tokens="--day-1 --day-2 --day-3 --day-4 --day-5 --day-6"></div>
+
+<h2>Subgroups and avatars</h2>
+<div class="kit-row" data-tokens="--subgroup-1 --subgroup-2 --subgroup-3 --avatar-home-1 --avatar-home-2 --avatar-home-3 --avatar-home-4 --avatar-home-5 --avatar-home-6 --avatar-home-7 --avatar-home-8 --avatar-fallback-1 --avatar-fallback-2 --avatar-fallback-3 --avatar-fallback-4"></div>
+
+<h2>Entry</h2>
+<p>Team entry and sign-in sit on the MetalForge shader (nine colours, dimmed to 60%) under a navy veil.</p>
+<div class="kit-row" data-tokens="--entry-background --entry-veil --entry-herd-ring --entry-brand --entry-subtitle --entry-card-pressed --entry-avatar-fallback --herd-sheep --herd-panda --herd-penguin --herd-koala --herd-fox"></div>
+<div class="kit-row" style="margin-top:16px" data-tokens="--metalforge-1 --metalforge-2 --metalforge-3 --metalforge-4 --metalforge-5 --metalforge-6 --metalforge-7 --metalforge-8 --metalforge-9"></div>
+
+<h2>Store and premium</h2>
+<div class="kit-row" data-tokens="--coin-light --coin-mid --coin-dark --paywall-cta-start --paywall-cta-end"></div>
+
+<h2>Glass fallbacks (src/glass.ts)</h2>
+<p>Used when native Liquid Glass is unavailable (Android, older iOS) and by shared overlays.</p>
+<div class="kit-row" data-tokens="--glass-sheet --glass-overlay --glass-header-veil --glass-pill --glass-card --glass-card-active --glass-tour-card --glass-hairline --glass-hairline-soft --glass-hairline-strong --glass-scrim --glass-grabber --glass-default-tint"></div>
+
+<h2>Theme palettes (src/theme.ts)</h2>
+<p>Four palettes; <code>night</code> is <code>DEFAULT_THEME</code>. The Android map chrome (<code>MapScreen/styles.ts</code>) and shared overlays read them. The iOS D6 home ignores them and always uses the colours above.</p>
+<div class="kit-row">
+  <div class="kit-col" data-theme="night"><strong>night</strong><div class="kit-col" data-tokens="--theme-background --theme-surface --theme-glass --theme-border --theme-accent --theme-accent-text --theme-text-primary --theme-text-secondary --theme-danger --theme-leader --theme-follower"></div></div>
+  <div class="kit-col" data-theme="day"><strong>day</strong><div class="kit-col" data-tokens="--theme-background --theme-surface --theme-glass --theme-border --theme-accent --theme-accent-text --theme-text-primary --theme-text-secondary --theme-danger --theme-leader --theme-follower"></div></div>
+  <div class="kit-col" data-theme="dusk"><strong>dusk</strong><div class="kit-col" data-tokens="--theme-background --theme-surface --theme-glass --theme-border --theme-accent --theme-accent-text --theme-text-primary --theme-text-secondary --theme-danger --theme-leader --theme-follower"></div></div>
+  <div class="kit-col" data-theme="forest"><strong>forest</strong><div class="kit-col" data-tokens="--theme-background --theme-surface --theme-glass --theme-border --theme-accent --theme-accent-text --theme-text-primary --theme-text-secondary --theme-danger --theme-leader --theme-follower"></div></div>
+</div>
+
+<h2>Legacy day colours (theme.ts DAY_COLORS)</h2>
+<p>Still used by the Android itinerary and destination markers.</p>
+<div class="kit-row" data-tokens="--legacy-day-1 --legacy-day-2 --legacy-day-3 --legacy-day-4 --legacy-day-5 --legacy-day-6 --legacy-day-7"></div>
+<script src="../kit.js"></script>
+</body>
+</html>

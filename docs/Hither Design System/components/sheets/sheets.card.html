@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Sheets</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../kit.css">
+<style>
+  .sheet { width: 393px; box-sizing: border-box; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .chevron { color: var(--text-secondary); font-size: var(--settings-chevron); }
+</style>
+</head>
+<body class="kit">
+<h1>Sheets</h1>
+<p>Sheets rise over the map with 26pt top corners and a 44pt glass close button 16pt from the corner. The commands sheet is a system sheet (<code>D6CommandsSheet.tsx</code>, 346pt detent). Settings draws a thick D6 surface (<code>HomeSettings.tsx</code>) and pushes its pages inside the same sheet. Styles: <code>components/sheets/sheets.css</code>.</p>
+
+<h2>Quick commands</h2>
+<p>The leader grid (<code>LEADER_GRID</code> in <code>QuickCommandGrid.tsx</code>) is three by three. Custom commands follow, then a dashed add tile while a slot is free. A sent tile flashes the accent with a checkmark for 380ms before the sheet closes.</p>
+<div class="kit-stage h-map" style="padding-bottom:0">
+  <div class="h-surface is-thick h-sheet sheet">
+    <div class="h-sheet__header"><span class="h-sheet__title">指令</span><button class="h-header-action" aria-label="關閉"><i class="i i-close"></i></button></div>
+    <div class="h-command-grid">
+      <button class="h-command-tile">集合</button><button class="h-command-tile">找集合點</button><button class="h-command-tile">出發</button>
+      <button class="h-command-tile">休息</button><button class="h-command-tile is-sent" aria-label="小心"><i class="i i-checkmark" style="font-size:22px"></i></button><button class="h-command-tile">停下</button>
+      <button class="h-command-tile">快一點</button><button class="h-command-tile">往左</button><button class="h-command-tile">往右</button>
+      <button class="h-command-tile is-add" aria-label="新增自訂指令"><i class="i i-add"></i></button>
+    </div>
+  </div>
+</div>
+
+<h2>Settings</h2>
+<div class="kit-stage h-map" style="padding-bottom:0">
+  <div class="h-surface is-thick h-sheet sheet" style="padding:var(--settings-inset)">
+    <div class="h-profile-header">
+      <span class="h-profile-header__avatar" style="background:var(--avatar-home-6);border-color:var(--status-follow)">🐑</span>
+      <span class="h-profile-header__name">小安</span>
+      <i class="i i-chevron-forward chevron"></i>
+    </div>
+    <div class="h-team-card">
+      <span class="h-team-card__avatar" style="background:var(--avatar-home-5)">🏕️</span>
+      <span class="h-team-card__name">東京五日遊</span>
+      <span class="h-team-card__count">5 人</span>
+      <i class="i i-chevron-forward chevron"></i>
+    </div>
+    <div class="h-settings-box">
+      <div class="h-settings-row"><span class="h-settings-row__label">切換隊伍</span><i class="i i-chevron-forward"></i></div>
+      <div class="h-settings-row"><span class="h-settings-row__label">商店</span><i class="i i-chevron-forward"></i></div>
+      <div class="h-settings-row"><span class="h-settings-row__label">回到主畫面</span><i class="i i-chevron-forward"></i></div>
+    </div>
+    <div class="h-settings-box">
+      <div class="h-settings-row"><span class="h-settings-row__label">通知</span><i class="i i-chevron-forward"></i></div>
+      <div class="h-settings-row"><span class="h-settings-row__label">外觀</span><i class="i i-chevron-forward"></i></div>
+      <div class="h-settings-row"><span class="h-settings-row__label">語言</span><span class="h-settings-row__value">中文</span><i class="i i-chevron-forward"></i></div>
+      <div class="h-settings-row"><span class="h-settings-row__label">地圖與旅程</span><i class="i i-chevron-forward"></i></div>
+    </div>
+    <div class="h-settings-box">
+      <div class="h-settings-row"><span class="h-settings-row__label">帳號</span><span class="h-settings-row__value">Apple</span><i class="i i-chevron-forward"></i></div>
+      <div class="h-settings-row"><span class="h-settings-row__label">進階</span><i class="i i-chevron-forward"></i></div>
+      <div class="h-settings-row"><span class="h-settings-row__label">支援</span><i class="i i-chevron-forward"></i></div>
+    </div>
+  </div>
+</div>
+
+<h2>Row variants, chips and buttons</h2>
+<div class="kit-stage" style="background:var(--d6-solid);width:393px;box-sizing:border-box">
+  <div class="h-settings-box" style="margin-top:0">
+    <div class="h-settings-row"><span class="h-settings-row__label">中文</span><i class="i i-checkmark"></i></div>
+    <div class="h-settings-row"><span class="h-settings-row__label">English</span></div>
+    <div class="h-settings-row is-accent"><span class="h-settings-row__label">回報問題</span><i class="i i-chatbubble-ellipses-outline"></i></div>
+    <div class="h-settings-row is-destructive"><span class="h-settings-row__label">登出</span></div>
+  </div>
+  <div class="kit-row" style="margin-top:14px;gap:8px">
+    <button class="h-chip" aria-pressed="true">夜燈</button><button class="h-chip" aria-pressed="false">晨光</button><button class="h-chip" aria-pressed="false">暮色</button><button class="h-chip" aria-pressed="false">森林</button>
+  </div>
+  <div class="kit-row" style="margin-top:14px;gap:8px;flex-wrap:nowrap">
+    <button class="h-sheet-button is-secondary">取消</button><button class="h-sheet-button">送出請求</button>
+  </div>
+</div>
+
+<h2>Store</h2>
+<p>The store is a settings page (<code>StorePane.tsx</code>, home presentation). It has a coin wallet with a claim button, then Premium plans (<code>PremiumPresentation.tsx</code>), then products priced in coins. Plan prices come from the App Store and product names from the server catalog; the kit shows sample values.</p>
+<div class="kit-stage" style="background:var(--d6-solid);width:393px;box-sizing:border-box">
+  <div class="h-wallet" style="margin-top:0"><span class="h-coin"></span><span class="h-wallet__balance">128</span><button class="h-claim">領取</button></div>
+  <div style="margin-top:14px">
+    <div class="h-plans">
+      <button class="h-plan" aria-pressed="false"><span class="h-plan__title">月</span><span class="h-plan__price">NT$90</span></button>
+      <button class="h-plan" aria-pressed="true"><span class="h-plan__title">年</span><span class="h-plan__price">NT$790</span></button>
+      <button class="h-plan" aria-pressed="false"><span class="h-plan__title">單趟</span><span class="h-plan__price">NT$150</span></button>
+    </div>
+    <button class="h-plan-cta">訂閱 Premium</button>
+  </div>
+  <div class="h-products">
+    <div class="h-product"><span class="h-product__name">即時動態（永久）</span><button class="h-claim"><span class="h-coin is-small"></span>60</button></div>
+    <div class="h-product"><span class="h-product__name">隊伍延長 7 天</span><button class="h-claim is-unavailable"><span class="h-coin is-small"></span>200</button></div>
+  </div>
+</div>
+
+<h2>Paywall CTA (outside the home store)</h2>
+<div class="kit-stage" style="background:var(--theme-background);width:393px;box-sizing:border-box">
+  <button class="h-paywall-cta" style="width:100%">開始 7 天免費試用</button>
+</div>
+<script src="../../kit.js"></script>
+</body>
+</html>

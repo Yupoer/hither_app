@@ -1,0 +1,58 @@
+/* Entry screens (TeamEntryScreen, LoginScreen) over the MetalForge backdrop. */
+
+/* MetalForge backdrop: the app runs a SkSL mesh-gradient shader at brightness 0.6.
+ * CSS approximation: the nine shader colours as a 3x3 radial mesh, dimmed, under the veil. */
+.h-entry { position: relative; overflow: hidden; background: var(--entry-background); color: var(--text-primary); } /* apps/mobile/src/screens/entry/EntryVisuals.tsx:10 */
+.h-entry::before { /* apps/mobile/src/components/MetalforgeBackground.tsx:101, apps/mobile/src/components/MetalforgeBackground.tsx:111 */
+  content: ''; position: absolute; inset: -10%; filter: brightness(0.6) blur(30px);
+  background:
+    radial-gradient(40% 35% at 15% 12%, var(--metalforge-1), transparent 70%),
+    radial-gradient(40% 35% at 50% 10%, var(--metalforge-2), transparent 70%),
+    radial-gradient(40% 35% at 85% 12%, var(--metalforge-3), transparent 70%),
+    radial-gradient(40% 35% at 15% 50%, var(--metalforge-4), transparent 70%),
+    radial-gradient(40% 35% at 50% 50%, var(--metalforge-5), transparent 70%),
+    radial-gradient(40% 35% at 85% 50%, var(--metalforge-6), transparent 70%),
+    radial-gradient(40% 35% at 15% 88%, var(--metalforge-7), transparent 70%),
+    radial-gradient(40% 35% at 50% 90%, var(--metalforge-8), transparent 70%),
+    radial-gradient(40% 35% at 85% 88%, var(--metalforge-9), transparent 70%),
+    var(--entry-background);
+}
+.h-entry::after { content: ''; position: absolute; inset: 0; background: var(--entry-veil); } /* apps/mobile/src/screens/entry/EntryVisuals.tsx:120 */
+.h-entry > * { position: relative; z-index: 1; }
+
+.h-entry-title { font-family: var(--font-entry); font-weight: 800; font-size: var(--text-heading); letter-spacing: var(--tracking-entry-title); color: var(--text-primary); margin: 0; } /* apps/mobile/src/screens/LoginScreen.tsx:461 */
+.h-entry-word { font-family: var(--font-entry); font-weight: 800; font-size: var(--text-metric); letter-spacing: var(--tracking-entry-word); color: var(--text-primary); margin: 6px 0 0; } /* apps/mobile/src/screens/MyTeamsScreen.tsx:265 */
+.h-entry-tagline { font-size: var(--text-body); color: rgba(255,255,255,0.68); margin-top: 10px; } /* apps/mobile/src/screens/MyTeamsScreen.tsx:266 */
+.h-entry-brand { color: var(--entry-brand); font-size: var(--text-title); font-weight: 800; letter-spacing: .2px; } /* apps/mobile/src/screens/LoginScreen.tsx:459 */
+.h-entry-sub { color: var(--entry-subtitle); font-size: var(--text-body); line-height: 25px; margin-top: 12px; } /* apps/mobile/src/screens/LoginScreen.tsx:462 */
+
+/* Welcome herd: five emoji avatars settling into a V */
+.h-herd { position: relative; width: 280px; height: 120px; } /* apps/mobile/src/screens/entry/EntryVisuals.tsx:121 */
+.h-herd > span { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 25px; border: 3px solid var(--entry-herd-ring); box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: var(--shadow-herd); transform: translate(var(--x), var(--y)); } /* apps/mobile/src/screens/entry/EntryVisuals.tsx:123 */
+
+/* EntryAvatar: rounded square (30%) or circle, emoji at 56% */
+.h-entry-avatar { width: var(--size, 50px); height: var(--size, 50px); border-radius: calc(var(--size, 50px) * 0.3); display: flex; align-items: center; justify-content: center; font-size: calc(var(--size, 50px) * 0.56); background: var(--entry-avatar-fallback); flex: none; } /* apps/mobile/src/screens/entry/EntryVisuals.tsx:88 */
+.h-entry-avatar.is-circle { border-radius: 50%; }
+
+/* Team card on the entry screen */
+.h-entry-team-card { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 20px; background: var(--fill-08); color: var(--text-primary); } /* apps/mobile/src/screens/MyTeamsScreen.tsx:272 */
+.h-entry-team-card:active { background: var(--entry-card-pressed); } /* apps/mobile/src/screens/MyTeamsScreen.tsx:273 */
+.h-entry-team-card__name { flex: 1; font-size: var(--text-body); font-weight: 700; } /* apps/mobile/src/screens/MyTeamsScreen.tsx:274 */
+.h-entry-team-card .i { color: rgba(255,255,255,0.5); font-size: 16px; }
+.h-clear-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 0; background: var(--clear-fill); color: var(--clear-text); font: 600 var(--text-caption) var(--font-system); } /* apps/mobile/src/screens/MyTeamsScreen.tsx:270 */
+
+/* Invite code entry: six cells split 3 + 3, active cell ringed in the accent */
+.h-code-cells { display: flex; justify-content: center; gap: 6px; } /* apps/mobile/src/screens/entry/EntryCodeInput.tsx:98 */
+.h-code-cells > span { flex: 1; max-width: 44px; height: 52px; border-radius: 12px; background: var(--fill-09); border: 1px solid var(--hairline-field); display: flex; align-items: center; justify-content: center; color: var(--text-primary); font-size: var(--text-body); font-weight: 800; font-style: italic; box-sizing: border-box; } /* apps/mobile/src/screens/entry/EntryCodeInput.tsx:99 */
+.h-code-cells > span:nth-child(4) { margin-left: 12px; } /* apps/mobile/src/screens/entry/EntryCodeInput.tsx:104 */
+.h-code-cells > span.is-active { border: 2px solid var(--entry-accent); } /* apps/mobile/src/screens/entry/EntryCodeInput.tsx:105 */
+.h-entry-divider { text-align: center; color: rgba(255,255,255,0.55); font-size: var(--text-caption); margin: 12px 0; } /* apps/mobile/src/screens/entry/EntryCodeInput.tsx:108 */
+
+/* Buttons */
+.h-entry-primary { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 6px 18px; border-radius: 28px; border: 0; background: var(--entry-accent); color: var(--text-primary); font: 700 var(--text-body) var(--font-system); } /* apps/mobile/src/screens/entry/EntryVisuals.tsx:131 */
+.h-entry-primary:disabled { opacity: .45; } /* apps/mobile/src/screens/entry/EntryVisuals.tsx:133 */
+.h-glass-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 52px; padding: 0 14px; border-radius: 26px; border: 0; color: var(--text-primary); font: 700 var(--text-caption) var(--font-system); background: var(--fill-10); box-shadow: inset 0 0.5px 0 rgba(255,255,255,0.35); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); } /* approximation of SwiftUI buttonStyle glass apps/mobile/src/components/NativeGlassButton.ios.tsx:70; RN fallback fill apps/mobile/src/components/NativeGlassButton.tsx:153, capsule apps/mobile/src/components/NativeGlassButton.tsx:157 */
+.h-glass-button.is-fill { width: 100%; min-height: 56px; border-radius: 28px; font-size: 17px; } /* apps/mobile/src/screens/entry/EntryCodeInput.tsx:87 */
+.h-glass-button.is-circle { width: 52px; height: 52px; padding: 0; font-size: var(--text-heading); } /* apps/mobile/src/components/NativeGlassButton.tsx:155 */
+.h-entry-field { display: flex; align-items: center; min-height: 54px; padding: 0 15px; border-radius: 16px; border: 0.5px solid var(--hairline-field); background: var(--fill-09); color: var(--text-primary); font: 400 var(--text-body) var(--font-system); } /* apps/mobile/src/screens/LoginScreen.tsx:468 */
+.h-entry-legal { color: rgba(255,255,255,0.55); font-size: var(--text-caption); line-height: var(--lh-caption); text-align: center; } /* apps/mobile/src/screens/LoginScreen.tsx:465 */
