@@ -178,6 +178,28 @@ class LocalReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'does not match'):
             LOCAL.reusable_launch(self.output, SOURCE, RUNTIME, config, app)
 
+    def test_submission_needs_this_release_passing_startup_and_remote_build_numbers(self):
+        _, _, receipt = self.gate_fixture()
+        LOCAL.confirm_submission(self.output, SOURCE, VERIFICATION)
+        for key, value in [('sourceSha', 'b' * 40), ('appVersion', '0.1.15'), ('channel', 'preview')]:
+            with self.subTest(key=key):
+                LOCAL.write_json(self.output / 'startup/launch-receipt.json', {**receipt, key: value})
+                with self.assertRaisesRegex(ValueError, 'does not belong'):
+                    LOCAL.confirm_submission(self.output, SOURCE, VERIFICATION)
+        LOCAL.write_json(self.output / 'startup/launch-receipt.json', receipt)
+        (self.output / 'startup/cold-start-1.png').write_bytes(b'changed screenshot')
+        with self.assertRaisesRegex(ValueError, 'screenshot'):
+            LOCAL.confirm_submission(self.output, SOURCE, VERIFICATION)
+
+    def test_submission_rejects_local_build_numbers(self):
+        self.gate_fixture()
+        eas = LOCAL.read_json(LOCAL.MOBILE / 'eas.json')
+        eas['build']['production']['autoIncrement'] = False
+        with patch.object(LOCAL, 'read_json', side_effect=lambda path: eas if path.name == 'eas.json'
+                          else LOCAL.json.loads(path.read_text())):
+            with self.assertRaisesRegex(ValueError, 'auto-incremented'):
+                LOCAL.confirm_submission(self.output, SOURCE, VERIFICATION)
+
     def test_source_guard_rejects_dirty_or_wrong_checkout(self):
         for output in ([SOURCE, ' M app.json'], ['b' * 40]):
             with self.subTest(output=output), patch.object(LOCAL, 'run', side_effect=output):
@@ -208,35 +230,50 @@ class LocalReleaseTests(unittest.TestCase):
         submit.assert_not_called()
         self.assertEqual(LOCAL.read_json(self.output / 'local-build.json'), receipt)
 
-    def test_submit_requires_a_fresh_build_and_startup_confirmation(self):
+    def submit_patches(self, receipt, verification, config):
+        return [patch.object(LOCAL, 'require_source'), patch.object(LOCAL.sys, 'platform', 'darwin'),
+                patch.object(LOCAL.UPLOAD, 'read_source', return_value=config),
+                patch.object(LOCAL.RELEASE, 'require_master_ci', return_value={'sourceSha': SOURCE}),
+                patch.object(LOCAL, 'build_ipa', return_value=(receipt, verification)),
+                patch.object(LOCAL, 'run'), patch.object(LOCAL.UPLOAD, 'submit_ipa', return_value={'easStatus': 'uploaded'})]
+
+    def test_submit_uploads_a_fresh_build_without_a_prompt_once_startup_passes(self):
         arguments = ['--source-sha', SOURCE, '--release-dir', str(self.output), '--submit', '--backend-verified']
         receipt = {'sourceSha': SOURCE, 'easUpload': 'not_attempted'}
         config = {'version': '0.1.16'}
         verification = {**VERIFICATION, 'ipaSha256': 'b' * 64, 'ipa': str(self.output / 'Hither.ipa')}
-        with patch.object(LOCAL, 'require_source') as clean, patch.object(LOCAL.sys, 'platform', 'darwin'), \
-                patch.object(LOCAL.sys.stdin, 'isatty', return_value=True), \
-                patch.object(LOCAL.UPLOAD, 'read_source', return_value=config), \
-                patch.object(LOCAL.RELEASE, 'require_master_ci', return_value={'sourceSha': SOURCE}), \
-                patch.object(LOCAL, 'build_ipa', return_value=(receipt, verification)) as build, \
-                patch.object(LOCAL, 'run') as run, patch.object(LOCAL.UPLOAD, 'submit_ipa', return_value={
-                    'easStatus': 'uploaded',
-                }) as submit:
-            def approve(_prompt):
+        patches = self.submit_patches(receipt, verification, config)
+        with patches[0] as clean, patches[1], patches[2], patches[3], patches[4] as build, patches[5] as run, \
+                patches[6] as submit, patch('builtins.input') as prompt:
+            def confirm(output, source, checked):
                 self.assertIn('env:exec', run.call_args.args[0])
                 self.assertEqual(LOCAL.read_json(self.output / 'local-build.json')['visualReview'], 'pending')
+                self.assertEqual((output, source, checked), (self.output.resolve(), SOURCE, verification))
                 submit.assert_not_called()
-                return 'submit'
 
-            with patch('builtins.input', side_effect=approve):
+            with patch.object(LOCAL, 'confirm_submission', side_effect=confirm):
                 self.assertEqual(LOCAL.main(arguments), 0)
+            prompt.assert_not_called()
             self.assertTrue(build.call_args.kwargs['fresh'])
             self.assertEqual(clean.call_count, 3)
             submit.assert_called_once_with(LOCAL.REPO, self.output.resolve(), verification, config)
-            self.assertEqual(LOCAL.read_json(self.output / 'local-build.json')['easUpload'], 'uploaded')
+            saved = LOCAL.read_json(self.output / 'local-build.json')
+            self.assertEqual((saved['visualReview'], saved['easUpload']), ('automated', 'uploaded'))
             with self.assertRaisesRegex(ValueError, 'requires a new empty release directory'):
                 LOCAL.main(arguments)
             build.assert_called_once()
             submit.assert_called_once()
+
+    def test_failed_startup_evidence_stops_submission(self):
+        arguments = ['--source-sha', SOURCE, '--release-dir', str(self.output), '--submit', '--backend-verified']
+        receipt = {'sourceSha': SOURCE, 'easUpload': 'not_attempted'}
+        patches = self.submit_patches(receipt, VERIFICATION, {})
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6] as submit, \
+                patch.object(LOCAL, 'confirm_submission', side_effect=ValueError('screenshot changed')):
+            with self.assertRaisesRegex(ValueError, 'screenshot changed'):
+                LOCAL.main(arguments)
+        submit.assert_not_called()
+        self.assertEqual(LOCAL.read_json(self.output / 'local-build.json')['easUpload'], 'not_attempted')
 
     def test_fresh_build_rejects_a_retained_ipa_even_with_a_matching_digest(self):
         ipa = self.output / 'Hither.ipa'
