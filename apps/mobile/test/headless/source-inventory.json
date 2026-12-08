@@ -1800,6 +1800,24 @@
     "hash": "ecad37f8df42b42257cf7081bc736afe0175094a2b8844d0461e31280f150bb2"
   },
   {
+    "file": "src/components/AppText.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "2d7d6da9d754deedf201e1587ba10fc3c7409236545fb40e63033d17230a30b3"
+  },
+  {
+    "file": "src/components/AppText.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "98eba4f8a5585a35816832cc8b6e40763fbd4b77e75ff55e6b2bc062922c0881"
+  },
+  {
+    "file": "src/components/AppText.tsx",
+    "kind": "callback",
+    "name": "onTextLayout",
+    "hash": "66248bcfb24b64c00d612557ac9d7585085528fc0f860fd0165ef8c4061ec0dc"
+  },
+  {
     "file": "src/components/AuthField.ios.tsx",
     "kind": "export",
     "name": "AuthField",
@@ -3748,6 +3766,12 @@
     "kind": "export",
     "name": "settleTarget",
     "hash": "c92fc1fa779b7aa146ee3f8005f321f4617f0a93f9136101e6ba57b64a8ea47b"
+  },
+  {
+    "file": "src/components/textClipGuard.ts",
+    "kind": "export",
+    "name": "detectTextClip",
+    "hash": "39a01163139c9f5e9a1d5155012505ef67dd65110c351bf502ab53f0882e279c"
   },
   {
     "file": "src/components/useMemberMarkerMotion.ts",
