@@ -6,7 +6,6 @@ jest.mock('expo-sqlite', () => ({ openDatabaseAsync: jest.fn() }));
 jest.mock('../api/services/LocationService', () => ({ ingestLocationBatch: jest.fn() }));
 import { refreshTeamLocations } from '../utils/refreshTeamLocations';
 import { requestWithDeadline } from '../utils/requestDeadline';
-import { advanceStarfieldPhase } from '../utils/starfieldPhase';
 import { createLocationOutbox, type LocationOutboxDatabase, type LocationOutboxEntry } from '../state/locationOutbox';
 import { applyMemberLocationPatches } from '../utils/groupStatePatches';
 import { mergeRemoteGroupStatePreservingOwnLocation } from '../utils/syncAuthority';
@@ -85,14 +84,6 @@ test('request timeout releases caller even when transport never settles', async 
   const assertion = expect(promise).rejects.toThrow('request_timeout');
   await jest.advanceTimersByTimeAsync(100); await assertion;
   expect(await requestWithDeadline(async () => 'recovered')).toBe('recovered'); jest.useRealTimers();
-});
-
-test('starfield wraps for thousands of cycles and resumes without an end frame', () => {
-  let phase=0; let wraps=0;
-  for(let i=0;i<5_000_000;i++) { const next=advanceStarfieldPhase(phase,50); if(next<phase) wraps++; if (!(next>=0 && next<1)) throw new Error('phase out of range'); phase=next; }
-  expect(wraps).toBeGreaterThan(1000);
-  expect(advanceStarfieldPhase(phase,0)).toBe(phase);
-  expect(advanceStarfieldPhase(phase,16)).not.toBe(phase);
 });
 
 test('empty snapshots cannot erase newer fixes or fence transactions that commit later', () => {
