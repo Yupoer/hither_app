@@ -204,8 +204,8 @@ const Header = React.memo(function Header({ stop, phase,
       <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerMain, compactGoing && styles.headerMainGoing,
         !stacked && !going && hasTime && { maxWidth: titleMaxWidth }, stacked && styles.headerMainStacked]}>
         {!largeText && marqueeEnabled ? (
-          <OverflowMarquee text={label} style={[styles.title, compactGoing && styles.titleGoing]} active={visible} pixelsPerSecond={marqueeSpeed} />
-        ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, compactGoing && styles.titleGoing, largeText && styles.titleLarge]}
+          <OverflowMarquee text={label} style={styles.title} active={visible} pixelsPerSecond={marqueeSpeed} />
+        ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
           numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
         <Reanimated.View key={phase} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
           style={[styles.facts, compactGoing && styles.factsGoing]}>
@@ -815,7 +815,6 @@ const styles = StyleSheet.create({
   headerMainGoing: { gap: 0 },
   headerMainStacked: { flex: 0 },
   title: { color: '#fff', fontSize: APP_TEXT_SIZE.title, lineHeight: APP_TEXT_LINE_HEIGHT.title, fontWeight: '800' },
-  titleGoing: { lineHeight: 22 },
   titleLarge: { fontSize: APP_TEXT_SIZE.heading, lineHeight: 37 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 14, rowGap: 4 },
   factsGoing: { marginTop: -6 },
@@ -840,7 +839,7 @@ const styles = StyleSheet.create({
   timeUnit: { color: '#ffffffd0', fontSize: APP_TEXT_SIZE.body, fontWeight: '700' },
   remainingTime: { fontSize: APP_TEXT_SIZE.metric * REMAINING_TIME_SCALE, lineHeight: APP_TEXT_LINE_HEIGHT.metric * REMAINING_TIME_SCALE },
   remainingTimeLarge: { lineHeight: 72 * REMAINING_TIME_SCALE },
-  goingTime: { fontSize: 70, lineHeight: 56 },
+  goingTime: { fontSize: 70, lineHeight: 91, marginVertical: -17.5 },
   remainingUnit: { fontSize: APP_TEXT_SIZE.body * REMAINING_TIME_SCALE },
   remainingUnitLarge: { fontSize: APP_TEXT_SIZE.title * REMAINING_TIME_SCALE },
   hot: { color: D6_COUNTDOWN_COLOR },

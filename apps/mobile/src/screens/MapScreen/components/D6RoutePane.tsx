@@ -600,8 +600,8 @@ export const D6RoutePane = memo(function D6RoutePane({
       <View ref={commitActions} style={styles.strip}
         onLayout={({ nativeEvent: { layout } }) => panel?.reportContent?.({ leading: layout.height + STRIP_GAP })}>
         <View style={styles.month} accessibilityElementsHidden>
-          <Text style={styles.monthText}>{days[0].date.getMonth() + 1}</Text>
-          <Text style={styles.monthText}>{chinese ? '月' : ''}</Text>
+          <Text maxFontSizeMultiplier={1} style={styles.monthText}>{day.date.getMonth() + 1}</Text>
+          <Text maxFontSizeMultiplier={1} style={styles.monthText}>{chinese ? '月' : ''}</Text>
         </View>
         <D6RouteDayStrip days={days} day={day} busy={busy} canAddDay={canEditDates && !selectionMode} chinese={chinese}
           accent={accent} displayFont={displayFont} flashedDay={flashedDay} dragTarget={dragTarget} gesture={stripGesture}

@@ -238,8 +238,8 @@ export const D6RouteDayStrip = memo(function D6RouteDayStrip({
             }}
               style={[styles.day, highlighted && styles.daySelected, drop && styles.dropDay, drop && { borderColor: accent }]}
             >
-              <Text style={[styles.weekday, highlighted && styles.daySelectedText]}>{weekdays[item.date.getDay()]}</Text>
-              <Text style={[
+              <Text maxFontSizeMultiplier={1} style={[styles.weekday, highlighted && styles.daySelectedText]}>{weekdays[item.date.getDay()]}</Text>
+              <Text maxFontSizeMultiplier={1} style={[
                 styles.date, highlighted && styles.daySelectedText,
                 displayFont ? { fontFamily: displayFont, fontWeight: 'normal', fontStyle: 'normal' } : null,
               ]}>{item.date.getDate()}</Text>
