@@ -92,7 +92,7 @@ MapScreen 是目前的主要產品工作區：地圖在底層，拉起的 glass 
 
 ## 5. 目前介面外觀
 
-目前入口畫面實際使用以下視覺語言，來源是 `LoginScreen`、`RoleSelectScreen`、`MyTeamsScreen`、`NativeGlassButton`、`NativeTeamCard` 與 `MetalforgeBackground`：
+目前入口畫面實際使用以下視覺語言，來源是 `LoginScreen`、`RoleSelectScreen`、`MyTeamsScreen`、`NativeGlassButton` 與 `MetalforgeBackground`：
 
 - 深色海軍藍、鏽橙與暖琥珀的 MetalForge 動態顆粒背景。
 - iOS 使用原生 glass／SwiftUI 控制項；其他平台保留相同結構的 RN fallback。
