@@ -89,7 +89,7 @@ jobs:
           python3 -B scripts/test_ios_release_local.py
           python3 -B scripts/test_ios_release_upload.py
           node scripts/test-ci-meta.mjs
-          node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-changed-coverage.shards.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-release-ci.test.mjs
+          node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-release-ci.test.mjs
           node scripts/check-skill-refs.mjs
           node scripts/check-native-location-accuracy.mjs
           bash -n scripts/install-git-hooks.sh scripts/ota-auto-ship.sh scripts/task-end-ship.sh scripts/install-mobile-dependencies.sh
@@ -267,6 +267,7 @@ jobs:
       - name: Node tests and changed functions ≥85%
         run: |
           node test/headless/scenario-coverage.test.cjs
+          node --test scripts/check-changed-coverage.shards.test.mjs
           node scripts/check-changed-coverage.mjs --full-node-tests --merge-shards "$(ls -d test-artifacts/shards/*/ | paste -sd, -)"
           node test/headless/scenario-coverage.cjs test-artifacts/node-jest.raw.json test-artifacts/headless-scenarios.md > test-artifacts/headless-scenarios.raw.json
           node scripts/check-ci-evidence.mjs
