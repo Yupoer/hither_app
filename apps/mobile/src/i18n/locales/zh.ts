@@ -74,6 +74,7 @@ export const zh = {
   'entry.guestName': '旅伴',
   'entry.saveTeams': '保存你的隊伍',
   'entry.saveTeamsDescription': '換手機也找得回隊伍和金幣。',
+  'entry.continueApple': '使用 Apple 繼續',
   'entry.continueGoogle': '使用 Google 繼續',
   'entry.continueEmail': '使用 Email 繼續',
   'entry.legalPrefix': '繼續即表示你同意',

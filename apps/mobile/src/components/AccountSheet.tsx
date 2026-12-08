@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import OverlaySheet from './OverlaySheet';
-import { AppleContinueButton, AuthProviderButton } from './AuthProviderButtons';
+import { AuthProviderButton, AuthProviderStack } from './AuthProviderButtons';
 import { useSession } from '../state/SessionContext';
 import { glass, accentMix } from '../glass';
 import { useTranslation, type TranslationKey } from '../i18n';
@@ -221,13 +221,16 @@ export function AccountSheetContent({
       <View style={homeAccountStyles.body}>
         <Text style={homeAccountStyles.title}>{homeLabel('保存你的隊伍', 'Keep your teams')}</Text>
         <Text style={homeAccountStyles.subtitle}>{homeLabel('換手機也找得回隊伍和金幣。', 'Keep your teams and coins when you change phones.')}</Text>
-        {appleAvailable ? (
-          <AppleContinueButton testID="account-link-apple" disabled={upgradeBusy} onPress={() => { void handleLink('apple'); }} />
-        ) : null}
-        <AuthProviderButton provider="google" testID="account-link-google" disabled={upgradeBusy}
-          label={t('entry.continueGoogle')} onPress={() => { void handleLink('google'); }} />
-        <AuthProviderButton provider="email" testID="account-open-email" disabled={upgradeBusy} expanded={homeEmailOpen}
-          label={t('entry.continueEmail')} onPress={() => setHomeEmailOpen(previous => !previous)} />
+        <AuthProviderStack style={homeAccountStyles.providers}>
+          {appleAvailable ? (
+            <AuthProviderButton provider="apple" testID="account-link-apple" disabled={upgradeBusy}
+              label={t('entry.continueApple')} onPress={() => { void handleLink('apple'); }} />
+          ) : null}
+          <AuthProviderButton provider="google" testID="account-link-google" disabled={upgradeBusy}
+            label={t('entry.continueGoogle')} onPress={() => { void handleLink('google'); }} />
+          <AuthProviderButton provider="email" testID="account-open-email" disabled={upgradeBusy} expanded={homeEmailOpen}
+            label={t('entry.continueEmail')} onPress={() => setHomeEmailOpen(previous => !previous)} />
+        </AuthProviderStack>
         {homeEmailOpen ? (
           <MotionView enter="rise" exit="fade" style={homeAccountStyles.emailForm}>
             <TextInput style={[styles.accountInput, homeAccountStyles.input]} testID="account-email"
@@ -755,6 +758,7 @@ const styles = StyleSheet.create({
 
 const homeAccountStyles = StyleSheet.create({
   body: { gap: 14, paddingTop: 4 },
+  providers: { gap: 14 },
   title: { color: '#fff', fontSize: APP_TEXT_SIZE.title, fontWeight: '800', paddingHorizontal: 4 },
   subtitle: { color: 'rgba(255,255,255,0.68)', fontSize: APP_TEXT_SIZE.body, paddingHorizontal: 4, marginBottom: 10 },
   button: { minHeight: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, paddingVertical: 8, backgroundColor: 'rgba(255,255,255,0.12)' },
