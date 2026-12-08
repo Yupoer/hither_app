@@ -71,6 +71,7 @@ export const en: Record<keyof ZhDict, string> = {
   'entry.guestName': 'Traveler',
   'entry.saveTeams': 'Save your teams',
   'entry.saveTeamsDescription': 'Keep your teams and coins when you switch phones.',
+  'entry.continueApple': 'Continue with Apple',
   'entry.continueGoogle': 'Continue with Google',
   'entry.continueEmail': 'Continue with Email',
   'entry.legalPrefix': 'By continuing, you agree to the',
