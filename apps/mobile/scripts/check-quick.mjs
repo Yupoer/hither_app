@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkPrMeta } from '../../../scripts/pr-meta.mjs';
 
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 
@@ -44,7 +45,9 @@ try {
   console.log(`Quick check base ${baseSha}. ${fullLint ? 'Full lint' : `${lintFiles.length} changed lint file(s)`}.`);
   const lintStatus = lintInputs.length ? run('eslint/bin/eslint.js', ['--ext', '.js,.jsx,.ts,.tsx', '--', ...lintInputs]) : 0;
   const typeStatus = run('typescript/bin/tsc', ['--noEmit']);
-  process.exitCode = lintStatus || typeStatus;
+  const prMeta = checkPrMeta(appRoot);
+  (prMeta.ok ? console.log : console.error)(prMeta.message);
+  process.exitCode = lintStatus || typeStatus || (prMeta.ok ? 0 : 1);
 } catch (error) {
   console.error(`Quick check failed: ${error.message}`);
   process.exitCode = 1;

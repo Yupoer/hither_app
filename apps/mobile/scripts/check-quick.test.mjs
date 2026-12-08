@@ -15,7 +15,7 @@ function fixture(t) {
     fs.writeFileSync(target, text);
   };
   const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
-  write('.gitignore', 'node_modules/\napps/mobile/scripts/check-quick.mjs\n');
+  write('.gitignore', 'node_modules/\napps/mobile/scripts/check-quick.mjs\nscripts/\nfake-bin/\n');
   write('apps/mobile/src/committed.ts');
   write('apps/mobile/src/staged.ts');
   write('apps/mobile/src/working.ts');
@@ -29,12 +29,22 @@ function fixture(t) {
   git(['update-ref', 'refs/remotes/origin/master', 'HEAD']);
   fs.mkdirSync(path.join(app, 'scripts'), { recursive: true });
   fs.copyFileSync(new URL('./check-quick.mjs', import.meta.url), path.join(app, 'scripts/check-quick.mjs'));
+  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+  fs.copyFileSync(new URL('../../../scripts/pr-meta.mjs', import.meta.url), path.join(root, 'scripts/pr-meta.mjs'));
+  const bin = path.join(root, 'fake-bin');
+  write('fake-bin/gh', `#!${process.execPath}
+const pr = process.env.FAKE_GH_PR;
+if (process.env.FAKE_GH_ERROR) { console.error(process.env.FAKE_GH_ERROR); process.exit(4); }
+if (!pr) { console.error('no pull requests found for branch "main"'); process.exit(1); }
+console.log(pr);
+`);
+  fs.chmodSync(path.join(bin, 'gh'), 0o755);
   for (const [cli, name] of [['eslint/bin/eslint.js', 'lint'], ['typescript/bin/tsc', 'typecheck']]) {
     write(`apps/mobile/node_modules/${cli}`, `console.log(${JSON.stringify(name)} + ' ' + JSON.stringify(process.argv.slice(2))); process.exit(Number(process.env.${name.toUpperCase()}_STATUS ?? 0));`);
   }
   const run = (args = [], env = {}) => {
     const result = spawnSync(process.execPath, ['scripts/check-quick.mjs', ...args], {
-      cwd: app, encoding: 'utf8', env: { ...process.env, ...env },
+      cwd: app, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, ...env },
     });
     result.calls = result.stdout.split(/\r?\n/).flatMap(line => {
       const match = /^(lint|typecheck) (.+)$/.exec(line);
@@ -103,4 +113,29 @@ test('both checks run and a failed check fails the command', t => {
   assert.equal(result.status, 7);
   assert.deepEqual(result.calls.map(call => call.name), ['lint', 'typecheck']);
   assert.equal(f.run([], { TYPECHECK_STATUS: '8' }).status, 8);
+});
+
+test('an open PR without the CI meta marker fails locally with the fix command', t => {
+  const f = fixture(t);
+  const pr = body => JSON.stringify({ number: 458, state: 'OPEN', body });
+  const missing = f.run([], { FAKE_GH_PR: pr('## Why\n') });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /PR #458 has no <!-- hither-test-meta parent: <issue-number>\|pure-chore --> line/);
+  assert.match(missing.stderr, /npm run pr:meta -- fix/);
+  assert.deepEqual(missing.calls.map(call => call.name), ['typecheck']);
+  const marked = f.run([], { FAKE_GH_PR: pr('## Why\n\n<!-- hither-test-meta parent: pure-chore -->\n') });
+  assert.equal(marked.status, 0, marked.stderr);
+  assert.match(marked.stdout, /PR #458 has parent pure-chore/);
+});
+
+test('a branch without a PR, a closed PR or an unusable gh does not fail the quick check', t => {
+  const f = fixture(t);
+  const none = f.run();
+  assert.equal(none.status, 0, none.stderr);
+  assert.match(none.stdout, /no open PR for this branch yet/);
+  const merged = f.run([], { FAKE_GH_PR: JSON.stringify({ number: 457, state: 'MERGED', body: '' }) });
+  assert.equal(merged.status, 0, merged.stderr);
+  const offline = f.run([], { FAKE_GH_ERROR: 'To get started with GitHub CLI, please run:  gh auth login' });
+  assert.equal(offline.status, 0, offline.stderr);
+  assert.match(offline.stdout, /PR meta: skipped/);
 });
