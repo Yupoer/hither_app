@@ -10,6 +10,7 @@
 module.exports = {
   testEnvironment: 'node',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.node.js'],
+  testSequencer: '<rootDir>/test/shardSequencer.cjs',
   roots: ['<rootDir>/src'],
   // Keep legacy screen tests out of the node-only runner; the recovery race
   // harness is explicitly included because it exercises a real hook lifecycle.
