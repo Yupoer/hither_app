@@ -11,6 +11,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { observeShadowPlan } from '../../../scripts/ci-shadow-plan.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,13 +25,19 @@ const flags = new Set(['--full-node-tests', '--plan-only']);
 for (let i = 2; i < process.argv.length; i += 1) {
   const arg = process.argv[i];
   if (flags.has(arg)) continue;
-  if (!['--artifact-dir', '--jest-max-workers', '--jest-cache-directory'].includes(arg) || !process.argv[i + 1]) {
+  if (!['--artifact-dir', '--jest-max-workers', '--jest-cache-directory', '--shard', '--merge-shards'].includes(arg) ||
+      !process.argv[i + 1]) {
     throw new Error(`Unknown or missing option: ${arg}`);
   }
   options.set(arg, process.argv[++i]);
 }
 const workers = options.get('--jest-max-workers');
 if (workers !== undefined && !/^[1-9]\d*$/.test(workers)) throw new Error('--jest-max-workers must be a positive integer');
+const shard = options.has('--shard') ? /^([1-9]\d*)\/([1-9]\d*)$/.exec(options.get('--shard')) : null;
+if (options.has('--shard') && (!shard || Number(shard[1]) > Number(shard[2]))) throw new Error('--shard must be <index>/<count>');
+const mergeShardDirs = options.get('--merge-shards')?.split(',');
+if ((shard || mergeShardDirs) && !fullNodeTests) throw new Error('--shard and --merge-shards require --full-node-tests');
+if (shard && mergeShardDirs) throw new Error('--shard and --merge-shards are exclusive');
 const artifactDir = path.resolve(appRoot, options.get('--artifact-dir') || 'test-artifacts');
 const rawResultPath = path.join(artifactDir, 'node-jest.raw.json');
 const receiptPath = path.join(artifactDir, 'node-receipt.json');
@@ -172,6 +179,79 @@ function readSuites() {
   return { success: raw.success, suites, suiteCaseDigest: createHash('sha256').update(JSON.stringify(cases.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))))).digest('hex') };
 }
 
+const jestBin = path.join(appRoot, 'node_modules/jest/bin/jest.js');
+
+function runJest(args) {
+  return spawnSync(process.execPath, [jestBin, ...args], {
+    cwd: appRoot,
+    encoding: 'utf8',
+    // Stream diagnostics so spawnSync cannot exhaust its output buffer before coverage is written.
+    stdio: 'inherit',
+    env: process.env,
+  });
+}
+
+function runShard(changed, identity) {
+  const [, index, count] = shard;
+  const r = runJest(['--silent', `--shard=${index}/${count}`, '--json', `--outputFile=${path.relative(appRoot, rawResultPath)}`,
+    ...(changed.length ? ['--coverage', '--coverageDirectory', coverageDir, '--coverageReporters=json',
+      ...changed.flatMap((f) => ['--collectCoverageFrom', f])] : [])]);
+  fs.writeFileSync(path.join(artifactDir, 'shard.json'), JSON.stringify({ index: Number(index), count: Number(count),
+    treeSha: identity.treeSha, eligibleAppPaths: changed }, null, 2) + '\n');
+  // Shard results cross jobs as artifacts, so only the fields the merge reads leave the runner.
+  if (fs.existsSync(rawResultPath)) {
+    const raw = JSON.parse(fs.readFileSync(rawResultPath, 'utf8'));
+    fs.writeFileSync(rawResultPath, JSON.stringify({ success: raw.success, startTime: raw.startTime,
+      testResults: raw.testResults.map((result) => ({ name: result.name, status: result.status,
+        ...(result.testExecError ? { testExecError: true } : {}),
+        assertionResults: result.assertionResults.map(({ status, fullName }) => ({ status, fullName })) })) }));
+  }
+  if (r.error || r.signal || r.status !== 0) {
+    console.error(`[coverage:changed] shard ${index}/${count} failed:`, r.error?.message || r.signal || r.status);
+    return Number.isInteger(r.status) && r.status > 0 ? r.status : 1;
+  }
+  return 0;
+}
+
+function mergeShards(changed, identity) {
+  try {
+    const shards = mergeShardDirs.map((directory) => {
+      const root = path.resolve(appRoot, directory);
+      return { root, meta: JSON.parse(fs.readFileSync(path.join(root, 'shard.json'), 'utf8')),
+        results: JSON.parse(fs.readFileSync(path.join(root, 'node-jest.raw.json'), 'utf8')) };
+    });
+    const count = shards.length;
+    const indexes = shards.map((s) => s.meta.index).sort((a, b) => a - b);
+    if (shards.some((s) => s.meta.count !== count) || indexes.some((value, i) => value !== i + 1)) {
+      throw new Error(`shards must be exactly 1..${count} of one split`);
+    }
+    if (shards.some((s) => s.meta.treeSha !== identity.treeSha)) throw new Error('shard ran a different tree');
+    if (shards.some((s) => JSON.stringify(s.meta.eligibleAppPaths) !== JSON.stringify(changed))) {
+      throw new Error('shard collected coverage for different sources');
+    }
+    const testResults = shards.flatMap((s) => s.results.testResults);
+    const listed = spawnSync(process.execPath, [jestBin, '--listTests', '--json'], { cwd: appRoot, encoding: 'utf8', env: process.env });
+    if (listed.status !== 0) throw new Error('jest --listTests failed');
+    const expected = JSON.stringify([...JSON.parse(listed.stdout)].sort());
+    if (JSON.stringify(testResults.map((result) => result.name).sort()) !== expected) {
+      throw new Error('shards did not run exactly the listed suites');
+    }
+    fs.writeFileSync(rawResultPath, JSON.stringify({ success: shards.every((s) => s.results.success === true),
+      startTime: Math.min(...shards.map((s) => s.results.startTime)), testResults }));
+    if (changed.length) {
+      const load = createRequire(path.join(appRoot, 'package.json'));
+      const [libCoverage, libReport, reports] = ['istanbul-lib-coverage', 'istanbul-lib-report', 'istanbul-reports'].map((name) => load(name));
+      const coverageMap = libCoverage.createCoverageMap({});
+      for (const s of shards) coverageMap.merge(JSON.parse(fs.readFileSync(path.join(s.root, 'coverage/coverage-final.json'), 'utf8')));
+      const context = libReport.createContext({ dir: coverageDir, coverageMap });
+      for (const reporter of ['json-summary', 'text-summary']) reports.create(reporter).execute(context);
+    }
+    return { status: 0 };
+  } catch (error) {
+    return { status: 1, error };
+  }
+}
+
 function main() {
   const base = resolveBase();
   const changed = listChangedFiles(base)
@@ -195,6 +275,7 @@ function main() {
       mode: changed.length ? 'full-coverage' : 'full-plain', coverage: { eligibleAppPaths: changed, threshold } }, null, 2) + '\n');
     return 0;
   }
+  if (shard) return runShard(changed, identity);
   if (fullNodeTests) {
     const shadowPlan = observeShadowPlan({ identity, eligibleAppPaths: changed, git });
     fs.writeFileSync(shadowPlanPath, JSON.stringify(shadowPlan, null, 2) + '\n');
@@ -231,13 +312,7 @@ function main() {
   if (options.has('--jest-cache-directory')) args.push('--cacheDirectory', path.resolve(appRoot, options.get('--jest-cache-directory')));
   if (fullNodeTests) args.push('--json', `--outputFile=${path.relative(appRoot, rawResultPath)}`);
 
-  const r = spawnSync(process.execPath, [path.join(appRoot, 'node_modules/jest/bin/jest.js'), ...args.slice(1)], {
-    cwd: appRoot,
-    encoding: 'utf8',
-    // Stream diagnostics so spawnSync cannot exhaust its output buffer before coverage is written.
-    stdio: 'inherit',
-    env: process.env,
-  });
+  const r = mergeShardDirs ? mergeShards(changed, identity) : runJest(args.slice(1));
   if (r.stdout) process.stdout.write(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);
   let suiteError = false;
@@ -253,6 +328,10 @@ function main() {
     } catch {
       suiteError = true;
     }
+  }
+  if (mergeShardDirs && r.status !== 0) {
+    console.error('[coverage:changed] invalid shards:', r.error.message);
+    return finish(1, 'invalid-shards');
   }
   if (r.error || r.signal || r.status !== 0) {
     console.error('[coverage:changed] Jest failed:', r.error?.message || r.signal || r.status);

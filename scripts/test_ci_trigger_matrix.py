@@ -42,7 +42,7 @@ assert "github.event.pull_request.head.repo.full_name == github.repository" in r
 aggregate_needs = re.search(r"(?m)^  ci-required:\n    needs: \[([^\]]+)\]", source).group(1)
 assert "record-validated-tree" not in aggregate_needs, "aggregate must not wait for recording"
 manual_base = "startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master'"
-assert source.count(manual_base) == 2, "manual deliver scope and coverage must compare against master"
+assert source.count(manual_base) == 3, "manual deliver scope, coverage shards and their merge must compare against master"
 assert "    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/master'" in source, (
     "master failure reporting must stay limited to master pushes")
 
