@@ -1587,7 +1587,7 @@
     "file": "src/components/AccountSheet.tsx",
     "kind": "export",
     "name": "AccountSheetContent",
-    "hash": "5f225585ee715a3703f85d7202c166c76a64ead2b22d821b790cd5c0ec05756e"
+    "hash": "450672aec1ec9feb2f9db2901a6e9da40370374c404422ad2a4f141bee16e649"
   },
   {
     "file": "src/components/AccountSheet.tsx",
@@ -1862,26 +1862,26 @@
   {
     "file": "src/components/AuthProviderButtons.tsx",
     "kind": "export",
-    "name": "AppleContinueButton",
-    "hash": "b3e3809664947cc26236efac14f94179c486bc5b79ff6aa0eef26cd6a610a306"
-  },
-  {
-    "file": "src/components/AuthProviderButtons.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "05bd427e6a6ea3dfebf58c3e38107ff721cb7853c8c182b52517af4cfff1aa4a"
+    "name": "AuthProviderStack",
+    "hash": "1a5c76f46b9ab065de02b13dfcce88d916e0bf3c969a1678f8371e5d480b7179"
   },
   {
     "file": "src/components/AuthProviderButtons.tsx",
     "kind": "export",
     "name": "AuthProviderButton",
-    "hash": "a22b3f2c1c34daee4689ee03de26c2d2d937a1ad04239247da734d4245aeb599"
+    "hash": "271d7b4f95a72da5069dea9d4b91adcb239c3b554969a3e19d2495300435da9e"
   },
   {
     "file": "src/components/AuthProviderButtons.tsx",
     "kind": "callback",
     "name": "onPress",
     "hash": "05bd427e6a6ea3dfebf58c3e38107ff721cb7853c8c182b52517af4cfff1aa4a"
+  },
+  {
+    "file": "src/components/AuthProviderButtons.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "b51a9c6bfdc4e492c3c56a6ce46efa1d78c65669d650c2c606f745952049bf6e"
   },
   {
     "file": "src/components/BlockingAuthOverlay.tsx",
@@ -4689,13 +4689,13 @@
     "file": "src/i18n/locales/en.ts",
     "kind": "export",
     "name": "en",
-    "hash": "4dd072ef6df89af28567c68c4b87c9c67c4ba9bfa7dcd492c9625936f86d5b63"
+    "hash": "d35c1ecb507c6b9c0eddcc78c58da4649ea5d3184baba9f75ce78d5049498196"
   },
   {
     "file": "src/i18n/locales/zh.ts",
     "kind": "export",
     "name": "zh",
-    "hash": "f67510acf1a7a4ed7b9f9daec5fd23b3acaf3db54ff198854317bc7035430393"
+    "hash": "8a8fe6bd3f681947e014419c79cdd5789c5501af7466102e5bb0d7d47483bf14"
   },
   {
     "file": "src/native/backgroundLocation.ts",
@@ -6159,7 +6159,7 @@
     "file": "src/screens/LoginScreen.tsx",
     "kind": "export",
     "name": "LoginScreen",
-    "hash": "399f6791045e9896957347510e51f364638b60984b4fa55e417c31da6f8b4948"
+    "hash": "a8351264b81c28389bb4ae9243bb9baf7c0a06e261b989ed51060f5bbae3e929"
   },
   {
     "file": "src/screens/LoginScreen.tsx",

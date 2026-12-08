@@ -26,7 +26,7 @@ import { errorTap, mediumTap, successTap } from '../utils/haptics';
 import { getLegalUrl } from '../config/legal';
 import AuthField from '../components/AuthField';
 import BlockingAuthOverlay from '../components/BlockingAuthOverlay';
-import { AppleContinueButton, AuthProviderButton } from '../components/AuthProviderButtons';
+import { AuthProviderButton, AuthProviderStack } from '../components/AuthProviderButtons';
 import SheetHeaderAction from '../components/SheetHeaderAction';
 import { MAP_SHEET_ACTION_HIT_SIZE, SHEET_CORNER_ACTION_INSET } from '../components/mapSheetChrome';
 import { ENTRY_ACCENT, ENTRY_BACKGROUND, EntryBackdrop, EntryPrimaryButton } from './entry/EntryVisuals';
@@ -301,15 +301,16 @@ export default function LoginScreen({ navigation }: Props) {
             {step.kind === 'options' ? (
               <>
                 <Text style={styles.sub}>{t('entry.saveTeamsDescription')}</Text>
-                <View style={styles.providers}>
+                <AuthProviderStack style={styles.providers}>
                   {appleAvailable ? (
-                    <AppleContinueButton disabled={Boolean(busy)} testID="login-apple" onPress={() => runSocial('apple')} />
+                    <AuthProviderButton provider="apple" disabled={Boolean(busy)} testID="login-apple"
+                      label={t('entry.continueApple')} onPress={() => runSocial('apple')} />
                   ) : null}
                   <AuthProviderButton provider="google" disabled={Boolean(busy)} testID="login-google"
                     label={t('entry.continueGoogle')} onPress={() => runSocial('google')} />
                   <AuthProviderButton provider="email" disabled={Boolean(busy)} testID="login-use-email"
                     label={t('entry.continueEmail')} onPress={() => go('email')} />
-                </View>
+                </AuthProviderStack>
               </>
             ) : null}
 
