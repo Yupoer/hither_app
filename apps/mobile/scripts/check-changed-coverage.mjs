@@ -356,9 +356,11 @@ function main() {
     console.error('[coverage:changed] invalid coverage-summary.json — fail');
     return finish(1, 'invalid-coverage-summary');
   }
-  const pct = summary?.total?.functions?.pct;
+  const reported = summary?.total?.functions;
+  // Istanbul reports pct "Unknown" when the eligible sources hold no functions, as when they were all deleted.
+  const functions = reported?.total === 0 && reported.covered === 0 ? { ...reported, pct: 100 } : reported;
+  const pct = functions?.pct;
   console.log(`[coverage:changed] functions=${pct}% (need ≥${threshold})`);
-  const functions = summary?.total?.functions;
   const validFunctions = value => value && Number.isFinite(value.pct) && value.pct >= 0 && value.pct <= 100 &&
     Number.isSafeInteger(value.total) && value.total >= 0 && Number.isSafeInteger(value.covered) &&
     value.covered >= 0 && value.covered <= value.total;
