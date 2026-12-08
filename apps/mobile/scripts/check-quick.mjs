@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checkPrMeta } from '../../../scripts/pr-meta.mjs';
 
@@ -45,9 +46,17 @@ try {
   console.log(`Quick check base ${baseSha}. ${fullLint ? 'Full lint' : `${lintFiles.length} changed lint file(s)`}.`);
   const lintStatus = lintInputs.length ? run('eslint/bin/eslint.js', ['--ext', '.js,.jsx,.ts,.tsx', '--', ...lintInputs]) : 0;
   const typeStatus = run('typescript/bin/tsc', ['--noEmit']);
+  const { scan, compare } = createRequire(import.meta.url)('../test/headless/source-inventory.cjs');
+  const inventoryFile = path.join(appRoot, 'test/headless/source-inventory.json');
+  const inventory = compare(JSON.parse(fs.readFileSync(inventoryFile, 'utf8')), scan(appRoot));
+  const inventoryChanges = [...inventory.added.map(entry => ['+', entry]), ...inventory.removed.map(entry => ['-', entry])];
+  if (inventoryChanges.length) {
+    console.error('Headless source inventory is stale. Review these operations against their scenarios, then refresh test/headless/source-inventory.json:');
+    for (const [sign, { file, kind, name }] of inventoryChanges) console.error(`  ${sign} ${file} ${kind} ${name}`);
+  }
   const prMeta = checkPrMeta(appRoot);
   (prMeta.ok ? console.log : console.error)(prMeta.message);
-  process.exitCode = lintStatus || typeStatus || (prMeta.ok ? 0 : 1);
+  process.exitCode = lintStatus || typeStatus || (inventoryChanges.length || !prMeta.ok ? 1 : 0);
 } catch (error) {
   console.error(`Quick check failed: ${error.message}`);
   process.exitCode = 1;
