@@ -1854,30 +1854,6 @@
     "hash": "07f83e4ed3e7e66f9ee3e5bb9c8b1b542adff5cac63f05c053bd59a96845bf0d"
   },
   {
-    "file": "src/components/AuthModeSelector.ios.tsx",
-    "kind": "export",
-    "name": "AuthModeSelector",
-    "hash": "be9dffcf0a3473e0d0c0b9180953b3d174fd492a0466dadda0caef147fe0e25a"
-  },
-  {
-    "file": "src/components/AuthModeSelector.ios.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "0703df2c322efaec66dd8110cf40fc33871b832956fe3f22c7add665857c49a7"
-  },
-  {
-    "file": "src/components/AuthModeSelector.tsx",
-    "kind": "export",
-    "name": "AuthModeSelector",
-    "hash": "5b83f88081d204222bb902cd066e37495c6cf94f6e6932b0c283572da0246db3"
-  },
-  {
-    "file": "src/components/AuthModeSelector.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "1fe07028a082d9cb43491ae261dd756fc7ce9e0a9f558b8ebdae673eb7ba0250"
-  },
-  {
     "file": "src/components/AuthProviderButtons.tsx",
     "kind": "export",
     "name": "AuthProviderStack",
@@ -3064,78 +3040,6 @@
     "kind": "callback",
     "name": "onPress",
     "hash": "4a117a545ca7b8a6f6f2113ef320837421fe83b445aa46e031b53cb08834880f"
-  },
-  {
-    "file": "src/components/NativeRoleActionButton.ios.tsx",
-    "kind": "export",
-    "name": "NativeRoleActionButton",
-    "hash": "f93847a20f76a3ef097f520ce448cd2259f6f983072ced3da5debe034fab44a0"
-  },
-  {
-    "file": "src/components/NativeRoleActionButton.ios.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "05bd427e6a6ea3dfebf58c3e38107ff721cb7853c8c182b52517af4cfff1aa4a"
-  },
-  {
-    "file": "src/components/NativeRoleActionButton.tsx",
-    "kind": "export",
-    "name": "NativeRoleActionButton",
-    "hash": "9992014c71aac6a1674b07878795c6c6fea11af140327dea8c7a60925538166f"
-  },
-  {
-    "file": "src/components/NativeRoleActionButton.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "05bd427e6a6ea3dfebf58c3e38107ff721cb7853c8c182b52517af4cfff1aa4a"
-  },
-  {
-    "file": "src/components/NativeTeamCard.ios.tsx",
-    "kind": "export",
-    "name": "NativeTeamCard",
-    "hash": "ef2c8e920649fa6648da3d1c44b38fa5b9485896a519c5add43c98802df26432"
-  },
-  {
-    "file": "src/components/NativeTeamCard.ios.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "05bd427e6a6ea3dfebf58c3e38107ff721cb7853c8c182b52517af4cfff1aa4a"
-  },
-  {
-    "file": "src/components/NativeTeamCard.tsx",
-    "kind": "export",
-    "name": "NativeTeamCard",
-    "hash": "edcaf521087297b377cf01ff3b76a09ab62884de6feb4c60b2fca65760be42cc"
-  },
-  {
-    "file": "src/components/NativeTeamCard.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "05bd427e6a6ea3dfebf58c3e38107ff721cb7853c8c182b52517af4cfff1aa4a"
-  },
-  {
-    "file": "src/components/NativeTeamsButton.ios.tsx",
-    "kind": "export",
-    "name": "NativeTeamsButton",
-    "hash": "12932a1d275ae4bc30981557b628d7e79a73a665aee326ec2d42b8739c1bbd92"
-  },
-  {
-    "file": "src/components/NativeTeamsButton.ios.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "05bd427e6a6ea3dfebf58c3e38107ff721cb7853c8c182b52517af4cfff1aa4a"
-  },
-  {
-    "file": "src/components/NativeTeamsButton.tsx",
-    "kind": "export",
-    "name": "NativeTeamsButton",
-    "hash": "0745d6a284b160867c95fcec09340197fdade4e2cdf8aebb68117ee2c7adbbd4"
-  },
-  {
-    "file": "src/components/NativeTeamsButton.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "05bd427e6a6ea3dfebf58c3e38107ff721cb7853c8c182b52517af4cfff1aa4a"
   },
   {
     "file": "src/components/NotificationPreferencesCard.tsx",
@@ -11232,12 +11136,6 @@
     "hash": "f315c2bf3b108c1176f87793641365310fcc01e037770aa008ac9c49a52af81e"
   },
   {
-    "file": "src/screens/MapScreen/foregroundLocationSource.ts",
-    "kind": "export",
-    "name": "createForegroundLocationSource",
-    "hash": "9d296ac389ce094d5178ef2c0cb7ddf6f624e710d9c867419a2ff96874f54b98"
-  },
-  {
     "file": "src/screens/MapScreen/hooks/useAccountActions.ts",
     "kind": "export",
     "name": "useAccountActions",
@@ -14352,12 +14250,6 @@
     "hash": "101c1c5ab9392227149ba1eed4453d00fa77e5e2cfe9094c7ca7ab379d5ef7b0"
   },
   {
-    "file": "src/utils/arrivalMarking.ts",
-    "kind": "export",
-    "name": "canMarkDestinationArrival",
-    "hash": "7cacb944631c34b744682f0cdd4bc30961dd61620e6ae014b9b7be1333c2232d"
-  },
-  {
     "file": "src/utils/backgroundOpTiming.ts",
     "kind": "export",
     "name": "nextBackgroundCallbackId",
@@ -14398,24 +14290,6 @@
     "kind": "export",
     "name": "validateCoordinateDestination",
     "hash": "4ac1cf3a989eee1776f5a5aa70e8aef8d8196a57db0f8a6c935f455b9e85381d"
-  },
-  {
-    "file": "src/utils/coordinationPolicy.ts",
-    "kind": "export-alias",
-    "name": "{ CoordinationPolicy, CoordinationResolutionSource }",
-    "hash": "c611b0ccb1f8414f818fbbfcdda028a8b7003cb246ce7a904a731fb604e4f098"
-  },
-  {
-    "file": "src/utils/coordinationPolicy.ts",
-    "kind": "export",
-    "name": "computeCoordinationOutcome",
-    "hash": "db4d03e58a32dc3b2be678f7161a253bf6dd3cd1b3bc53d9379cfc07520c2b80"
-  },
-  {
-    "file": "src/utils/coordinationPolicy.ts",
-    "kind": "export",
-    "name": "isUnanswered",
-    "hash": "0c104b749b38c2aa0136c939996d1b98bd9bd1f5b73f11b89ec2e576ed7f1995"
   },
   {
     "file": "src/utils/coreSnapshotFreshness.ts",
@@ -14628,12 +14502,6 @@
     "hash": "6bf3b33a5f2713f5b1bd28e36a34ec44cc73781fd40dcf054f5843d5476b94f0"
   },
   {
-    "file": "src/utils/favoriteDates.ts",
-    "kind": "export",
-    "name": "eligibleFavoriteDateOptions",
-    "hash": "42aac7b3a8a1f8f6a14b6be9d13a81e4df25def30d001fef5401d0bca3f77478"
-  },
-  {
     "file": "src/utils/firstStopInsertion.ts",
     "kind": "export",
     "name": "insertFirstStop",
@@ -14724,12 +14592,6 @@
     "hash": "6f6d557c9a55d263ca187fffc12ed251afd0e16714f884f150b36ee0ad6fad9e"
   },
   {
-    "file": "src/utils/gatheringSessionOutbox.ts",
-    "kind": "export",
-    "name": "resolveGatheringOutboxAfterSessionStart",
-    "hash": "e9c9b0b82ee0461c22102633ee02adc498dc38446781b31c0acada3c8749b69a"
-  },
-  {
     "file": "src/utils/geo.ts",
     "kind": "export",
     "name": "distanceMeters",
@@ -14782,12 +14644,6 @@
     "kind": "export",
     "name": "mergeLocationPatches",
     "hash": "12a1f582ae0804a0613390d702daa9cbc241fca4260303dca107b41028f0f437"
-  },
-  {
-    "file": "src/utils/groupSyncCadence.ts",
-    "kind": "export",
-    "name": "groupSyncDelay",
-    "hash": "1e9dbafa076eb3fc66043b1e304dbf9f66a8d3b2d5f6d4ce5e17fddeb4088909"
   },
   {
     "file": "src/utils/haptics.ts",
@@ -15946,18 +15802,6 @@
     "kind": "export",
     "name": "chargeBallsAt",
     "hash": "cab2c83a8d11cdfc18a1bd3ba1a500935a99d202eee639d6154e84df767c5d2a"
-  },
-  {
-    "file": "src/utils/starfieldPhase.ts",
-    "kind": "export",
-    "name": "advanceStarfieldPhase",
-    "hash": "2c3d2e4b67b7b2b808565af4dab2cda93ee4b91db05a301d267d00284bef914b"
-  },
-  {
-    "file": "src/utils/starfieldPhase.ts",
-    "kind": "export",
-    "name": "advanceStarfieldPosition",
-    "hash": "4ed496a74c4c5373178478d646f472a91ade45c2aafef67ea3eecf2b02023f8f"
   },
   {
     "file": "src/utils/storedJson.ts",

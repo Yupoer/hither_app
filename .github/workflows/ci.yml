@@ -114,8 +114,45 @@ jobs:
         run: python3 scripts/check-workflow-scope.py
         working-directory: ${{ github.workspace }}
 
-  verify:
+  node-tests:
     needs: scope
+    if: fromJSON(needs.scope.outputs.expected_jobs)['verify']
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [1, 2, 3]
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-mobile
+
+      - name: Node tests shard ${{ matrix.shard }}/3
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/3 --artifact-dir test-artifacts/shard
+        env:
+          COVERAGE_BASE: ${{ startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+
+      - name: Hand the shard to verify
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: hither-node-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: |
+            apps/mobile/test-artifacts/shard/shard.json
+            apps/mobile/test-artifacts/shard/node-jest.raw.json
+            apps/mobile/test-artifacts/shard/coverage/coverage-final.json
+          if-no-files-found: warn
+          retention-days: 1
+
+  verify:
+    needs: [scope, node-tests]
     if: fromJSON(needs.scope.outputs.expected_jobs)['verify']
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -220,10 +257,17 @@ jobs:
         env:
           META_PARENT: ${{ steps.test_meta.outputs.parent }}
 
+      - name: Collect node test shards
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: hither-node-shard-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: apps/mobile/test-artifacts/shards
+
       - name: Node tests and changed functions ≥85%
         run: |
           node test/headless/scenario-coverage.test.cjs
-          bun run test:ci
+          node --test scripts/check-changed-coverage.shards.test.mjs
+          node scripts/check-changed-coverage.mjs --full-node-tests --merge-shards "$(ls -d test-artifacts/shards/*/ | paste -sd, -)"
           node test/headless/scenario-coverage.cjs test-artifacts/node-jest.raw.json test-artifacts/headless-scenarios.md > test-artifacts/headless-scenarios.raw.json
           node scripts/check-ci-evidence.mjs
         env:
