@@ -233,3 +233,45 @@ describe('D6HomeChrome render cost', () => {
     }
   });
 });
+
+describe('D6HomeChrome gathering header', () => {
+  type Node = ReactTestRenderer['root'];
+  const texts = (node: Node): string[] => node.findAll(child => (child.type as unknown) === 'Text')
+    .map(child => child.children.filter(part => typeof part === 'string').join(''));
+  const style = (node: Node): Record<string, unknown> => Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean));
+  const ancestors = (node: Node): Node[] => node.parent ? [node.parent, ...ancestors(node.parent)] : [];
+
+  it('shows the itinerary day above the title and keeps the countdown alone at the end of the row', async () => {
+    const stop: Destination = { ...STOPS[0], title: 'Kinkaku-ji', day: 2, meetAt: new Date(Date.now() + 7 * 60_000).toISOString() };
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(React.createElement(D6HomeChrome, {
+        zh: false, pane: null, onPaneChange: noop, stop, phase: 'ready', canLead: true, travelMode: 'walk',
+        distance: 650, eta: 480, arrived: 0, total: 3, asked: false, busy: false, progress: null,
+        reduceMotion: false, marqueeEnabled: false, marqueeSpeed: 30, selfEmoji: 'x', selfColor: '#fff', statusColor: '#fff',
+        commandsPresented: false, celebration, onAction: noop, onStop: resolveFalse,
+        onProfile: noop, onCommands: noop, onFit: noop, onLocate: noop, onTopHeight: noop,
+        itinerary: React.createElement('View'), team: React.createElement('View'),
+      }));
+    });
+
+    try {
+      const title = renderer.root.find(node => (node.type as unknown) === 'Text' && node.children[0] === 'Kinkaku-ji');
+      const countdown = renderer.root.find(node => (node.type as unknown) === 'Text' && node.props.testID === 'd6-home-meeting-time');
+      const titlePath = [title, ...ancestors(title)];
+      const countdownPath = [countdown, ...ancestors(countdown)];
+      const row = countdownPath.find(node => titlePath.includes(node))!;
+      const titleBlock = titlePath[titlePath.indexOf(row) - 1];
+      const trailing = countdownPath[countdownPath.indexOf(row) - 1];
+
+      expect(texts(titleBlock).slice(0, 2)).toEqual(['Day 2', 'Kinkaku-ji']);
+      expect(texts(trailing)).toEqual(['7', 'min']);
+      expect(row.children.filter(child => typeof child !== 'string').at(-1)).toBe(trailing);
+      const freeSpaceBeforeTrailing = style(trailing).marginLeft === 'auto'
+        || ['space-between', 'flex-end'].includes(style(row).justifyContent as string);
+      expect(freeSpaceBeforeTrailing).toBe(true);
+    } finally {
+      act(() => renderer.unmount());
+    }
+  });
+});
