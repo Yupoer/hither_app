@@ -7,7 +7,7 @@ The `reviewed_compatibility` record admits master `5c87e661` against the
 
 ## Review
 
-The gate stops at five non-allowlisted mobile paths. `app.json`,
+The gate stops at nine non-allowlisted mobile paths. `app.json`,
 `app.config.ts`, `ios`, plugins, patches and lockfiles are unchanged since the
 baseline, and no dependency version changed.
 
@@ -26,6 +26,8 @@ binary.
   tree in `MotionView`. Both are JavaScript under `apps/mobile/src` and use no
   new native module.
 - `package.json` adds the `pr:create` and `pr:meta` npm scripts only.
+- `README.md`, `eslint.config.js`, `jest.config.js` and `jest.setup.node.js`
+  are documentation, lint and test configuration that the bundle never loads.
 
 Production OTA `d9d43f58` (2026-12-02) already shipped all four native-path
 changes to build 88 without a new binary. Since that OTA, the only non-`src`
