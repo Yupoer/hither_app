@@ -1,8 +1,8 @@
 # Production iOS compatibility review, 2026-12-09
 
 The `reviewed_compatibility` record admits master `5c87e661` against the
-production binary built from `f11507b8f50ce8ee852e5e21b064cba299119f0a`
-(runtime `0.1.17`, version `0.1.17`, build `88`), recorded in
+`production` channel binary built from `f11507b8f50ce8ee852e5e21b064cba299119f0a`
+(runtime `0.1.17`, version `0.1.17`, build `88`, `IN_BETA_TESTING`), recorded in
 [ios-production-build-88](ios-production-build-88.md).
 
 ## Review
