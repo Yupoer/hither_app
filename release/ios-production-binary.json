@@ -15,6 +15,22 @@
       "baselineBlobSha": "2b5f4184ee84003379a4a171b1ffa3cd8f5eda41",
       "reviewedBlobSha": "f09b5f8c56f197aba6b511927150e20c081f9611"
     },
+    "apps/mobile/README.md": {
+      "baselineBlobSha": "12df86d769716fa4db2cefb763e38287db7f7170",
+      "reviewedBlobSha": "6674eb958cff3d825de7f5402919b8a545253659"
+    },
+    "apps/mobile/eslint.config.js": {
+      "baselineBlobSha": "fadc79ca7f42e64d3b79a102fc297e20a9fdb9d2",
+      "reviewedBlobSha": "b2aa2f72665eca1639c7dd6650c2e1ef45c234f4"
+    },
+    "apps/mobile/jest.config.js": {
+      "baselineBlobSha": "d37cf96e038834079e693e831b3fddc4b56df4d8",
+      "reviewedBlobSha": "d72a1748cf4458e5ef82617ae87113c55c4177e7"
+    },
+    "apps/mobile/jest.setup.node.js": {
+      "baselineBlobSha": "5199ea0129b7f8133eb29162372f6d4a49fef80b",
+      "reviewedBlobSha": "74545255df527615e76e802e39ffa21d1cc2ffed"
+    },
     "apps/mobile/modules/hither-location/ios/HitherLocationModule.swift": {
       "baselineBlobSha": "e74f1fbf97a618073d9f3ce1c384e84bd842267d",
       "reviewedBlobSha": "0ea2b92ee246adf6ef30dcfa32ff685eae8a050b"

@@ -1,13 +1,13 @@
 # Production iOS compatibility review, 2026-12-09
 
 The `reviewed_compatibility` record admits master `5c87e661` against the
-production binary built from `f11507b8f50ce8ee852e5e21b064cba299119f0a`
-(runtime `0.1.17`, version `0.1.17`, build `88`), recorded in
+`production` channel binary built from `f11507b8f50ce8ee852e5e21b064cba299119f0a`
+(runtime `0.1.17`, version `0.1.17`, build `88`, `IN_BETA_TESTING`), recorded in
 [ios-production-build-88](ios-production-build-88.md).
 
 ## Review
 
-The gate stops at five non-allowlisted mobile paths. `app.json`,
+The gate stops at nine non-allowlisted mobile paths. `app.json`,
 `app.config.ts`, `ios`, plugins, patches and lockfiles are unchanged since the
 baseline, and no dependency version changed.
 
@@ -26,6 +26,8 @@ binary.
   tree in `MotionView`. Both are JavaScript under `apps/mobile/src` and use no
   new native module.
 - `package.json` adds the `pr:create` and `pr:meta` npm scripts only.
+- `README.md`, `eslint.config.js`, `jest.config.js` and `jest.setup.node.js`
+  are documentation, lint and test configuration that the bundle never loads.
 
 Production OTA `d9d43f58` (2026-12-02) already shipped all four native-path
 changes to build 88 without a new binary. Since that OTA, the only non-`src`
