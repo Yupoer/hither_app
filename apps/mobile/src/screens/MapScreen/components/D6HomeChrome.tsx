@@ -194,7 +194,6 @@ const Header = React.memo(function Header({ stop, phase,
   const compactGoing = going && !stacked;
   const hasTime = time.kind !== 'none';
   const itineraryDay = phase === 'ready' && stop.day != null && stop.day > 0 ? stop.day : null;
-  const showTrailing = hasTime || itineraryDay !== null;
   const titleMaxWidth = width / 2 + 64 - MAP_FLOATING_EDGE_INSET - SHEET_CORNER_ACTION_INSET - 1;
   const metricFont = displayFont ? { fontFamily: displayFont, fontStyle: 'normal' as const, fontWeight: '400' as const } : undefined;
   const label = stop.title;
@@ -203,6 +202,11 @@ const Header = React.memo(function Header({ stop, phase,
       {visible && stop.meetAt && phase === 'ready' ? <MeetingClock key={stop.meetAt} onTick={setNow} /> : null}
       <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerMain, compactGoing && styles.headerMainGoing,
         !stacked && !going && hasTime && { maxWidth: titleMaxWidth }, stacked && styles.headerMainStacked]}>
+        {itineraryDay != null ? <Reanimated.View layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}>
+          <HitherText typeRole="caption" numberOfLines={1} style={styles.dayKicker}>
+            {zh ? `第 ${itineraryDay} 天` : `Day ${itineraryDay}`}
+          </HitherText>
+        </Reanimated.View> : null}
         {!largeText && marqueeEnabled ? (
           <OverflowMarquee text={label} style={styles.title} active={visible} pixelsPerSecond={marqueeSpeed} />
         ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
@@ -232,33 +236,28 @@ const Header = React.memo(function Header({ stop, phase,
           )}
         </Reanimated.View>
       </Reanimated.View>
-      {showTrailing ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
-        {hasTime ? (
-          <Reanimated.View key={`${phase}:${time.kind}`} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
-            style={time.kind === 'status' ? styles.timeStatus : [styles.timeRow, compactGoing && styles.timeRowGoing, !going && styles.timeRowScheduled]}>
-            {time.kind === 'status' ? <>
-              <Ionicons name="navigate-outline" size={17} color={FACT_TINT.travel} />
-              <HitherText testID="d6-home-meeting-time" style={styles.timeStatusText}>{zh ? '估算中' : 'Calculating'}</HitherText>
-            </> : time.kind === 'duration' ? (
-              <View accessible accessibilityLabel={zh ? `${time.hours} 小時 ${time.minutes} 分鐘` : `${time.hours} hours ${time.minutes} minutes`}
-                testID="d6-home-meeting-time" style={styles.durationRow}>
-                <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{time.hours}</HitherText>
-                <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '時' : 'h'}</HitherText>
-                <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{time.minutes}</HitherText>
-                <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '分' : 'm'}</HitherText>
-              </View>
-            ) : <>
-              <HitherText typeRole="metric" allowFontScaling={!largeText} testID="d6-home-meeting-time" numberOfLines={1} style={[
-                styles.time, largeText && styles.timeLarge, time.unit && styles.remainingTime,
-                largeText && time.unit && styles.remainingTimeLarge, compactGoing && styles.goingTime, metricFont, time.hot && styles.hot,
-              ]}>{time.value}</HitherText>
-              {time.unit ? <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, time.hot && styles.hot]}>{unit}</HitherText> : null}
-            </>}
-          </Reanimated.View>
-        ) : null}
-        {itineraryDay != null ? <HitherText typeRole="title" numberOfLines={1} style={styles.dayText}>
-          {zh ? `第 ${itineraryDay} 天` : `Day ${itineraryDay}`}
-        </HitherText> : null}
+      {hasTime ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
+        <Reanimated.View key={`${phase}:${time.kind}`} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
+          style={time.kind === 'status' ? styles.timeStatus : [styles.timeRow, compactGoing && styles.timeRowGoing, !going && styles.timeRowScheduled]}>
+          {time.kind === 'status' ? <>
+            <Ionicons name="navigate-outline" size={17} color={FACT_TINT.travel} />
+            <HitherText testID="d6-home-meeting-time" style={styles.timeStatusText}>{zh ? '估算中' : 'Calculating'}</HitherText>
+          </> : time.kind === 'duration' ? (
+            <View accessible accessibilityLabel={zh ? `${time.hours} 小時 ${time.minutes} 分鐘` : `${time.hours} hours ${time.minutes} minutes`}
+              testID="d6-home-meeting-time" style={styles.durationRow}>
+              <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{time.hours}</HitherText>
+              <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '時' : 'h'}</HitherText>
+              <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{time.minutes}</HitherText>
+              <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '分' : 'm'}</HitherText>
+            </View>
+          ) : <>
+            <HitherText typeRole="metric" allowFontScaling={!largeText} testID="d6-home-meeting-time" numberOfLines={1} style={[
+              styles.time, largeText && styles.timeLarge, time.unit && styles.remainingTime,
+              largeText && time.unit && styles.remainingTimeLarge, compactGoing && styles.goingTime, metricFont, time.hot && styles.hot,
+            ]}>{time.value}</HitherText>
+            {time.unit ? <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, time.hot && styles.hot]}>{unit}</HitherText> : null}
+          </>}
+        </Reanimated.View>
       </View> : null}
     </Reanimated.View>
   );
@@ -814,6 +813,7 @@ const styles = StyleSheet.create({
   headerMain: { flex: 1, minWidth: 0, gap: 4, justifyContent: 'center', paddingStart: 1 },
   headerMainGoing: { gap: 0 },
   headerMainStacked: { flex: 0 },
+  dayKicker: { color: '#ffffffb3', fontSize: APP_TEXT_SIZE.caption, lineHeight: APP_TEXT_LINE_HEIGHT.caption, fontWeight: '600' },
   title: { color: '#fff', fontSize: APP_TEXT_SIZE.title, lineHeight: APP_TEXT_LINE_HEIGHT.title, fontWeight: '800' },
   titleLarge: { fontSize: APP_TEXT_SIZE.heading, lineHeight: 37 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 14, rowGap: 4 },
@@ -822,16 +822,15 @@ const styles = StyleSheet.create({
   factIcon: { width: 18, height: 22, alignItems: 'center', justifyContent: 'center' },
   factText: { color: '#ffffffe8', fontSize: APP_TEXT_SIZE.body, lineHeight: APP_TEXT_LINE_HEIGHT.body, fontWeight: '600', fontVariant: ['tabular-nums'] },
   factTextLarge: { fontSize: APP_TEXT_SIZE.title, lineHeight: 29 },
-  headerTrailing: { alignItems: 'flex-end', flexShrink: 0, gap: 3 },
+  headerTrailing: { marginLeft: 'auto', alignItems: 'flex-end', flexShrink: 0 },
   headerTrailingStacked: { alignSelf: 'flex-end' },
-  dayText: { color: '#fff', fontSize: APP_TEXT_SIZE.title, fontWeight: '700' },
-  timeRow: { marginLeft: 'auto', flexShrink: 0, flexDirection: 'row', alignItems: 'baseline', gap: 4, marginRight: 2 },
+  timeRow: { flexShrink: 0, flexDirection: 'row', alignItems: 'baseline', gap: 4, marginRight: 2 },
   timeRowGoing: { transform: [{ translateY: 5 }] },
   timeRowScheduled: { transform: [{ translateY: 5 }] },
   durationRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
   durationTime: { lineHeight: 56 },
   durationUnit: { fontSize: APP_TEXT_SIZE.caption * REMAINING_TIME_SCALE },
-  timeStatus: { marginLeft: 'auto', flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8,
+  timeStatus: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8,
     borderRadius: 16, backgroundColor: '#B4C7FF1F' },
   timeStatusText: { color: '#E0E9FF', fontSize: APP_TEXT_SIZE.caption, fontWeight: '700' },
   time: { color: '#fff', fontSize: APP_TEXT_SIZE.metric, lineHeight: APP_TEXT_LINE_HEIGHT.metric, letterSpacing: 0.25, fontStyle: 'italic', fontWeight: '800', fontVariant: ['tabular-nums'] },
