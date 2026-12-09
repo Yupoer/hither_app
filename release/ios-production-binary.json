@@ -9,15 +9,27 @@
   "appVersion": "0.1.17",
   "buildNumber": "88",
   "appleState": "IN_BETA_TESTING",
-  "evidence": "docs/ios-production-compatibility-20261126.md",
+  "evidence": "docs/ios-production-compatibility-20261209.md",
   "reviewedMobilePaths": {
     "apps/mobile/App.tsx": {
       "baselineBlobSha": "2b5f4184ee84003379a4a171b1ffa3cd8f5eda41",
-      "reviewedBlobSha": "2c5ee097b53882a0fd01b7bea5dab5a1706d27df"
+      "reviewedBlobSha": "f09b5f8c56f197aba6b511927150e20c081f9611"
+    },
+    "apps/mobile/modules/hither-location/ios/HitherLocationModule.swift": {
+      "baselineBlobSha": "e74f1fbf97a618073d9f3ce1c384e84bd842267d",
+      "reviewedBlobSha": "0ea2b92ee246adf6ef30dcfa32ff685eae8a050b"
+    },
+    "apps/mobile/modules/hither-metrics/ios/HitherMetricsModule.swift": {
+      "baselineBlobSha": "710c6d8b462f8b25b8807e5e6afb8884e216f4ac",
+      "reviewedBlobSha": "ccb4cfe1c787a226423cf3a3249d7efdb822c2ac"
     },
     "apps/mobile/modules/hither-metrics/ios/HitherPaneView.swift": {
       "baselineBlobSha": "b9c70b3d43645da343154f4011abc88fdec94493",
       "reviewedBlobSha": "1bdca20daadce9d0a409184d3593e13bb529c45a"
+    },
+    "apps/mobile/package.json": {
+      "baselineBlobSha": "1162e623c4ebee555079866c7e222e42f74df19b",
+      "reviewedBlobSha": "b522a5035a0cd1abe388c4a03e934c316d76965e"
     }
   }
 }
