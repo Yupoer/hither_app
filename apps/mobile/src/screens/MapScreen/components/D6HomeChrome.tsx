@@ -238,7 +238,7 @@ const Header = React.memo(function Header({ stop, phase,
       </Reanimated.View>
       {hasTime ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
         <Reanimated.View key={`${phase}:${time.kind}`} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
-          style={time.kind === 'status' ? styles.timeStatus : [styles.timeRow, compactGoing && styles.timeRowGoing, !going && styles.timeRowScheduled]}>
+          style={time.kind === 'status' ? styles.timeStatus : [styles.timeRow, compactGoing && styles.timeRowGoing]}>
           {time.kind === 'status' ? <>
             <Ionicons name="navigate-outline" size={17} color={FACT_TINT.travel} />
             <HitherText testID="d6-home-meeting-time" style={styles.timeStatusText}>{zh ? '估算中' : 'Calculating'}</HitherText>
@@ -826,7 +826,6 @@ const styles = StyleSheet.create({
   headerTrailingStacked: { alignSelf: 'flex-end' },
   timeRow: { flexShrink: 0, flexDirection: 'row', alignItems: 'baseline', gap: 4, marginRight: 2 },
   timeRowGoing: { transform: [{ translateY: 5 }] },
-  timeRowScheduled: { transform: [{ translateY: 5 }] },
   durationRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
   durationTime: { lineHeight: 56 },
   durationUnit: { fontSize: APP_TEXT_SIZE.caption * REMAINING_TIME_SCALE },
