@@ -27,7 +27,7 @@ const FILE_ALLOWLIST = new Set([
 const LINE_ALLOW = [
   /^\s*\/\//, // line comment
   /^\s*\*/, // block comment body
-  /Rovo/,
+  /Hithera/,
   /console\.(log|warn|error|debug)/,
   /logEvent\(|logError\(/,
   /@deprecated/,

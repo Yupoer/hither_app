@@ -175,8 +175,8 @@ function MapBackgroundLocationJob({ input, applyNativeIntent, permissionOwnerAct
             const accepted = await new Promise<boolean>(resolve => Alert.alert(
               language === 'en' ? 'Share location in the background' : '背景位置分享',
               language === 'en'
-                ? 'While location sharing is on, Rovo shares your location with this team in the background, including when your screen is locked. Turn off location sharing to stop.'
-                : '開啟位置分享時，Rovo 會在背景向團隊分享位置，鎖定畫面後也會繼續。關閉位置分享即可停止。',
+                ? 'While location sharing is on, Hithera shares your location with this team in the background, including when your screen is locked. Turn off location sharing to stop.'
+                : '開啟位置分享時，Hithera 會在背景向團隊分享位置，鎖定畫面後也會繼續。關閉位置分享即可停止。',
               [{ text: language === 'en' ? 'Not now' : '暫時不要', style: 'cancel', onPress: () => resolve(false) },
                { text: language === 'en' ? 'Continue' : '繼續', onPress: () => resolve(true) }],
             ));
