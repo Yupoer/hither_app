@@ -145,7 +145,7 @@ object HitherLiveUpdateService {
           context,
           LiveUpdateState(
             sessionId = resolvedSession,
-            groupName = data["groupName"] ?: "Hither",
+            groupName = data["groupName"] ?: "Hithera",
             gatheringTitle = destination ?: "集合點",
             distanceMeters = distance,
             etaSeconds = eta,
@@ -348,7 +348,7 @@ object HitherLiveUpdateService {
         val item = obj.getJSONObject(id)
         out[id] = LiveUpdateState(
           sessionId = id,
-          groupName = item.optString("groupName", "Hither"),
+          groupName = item.optString("groupName", "Hithera"),
           gatheringTitle = item.optString("gatheringTitle", "集合點"),
           distanceMeters = item.optDouble("distanceMeters").takeIf {
             item.has("distanceMeters") && !item.isNull("distanceMeters")
