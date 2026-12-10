@@ -12,7 +12,7 @@ import StepShell from './StepShell';
 import PrimaryButton from './PrimaryButton';
 
 /**
- * Shared second onboarding page: explain why Hither needs notifications +
+ * Shared second onboarding page: explain why Hithera needs notifications +
  * foreground location, then request both OS prompts on Continue.
  * Denial never blocks advancement — the rest of the app already degrades
  * gracefully without either grant.

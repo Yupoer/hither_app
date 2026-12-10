@@ -91,7 +91,7 @@ export interface DirectionsResult {
 
 const PHOTON = 'https://photon.komoot.io/api';
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
-const USER_AGENT = 'HitherApp/0.1 (gathering-point search)';
+const USER_AGENT = 'HitheraApp/0.1 (gathering-point search)';
 
 function viewboxParam(region?: MapRegion): string | null {
   if (!region) {

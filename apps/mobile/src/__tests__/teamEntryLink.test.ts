@@ -6,7 +6,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
-const origin = 'https://hither-legal.test';
+const origin = 'https://hithera-legal.test';
 
 describe('team entry boundaries', () => {
   it('normalizes additions and pasted invite codes once', () => {

@@ -154,7 +154,7 @@ export async function listGroupActivities(): Promise<
   return (await HitherLiveActivity?.listGroupActivities?.()) ?? [];
 }
 
-/** Update every Hither activity from a headless background location callback. */
+/** Update every Hithera activity from a headless background location callback. */
 export async function updateAllGroupActivities(
   state: GroupActivityState,
 ): Promise<void> {
@@ -175,7 +175,7 @@ export async function completeGroupActivity(navigationSessionId: string, destina
   }
 }
 
-/** End every Hither Live Activity on this device. No-op when unsupported. */
+/** End every Hithera Live Activity on this device. No-op when unsupported. */
 export async function endAllGroupActivities(): Promise<void> {
   await HitherLiveActivity?.endAllGroupActivities?.();
 }

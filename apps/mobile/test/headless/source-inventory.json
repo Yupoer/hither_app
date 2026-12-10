@@ -4617,13 +4617,13 @@
     "file": "src/i18n/locales/en.ts",
     "kind": "export",
     "name": "en",
-    "hash": "d35c1ecb507c6b9c0eddcc78c58da4649ea5d3184baba9f75ce78d5049498196"
+    "hash": "2c2e8363ab346fdbfd043393376f6e2de53618d16a2e6c5c041d6fa7b8548a37"
   },
   {
     "file": "src/i18n/locales/zh.ts",
     "kind": "export",
     "name": "zh",
-    "hash": "8a8fe6bd3f681947e014419c79cdd5789c5501af7466102e5bb0d7d47483bf14"
+    "hash": "a0a0ef25675265efa4e87ef4b06dbce3f76b8cf9918173c587dfe67657ebd298"
   },
   {
     "file": "src/native/backgroundLocation.ts",
@@ -6087,7 +6087,7 @@
     "file": "src/screens/LoginScreen.tsx",
     "kind": "export",
     "name": "LoginScreen",
-    "hash": "a8351264b81c28389bb4ae9243bb9baf7c0a06e261b989ed51060f5bbae3e929"
+    "hash": "18e55fd538c9a70d69da7b9b4765a6e14272d44840c9ef19cba62ec8fdd40b18"
   },
   {
     "file": "src/screens/LoginScreen.tsx",
@@ -6219,7 +6219,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "28b2e7e4d20057118c796ed134b0d44b520fff1b130bea5a09cd0d5cd12f25b7"
+    "hash": "f2c82bd450e8e1542e31f70331e429e38485e5b6c49939eec39586522bf48117"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -7407,7 +7407,7 @@
     "file": "src/screens/MapScreen/MapBackgroundLocationResource.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "05d479825e896d17515eab637c748c51effce9f6fd9963fe85be0d1c5e413f2d"
+    "hash": "fc6e5c767b7c07c50b51a5e081acdee0ffd989bd5ae842ae02e6b38e1dea71cf"
   },
   {
     "file": "src/screens/MapScreen/MapForegroundArrivalResource.tsx",
