@@ -4931,7 +4931,7 @@ export default function MapScreen({ route, navigation }: Props) {
         <View style={{ alignItems: 'flex-start' }}>
           <Pressable
             style={({ pressed }) => [styles.groupPill, pressed && styles.groupPillPressed]}
-            accessibilityLabel={`${group?.name ?? 'Hither'} · ${members.length}`}
+            accessibilityLabel={`${group?.name ?? 'Rovo'} · ${members.length}`}
             onPress={() => {
               if (myScopeId) {
                 LayoutAnimation.configureNext(LayoutAnimation.Presets.spring);
@@ -4945,7 +4945,7 @@ export default function MapScreen({ route, navigation }: Props) {
               fallbackTintColor={Platform.OS === 'android' ? glass.pill : undefined}
             />
             <Text style={styles.groupPillText} numberOfLines={1}>
-              {`${group?.avatar ?? '👥'} ${group?.name ?? 'Hither'} · ${members.length}`}
+              {`${group?.avatar ?? '👥'} ${group?.name ?? 'Rovo'} · ${members.length}`}
             </Text>
           </Pressable>
         </View>
