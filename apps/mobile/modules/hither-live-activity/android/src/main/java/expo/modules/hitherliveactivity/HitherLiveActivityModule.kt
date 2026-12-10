@@ -70,7 +70,7 @@ class HitherLiveActivityModule : Module() {
   ): HitherLiveUpdateService.LiveUpdateState {
     return HitherLiveUpdateService.LiveUpdateState(
       sessionId = sessionId,
-      groupName = stringOf(state, "groupName") ?: "Rovo",
+      groupName = stringOf(state, "groupName") ?: "Hithera",
       gatheringTitle = stringOf(state, "gatheringTitle") ?: "集合點",
       distanceMeters = doubleOf(state, "distanceMeters"),
       etaSeconds = doubleOf(state, "etaSeconds"),
