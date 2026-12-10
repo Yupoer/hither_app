@@ -18,28 +18,35 @@ SELECTOR_SPEC.loader.exec_module(SELECTOR)
 
 
 class ReleasePlanTests(unittest.TestCase):
-    def plan(self, changed, *, eligible=True, reason="compatible"):
+    def plan(self, *, bundle_changed=False, native_fixes=(), eligible=True, reason="compatible"):
         result = {"eligible": eligible, "reason": reason, "comparisonBaselineSha": "b" * 40,
-                  "nonOtaMobilePaths": []}
-        with patch.object(release, "compatibility", return_value=result), \
-                patch.object(release, "capture", return_value="\0".join(changed)):
-            return release.release_plan(SOURCE)["route"]
+                  "nonOtaMobilePaths": {}, "nativeFixesNotDelivered": list(native_fixes),
+                  "bundleChanged": bundle_changed}
+        with patch.object(release, "compatibility", return_value=result):
+            plan = release.release_plan(SOURCE)
+        return plan["route"], plan["reason"]
 
-    def test_compatible_product_change_selects_ota(self):
-        self.assertEqual(self.plan(["apps/mobile/src/components/Card.tsx"]), "ota")
+    def test_compatible_bundle_change_selects_ota_even_beside_native_fixes(self):
+        self.assertEqual(self.plan(bundle_changed=True), ("ota", "compatible"))
+        self.assertEqual(self.plan(bundle_changed=True, native_fixes=["apps/mobile/modules/m/ios/M.swift"]),
+                         ("ota", "compatible"))
 
-    def test_only_tests_and_docs_skip_product_release(self):
-        self.assertEqual(self.plan(["apps/mobile/src/__tests__/Card.test.tsx", "apps/mobile/docs/setup.md"]), "none")
+    def test_unbundled_changes_skip_product_release(self):
+        self.assertEqual(self.plan(), ("none", "no_mobile_product_changes"))
+
+    def test_native_fixes_alone_select_a_binary_build(self):
+        self.assertEqual(self.plan(native_fixes=["apps/mobile/modules/m/ios/M.swift"]),
+                         ("local", "native_fixes_need_binary"))
 
     def test_native_or_unverified_binary_selects_local(self):
         for reason in ("mobile_native_or_config_changed", "missing_or_invalid_binary_record",
                        "binary_runtime_or_channel_mismatch"):
             with self.subTest(reason=reason):
-                self.assertEqual(self.plan([], eligible=False, reason=reason), "local")
+                self.assertEqual(self.plan(bundle_changed=True, eligible=False, reason=reason), ("local", reason))
 
     def test_invalid_source_configuration_does_not_build(self):
         with self.assertRaisesRegex(ValueError, "invalid_app_configuration"):
-            self.plan([], eligible=False, reason="invalid_app_configuration")
+            self.plan(eligible=False, reason="invalid_app_configuration")
 
     def test_selector_forwards_explicit_local_submission(self):
         arguments = ["--source-sha", SOURCE, "--release-dir", "/unused", "--execute", "--backend-verified"]
