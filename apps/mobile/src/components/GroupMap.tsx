@@ -218,7 +218,7 @@ export interface GroupMapProps {
   onRequestGoHome?: () => void;
   /**
    * MapKit / Google Maps user location. Off when sharing is disabled or the
-   * account has no memberships so Control Center does not list Hither.
+   * account has no memberships so Control Center does not list Hithera.
    */
   showsUserLocation?: boolean;
   homePresentation?: {

@@ -253,7 +253,7 @@ export const zh = {
   'debugLocation.warning': '模擬座標會走一般前景定位與上傳路徑，僅限測試群組使用。',
   'settings.sectionGroupAdmin': '群組管理',
   'settings.sectionAccountOps': '帳號操作',
-  'settings.aboutHither': '關於 Hithera',
+  'settings.aboutApp': '關於 Hithera',
   'settings.version': '版本 {version}',
   'settings.otaLabel': 'OTA {detail}',
   'settings.otaDev': '開發建置（無 OTA）',
