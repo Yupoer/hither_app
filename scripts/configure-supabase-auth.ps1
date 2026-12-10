@@ -80,8 +80,8 @@ if (-not $DryRun) {
     $message = [System.Net.Mail.MailMessage]::new()
     $message.From = $senderEmail
     $message.To.Add($senderEmail)
-    $message.Subject = 'Hither SMTP test / Hither SMTP 測試'
-    $message.Body = 'This is a one-time SMTP delivery test for Hither / 這是 Hither 的一次性 SMTP 寄信測試。'
+    $message.Subject = 'Hithera SMTP test / Hithera SMTP 測試'
+    $message.Body = 'This is a one-time SMTP delivery test for Hithera / 這是 Hithera 的一次性 SMTP 寄信測試。'
     try {
       $smtp.Send($message)
     } finally {
@@ -112,12 +112,12 @@ $allowList += ($authOrigin + '/auth/recovery?state=*')
 $allowList = @($allowList | ForEach-Object { $_.Trim() } | Select-Object -Unique)
 
 $confirmationTemplate = @(
-  '<h2>Verify your Hither email / 驗證你的 Hither 電子信箱</h2>'
-  '<p>Confirm your email address to finish creating your Hither account. / 請驗證電子信箱以完成 Hither 帳號建立。</p>'
+  '<h2>Verify your Hithera email / 驗證你的 Hithera 電子信箱</h2>'
+  '<p>Confirm your email address to finish creating your Hithera account. / 請驗證電子信箱以完成 Hithera 帳號建立。</p>'
   '<p><a href="{{ .ConfirmationURL }}">Verify email / 驗證電子信箱</a></p>'
 ) -join "`n"
 $recoveryTemplate = @(
-  '<h2>Reset your Hither password / 重設 Hither 密碼</h2>'
+  '<h2>Reset your Hithera password / 重設 Hithera 密碼</h2>'
   '<p>Use the link below to choose a new password. / 請使用下方連結設定新密碼。</p>'
   '<p><a href="{{ .ConfirmationURL }}">Reset password / 重設密碼</a></p>'
   '<p>If you did not request this, you can ignore this email. / 如果不是你提出的要求，可以忽略這封信。</p>'
@@ -132,9 +132,9 @@ $patchBody = [ordered]@{
   smtp_user = $smtpUser
   smtp_pass = $smtpKey
   smtp_admin_email = $senderEmail
-  smtp_sender_name = 'Hither'
-  mailer_subjects_confirmation = 'Verify your Hither email / 驗證你的 Hither 電子信箱'
-  mailer_subjects_recovery = 'Reset your Hither password / 重設 Hither 密碼'
+  smtp_sender_name = 'Hithera'
+  mailer_subjects_confirmation = 'Verify your Hithera email / 驗證你的 Hithera 電子信箱'
+  mailer_subjects_recovery = 'Reset your Hithera password / 重設 Hithera 密碼'
   mailer_templates_confirmation_content = $confirmationTemplate
   mailer_templates_recovery_content = $recoveryTemplate
   uri_allow_list = ($allowList -join ',')
