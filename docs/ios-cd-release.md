@@ -156,7 +156,7 @@ requested.
 | --- | --- |
 | [CD workflow](../.github/workflows/cd-ios-testflight.yml) | Trust, modes, prerequisites, locks, fixed commands and artifact transport. |
 | [CI admission](../scripts/check-release-ci.mjs) | Exact source, repository, master-push run and current successful attempt. |
-| [Compatibility gate](../scripts/check-ios-ota-compatibility.py) | Conservative source/runtime/channel admission from binary provenance or exact reviewed compatibility blobs. It does not inspect an installed App. |
+| [Compatibility gate](../scripts/check-ios-ota-compatibility.py) | Per-path OTA admission against binary provenance or reviewed compatibility blobs, plus runtime and channel checks. It does not inspect an installed App. |
 | [OTA verifier](../scripts/verify-ios-ota-publication.py) | Published identity, exact-group readback and latest production-channel iOS identity. It does not observe client application. |
 | [Inventory reducer](../scripts/inspect-ios-release-inventory.py) | Sanitized independent EAS metadata, including blocked results. EAS candidates do not prove Apple processing or installation. |
 | [Simulator gate](../scripts/run-ios-release-launch.py) | Full source-equivalent Release build, two cold starts and sanitized diagnostics. It does not launch the signed device IPA. |
@@ -183,15 +183,33 @@ record. The current record, `release/ios-production-binary.json`, names its revi
 its `evidence` field. It does not manufacture binary source provenance. Real runtime compatibility,
 authentication and a publication receipt still need their own evidence.
 
-The gate compares every mobile change since the recorded binary source or
-comparison baseline with a conservative JavaScript, TypeScript and test
-allowlist. Native code, modules, targets, plugins, patches, app config, package
-changes, assets and unknown mobile paths stop OTA unless the version 2 record
-lists that exact path set and matches every baseline and reviewed blob SHA.
-There is no directory exemption. The gate checks the app and embedded iOS
-runtime and EAS production build channel. The publication verifier separately
-checks the active unconditional production branch. A missing, stale or
-incompatible record stops before publication.
+The gate judges every mobile path that changed since the recorded binary source
+or comparison baseline. The first matching row of `PATH_KINDS` in the gate
+decides the path. A path that matches no row needs a binary.
+
+| Kind | Paths | Verdict |
+| --- | --- | --- |
+| `bundle_irrelevant` | `__tests__/`, `test/`, `docs/`, `scripts/`, Markdown, ESLint, Jest and TypeScript configuration | Ignored. |
+| `js` | `App.tsx`, `index.ts`, and JavaScript, TypeScript and JSON under `src/` | OTA. A new runtime import of a package needs a binary when the package is neither a baseline `dependencies` entry nor a baseline `Podfile.lock` source. Type-only imports do not count. |
+| `package_manifest` | `package.json` | Ignored when only `scripts`, `devDependencies` or `engines` changed. Any other field change needs a binary. |
+| `package_lock` | `package-lock.json` | A changed package needs a binary when either `Podfile.lock` names it, or when its installed copy has `ios`, `android`, `cpp`, a podspec, `expo-module.config.json`, `react-native.config.js` or `app.plugin.js`. A changed package without an installed copy at the locked version also needs a binary. Other changes are OTA. |
+| `native_module_source` | Swift, Kotlin and Objective-C under `modules/*/ios` and `modules/*/android` | The gate compares the exported API of the module directory at both commits. The API is the Expo Modules DSL calls with their closure signatures, `RCT_*` macros, `@Field` and `EventDispatcher` declarations, and string dictionary keys. An unchanged API admits OTA. A changed API needs a binary. |
+| `native_config` | `ios/`, `targets/`, `plugins/`, `patches/`, other `modules/` files, `app.json`, `app.config.ts` and `eas.json` | Needs a binary. |
+
+`nonOtaMobilePaths` maps each path that needs a binary to its kind and reason.
+A version 2 record admits such a path when its reviewed blob SHA matches the
+source. A record entry whose baseline blob SHA differs from the baseline returns
+`reviewed_compatibility_blob_mismatch`. `nativeFixesNotDelivered` lists native
+paths with an unchanged API and every path that the record admits. Their
+changes reach users only with the next binary.
+`bundleChanged` reports whether an OTA would ship a changed bundle.
+
+The release plan selects `ota` when the source is eligible and `bundleChanged`
+is true. It selects `local` with `native_fixes_need_binary` when the only
+product changes are native fixes, and `none` when nothing ships. The gate
+checks the app and embedded iOS runtime and EAS production build channel. The
+publication verifier separately checks the active unconditional production
+branch. A missing, stale or incompatible record stops before publication.
 
 Set `backend_verified=true` for `ota` or `submit` only after required production
 backend changes are deployed and verified. This is an operator attestation;
