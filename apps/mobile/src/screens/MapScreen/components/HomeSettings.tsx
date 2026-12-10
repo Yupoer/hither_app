@@ -558,7 +558,7 @@ function Support({ visible, onFeedback }: { visible: boolean; onFeedback: () => 
   return <>
     {check}
     <Box style={styles.noTopMargin}>
-      <HitherText style={styles.sectionLabel}>{t('settings.aboutHither')}</HitherText>
+      <HitherText style={styles.sectionLabel}>{t('settings.aboutApp')}</HitherText>
       <Row label={t('settings.version', { version: appVersion })} />
       <Row label={t('settings.otaLabel', { detail: otaSummary })} divider />
       {showOtaApply ? <Pressable style={[styles.primary, styles.updateAction, applyingOta && styles.disabled]}

@@ -251,7 +251,7 @@ export const en: Record<keyof ZhDict, string> = {
   'debugLocation.warning': 'Mock coordinates use the normal foreground UI/upload path. Use only in a test group.',
   'settings.sectionGroupAdmin': 'Group admin',
   'settings.sectionAccountOps': 'Account actions',
-  'settings.aboutHither': 'About Hithera',
+  'settings.aboutApp': 'About Hithera',
   'settings.version': 'Version {version}',
   'settings.otaLabel': 'OTA {detail}',
   'settings.otaDev': 'Dev build (no OTA)',

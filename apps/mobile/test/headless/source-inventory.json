@@ -4617,13 +4617,13 @@
     "file": "src/i18n/locales/en.ts",
     "kind": "export",
     "name": "en",
-    "hash": "b9ec9b21613fde07b0487160f4a5831fad5e7848d92da5fc5dd1cde4b6cd63d3"
+    "hash": "2c2e8363ab346fdbfd043393376f6e2de53618d16a2e6c5c041d6fa7b8548a37"
   },
   {
     "file": "src/i18n/locales/zh.ts",
     "kind": "export",
     "name": "zh",
-    "hash": "060196b4822eb8831bad6159a8689e04d57ff90c7d28e1329f4508496f9a2380"
+    "hash": "a0a0ef25675265efa4e87ef4b06dbce3f76b8cf9918173c587dfe67657ebd298"
   },
   {
     "file": "src/native/backgroundLocation.ts",

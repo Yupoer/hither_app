@@ -1,5 +1,5 @@
 /**
- * Liquid Glass chrome fallback tokens for the Hither iOS Flow design.
+ * Liquid Glass chrome fallback tokens for the Hithera iOS Flow design.
  *
  * The map underneath is themeable (night / dusk / day — see theme.ts). Native
  * Liquid Glass owns the supported iOS material and follows the device look;
