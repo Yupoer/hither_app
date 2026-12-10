@@ -7,7 +7,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>
-    <string>Hither</string>
+    <string>Rovo</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
@@ -51,13 +51,13 @@
       <true/>
     </dict>
     <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-    <string>導航期間即使鎖定螢幕，Hither 仍需要你的位置來更新與集合點的距離和抵達狀態。</string>
+    <string>導航期間即使鎖定螢幕，Rovo 仍需要你的位置來更新與集合點的距離和抵達狀態。</string>
     <key>NSLocationAlwaysUsageDescription</key>
-    <string>導航期間即使鎖定螢幕，Hither 仍需要你的位置來更新與集合點的距離和抵達狀態。</string>
+    <string>導航期間即使鎖定螢幕，Rovo 仍需要你的位置來更新與集合點的距離和抵達狀態。</string>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>Hither 需要你的位置，才能在地圖上顯示你與下一個集合點的距離。</string>
+    <string>Rovo 需要你的位置，才能在地圖上顯示你與下一個集合點的距離。</string>
     <key>NSMotionUsageDescription</key>
-    <string>Hither 使用裝置動作與姿態資料，改善導航中的移動判斷與效能診斷。</string>
+    <string>Rovo 使用裝置動作與姿態資料，改善導航中的移動判斷與效能診斷。</string>
     <key>NSSupportsLiveActivities</key>
     <true/>
     <key>NSSupportsLiveActivitiesFrequentUpdates</key>
