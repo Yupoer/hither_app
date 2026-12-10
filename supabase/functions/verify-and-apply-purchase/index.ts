@@ -1,7 +1,7 @@
 /**
  * StoreKit 2 purchase verifier (#223 / #232).
  *
- * Accepts only the opaque signed transaction. Authenticates the Hither user
+ * Accepts only the opaque signed transaction. Authenticates the Hithera user
  * JWT, verifies Apple's JWS, writes the ledger + personal grant, and returns
  * durable projection fields from the database. The client may finish the
  * native transaction only after durable: true.

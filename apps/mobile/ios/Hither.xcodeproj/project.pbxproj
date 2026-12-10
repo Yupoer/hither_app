@@ -750,6 +750,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "../targets/live-activity/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Hithera;
+				INFOPLIST_KEY_CFBundleName = Hithera;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -789,6 +790,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "../targets/live-activity/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Hithera;
+				INFOPLIST_KEY_CFBundleName = Hithera;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
