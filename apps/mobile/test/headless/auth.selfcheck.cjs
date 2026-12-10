@@ -72,9 +72,9 @@ async function main() {
   await storage.removeItem('sb-headless-auth-token');
   assert.equal((await auth.getSession()).data.session, null, 'Project terminal invalidation removes SDK session through the configured storage');
   await auth.signInWithPassword({ email: 'upgrade@headless.test', password: 'Recovered123!' });
-  assert.equal((await auth.resetPasswordForEmail('upgrade@headless.test', { redirectTo: 'https://hither-legal.pages.dev/auth/recovery' })).error, null);
+  assert.equal((await auth.resetPasswordForEmail('upgrade@headless.test', { redirectTo: 'https://hithera-legal.pages.dev/auth/recovery' })).error, null);
   assert.equal((await auth.resend({ type: 'signup', email: 'new@headless.test' })).error, null);
-  assert((await auth.signInWithOAuth({ provider: 'google', options: { redirectTo: 'https://hither-legal.pages.dev/auth/callback' } })).data.url);
+  assert((await auth.signInWithOAuth({ provider: 'google', options: { redirectTo: 'https://hithera-legal.pages.dev/auth/callback' } })).data.url);
   const modules = new Map(); fixture.install({ doMock: (name, factory) => modules.set(name, factory()) });
   const digest = await modules.get('expo-crypto').digestStringAsync('SHA-256', 'raw-nonce');
   assert.equal(digest.length, 64);
@@ -84,7 +84,7 @@ async function main() {
     apple: { result: { identityToken: 'apple-token' } } });
   assert.equal((await google.GoogleSignin.signIn({ nonce: digest })).data.idToken, 'google-token');
   assert.equal((await modules.get('expo-apple-authentication').signInAsync({ nonce: digest, requestedScopes: [0, 1] })).identityToken, 'apple-token');
-  const callback = await modules.get('expo-web-browser').openAuthSessionAsync('https://headless.supabase.co/auth/v1/authorize', 'https://hither-legal.pages.dev/auth/callback?state=original', {});
+  const callback = await modules.get('expo-web-browser').openAuthSessionAsync('https://headless.supabase.co/auth/v1/authorize', 'https://hithera-legal.pages.dev/auth/callback?state=original', {});
   assert.equal(new URL(callback.url).searchParams.get('state'), 'original');
   assert.equal(new URL(callback.url).searchParams.get('code'), 'fixture-code');
   fixture.configureNative({ apple: { error: { code: 'ERR_REQUEST_CANCELED', message: 'cancelled' } } });

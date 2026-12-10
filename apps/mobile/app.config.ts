@@ -2,6 +2,13 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 import base from './app.json';
 
 /**
+ * Hosts a shipped binary still claims. Builds 88 and 92 inline
+ * hither-legal.pages.dev as their callback origin, so a build that stops
+ * claiming it breaks their universal links and email-link app opening.
+ */
+const LEGACY_AUTH_HOSTS = ['hither-legal.pages.dev'];
+
+/**
  * Dynamic Expo config: inject Maps API key and google-services path from env
  * so secrets never need to live in committed app.json values.
  */
@@ -28,7 +35,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const privacyUrl = process.env.EXPO_PUBLIC_PRIVACY_URL ?? '';
   const termsUrl = process.env.EXPO_PUBLIC_TERMS_URL ?? '';
   const isProduction = process.env.EAS_BUILD_PROFILE === 'production';
-  const authOrigin = process.env.EXPO_PUBLIC_AUTH_CALLBACK_ORIGIN ?? 'https://hither-legal.pages.dev';
+  const authOrigin = process.env.EXPO_PUBLIC_AUTH_CALLBACK_ORIGIN ?? 'https://hithera-legal.pages.dev';
   let authHost: string | undefined;
   if (authOrigin) {
     const parsed = new URL(authOrigin);
@@ -96,7 +103,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins,
     ios: {
       ...baseIos,
-      associatedDomains: [...(baseIos.associatedDomains ?? []), ...(authHost ? [`applinks:${authHost}`] : [])],
+      associatedDomains: [...(baseIos.associatedDomains ?? []),
+        ...[...(authHost ? [authHost] : []), ...LEGACY_AUTH_HOSTS]
+          .filter((host, index, hosts) => hosts.indexOf(host) === index)
+          .map(host => `applinks:${host}`)],
       infoPlist: {
         ...baseInfoPlist,
         CFBundleURLTypes: urlTypes,

@@ -11,7 +11,7 @@ jest.mock('../api/installationCapabilities', () => ({
   resumeInstallationCapabilities: jest.fn(),
   revokeInstallationCapabilities: mockRevokeInstallationCapabilities,
 }));
-jest.mock('../auth/callbacks', () => ({ beginAuthCallback: jest.fn(async () => 'https://hither-legal.pages.dev/auth/callback?state=test'), cancelAuthCallback: jest.fn(), consumeAuthCallback: jest.fn() }));
+jest.mock('../auth/callbacks', () => ({ beginAuthCallback: jest.fn(async () => 'https://hithera-legal.pages.dev/auth/callback?state=test'), cancelAuthCallback: jest.fn(), consumeAuthCallback: jest.fn() }));
 const mockRpc = jest.fn();
 const mockGetLocalAuthActor = jest.fn();
 const mockSignOut = jest.fn();
@@ -143,7 +143,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     mockGetGoogleAuthCredentials.mockRejectedValueOnce({ code: 'google_native_unavailable' });
     mockSignInWithOAuth.mockResolvedValue({ data: { url: 'https://provider.test/authorize' }, error: null });
     mockLinkIdentity.mockResolvedValue({ data: { url: 'https://provider.test/authorize' }, error: null });
-    mockOpenAuth.mockResolvedValue({ type: 'success', url: 'https://hither-legal.pages.dev/auth/callback?state=test&code=pkce-code' });
+    mockOpenAuth.mockResolvedValue({ type: 'success', url: 'https://hithera-legal.pages.dev/auth/callback?state=test&code=pkce-code' });
     jest.mocked(callbackFlow.consumeAuthCallback).mockResolvedValue({ user: { id: 'u1', email: 'linked@example.test' }, recovery: false } as never);
     const flow = makeFlow();
     expect(await flow[method]()).toMatchObject({ id: 'u1' });
@@ -151,7 +151,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
       method === 'linkWithGoogle' ? ['link', 'u1'] : ['oauth']
     ));
     expect(mockOpenAuth).toHaveBeenCalledWith('https://provider.test/authorize',
-      'https://hither-legal.pages.dev/auth/callback?state=test', { preferUniversalLinks: true });
+      'https://hithera-legal.pages.dev/auth/callback?state=test', { preferUniversalLinks: true });
     expect(callbackFlow.consumeAuthCallback).toHaveBeenCalledWith(expect.stringContaining('code=pkce-code'));
   });
 
