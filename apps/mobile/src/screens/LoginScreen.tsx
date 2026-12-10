@@ -284,7 +284,7 @@ export default function LoginScreen({ navigation }: Props) {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            {step.kind === 'options' ? <Text style={styles.brand}>Hither</Text> : (
+            {step.kind === 'options' ? <Text style={styles.brand}>Orbi</Text> : (
               <SheetHeaderAction
                 accessibilityLabel={t('common.back')} action="back"
                 onPress={back} disabled={Boolean(busy)} testID={step.kind === 'reset' ? 'login-reset-back' : 'login-step-back'}

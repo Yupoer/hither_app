@@ -584,7 +584,7 @@ async function handleNavigationSession(
     let startRows: DeviceLiveActivityTokenRow[] = [];
     if (startCandidates.length > 0) {
       const timestamp = Math.floor(Date.now() / 1000);
-      const groupName = (groupResponse.data?.name as string | undefined) ?? "Hither";
+      const groupName = (groupResponse.data?.name as string | undefined) ?? "Orbi";
       const gatheringTitle =
         (destinationResponse.data?.title as string | undefined) ?? "集合點";
       const userIds = members.filter((member) => !member.solo).map((member) => member.user_id);

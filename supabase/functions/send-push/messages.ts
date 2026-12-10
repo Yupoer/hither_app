@@ -164,7 +164,7 @@ export function buildMessage(p: PushPayload): { title: string; body: string } {
       };
     }
     case "live_activity":
-      return { title: "Hither", body: "集合進度已更新" };
+      return { title: "Orbi", body: "集合進度已更新" };
     case "navigation_session":
       return p.status === "active"
         ? {
@@ -173,7 +173,7 @@ export function buildMessage(p: PushPayload): { title: string; body: string } {
         }
         : { title: "集合導航已結束", body: "這次集合導航已結束" };
     case "location_refresh":
-      return { title: "Hither", body: "" };
+      return { title: "Orbi", body: "" };
     case "meet_time_set": {
       const clock = formatMeetClock(p.meet_at);
       const place = placeOr(p.title);
@@ -228,7 +228,7 @@ export function buildMessage(p: PushPayload): { title: string; body: string } {
       };
     }
     default:
-      return { title: "Hither", body: p.message ?? "" };
+      return { title: "Orbi", body: p.message ?? "" };
   }
 }
 
