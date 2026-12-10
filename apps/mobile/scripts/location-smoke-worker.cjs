@@ -177,6 +177,28 @@ const actions = {
   add: args => destinations.addDestination(groupId, { title: 'Dummy smoke stop', coordinates: { latitude: 25, longitude: 121 }, day: 1 }),
   delete: args => destinations.deleteDestination(groupId, args.id, args.sessionId),
   privacy: args => navigation.setLocationSharingEnabled(args.enabled),
+  async listen(args) {
+    const filter = args.filter === null ? undefined : (args.filter ?? `group_id=eq.${groupId}`);
+    observed.tables ??= {};
+    observed.tables[args.table] ??= [];
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('listen_timeout')), 15_000);
+      supabase.channel(`listen-${index}-${args.table}-${crypto.randomUUID()}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: args.table, ...(filter ? { filter } : {}) }, payload => {
+          observed.tables[args.table].push({ at: Date.now(), type: payload.eventType, id: payload.new?.id ?? payload.old?.id ?? null, sender: payload.new?.sender_id ?? payload.new?.user_id ?? payload.new?.created_by ?? null, message: payload.new?.message ?? payload.new?.subject ?? null });
+        })
+        .on('system', {}, payload => { if (payload.extension === 'postgres_changes' && payload.status === 'ok') { clearTimeout(timer); resolve(); } })
+        .subscribe(status => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { clearTimeout(timer); reject(new Error(status)); } });
+    });
+    return true;
+  },
+  async command(args) {
+    const operationId = crypto.randomUUID();
+    await core.getCoreOperationOutbox().enqueueMutation({ operationId, actorId: userId, groupId, entityType: 'itinerary', entityId: operationId, operationType: 'send_command',
+      payload: { type: 'custom', message: args.message, latitude: null, longitude: null, expiresAt: new Date(Date.now() + 300_000).toISOString() } });
+    return core.flushCoreOperationOutbox();
+  },
+  table: async args => { const r = await supabase.from(args.table).select(args.columns ?? '*').eq('group_id', groupId); return { data: r.data, error: r.error?.message ?? null }; },
   raw: async args => {
     const result = await supabase.rpc(args.name, args.args);
     return { data: result.data, error: result.error?.message ?? null };

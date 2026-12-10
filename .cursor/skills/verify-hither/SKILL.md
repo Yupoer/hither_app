@@ -159,6 +159,18 @@ For recorded World directories, check `cleanup.json` and the scratch path from `
 
 Let a failing runner finish its `finally` rather than killing its parent. If forcibly interrupted, establish ownership from the actual parent-child PID tree before stopping any remaining actor, and remove only that run's known scratch directory. Do not guess an old scratch directory from its prefix, stop all Node processes, or clean another run's state. Preserve failed proof and retry with a new output path.
 
+## Live Supabase lane
+
+The World's backend is a fixture: it executes no Postgres, RLS or Realtime service. To prove that members of one group exchange data through the deployed project, run the live lane from the repository root. It needs only `apps/mobile/.env`. Each actor runs production service code in `apps/mobile/scripts/location-smoke-worker.cjs`, signs in anonymously, joins one group by invite code, and calls `delete_anonymous_account` in `finally`; the group is removed with its last member.
+
+```bash
+node .cursor/skills/verify-hither/scripts/live-realtime.cjs "$PWD/apps/mobile/test-artifacts/verify-hither" 4
+```
+
+Require `"passed":true` with nine checks and `cleaned` equal to the actor count. Every client must receive `Subscribed to PostgreSQL` before the first move. Every location move must reach every peer with `deliveredWithoutPull` equal to `total`. Itinerary additions, gathering requests, votes and vote responses must arrive as `postgres_changes` events. `member_locations` rows read as a member must equal every client view. Quick messages are not Realtime rows: `sync_group` queues one `core_notification_outbox` push per recipient, so this lane proves the queued push, not device delivery. The worker answers peer refresh requests with its own fixed coordinates, so match samples by `capturedAt`, not by latitude.
+
+If an actor's cleanup fails, its session stays in `actor-<n>.json` under the run directory. Resume that actor with the same `HITHER_SMOKE_DIR` and `HITHER_SMOKE_ACTOR`, call `cleanup`, and report the account until it is deleted.
+
 ## Helpers
 
 This skill reuses maintained helpers in `apps/mobile/test/headless`. Its own executable `scripts/precise-location.cjs` checks Android's precision switch persistence and records its availability on the iOS Team pane. See the [journey recipe](features/journey.md#driving-it-with-world) for the command and proof.
