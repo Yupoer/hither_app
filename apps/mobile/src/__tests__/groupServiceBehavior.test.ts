@@ -146,7 +146,7 @@ describe('GroupService pure mappers and group lifecycle', () => {
       expect(state.members[0]).toMatchObject({ capturedAt, locationAvailability: 'available' });
       const index = mockedSupabase.from.mock.calls.findIndex(([table]) => table === 'member_locations');
       expect(mockedSupabase.from.mock.results[index].value.select).toHaveBeenCalledWith(
-        expect.stringContaining('tracking_mode, source, navigation_session_id'));
+        expect.stringContaining('horizontal_accuracy, tracking_mode, source, navigation_session_id'));
       expect(mapMember(membership as any, undefined, { ...fix, tracking_mode: 'navigationMax',
         navigation_session_id: 'session-1' }).locationAvailability).toBe('stale');
       expect(mapMember(membership as any, undefined, { ...fix, source: 'refresh_request' }).locationAvailability).toBe('stale');

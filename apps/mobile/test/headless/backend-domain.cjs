@@ -16,7 +16,7 @@ const schemas = {
   itinerary_items: { fields: 'id group_id title address latitude longitude position day meet_at meet_red_minutes subgroup_id closed_at closed_by_session_id emoji marker_color kind stay_anchor provider_place_id', write: 'emoji marker_color meet_at meet_red_minutes', modes: ['select', 'update'] },
   subgroups: { fields: 'id group_id name mode leader_id parent_subgroup_id created_at', modes: ['select'] },
   subgroup_invites: { fields: 'id group_id subgroup_id inviter_id invitee_id status created_at', modes: ['select'] },
-  member_locations: { fields: 'group_id user_id latitude longitude captured_at updated_at tracking_mode source navigation_session_id sequence', owner: 'user_id', modes: ['select', 'upsert'], conflict: 'group_id,user_id' },
+  member_locations: { fields: 'group_id user_id latitude longitude captured_at updated_at horizontal_accuracy tracking_mode source navigation_session_id sequence', owner: 'user_id', modes: ['select', 'upsert'], conflict: 'group_id,user_id' },
   member_privacy_settings: { fields: 'user_id sharing_enabled local_navigation_enabled updated_at', owner: 'user_id', modes: ['select', 'upsert'] },
   notification_preferences: { fields: 'user_id add_gathering leader_commands follower_requests journey arrival updated_at', owner: 'user_id', modes: ['select', 'upsert'], conflict: 'user_id' },
   account_favorite_places: { fields: 'id user_id title address latitude longitude lat_norm lng_norm title_norm created_at updated_at', owner: 'user_id', modes: ['select', 'upsert', 'delete'], conflict: 'user_id,title_norm,lat_norm,lng_norm' },

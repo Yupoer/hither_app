@@ -9,7 +9,7 @@ import { glass } from '../../../glass';
 /**
  * Meet-time chip on the gather card. Owns due/live caption switching so the
  * parent carousel does not re-render 1×/s — only this chip ticks.
- * Due: top "{time} 集合", bottom "集合時間". Live: top "N 分鐘", bottom "集合倒數".
+ * Due: top "{time} 集合", bottom "集合出發". Live: top "N 分鐘", bottom "集合倒數".
  */
 export const MeetTimeChip = React.memo(function MeetTimeChip({
   meetAtIso,

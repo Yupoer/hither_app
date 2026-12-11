@@ -85,7 +85,7 @@ describe('D6 quick commands', () => {
     render(false);
     expect(renderer.root.findAllByType(Pressable).map(node => node.props.testID)).toEqual([
       'quick-command-need_restroom', 'quick-command-need_break', 'quick-command-need_help',
-      'quick-command-found_something', 'quick-command-request_start',
+      'quick-command-found_something', 'quick-command-request_start', 'quick-command-running_late',
       'quick-command-find_gathering', 'd6-command-add',
     ]);
     await act(async () => { button('quick-command-find_gathering').onPress(); });

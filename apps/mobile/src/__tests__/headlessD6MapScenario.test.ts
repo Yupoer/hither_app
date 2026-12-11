@@ -68,7 +68,7 @@ describe('iOS D6 Map', () => {
       const row = world.backend.itinerary.find((item: { title: string }) => item.title === 'Coffee stop');
       await world.waitFor(device, (value: Observation) => field(value, `d6-route-row-${row.id}`), 'new stop row');
       await press(device, `d6-route-row-${row.id}`);
-      const details = await world.waitFor(device, (value: Observation) => textOf(value).includes('Meeting time'), 'stop details');
+      const details = await world.waitFor(device, (value: Observation) => textOf(value).includes('Departure time'), 'stop details');
       expect(textOf(details)).toContain('Coffee stop');
     } finally { await world.close(); }
   });
@@ -155,8 +155,8 @@ describe('iOS D6 Map', () => {
       await press(device, 'home-itinerary-grabber');
       await world.waitFor(device, (value: Observation) => field(value, `d6-route-row-${DESTINATION}`), 'current stop row');
       await press(device, `d6-route-row-${DESTINATION}`);
-      await world.waitFor(device, (value: Observation) => textOf(value).includes('Meeting time'), 'meeting time row');
-      await pressLabel(device, 'Meeting time');
+      await world.waitFor(device, (value: Observation) => textOf(value).includes('Departure time'), 'departure time row');
+      await pressLabel(device, 'Departure time');
       expect(await pressLabel(device, 'Add 15 minutes')).toEqual({ invoked: true });
       expect(await press(device, 'd6-stop-time-save')).toEqual({ invoked: true });
       await world.waitFor(device, () => Boolean(world.backend.itinerary.find((row: { id: string }) =>
@@ -166,7 +166,7 @@ describe('iOS D6 Map', () => {
       const updated = await world.waitFor(device, (value: Observation) => field(value, 'd6-stop-time-save')?.acceptsInput === false, 'time editor closes');
       const stopTime = textOf(updated).find(text => /\d:\d{2}/.test(text ?? ''));
       expect(stopTime).toBeTruthy();
-      await pressLabel(device, 'Meeting time');
+      await pressLabel(device, 'Departure time');
       expect(await pressLabel(device, 'Clear')).toEqual({ invoked: true });
       await world.waitFor(device, () => world.backend.itinerary.find((row: { id: string }) =>
         row.id === DESTINATION)?.meet_at === null, 'cleared meeting time');

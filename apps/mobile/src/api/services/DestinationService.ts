@@ -10,6 +10,7 @@ import {
 } from '../../utils/destinationEmojiColor';
 import { orThrow } from './_helpers';
 import { KmlImportError, type NormalizedImportItem } from '../../utils/kmlBatch';
+import { postponedMeetAt } from '../../utils/departureFlow';
 
 type CoreSyncAdapters = typeof import('../../state/coreDataSync');
 
@@ -425,6 +426,28 @@ export async function updateDestinationEmojiColor(
  * red-countdown threshold (minutes) so all members share the same warning window
  * and server-side APNs can fire at that boundary.
  */
+/**
+ * Moves a stop's departure time later, reading the stored time first because
+ * this runs from a notification action without the app's itinerary loaded.
+ */
+export async function postponeDestinationMeetTime(destinationId: string, minutes: number, nowMs = Date.now()): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('itinerary_items')
+    .select('meet_at')
+    .eq('id', destinationId)
+    .maybeSingle();
+  orThrow(error);
+  const meetAt = (data as { meet_at: string | null } | null)?.meet_at ?? null;
+  if (!meetAt) return null;
+  const next = postponedMeetAt(meetAt, nowMs, minutes);
+  const { error: updateError } = await supabase
+    .from('itinerary_items')
+    .update({ meet_at: next })
+    .eq('id', destinationId);
+  orThrow(updateError);
+  return next;
+}
+
 export async function setDestinationMeetTime(
   destinationId: string,
   meetAt: string | null,

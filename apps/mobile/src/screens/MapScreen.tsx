@@ -1132,6 +1132,7 @@ export default function MapScreen({ route, navigation }: Props) {
     openMeetTimePicker,
     openAndroidMeetDate,
   } = useMeetTimeEditor({
+    groupId,
     destinations,
     departureDate: group?.departureDate,
     canEditItinerary,
@@ -5674,6 +5675,7 @@ export default function MapScreen({ route, navigation }: Props) {
       <MeetTimeSheet
         accent={accent}
         meetTimeEditor={meetTimeEditor}
+        destinationTitle={meetTimeEditor ? destinations.find((d) => d.id === meetTimeEditor.id)?.title : undefined}
         openAndroidMeetDate={openAndroidMeetDate}
         persistMeetTime={persistMeetTime}
         setMeetTimeEditor={setMeetTimeEditor}

@@ -40,6 +40,7 @@ const COMMAND_ICON: Record<CommandType, keyof typeof Ionicons.glyphMap> = {
   need_help: 'help-buoy',
   found_something: 'search',
   request_start: 'paper-plane-outline',
+  running_late: 'time-outline',
   custom: 'create-outline',
 };
 

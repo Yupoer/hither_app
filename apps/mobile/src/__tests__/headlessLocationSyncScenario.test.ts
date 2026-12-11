@@ -252,7 +252,7 @@ describe.each(['ios', 'android'])('changed location exchange on %s', platform =>
       if (platform === 'ios') {
         await press(leader, 'home-itinerary-toggle');
         await press(leader, `d6-route-row-${DESTINATION}`);
-        expect(await pressLabel(leader, 'Meeting time')).toEqual({ invoked: true });
+        expect(await pressLabel(leader, 'Departure time')).toEqual({ invoked: true });
         expect(await pressLabel(leader, 'Add 15 minutes')).toEqual({ invoked: true });
         expect(await press(leader, 'd6-stop-time-save')).toEqual({ invoked: true });
       } else {
