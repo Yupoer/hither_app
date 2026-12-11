@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, auth;
-select plan(47);
+select plan(57);
 create table public.test_schedule_pushes(id bigint generated always as identity, payload jsonb);
 create or replace function extensions.notify_push(payload jsonb) returns void language sql as $$ insert into public.test_schedule_pushes(payload) values(payload) $$;
 insert into auth.users(id,email) values
@@ -55,7 +55,25 @@ select is((select local_status from navigation_member_states where user_id='1111
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
 update public.itinerary_items set meet_at=now()-interval '20 seconds' where id='eeeeeeee-eeee-4eee-8eee-eeeeeeee0002';
 select set_config('request.jwt.claim.sub','',true);
-select is(public.process_meet_time_pushes(),1,'different due target uses core replacement');
+select is(public.process_meet_time_pushes(),1,'due departure waits while a member has not reached the current stop');
+select is((select status from navigation_sessions where destination_id='eeeeeeee-eeee-4eee-8eee-eeeeeeee0001'),'active','held departure keeps the gathering session');
+select is((select local_status from navigation_member_states n join navigation_sessions s on s.id=n.navigation_session_id
+  where s.destination_id='eeeeeeee-eeee-4eee-8eee-eeeeeeee0001' and n.user_id='22222222-2222-4222-8222-222222222222'),'pending','held departure marks nobody missed');
+select ok((select payload->>'target_user_id'='11111111-1111-4111-8111-111111111111' and payload->>'destination_id'='eeeeeeee-eeee-4eee-8eee-eeeeeeee0002'
+  and payload->>'origin_title'='Main due' and (payload->>'count')::integer=1
+  from test_schedule_pushes where payload->>'category'='meet_start_held'),'hold notifies only the setter with the waiting count');
+select is(public.process_meet_time_pushes(),0,'held departure re-evaluates without a second notice');
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
+set local role authenticated;
+select throws_ok($q$update public.itinerary_items set meet_hold_pushed_at=null where id='eeeeeeee-eeee-4eee-8eee-eeeeeeee0002'$q$,'42501',null,'client cannot replay the hold notice');
+reset role;
+update public.itinerary_items set meet_at=now()-interval '15 seconds' where id='eeeeeeee-eeee-4eee-8eee-eeeeeeee0002';
+select ok((select meet_hold_pushed_at is null from itinerary_items where id='eeeeeeee-eeee-4eee-8eee-eeeeeeee0002'),'clock edit rearms the hold notice');
+select set_config('request.jwt.claim.sub','',true);
+select is(public.process_meet_time_pushes(),1,'rescheduled departure still waiting sends a new notice');
+select is((select count(*)::integer from test_schedule_pushes where payload->>'category'='meet_start_held'),2,'one notice per schedule occurrence');
+update navigation_member_states set local_status='arrived' where user_id='22222222-2222-4222-8222-222222222222';
+select is(public.process_meet_time_pushes(),1,'different due target departs once everyone reached the current stop');
 select ok((select day is null and position=9 from public.itinerary_items where id='eeeeeeee-eeee-4eee-8eee-eeeeeeee0080'),
  'scheduled promotion preserves unscheduled pool day and position');
 select is((select status from navigation_sessions where destination_id='eeeeeeee-eeee-4eee-8eee-eeeeeeee0001'),'cancelled','replacement terminates old same-scope session');
@@ -113,7 +131,10 @@ select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111'
 update itinerary_items set meet_at=now()-interval '20 seconds' where title='Replacement';
 update itinerary_items set meet_at=now()-interval '10 seconds',meet_set_by='11111111-1111-4111-8111-111111111111' where title='Unauthorized setter';
 select set_config('request.jwt.claim.sub','',true);
-select is(public.process_meet_time_pushes(),2,'one minute tick processes two same-scope due targets in order');
+select is(public.process_meet_time_pushes(),2,'one minute tick starts the first same-scope due target and holds the next');
+select ok((select bool_and(payload->>'destination_id'='eeeeeeee-eeee-4eee-8eee-eeeeeeee0005')
+  from test_schedule_pushes where payload->>'category'='meet_start_held' and payload->>'origin_title'='Replacement'),
+  'second due target waits for the scope to reach the first');
 select ok((select id from navigation_sessions where scope_key='main' order by started_at desc limit 1) =
   (select id from navigation_sessions where scope_key='main' and status='active') and
   (select payload->>'session_id' from test_schedule_pushes where payload->>'category'='navigation_session' and payload->>'status'='active' order by id desc limit 1) =
