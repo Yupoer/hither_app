@@ -20,6 +20,7 @@ export interface PushPayload {
     | "meet_time_cleared"
     | "meet_warning"
     | "meet_due"
+    | "meet_start_held"
     | "gathering_request";
   group_id: string;
   sender_id: string;
@@ -38,6 +39,8 @@ export interface PushPayload {
   meet_at?: string | null;
   /** Minutes remaining (meet_warning) or red threshold (meet_time_set). */
   minutes?: number | null;
+  /** Stop the scope is still gathering at (meet_start_held). */
+  origin_title?: string | null;
   request_id?: string | null;
   count?: number | null;
   sender_name?: string;
@@ -69,6 +72,7 @@ const COMMAND_LABEL: Record<string, string> = {
   need_help: "需要幫忙",
   found_something: "發現東西",
   request_start: "要求開始",
+  running_late: "我會晚到",
   custom: "自訂指令",
 };
 
@@ -178,32 +182,39 @@ export function buildMessage(p: PushPayload): { title: string; body: string } {
       const clock = formatMeetClock(p.meet_at);
       const place = placeOr(p.title);
       return {
-        title: "集合時間已設定",
+        title: "集合出發時間已設定",
         body: clock
-          ? `${place} ${clock} 集合`
-          : `${place} 集合時間已更新`,
+          ? `${clock} 集合出發，前往${place}`
+          : `前往${place}的集合出發時間已更新`,
       };
     }
     case "meet_time_cleared":
       return {
-        title: "集合時間已清除",
-        body: p.title ? `${placeOr(p.title)}的集合時間已取消` : "集合時間已取消",
+        title: "集合出發時間已清除",
+        body: p.title ? `前往${placeOr(p.title)}的集合出發時間已取消` : "集合出發時間已取消",
       };
     case "meet_warning": {
       const mins = typeof p.minutes === "number" ? p.minutes : null;
       const place = placeOr(p.title);
       return {
-        title: "集合時間快到了",
+        title: "集合出發時間快到了",
         body: mins != null
-          ? `${place} 還剩 ${mins} 分鐘集合`
-          : `${place} 集合時間快到了`,
+          ? `還剩 ${mins} 分鐘集合出發，前往${place}`
+          : `出發前往${place}的時間快到了`,
       };
     }
     case "meet_due": {
       const place = placeOr(p.title);
       return {
-        title: "集合時間到了",
-        body: `該前往${place}集合了`,
+        title: "集合出發時間到了",
+        body: `該出發前往${place}了`,
+      };
+    }
+    case "meet_start_held": {
+      const waiting = typeof p.count === "number" && p.count > 0 ? p.count : 1;
+      return {
+        title: `還有人沒到${placeOr(p.origin_title)}`,
+        body: `${waiting} 人還沒到，尚未自動前往${placeOr(p.title)}`,
       };
     }
     case "gathering_request": {
@@ -232,6 +243,22 @@ export function buildMessage(p: PushPayload): { title: string; body: string } {
   }
 }
 
+/** Notification category registered by the app, which supplies the action buttons. */
+export function alertActionCategory(
+  category: PushPayload["category"],
+  recipientRole: "leader" | "follower" | undefined,
+): string | undefined {
+  const leader = recipientRole === "leader";
+  switch (category) {
+    case "meet_warning":
+      return leader ? "meet_warning_leader" : "meet_warning_member";
+    case "meet_start_held":
+      return leader ? "meet_start_held_leader" : undefined;
+    default:
+      return undefined;
+  }
+}
+
 /** The notification_preferences column that gates this category. */
 export function prefColumn(category: PushPayload["category"]): "add_gathering" | "leader_commands" | "follower_requests" | "journey" | "arrival" {
   switch (category) {
@@ -255,6 +282,7 @@ export function prefColumn(category: PushPayload["category"]): "add_gathering" |
     case "meet_time_cleared":
     case "meet_warning":
     case "meet_due":
+    case "meet_start_held":
       return "journey";
     case "gathering_request":
       return "follower_requests";

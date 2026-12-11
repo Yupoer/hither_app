@@ -18,7 +18,7 @@ Deno.test("followers cannot fan out leader commands; role-dependent custom and r
     if (type !== "custom") assertEquals(commandSenderIsAuthorized({ category: "follower_requests", type }, "follower"), false);
   }
   for (const role of ["leader", "follower"]) {
-    for (const type of ["need_restroom", "need_break", "need_help", "found_something", "request_start"]) {
+    for (const type of ["need_restroom", "need_break", "need_help", "found_something", "request_start", "running_late"]) {
       assertEquals(commandSenderIsAuthorized({ category: "follower_requests", type }, role), true);
       assertEquals(commandSenderIsAuthorized({ category: "leader_commands", type }, role), role === "leader");
     }

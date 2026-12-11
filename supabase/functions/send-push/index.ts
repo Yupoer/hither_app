@@ -37,6 +37,7 @@ import {
   type DeliveryReport,
 } from "./delivery.ts";
 import {
+  alertActionCategory,
   buildMessage,
   shouldSendAlert,
   prefColumn,
@@ -245,6 +246,7 @@ function requireFcmConfig(): FcmConfig {
 async function sendAlerts(
   tokenRows: DeviceTokenRow[],
   payload: PushPayload,
+  memberByUser: Map<string, MembershipRow>,
 ): Promise<DeliveryReport> {
   if (tokenRows.length === 0 || !shouldSendAlert(payload)) return emptyReport();
   const { ios, android } = splitByPlatform(tokenRows);
@@ -256,7 +258,10 @@ async function sendAlerts(
       const cfg = readApnsConfig();
       const jwt = await providerToken(cfg);
       return ({ token, user_id }) =>
-        sendApns(cfg, jwt, token, { title, body, data: { ...data, recipientId: user_id } });
+        sendApns(cfg, jwt, token, {
+          title, body, category: alertActionCategory(payload.category, memberByUser.get(user_id)?.role),
+          data: { ...data, recipientId: user_id },
+        });
     }),
     deliverProvider("fcm", android, async () => {
       const cfg = requireFcmConfig();
@@ -441,7 +446,7 @@ Deno.serve(async (req) => {
     }
 
     const [alertReport, refreshReport, liveReport] = await Promise.all([
-      sendAlerts(tokenRows, payload),
+      sendAlerts(tokenRows, payload, memberByUser),
       sendBackgroundLocationRefreshes(refreshTokenRows, payload),
       sendLiveActivities(liveSessions, members, memberByUser, payload),
     ]);
@@ -637,7 +642,7 @@ async function handleNavigationSession(
       });
     }
 
-    let fallbackReport = await sendAlerts(fallbackTokenRows, payload);
+    let fallbackReport = await sendAlerts(fallbackTokenRows, payload, memberByUser);
     const deadStartTokens = deadTokens(startReport);
     if (deadStartTokens.length > 0) {
       await supabase
@@ -652,7 +657,7 @@ async function handleNavigationSession(
         payload.group_id,
         deadStartUsers,
       );
-      fallbackReport = mergeReports(fallbackReport, await sendAlerts(deadStartFallbackRows, payload));
+      fallbackReport = mergeReports(fallbackReport, await sendAlerts(deadStartFallbackRows, payload, memberByUser));
     }
     const deadFallbackTokens = deadTokens(fallbackReport);
     if (deadFallbackTokens.length > 0) {
