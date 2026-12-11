@@ -1,0 +1,70 @@
+/** Geometry for the segmented roll-call ring and the check that flies into it. */
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface RingSegment {
+  index: number;
+  /** Degrees clockwise from 12 o'clock. */
+  startDeg: number;
+  sweepDeg: number;
+}
+
+export const RING_GAP_DEG = 10;
+export const ARRIVAL_STAGGER_MS = 120;
+
+/** One arc per member, clockwise from the top, separated by `gapDeg`. */
+export function ringSegments(total: number, gapDeg = RING_GAP_DEG): RingSegment[] {
+  if (total <= 0) return [];
+  const slot = 360 / total;
+  const gap = total === 1 ? 0 : Math.min(gapDeg, slot / 2);
+  return Array.from({ length: total }, (_, index) => ({
+    index,
+    startDeg: index * slot + gap / 2,
+    sweepDeg: slot - gap,
+  }));
+}
+
+/** Segment that the k-th check of one update lands in, after `filledBefore` filled ones. */
+export function arrivalSegmentIndex(filledBefore: number, k: number, total: number): number {
+  return Math.max(0, Math.min(total - 1, filledBefore + k));
+}
+
+/** Centre of a segment's arc, in the ring's own coordinates. */
+export function segmentMidpoint(segment: RingSegment, center: Point, radius: number): Point & { angleDeg: number } {
+  const angleDeg = segment.startDeg + segment.sweepDeg / 2;
+  const radians = ((angleDeg - 90) * Math.PI) / 180;
+  return { x: center.x + radius * Math.cos(radians), y: center.y + radius * Math.sin(radians), angleDeg };
+}
+
+/** Control point that bends a straight flight into an upward arc. */
+export function flightControlPoint(from: Point, to: Point, lift = 0.35): Point {
+  const midX = (from.x + to.x) / 2;
+  const midY = (from.y + to.y) / 2;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return { x: midX, y: midY };
+  let nx = -dy / length;
+  let ny = dx / length;
+  if (ny > 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return { x: midX + nx * length * lift, y: midY + ny * length * lift };
+}
+
+export function quadraticPoint(from: Point, control: Point, to: Point, t: number): Point {
+  'worklet';
+  const u = 1 - t;
+  return {
+    x: u * u * from.x + 2 * u * t * control.x + t * t * to.x,
+    y: u * u * from.y + 2 * u * t * control.y + t * t * to.y,
+  };
+}
+
+export function arrivalDelayMs(k: number): number {
+  return k * ARRIVAL_STAGGER_MS;
+}
