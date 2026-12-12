@@ -1,0 +1,193 @@
+import {
+  MAP_FLOATING_EDGE_INSET,
+  MAP_ISLAND_HEIGHT,
+} from '../components/mapSheetChrome';
+
+export type AdaptiveLayoutMode = 'compact' | 'wide';
+
+export interface AdaptiveInsets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+export interface AdaptiveLayout {
+  readonly mode: AdaptiveLayoutMode;
+  readonly wide: boolean;
+  readonly lowHeight: boolean;
+  readonly windowWidth: number;
+  readonly windowHeight: number;
+  readonly leftEdge: number;
+  readonly rightEdge: number;
+  readonly topEdge: number;
+  readonly bottomEdge: number;
+  readonly panelWidth: number;
+  readonly dockWidth: number;
+  readonly dockRight: number;
+  readonly switcherSize: number;
+  readonly switcherGap: number;
+  readonly controlsSlotWidth: number;
+  readonly columnsClearHorizontally: boolean;
+  readonly leftPanelBottomClearance: number;
+  readonly leftPanelMaxHeight: number;
+  readonly controlsBottom: number;
+  readonly mapSafePadding: {
+    readonly left: number;
+    readonly right: number;
+    readonly top: number;
+    readonly bottom: number;
+  };
+}
+
+export const ADAPTIVE_WIDE_MIN_WIDTH = 600;
+export const ADAPTIVE_LOW_HEIGHT_MAX = 500;
+export const ADAPTIVE_LARGE_WIDE_MIN_WIDTH = 1024;
+export const ADAPTIVE_CONTROLS_WIDTH = 50;
+export const ADAPTIVE_CONTROLS_GAP = 12;
+export const ADAPTIVE_CONTROLS_SLOT = ADAPTIVE_CONTROLS_WIDTH + ADAPTIVE_CONTROLS_GAP;
+export const ADAPTIVE_SWITCHER_SIZE = 52;
+export const ADAPTIVE_SWITCHER_GAP = 10;
+export const ADAPTIVE_WIDE_DOCK_HEIGHT = 76;
+export const ADAPTIVE_LOW_DOCK_HEIGHT = 64;
+export const ADAPTIVE_CONTROLS_ISLAND_GAP = 16;
+
+export const MODAL_SUPPORTED_ORIENTATIONS = [
+  'portrait',
+  'portrait-upside-down',
+  'landscape',
+  'landscape-left',
+  'landscape-right',
+] as const;
+
+const ZERO_INSETS: AdaptiveInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+const MIN_COMPACT_PANEL_WIDTH = 240;
+const WIDE_COLUMN_CLEARANCE_GAP = 16;
+const WIDE_PANEL_COMPACT_SHARE = 0.56;
+const WIDE_PANEL_USABLE_THRESHOLD = 720;
+const WIDE_PANEL_STANDARD_WIDTH = 334;
+const WIDE_PANEL_LARGE_WIDTH = 366;
+const LEFT_PANEL_DOCK_GAP = 12;
+
+export function computeAdaptiveLayout({
+  width,
+  height,
+  insets = ZERO_INSETS,
+  dockClosedHeight,
+}: {
+  width: number;
+  height: number;
+  insets?: Partial<AdaptiveInsets>;
+  dockClosedHeight?: number;
+}): AdaptiveLayout {
+  const safeTop = Math.max(0, insets.top ?? 0);
+  const safeRight = Math.max(0, insets.right ?? 0);
+  const safeBottom = Math.max(0, insets.bottom ?? 0);
+  const safeLeft = Math.max(0, insets.left ?? 0);
+
+  const wide = width >= ADAPTIVE_WIDE_MIN_WIDTH;
+  const lowHeight = height < ADAPTIVE_LOW_HEIGHT_MAX;
+  const mode: AdaptiveLayoutMode = wide ? 'wide' : 'compact';
+
+  if (!wide) {
+    const leftEdge = MAP_FLOATING_EDGE_INSET + safeLeft;
+    const rightEdge = MAP_FLOATING_EDGE_INSET + safeRight;
+    const topEdge = Math.max(56, safeTop - 3);
+    const bottomEdge = Math.max(24, safeBottom - 8);
+    const closedDock = dockClosedHeight ?? MAP_ISLAND_HEIGHT;
+    const panelWidth = Math.max(MIN_COMPACT_PANEL_WIDTH, width - leftEdge - rightEdge);
+    const leftPanelBottomClearance = bottomEdge + closedDock + MAP_FLOATING_EDGE_INSET;
+    return {
+      mode,
+      wide,
+      lowHeight,
+      windowWidth: width,
+      windowHeight: height,
+      leftEdge,
+      rightEdge,
+      topEdge,
+      bottomEdge,
+      panelWidth,
+      dockWidth: panelWidth,
+      dockRight: rightEdge,
+      switcherSize: ADAPTIVE_SWITCHER_SIZE,
+      switcherGap: ADAPTIVE_SWITCHER_GAP,
+      controlsSlotWidth: ADAPTIVE_CONTROLS_SLOT,
+      columnsClearHorizontally: false,
+      leftPanelBottomClearance,
+      leftPanelMaxHeight: Math.max(120, height - topEdge - leftPanelBottomClearance),
+      controlsBottom: bottomEdge + closedDock + ADAPTIVE_CONTROLS_ISLAND_GAP,
+      mapSafePadding: {
+        left: 60,
+        right: 60,
+        top: Math.max(120, topEdge + 96),
+        bottom: Math.max(220, bottomEdge + closedDock + 36),
+      },
+    };
+  }
+
+  const largeWide = width >= ADAPTIVE_LARGE_WIDE_MIN_WIDTH;
+  const gutter = largeWide ? 22 : 18;
+  const leftEdge = Math.max(gutter, safeLeft + MAP_FLOATING_EDGE_INSET);
+  const rightEdge = Math.max(gutter, safeRight + MAP_FLOATING_EDGE_INSET);
+  const topEdge = lowHeight
+    ? Math.max(16, safeTop + 8)
+    : Math.max(largeWide ? 24 : 20, safeTop + 12);
+  const bottomEdge = lowHeight
+    ? Math.max(16, safeBottom + 4)
+    : Math.max(22, safeBottom + 6);
+  const closedDock = dockClosedHeight ?? (lowHeight ? ADAPTIVE_LOW_DOCK_HEIGHT : ADAPTIVE_WIDE_DOCK_HEIGHT);
+
+  const usableWidth = Math.max(300, width - leftEdge - rightEdge);
+  const preferredWidth = largeWide ? WIDE_PANEL_LARGE_WIDTH : WIDE_PANEL_STANDARD_WIDTH;
+  const maxWidthBeforeSwitcher = Math.floor(
+    usableWidth - ADAPTIVE_SWITCHER_SIZE - ADAPTIVE_SWITCHER_GAP - 24,
+  );
+  const stageManagerCap = usableWidth < WIDE_PANEL_USABLE_THRESHOLD
+    ? Math.floor(usableWidth * WIDE_PANEL_COMPACT_SHARE)
+    : preferredWidth;
+  const panelWidth = Math.max(
+    MIN_COMPACT_PANEL_WIDTH,
+    Math.min(preferredWidth, maxWidthBeforeSwitcher, stageManagerCap),
+  );
+  const dockWidth = Math.max(
+    MIN_COMPACT_PANEL_WIDTH,
+    Math.min(panelWidth, usableWidth - ADAPTIVE_CONTROLS_SLOT),
+  );
+  const dockRight = rightEdge + ADAPTIVE_CONTROLS_SLOT;
+
+  const leftColEnd = leftEdge + panelWidth;
+  const rightDockStart = width - dockRight - dockWidth;
+  const columnsClearHorizontally = leftColEnd + WIDE_COLUMN_CLEARANCE_GAP <= rightDockStart;
+  const leftPanelBottomClearance = columnsClearHorizontally
+    ? bottomEdge
+    : bottomEdge + closedDock + LEFT_PANEL_DOCK_GAP;
+
+  return {
+    mode,
+    wide,
+    lowHeight,
+    windowWidth: width,
+    windowHeight: height,
+    leftEdge,
+    rightEdge,
+    topEdge,
+    bottomEdge,
+    panelWidth,
+    dockWidth,
+    dockRight,
+    switcherSize: ADAPTIVE_SWITCHER_SIZE,
+    switcherGap: ADAPTIVE_SWITCHER_GAP,
+    controlsSlotWidth: ADAPTIVE_CONTROLS_SLOT,
+    columnsClearHorizontally,
+    leftPanelBottomClearance,
+    leftPanelMaxHeight: Math.max(120, height - topEdge - leftPanelBottomClearance),
+    controlsBottom: bottomEdge,
+    mapSafePadding: {
+      left: leftEdge + panelWidth + 32,
+      right: rightEdge + ADAPTIVE_CONTROLS_SLOT + 24,
+      top: topEdge + 24,
+      bottom: bottomEdge + Math.max(closedDock, 96) + 24,
+    },
+  };
+}
