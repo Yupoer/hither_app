@@ -33,7 +33,7 @@ describe('promptNextStopTime', () => {
   it('asks once when the next stop has no departure time and saves the chosen offset', async () => {
     const destinations = [completed, stop('park', { order: 2, meetRedMinutes: 15 })];
     await expect(promptNextStopTime({ ...base, destinations })).resolves.toBe(true);
-    const [title, , buttons] = mockAlert.mock.calls[0] as [string, undefined, Array<{ text: string; onPress?: () => void; style?: string }>];
+    const [title, , buttons] = mockAlert.mock.calls[0] as [string, undefined, { text: string; onPress?: () => void; style?: string }[]];
     expect(title).toBe('departure.nextStopTitle:{"from":"MUSEUM","to":"PARK"}');
     expect(buttons.map(button => button.text)).toEqual([
       'departure.nextStopIn:{"minutes":30}', 'departure.nextStopIn:{"minutes":60}', 'departure.nextStopSkip',
@@ -55,7 +55,7 @@ describe('promptNextStopTime', () => {
   it('reports a failed save', async () => {
     mockSetMeetTime.mockRejectedValueOnce(new Error('offline'));
     await promptNextStopTime({ ...base, destinations: [completed, stop('park', { order: 2 })] });
-    const buttons = mockAlert.mock.calls[0][2] as Array<{ onPress?: () => void }>;
+    const buttons = mockAlert.mock.calls[0][2] as { onPress?: () => void }[];
     buttons[1].onPress?.();
     await Promise.resolve();
     await Promise.resolve();

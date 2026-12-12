@@ -1,7 +1,7 @@
 const mockStore = new Map<string, string>();
 const mockTasks = new Map<string, (input: { data: unknown; error: unknown }) => Promise<void>>();
-const mockResponseListeners: Array<(raw: unknown) => void> = [];
-const mockAppStateListeners: Array<(state: string) => void> = [];
+const mockResponseListeners: ((raw: unknown) => void)[] = [];
+const mockAppStateListeners: ((state: string) => void)[] = [];
 const mockNotifications = {
   setActionCategories: jest.fn(async () => undefined),
   registerResponseTask: jest.fn(async () => undefined),
