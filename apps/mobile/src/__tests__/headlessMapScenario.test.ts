@@ -787,6 +787,10 @@ describe('actual Map screen operations on Android', () => {
       await world.waitFor(device, (value: MapObservation) => !!value.durable.snapshot.destinations.find(row => row.id === DESTINATION)?.closedAt, 'all-arrived completion local history');
       expect(world.backend.itinerary[0]).toMatchObject({ closed_by_session_id: session.id });
       expect(session.status).toBe('completed');
+      const nextStopPrompt = await world.waitFor(device, (value: MapObservation) => value.external.alertDetails.length > 0, 'next stop departure-time prompt');
+      expect(nextStopPrompt.external.alertDetails).toEqual([{ title: '幾點從「Meeting point」出發往「Next open stop」？', message: undefined, buttons: ['+30 分', '+60 分', '不設定'] }]);
+      await device.input({ kind: 'alert', index: 2 });
+      expect(world.backend.itinerary[1].meet_at ?? null).toBeNull();
       expect(has(await device.observe(), `gather-card-${DESTINATION}`)).toBe(true);
       await world.advance(3200);
       expect(has(await device.observe(), `gather-card-${DESTINATION}`)).toBe(true);
