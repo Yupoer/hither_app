@@ -1,6 +1,9 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, View, type DimensionValue } from 'react-native';
 import { D6_SURFACE_SOLID_COLOR, MAP_FLOATING_EDGE_INSET, MAP_SHEET_CORNER_RADIUS } from './mapSheetChrome';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../utils/adaptiveLayout';
+
+const SUPPORTED_ORIENTATIONS = [...MODAL_SUPPORTED_ORIENTATIONS];
 
 export const PRESENTED_SHEET_CONTENT_TOP = 0;
 
@@ -40,7 +43,14 @@ export default function SheetPresentation({
   const requestClose = dismissDisabled ? undefined : onClose;
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onShow={onOpenComplete} onRequestClose={requestClose}>
+    <Modal
+      transparent
+      visible={visible}
+      animationType="slide"
+      supportedOrientations={SUPPORTED_ORIENTATIONS}
+      onShow={onOpenComplete}
+      onRequestClose={requestClose}
+    >
       <View style={styles.layer}>
         <Pressable style={StyleSheet.absoluteFill} onPress={requestClose} accessible={false} />
         <View testID={testID} style={[styles.sheet, { backgroundColor, height }]}>

@@ -46,6 +46,7 @@ export interface DepartureFlowProps {
   /** This scope's navigation session. */
   session: NavigationSession | null;
   defaultRedMinutes: number;
+  gatheringHeight?: number;
   t: Translate;
   departNow: (destination: Destination) => void;
 }
@@ -129,14 +130,14 @@ function DepartureNotice({ noticeKey, groupId, next, t }: { noticeKey: string; g
   return null;
 }
 
-function DemoRollCall({ startedAt, t }: { startedAt: number; t: Translate }) {
+function DemoRollCall({ startedAt, gatheringHeight, t }: { startedAt: number; gatheringHeight?: number; t: Translate }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const rollCall = buildRollCall(rollCallDemoMembers(nowMs - startedAt, nowMs), ROLL_CALL_DEMO_ORIGIN.coordinates, nowMs, ARRIVAL_RADIUS_M);
   return (
     <>
       <Ticker everyMs={DEMO_TICK_MS} onTick={setNowMs} />
       <RollCallModal originTitle={ROLL_CALL_DEMO_ORIGIN.title} rollCall={rollCall} meetAtMs={startedAt + ROLL_CALL_DEMO_DURATION_MS + 3 * 60_000}
-        nowMs={nowMs} isLeader canReportLate={false} t={t}
+        nowMs={nowMs} isLeader canReportLate={false} gatheringHeight={gatheringHeight} t={t}
         onPostpone={() => undefined} onDepart={() => undefined} onRunningLate={() => undefined} onClosed={stopRollCallDemo} />
     </>
   );
@@ -237,6 +238,7 @@ export function DepartureFlow(props: DepartureFlowProps) {
             nowMs={nowMs}
             isLeader={canLead}
             canReportLate={meIsPending}
+            gatheringHeight={props.gatheringHeight}
             t={t}
             onPostpone={() => {
               if (!target.meetAt) return;
@@ -250,7 +252,7 @@ export function DepartureFlow(props: DepartureFlowProps) {
         </>
       ) : null}
       {demoStartedAt != null ? (
-        <DemoRollCall key={demoStartedAt} startedAt={demoStartedAt} t={t} />
+        <DemoRollCall key={demoStartedAt} startedAt={demoStartedAt} gatheringHeight={props.gatheringHeight} t={t} />
       ) : null}
     </>
   );

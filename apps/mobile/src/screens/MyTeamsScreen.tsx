@@ -1,5 +1,5 @@
 import { APP_TEXT_SIZE } from '../theme/typeScale';
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import {
   Alert,
   Keyboard,
@@ -24,6 +24,7 @@ import { clearLiveActivities } from '../state/useLiveActivity';
 import { getCachedMyJoinedGroups, leaveGroups, type JoinedGroupInfo } from '../api/services/GroupService';
 import { avatarColorForGroup, avatarForGroup, displayMemberAvatar } from '../constants/avatars';
 import { runUiAction } from '../utils/uiAction';
+import { computeAdaptiveLayout } from '../utils/adaptiveLayout';
 import { alertBuzz, lightTap } from '../utils/haptics';
 import { logEvent } from '../utils/activityLog';
 import { useTranslation } from '../i18n';
@@ -47,7 +48,15 @@ export function TeamEntryScreen({ origin, params, navigation }: {
   navigation: NativeStackNavigationProp<RootStackParamList>;
 }) {
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const layout = useMemo(
+    () => computeAdaptiveLayout({
+      width,
+      height,
+      insets: { top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left },
+    }),
+    [width, height, insets.top, insets.right, insets.bottom, insets.left],
+  );
   const { t } = useTranslation();
   const { user, isAnonymous, setMembership, membership, leaveGroup, signOut } = useSession();
   const actorId = user?.id ?? null;
@@ -156,6 +165,12 @@ export function TeamEntryScreen({ origin, params, navigation }: {
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top + 4, paddingBottom: Math.max(18, insets.bottom - 6) },
+          layout.wide && {
+            paddingTop: Math.max(insets.top + 8, layout.topEdge),
+            paddingBottom: Math.max(18, layout.bottomEdge),
+            paddingLeft: layout.leftEdge,
+            paddingRight: layout.rightEdge,
+          },
         ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -176,47 +191,80 @@ export function TeamEntryScreen({ origin, params, navigation }: {
               </Pressable>
             )}
           </View>
-          <View collapsable={false}>
-            {loadingEntry ? null : returning ? (
-              <MotionView key="teams" enter="fade" style={styles.teams}>
-                {groups.map(info => (
-                  <MotionView key={info.group.id} exit="fade" layout>
-                    <TeamCard info={info} onEnter={() => handleEnterGroup(info)} onLeave={() => handleLeaveGroup(info.group.id)} />
+          {layout.wide && !returning ? (
+            <View style={[styles.wideWelcome, layout.windowWidth < 900 && styles.wideWelcomeCompactGap]}>
+              <View style={styles.wideHeroColumn} collapsable={false}>
+                {loadingEntry ? null : (
+                  <MotionView key="hero" enter="fade" style={styles.wideHero}>
+                    <AllowInitialEntering>
+                      <WelcomeHerd compact={layout.lowHeight || height < 700} />
+                    </AllowInitialEntering>
+                    <HitherText typeRole="display" accessibilityRole="header" style={styles.word}>Hither</HitherText>
+                    <HitherText style={styles.tagline}>{t('entry.tagline')}</HitherText>
                   </MotionView>
-                ))}
-                {groups.length > 0 ? (
-                  <MotionView exit="fade" layout>
-                    <Pressable testID="teams-clear" accessibilityRole="button" style={styles.clear} onPress={handleClearAllGroups}>
-                      <Ionicons name="trash-outline" size={17} color="#FFAAA5" />
-                      <HitherText style={styles.clearText}>{t('teams.clear')}</HitherText>
-                    </Pressable>
+                )}
+              </View>
+              <View style={styles.wideInputColumn}>
+                <View collapsable={false}>
+                  {error ? (
+                    <MotionView enter="fade" exit="fade" style={styles.wideError}>
+                      <GroupLoadError error={error} loading={loading} retry={retry} color={ENTRY_ACCENT} />
+                    </MotionView>
+                  ) : null}
+                </View>
+                <EntryCodeInput
+                  key={params?.rejectedInviteKey ?? 'code'}
+                  rejected={params?.rejectedInviteKey !== undefined}
+                  onJoin={code => navigation.navigate('Auth', { role: 'follower', code })}
+                  onCreate={() => navigation.navigate('Auth', { role: 'leader' })}
+                />
+              </View>
+            </View>
+          ) : (
+            <View style={layout.wide ? styles.wideReturningColumn : styles.compactBody}>
+              <View collapsable={false}>
+                {loadingEntry ? null : returning ? (
+                  <MotionView key="teams" enter="fade" style={styles.teams}>
+                    {groups.map(info => (
+                      <MotionView key={info.group.id} exit="fade" layout>
+                        <TeamCard info={info} onEnter={() => handleEnterGroup(info)} onLeave={() => handleLeaveGroup(info.group.id)} />
+                      </MotionView>
+                    ))}
+                    {groups.length > 0 ? (
+                      <MotionView exit="fade" layout>
+                        <Pressable testID="teams-clear" accessibilityRole="button" style={styles.clear} onPress={handleClearAllGroups}>
+                          <Ionicons name="trash-outline" size={17} color="#FFAAA5" />
+                          <HitherText style={styles.clearText}>{t('teams.clear')}</HitherText>
+                        </Pressable>
+                      </MotionView>
+                    ) : null}
+                  </MotionView>
+                ) : (
+                  <MotionView key="hero" enter="fade" style={styles.hero}>
+                    <AllowInitialEntering>
+                      <WelcomeHerd compact={height < 700} />
+                    </AllowInitialEntering>
+                    <HitherText typeRole="display" accessibilityRole="header" style={styles.word}>Hither</HitherText>
+                    <HitherText style={styles.tagline}>{t('entry.tagline')}</HitherText>
+                  </MotionView>
+                )}
+              </View>
+              <View collapsable={false}>
+                {error ? (
+                  <MotionView enter="fade" exit="fade">
+                    <GroupLoadError error={error} loading={loading} retry={retry} color={ENTRY_ACCENT} />
                   </MotionView>
                 ) : null}
-              </MotionView>
-            ) : (
-              <MotionView key="hero" enter="fade" style={styles.hero}>
-                <AllowInitialEntering>
-                  <WelcomeHerd compact={height < 700} />
-                </AllowInitialEntering>
-                <HitherText typeRole="display" accessibilityRole="header" style={styles.word}>Hither</HitherText>
-                <HitherText style={styles.tagline}>{t('entry.tagline')}</HitherText>
-              </MotionView>
-            )}
-          </View>
-          <View collapsable={false}>
-            {error ? (
-              <MotionView enter="fade" exit="fade">
-                <GroupLoadError error={error} loading={loading} retry={retry} color={ENTRY_ACCENT} />
-              </MotionView>
-            ) : null}
-          </View>
-          <View style={styles.grow} />
-          <EntryCodeInput
-            key={params?.rejectedInviteKey ?? 'code'}
-            rejected={params?.rejectedInviteKey !== undefined}
-            onJoin={code => navigation.navigate('Auth', { role: 'follower', code })}
-            onCreate={() => navigation.navigate('Auth', { role: 'leader' })}
-          />
+              </View>
+              <View style={styles.grow} />
+              <EntryCodeInput
+                key={params?.rejectedInviteKey ?? 'code'}
+                rejected={params?.rejectedInviteKey !== undefined}
+                onJoin={code => navigation.navigate('Auth', { role: 'follower', code })}
+                onCreate={() => navigation.navigate('Auth', { role: 'leader' })}
+              />
+            </View>
+          )}
         </SkipInitialEntering>
       </ScrollView>
       {loadingEntry ? (
@@ -262,6 +310,23 @@ const styles = StyleSheet.create({
   login: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'flex-end' },
   loginText: { fontSize: APP_TEXT_SIZE.caption, fontWeight: '600', color: '#fff' },
   hero: { alignItems: 'center', marginTop: 12 },
+  compactBody: { flexGrow: 1 },
+  wideWelcome: {
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 920,
+    gap: 48,
+  },
+  wideWelcomeCompactGap: { gap: 28 },
+  wideHeroColumn: { flex: 1, alignItems: 'center' },
+  wideHero: { alignItems: 'center' },
+  wideInputColumn: { flex: 1, maxWidth: 380, width: '100%' },
+  wideError: { marginBottom: 12 },
+  wideReturningColumn: { flexGrow: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
   word: { color: '#fff', fontSize: APP_TEXT_SIZE.metric, fontFamily: 'BricolageGrotesque', fontWeight: '800', letterSpacing: -0.88, marginTop: 6 },
   tagline: { fontSize: APP_TEXT_SIZE.body, color: 'rgba(255,255,255,0.68)', marginTop: 10 },
   grow: { flexGrow: 1, minHeight: 18 },

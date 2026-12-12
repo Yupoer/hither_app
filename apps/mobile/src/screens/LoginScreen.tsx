@@ -1,5 +1,5 @@
 import { APP_TEXT_SIZE, APP_TEXT_LINE_HEIGHT } from '../theme/typeScale';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -7,6 +7,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { AppText as Text } from '../components/AppText';
@@ -22,6 +23,7 @@ import { useForegroundClock } from '../state/foregroundUi';
 import { useSession } from '../state/SessionContext';
 import { useTranslation, type TranslationKey } from '../i18n';
 import { runUiAction } from '../utils/uiAction';
+import { computeAdaptiveLayout } from '../utils/adaptiveLayout';
 import { errorTap, mediumTap, successTap } from '../utils/haptics';
 import { getLegalUrl } from '../config/legal';
 import AuthField from '../components/AuthField';
@@ -40,6 +42,9 @@ type Step = { kind: 'options' | 'email' | 'signin' | 'signup' | 'reset' }
 
 const SOCIAL_AUTH_TIMEOUT_MS = 120_000;
 const COOLDOWN_MS = 60_000;
+const useWindowSize = typeof useWindowDimensions === 'function'
+  ? useWindowDimensions
+  : () => ({ width: 390, height: 844 });
 const actionIds = {
   email_sign_in: 'login.sign_in',
   email_sign_up: 'login.sign_up',
@@ -111,6 +116,15 @@ export default function LoginScreen({ navigation }: Props) {
   const [mountIdentity] = useState(() => ({ id: user?.id, anonymous: isAnonymous }));
   const guest = Boolean(user && isAnonymous);
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowSize();
+  const layout = useMemo(
+    () => computeAdaptiveLayout({
+      width,
+      height,
+      insets: { top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left },
+    }),
+    [width, height, insets.top, insets.right, insets.bottom, insets.left],
+  );
   const focused = useIsFocused();
   const { t } = useTranslation();
 
@@ -278,7 +292,16 @@ export default function LoginScreen({ navigation }: Props) {
         importantForAccessibility={blocking ? 'no-hide-descendants' : 'auto'}
       >
         <ScrollView
-          contentContainerStyle={[styles.content, { paddingTop: insets.top + SHEET_CORNER_ACTION_INSET, paddingBottom: Math.max(18, insets.bottom) }]}
+          contentContainerStyle={[
+            styles.content,
+            { paddingTop: insets.top + SHEET_CORNER_ACTION_INSET, paddingBottom: Math.max(18, insets.bottom) },
+            layout.wide && {
+              paddingTop: Math.max(insets.top + SHEET_CORNER_ACTION_INSET, layout.topEdge),
+              paddingBottom: Math.max(18, layout.bottomEdge),
+              paddingLeft: layout.leftEdge,
+              paddingRight: layout.rightEdge,
+            },
+          ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
@@ -295,7 +318,7 @@ export default function LoginScreen({ navigation }: Props) {
               onPress={close} disabled={Boolean(busy)} testID="login-close"
             />
           </View>
-          <MotionView key={step.kind} enter={stepDirection} style={styles.step}>
+          <MotionView key={step.kind} enter={stepDirection} style={[styles.step, layout.wide && styles.wideStep]}>
             <Text accessibilityRole="header" style={styles.title}>{t(titles[step.kind])}</Text>
 
             {step.kind === 'options' ? (
@@ -459,6 +482,7 @@ const styles = StyleSheet.create({
   header: { minHeight: MAP_SHEET_ACTION_HIT_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: '#DCE5FF', fontSize: APP_TEXT_SIZE.title, fontWeight: '800', letterSpacing: 0.2 },
   step: { flexGrow: 1 },
+  wideStep: { width: '100%', maxWidth: 440, alignSelf: 'center' },
   title: { color: '#fff', fontSize: APP_TEXT_SIZE.heading, fontFamily: 'BricolageGrotesque', fontWeight: '800', letterSpacing: -0.51, marginTop: 26 },
   sub: { color: '#D9DDF0', fontSize: APP_TEXT_SIZE.body, lineHeight: 25, marginTop: 12 },
   providers: { gap: 10, marginTop: 27 },

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Canvas, Path } from '@shopify/react-native-skia';
 import React, { useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -22,10 +22,12 @@ import { HitherText } from '../../../components/HitherText';
 import NativeGlassButton from '../../../components/NativeGlassButton';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
 import { glass } from '../../../glass';
+import { useAdaptiveLayout } from '../../../hooks/useAdaptiveLayout';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import type { TranslationKey } from '../../../i18n';
 import { HITHER_ACCENT } from '../../../theme/brand';
 import { motionLayout } from '../../../theme/motion';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../../../utils/adaptiveLayout';
 import { formatDistance } from '../../../utils/geo';
 import type { RollCall, RollCallRow } from '../../../utils/rollCall';
 import {
@@ -51,6 +53,7 @@ export interface RollCallModalProps {
   isLeader: boolean;
   /** The viewer is still on the way, so they can tell the leader they will be late. */
   canReportLate: boolean;
+  gatheringHeight?: number;
   t: Translate;
   onPostpone: () => void;
   onDepart: () => void;
@@ -60,6 +63,10 @@ export interface RollCallModalProps {
 }
 
 const CARD_RADIUS = 28;
+const CARD_VERTICAL_PADDING = 36;
+const DEFAULT_GATHERING_HEIGHT = 108;
+const MIN_WIDE_CARD_HEIGHT = 220;
+const SUPPORTED_ORIENTATIONS = [...MODAL_SUPPORTED_ORIENTATIONS];
 const BUTTON_HEIGHT = 48;
 const RING_SIZE = 46;
 const RING_STROKE = 5;
@@ -191,6 +198,7 @@ function ArrivalTimer({ delayMs, onReady }: { delayMs: number; onReady: () => vo
  */
 export function RollCallModal(props: RollCallModalProps) {
   const { rollCall, t } = props;
+  const adaptive = useAdaptiveLayout();
   const reducedMotion = useReducedMotion();
   const [closing, setClosing] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -281,6 +289,19 @@ export function RollCallModal(props: RollCallModalProps) {
   const chevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${(chevron.value - 1) * 90}deg` }] }));
   const layout = reducedMotion || !settled ? undefined : motionLayout;
 
+  const rawTopAnchor = adaptive.lowHeight
+    ? adaptive.topEdge + 8
+    : adaptive.topEdge + (props.gatheringHeight ?? DEFAULT_GATHERING_HEIGHT) + 10;
+  const maxTopAnchor = Math.max(
+    adaptive.topEdge,
+    adaptive.windowHeight - adaptive.bottomEdge - MIN_WIDE_CARD_HEIGHT,
+  );
+  const topAnchor = Math.min(rawTopAnchor, maxTopAnchor);
+  const wideMaxHeight = Math.max(
+    MIN_WIDE_CARD_HEIGHT,
+    adaptive.windowHeight - topAnchor - adaptive.bottomEdge,
+  );
+
   const pendingRow = (row: RollCallRow, index: number, arriving: boolean) => (
     <Animated.View
       key={row.userId}
@@ -312,17 +333,81 @@ export function RollCallModal(props: RollCallModalProps) {
     </Animated.View>
   );
 
+  const listBody = (
+    <>
+      <View style={styles.list}>
+        {popRows.map((row, index) => pendingRow(row, index, true))}
+        {rollCall.pending.map((row, index) => pendingRow(row, index, false))}
+      </View>
+
+      {arrivedRows.length > 0 ? (
+        <Animated.View layout={layout} style={[styles.arrivedSection, { borderTopColor: glass.hairline }]}>
+          <Pressable onPress={toggleArrived} accessibilityRole="button" accessibilityState={{ expanded }} style={styles.arrivedHeader}>
+            <HitherText typeRole="callout" style={[styles.arrivedTitle, { color: glass.textSecondary }]}>
+              {t('rollCall.arrivedSection', { count: arrivedRows.length })}
+            </HitherText>
+            <Animated.View style={chevronStyle}>
+              <Ionicons name="chevron-down" size={18} color={glass.textSecondary} />
+            </Animated.View>
+          </Pressable>
+          {expanded ? arrivedRows.map(row => (
+            <Animated.View key={row.userId} layout={layout} entering={reducedMotion ? CROSSFADE : FadeIn.duration(220)}
+              exiting={reducedMotion ? undefined : FadeOut.duration(160)} style={styles.row}>
+              <View style={styles.checkSlot}>
+                <Ionicons name="checkmark-circle" size={CHECK_SIZE} color={ARRIVED} />
+              </View>
+              <HitherText typeRole="body" numberOfLines={1} style={[styles.name, styles.rowText, { color: glass.textSecondary }]}>
+                {row.name}
+              </HitherText>
+            </Animated.View>
+          )) : null}
+        </Animated.View>
+      ) : null}
+    </>
+  );
+
   return (
-    <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={close}>
+    <Modal
+      transparent
+      visible
+      animationType="none"
+      statusBarTranslucent
+      supportedOrientations={SUPPORTED_ORIENTATIONS}
+      onRequestClose={close}
+    >
       <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel={t('rollCall.close')} />
       </Animated.View>
-      <View style={styles.center} pointerEvents="box-none">
-        <Animated.View accessibilityViewIsModal style={[styles.cardFrame, cardStyle]}>
-          <Animated.View style={styles.card} layout={layout}>
+      <View
+        testID="roll-call-container"
+        style={adaptive.wide ? [
+          styles.wideContainer,
+          {
+            paddingLeft: adaptive.leftEdge,
+            paddingRight: adaptive.rightEdge,
+            paddingTop: topAnchor,
+            paddingBottom: adaptive.bottomEdge,
+          },
+        ] : styles.center}
+        pointerEvents="box-none"
+      >
+        <Animated.View
+          testID="roll-call-card-frame"
+          accessibilityViewIsModal
+          style={[
+            styles.cardFrame,
+            adaptive.wide && { width: adaptive.panelWidth, maxWidth: adaptive.panelWidth },
+            cardStyle,
+          ]}
+        >
+          <Animated.View style={[styles.card, adaptive.wide && { maxHeight: wideMaxHeight }]} layout={layout}>
             <SwiftUIGlassSurface shape="roundedRectangle" cornerRadius={CARD_RADIUS} fallbackTintColor={glass.overlay}
               style={StyleSheet.absoluteFill} />
-            <View ref={cardRef} collapsable={false}>
+            <View
+              ref={cardRef}
+              collapsable={false}
+              style={adaptive.wide ? [styles.wideCardInner, { maxHeight: Math.max(180, wideMaxHeight - CARD_VERTICAL_PADDING) }] : undefined}
+            >
               <LayoutAnimationConfig skipEntering>
                 <View style={styles.header}>
                   <View style={styles.headerText}>
@@ -346,34 +431,11 @@ export function RollCallModal(props: RollCallModalProps) {
                   </View>
                 </View>
 
-                <View style={styles.list}>
-                  {popRows.map((row, index) => pendingRow(row, index, true))}
-                  {rollCall.pending.map((row, index) => pendingRow(row, index, false))}
-                </View>
-
-                {arrivedRows.length > 0 ? (
-                  <Animated.View layout={layout} style={[styles.arrivedSection, { borderTopColor: glass.hairline }]}>
-                    <Pressable onPress={toggleArrived} accessibilityRole="button" accessibilityState={{ expanded }} style={styles.arrivedHeader}>
-                      <HitherText typeRole="callout" style={[styles.arrivedTitle, { color: glass.textSecondary }]}>
-                        {t('rollCall.arrivedSection', { count: arrivedRows.length })}
-                      </HitherText>
-                      <Animated.View style={chevronStyle}>
-                        <Ionicons name="chevron-down" size={18} color={glass.textSecondary} />
-                      </Animated.View>
-                    </Pressable>
-                    {expanded ? arrivedRows.map(row => (
-                      <Animated.View key={row.userId} layout={layout} entering={reducedMotion ? CROSSFADE : FadeIn.duration(220)}
-                        exiting={reducedMotion ? undefined : FadeOut.duration(160)} style={styles.row}>
-                        <View style={styles.checkSlot}>
-                          <Ionicons name="checkmark-circle" size={CHECK_SIZE} color={ARRIVED} />
-                        </View>
-                        <HitherText typeRole="body" numberOfLines={1} style={[styles.name, styles.rowText, { color: glass.textSecondary }]}>
-                          {row.name}
-                        </HitherText>
-                      </Animated.View>
-                    )) : null}
-                  </Animated.View>
-                ) : null}
+                {adaptive.wide ? (
+                  <ScrollView style={styles.wideBody} showsVerticalScrollIndicator={false} bounces={false}>
+                    {listBody}
+                  </ScrollView>
+                ) : listBody}
 
                 <View style={styles.footer}>
                   {props.isLeader ? (
@@ -426,7 +488,10 @@ function FooterButton({ title, primary, onPress, testID }: {
 const styles = StyleSheet.create({
   backdrop: { backgroundColor: glass.scrim },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  wideContainer: { flex: 1, alignItems: 'flex-start', justifyContent: 'flex-start' },
   cardFrame: { width: '100%', maxWidth: 420 },
+  wideCardInner: { flexShrink: 1 },
+  wideBody: { flexShrink: 1 },
   card: {
     borderRadius: CARD_RADIUS, paddingTop: 20, paddingBottom: 16, paddingHorizontal: 16,
   },
