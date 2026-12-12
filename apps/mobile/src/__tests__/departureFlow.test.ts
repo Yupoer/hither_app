@@ -3,9 +3,11 @@ import {
   departureOrigin,
   departureTimeFromNow,
   detectDeparture,
+  nextDepartureLeg,
   nextStopAfter,
   postponedMeetAt,
   stayDestinationIds,
+  upcomingRollCall,
   type DepartureDetectionInput,
   type DepartureFix,
 } from '../utils/departureFlow';
@@ -164,3 +166,36 @@ describe('meet time arithmetic', () => {
     expect(departureTimeFromNow(NOW + 1_000, 30).toISOString()).toBe('2026-12-12T03:31:00.000Z');
   });
 });
+
+describe('upcomingRollCall', () => {
+  it('opens the roll call for the soonest future departure, red minutes before it', () => {
+    const at = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString();
+    const call = upcomingRollCall([
+      stop('past', { meetAt: at(-1) }),
+      stop('later', { meetAt: at(90) }),
+      stop('closed', { meetAt: at(5), closedAt: at(-30) }),
+      stop('soon', { meetAt: at(20), meetRedMinutes: 15 }),
+      stop('untimed'),
+    ], NOW, 10);
+    expect(call).toEqual({ stop: expect.objectContaining({ id: 'soon' }), key: `soon:${at(20)}`, warnAtMs: NOW + 5 * 60_000, meetAtMs: NOW + 20 * 60_000 });
+    expect(upcomingRollCall([stop('later', { meetAt: at(90) })], NOW, 10)?.warnAtMs).toBe(NOW + 80 * 60_000);
+    expect(upcomingRollCall([], NOW, 10)).toBeNull();
+  });
+});
+
+describe('nextDepartureLeg', () => {
+  const done = stop('done', { day: 2, order: 1, closedAt: '2026-12-12T02:00:00Z' });
+  const next = stop('next', { day: 2, order: 2 });
+
+  it('pairs the next open stop with the stop completed before it today', () => {
+    expect(nextDepartureLeg({ destinations: [stop('after', { day: 2, order: 3 }), next, done], dailyAccommodations: [], departureDate: '2026-12-11', today: 2 }))
+      .toEqual({ origin: expect.objectContaining({ kind: 'completed', id: 'done' }), next });
+  });
+
+  it('does nothing when the next stop is another day or has no origin', () => {
+    expect(nextDepartureLeg({ destinations: [next, done], dailyAccommodations: [], departureDate: '2026-12-11', today: 1 })).toBeNull();
+    expect(nextDepartureLeg({ destinations: [next], dailyAccommodations: [], departureDate: '2026-12-11', today: null })).toBeNull();
+    expect(nextDepartureLeg({ destinations: [], dailyAccommodations: [], departureDate: null, today: null })).toBeNull();
+  });
+});
+

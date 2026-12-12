@@ -4,6 +4,7 @@ import {
   flightControlPoint,
   quadraticPoint,
   ringSegments,
+  segmentArcPath,
   segmentMidpoint,
 } from '../utils/rollCallRing';
 
@@ -47,5 +48,13 @@ describe('roll-call ring geometry', () => {
     expect(quadraticPoint(from, control, to, 0)).toEqual(from);
     expect(quadraticPoint(from, control, to, 1)).toEqual(to);
     expect(flightControlPoint({ x: 0, y: 50 }, { x: 100, y: 50 }).y).toBeLessThan(50);
+  });
+
+  it('draws each segment as a clockwise arc and a lone member as a full circle', () => {
+    const [first] = ringSegments(4, 10);
+    expect(segmentArcPath(first, { x: 10, y: 10 }, 10)).toBe('M 10.87 0.04 A 10 10 0 0 1 19.96 9.13');
+    const [whole] = ringSegments(1);
+    expect(segmentArcPath(whole, { x: 10, y: 10 }, 10)).toBe('M 10.00 0.00 A 10 10 0 1 1 10.00 20.00 A 10 10 0 1 1 10.00 0.00');
+    expect(segmentArcPath({ index: 0, startDeg: 0, sweepDeg: 200 }, { x: 0, y: 0 }, 1)).toContain(' 0 1 1 ');
   });
 });

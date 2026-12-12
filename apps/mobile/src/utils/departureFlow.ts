@@ -82,6 +82,43 @@ export function departureOrigin({
   return stay ? { kind: 'stay', id: stay.id, title: stay.title, coordinates: stay.coordinates } : null;
 }
 
+function byDayOrder(a: Destination, b: Destination): number {
+  return (a.day ?? 0) - (b.day ?? 0) || a.order - b.order;
+}
+
+/** The scope's next stop and where it departs from, when it is today's to depart toward. */
+export function nextDepartureLeg({
+  destinations, dailyAccommodations, departureDate, today,
+}: Omit<DepartureOriginInput, 'target' | 'gathering'> & { today: number | null }): { origin: DepartureOrigin; next: Destination } | null {
+  const stayIds = stayDestinationIds(dailyAccommodations);
+  const next = destinations.filter(destination => isTimedStop(destination, stayIds)).sort(byDayOrder)[0];
+  if (!next || (today != null && next.day !== today)) return null;
+  const origin = departureOrigin({ target: next, destinations, gathering: null, dailyAccommodations, departureDate });
+  return origin ? { origin, next } : null;
+}
+
+/** The soonest stop whose departure time is still ahead, with the moment its roll call opens. */
+export function upcomingRollCall(
+  destinations: readonly Destination[],
+  nowMs: number,
+  defaultRedMinutes: number,
+): { stop: Destination; key: string; warnAtMs: number; meetAtMs: number } | null {
+  let soonest: { stop: Destination; meetAtMs: number } | null = null;
+  for (const stop of destinations) {
+    const meetAtMs = stop.meetAt && !stop.closedAt ? Date.parse(stop.meetAt) : NaN;
+    if (!Number.isFinite(meetAtMs) || meetAtMs <= nowMs) continue;
+    if (!soonest || meetAtMs < soonest.meetAtMs) soonest = { stop, meetAtMs };
+  }
+  if (!soonest) return null;
+  const redMinutes = soonest.stop.meetRedMinutes ?? defaultRedMinutes;
+  return {
+    stop: soonest.stop,
+    key: `${soonest.stop.id}:${soonest.stop.meetAt}`,
+    warnAtMs: soonest.meetAtMs - redMinutes * MINUTE_MS,
+    meetAtMs: soonest.meetAtMs,
+  };
+}
+
 /** meet_at moved later by `minutes`, never left in the past. */
 export function postponedMeetAt(meetAtIso: string, nowMs: number, minutes: number): string {
   const meetAtMs = Date.parse(meetAtIso);

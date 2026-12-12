@@ -39,6 +39,20 @@ export function segmentMidpoint(segment: RingSegment, center: Point, radius: num
   return { x: center.x + radius * Math.cos(radians), y: center.y + radius * Math.sin(radians), angleDeg };
 }
 
+/** SVG path of a ring segment's arc, clockwise from its start. */
+export function segmentArcPath(segment: RingSegment, center: Point, radius: number): string {
+  const point = (deg: number) => {
+    const radians = ((deg - 90) * Math.PI) / 180;
+    return `${(center.x + radius * Math.cos(radians)).toFixed(2)} ${(center.y + radius * Math.sin(radians)).toFixed(2)}`;
+  };
+  if (segment.sweepDeg >= 360) {
+    const half = segment.startDeg + 180;
+    return `M ${point(segment.startDeg)} A ${radius} ${radius} 0 1 1 ${point(half)} A ${radius} ${radius} 0 1 1 ${point(segment.startDeg)}`;
+  }
+  const large = segment.sweepDeg > 180 ? 1 : 0;
+  return `M ${point(segment.startDeg)} A ${radius} ${radius} 0 ${large} 1 ${point(segment.startDeg + segment.sweepDeg)}`;
+}
+
 /** Control point that bends a straight flight into an upward arc. */
 export function flightControlPoint(from: Point, to: Point, lift = 0.35): Point {
   const midX = (from.x + to.x) / 2;
