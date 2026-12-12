@@ -310,83 +310,85 @@ export function RollCallModal(props: RollCallModalProps) {
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel={t('rollCall.close')} />
       </Animated.View>
       <View style={styles.center} pointerEvents="box-none">
-        <Animated.View accessibilityViewIsModal style={[styles.card, { backgroundColor: colors.surface }, cardStyle]} layout={layout}>
-          <View ref={cardRef} collapsable={false}>
-            <View style={styles.header}>
-              <View style={styles.headerText}>
-                <HitherText typeRole="title" style={[styles.title, { color: colors.textPrimary }]}>{t('rollCall.title')}</HitherText>
-                <Animated.View key={`summary-${landedCount}`} entering={CROSSFADE}>
-                  <HitherText typeRole="caption" style={{ color: colors.textSecondary }}>
-                    {`${t('rollCall.summary', { arrived: landedCount, total: rollCall.total })} · ${
-                      minutesLeft > 0 ? t('rollCall.minutesLeft', { minutes: minutesLeft }) : t('rollCall.due')}`}
-                  </HitherText>
-                </Animated.View>
-                <HitherText typeRole="caption" numberOfLines={1} style={[styles.origin, { color: colors.textSecondary }]}>
-                  {t('rollCall.origin', { title: props.originTitle })}
-                </HitherText>
-              </View>
-              <View ref={ringRef} collapsable={false}>
-                <Animated.View key={reducedMotion ? `ring-${landedCount}` : 'ring'} entering={reducedMotion ? CROSSFADE : undefined}>
-                  <Ring total={rollCall.total} filled={landedCount} sweepFrom={sweepFrom} track={colors.border}
-                    pulseKey={pulseKey} reducedMotion={reducedMotion}
-                    label={t('rollCall.ringLabel', { arrived: landedCount, total: rollCall.total })} />
-                </Animated.View>
-              </View>
-            </View>
-
-            <View style={styles.list}>
-              {popRows.map((row, index) => pendingRow(row, index, true))}
-              {rollCall.pending.map((row, index) => pendingRow(row, index, false))}
-            </View>
-
-            {arrivedRows.length > 0 ? (
-              <Animated.View layout={layout} style={[styles.arrivedSection, { borderTopColor: glass.hairline }]}>
-                <Pressable onPress={toggleArrived} accessibilityRole="button" accessibilityState={{ expanded }} style={styles.arrivedHeader}>
-                  <HitherText typeRole="callout" style={[styles.arrivedTitle, { color: colors.textSecondary }]}>
-                    {t('rollCall.arrivedSection', { count: arrivedRows.length })}
-                  </HitherText>
-                  <Animated.View style={chevronStyle}>
-                    <Ionicons name="chevron-down" size={18} color={colors.textSecondary} />
-                  </Animated.View>
-                </Pressable>
-                {expanded ? arrivedRows.map(row => (
-                  <Animated.View key={row.userId} layout={layout} entering={reducedMotion ? CROSSFADE : FadeIn.duration(220)}
-                    exiting={reducedMotion ? undefined : FadeOut.duration(160)} style={styles.row}>
-                    <View style={styles.checkSlot}>
-                      <Ionicons name="checkmark-circle" size={CHECK_SIZE} color={ARRIVED} />
-                    </View>
-                    <HitherText typeRole="body" numberOfLines={1} style={[styles.name, styles.rowText, { color: colors.textSecondary }]}>
-                      {row.name}
+        <Animated.View accessibilityViewIsModal style={[styles.cardFrame, cardStyle]}>
+          <Animated.View style={[styles.card, { backgroundColor: colors.surface }]} layout={layout}>
+            <View ref={cardRef} collapsable={false}>
+              <View style={styles.header}>
+                <View style={styles.headerText}>
+                  <HitherText typeRole="title" style={[styles.title, { color: colors.textPrimary }]}>{t('rollCall.title')}</HitherText>
+                  <Animated.View key={`summary-${landedCount}`} entering={CROSSFADE}>
+                    <HitherText typeRole="caption" style={{ color: colors.textSecondary }}>
+                      {`${t('rollCall.summary', { arrived: landedCount, total: rollCall.total })} · ${
+                        minutesLeft > 0 ? t('rollCall.minutesLeft', { minutes: minutesLeft }) : t('rollCall.due')}`}
                     </HitherText>
                   </Animated.View>
-                )) : null}
-              </Animated.View>
-            ) : null}
+                  <HitherText typeRole="caption" numberOfLines={1} style={[styles.origin, { color: colors.textSecondary }]}>
+                    {t('rollCall.origin', { title: props.originTitle })}
+                  </HitherText>
+                </View>
+                <View ref={ringRef} collapsable={false}>
+                  <Animated.View key={reducedMotion ? `ring-${landedCount}` : 'ring'} entering={reducedMotion ? CROSSFADE : undefined}>
+                    <Ring total={rollCall.total} filled={landedCount} sweepFrom={sweepFrom} track={colors.border}
+                      pulseKey={pulseKey} reducedMotion={reducedMotion}
+                      label={t('rollCall.ringLabel', { arrived: landedCount, total: rollCall.total })} />
+                  </Animated.View>
+                </View>
+              </View>
 
-            <View style={styles.footer}>
-              {props.isLeader ? (
-                <>
-                  <FooterButton title={t('rollCall.postpone')} onPress={() => act(props.onPostpone)} colors={colors} testID="roll-call-postpone" />
-                  <FooterButton title={t('rollCall.depart')} primary onPress={() => act(props.onDepart)} colors={colors} testID="roll-call-depart" />
-                </>
-              ) : (
-                <>
-                  {props.canReportLate ? (
-                    <FooterButton title={t('rollCall.runningLate')} onPress={() => act(props.onRunningLate)} colors={colors} testID="roll-call-late" />
-                  ) : null}
-                  <FooterButton title={t('rollCall.close')} primary onPress={close} colors={colors} testID="roll-call-close" />
-                </>
-              )}
+              <View style={styles.list}>
+                {popRows.map((row, index) => pendingRow(row, index, true))}
+                {rollCall.pending.map((row, index) => pendingRow(row, index, false))}
+              </View>
+
+              {arrivedRows.length > 0 ? (
+                <Animated.View layout={layout} style={[styles.arrivedSection, { borderTopColor: glass.hairline }]}>
+                  <Pressable onPress={toggleArrived} accessibilityRole="button" accessibilityState={{ expanded }} style={styles.arrivedHeader}>
+                    <HitherText typeRole="callout" style={[styles.arrivedTitle, { color: colors.textSecondary }]}>
+                      {t('rollCall.arrivedSection', { count: arrivedRows.length })}
+                    </HitherText>
+                    <Animated.View style={chevronStyle}>
+                      <Ionicons name="chevron-down" size={18} color={colors.textSecondary} />
+                    </Animated.View>
+                  </Pressable>
+                  {expanded ? arrivedRows.map(row => (
+                    <Animated.View key={row.userId} layout={layout} entering={reducedMotion ? CROSSFADE : FadeIn.duration(220)}
+                      exiting={reducedMotion ? undefined : FadeOut.duration(160)} style={styles.row}>
+                      <View style={styles.checkSlot}>
+                        <Ionicons name="checkmark-circle" size={CHECK_SIZE} color={ARRIVED} />
+                      </View>
+                      <HitherText typeRole="body" numberOfLines={1} style={[styles.name, styles.rowText, { color: colors.textSecondary }]}>
+                        {row.name}
+                      </HitherText>
+                    </Animated.View>
+                  )) : null}
+                </Animated.View>
+              ) : null}
+
+              <View style={styles.footer}>
+                {props.isLeader ? (
+                  <>
+                    <FooterButton title={t('rollCall.postpone')} onPress={() => act(props.onPostpone)} colors={colors} testID="roll-call-postpone" />
+                    <FooterButton title={t('rollCall.depart')} primary onPress={() => act(props.onDepart)} colors={colors} testID="roll-call-depart" />
+                  </>
+                ) : (
+                  <>
+                    {props.canReportLate ? (
+                      <FooterButton title={t('rollCall.runningLate')} onPress={() => act(props.onRunningLate)} colors={colors} testID="roll-call-late" />
+                    ) : null}
+                    <FooterButton title={t('rollCall.close')} primary onPress={close} colors={colors} testID="roll-call-close" />
+                  </>
+                )}
+              </View>
+
+              {arrivals.map((arrival, ahead) => arrival.flight ? null : (
+                <ArrivalTimer key={`timer-${arrival.userId}`} delayMs={arrival.delayMs}
+                  onReady={() => void launch(arrival.userId, arrivalSegmentIndex(landed.length, ahead, rollCall.total))} />
+              ))}
+              {arrivals.map(arrival => arrival.flight ? (
+                <FlyingCheck key={`flight-${arrival.userId}`} userId={arrival.userId} from={arrival.flight.from} to={arrival.flight.to} onLanded={land} />
+              ) : null)}
             </View>
-
-            {arrivals.map((arrival, ahead) => arrival.flight ? null : (
-              <ArrivalTimer key={`timer-${arrival.userId}`} delayMs={arrival.delayMs}
-                onReady={() => void launch(arrival.userId, arrivalSegmentIndex(landed.length, ahead, rollCall.total))} />
-            ))}
-            {arrivals.map(arrival => arrival.flight ? (
-              <FlyingCheck key={`flight-${arrival.userId}`} userId={arrival.userId} from={arrival.flight.from} to={arrival.flight.to} onLanded={land} />
-            ) : null)}
-          </View>
+          </Animated.View>
         </Animated.View>
       </View>
     </Modal>
@@ -411,8 +413,9 @@ function FooterButton({ title, primary, onPress, colors, testID }: {
 const styles = StyleSheet.create({
   backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  cardFrame: { width: '100%', maxWidth: 420 },
   card: {
-    width: '100%', maxWidth: 420, borderRadius: 28, paddingTop: 20, paddingBottom: 16, paddingHorizontal: 16,
+    borderRadius: 28, paddingTop: 20, paddingBottom: 16, paddingHorizontal: 16,
     shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 28, shadowOffset: { width: 0, height: 14 }, elevation: 14,
   },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 4, marginBottom: 12 },
