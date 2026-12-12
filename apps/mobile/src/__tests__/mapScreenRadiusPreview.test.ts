@@ -109,6 +109,7 @@ jest.mock('../screens/MapScreen/components/SettingsOverlay', () => ({ __esModule
 jest.mock('../screens/MapScreen/components/ProfileOverlay', () => ({ __esModule: true, default: 'mock-view', ProfileOverlay: 'mock-view' }));
 jest.mock('../screens/MapScreen/components/SheetPaneTabs', () => ({ __esModule: true, default: 'mock-view', SheetPaneTabs: 'mock-view' }));
 jest.mock('../screens/MapScreen/components/StorePane', () => ({ __esModule: true, default: 'mock-view', StorePane: 'mock-view' }));
+jest.mock('../screens/MapScreen/components/DepartureFlow', () => ({ DepartureFlow: 'departure-flow' }));
 jest.mock('../components/AccountSheet', () => ({ __esModule: true, default: 'mock-view' }));
 jest.mock('react-native', () => ({
   View: 'view', Text: 'text', TextInput: 'text-input', ScrollView: 'scroll-view', Pressable: 'pressable',

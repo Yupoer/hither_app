@@ -287,6 +287,7 @@ import {
   shouldBlockNewDestination,
 } from '../entitlements';
 import { themes } from '../theme';
+import { DepartureFlow } from './MapScreen/components/DepartureFlow';
 import { promptNextStopTime } from './MapScreen/nextStopPrompt';
 import { glass } from '../glass';
 import { gatherCardHorizontalInset, mapKitChromeLayout } from '../utils/mapChromeLayout';
@@ -4652,6 +4653,24 @@ export default function MapScreen({ route, navigation }: Props) {
     <React.Fragment key="mapkit-routes-runtime">{mapKitRouteLifecycle}</React.Fragment>
     <React.Fragment key="map-owner-runtime">{mapScreenLifecycle}</React.Fragment>
     <React.Fragment key="live-activity-runtime">{liveActivityLifecycle}</React.Fragment>
+    {state && groupId ? (
+      <DepartureFlow
+        key={`departure-flow:${groupId}`}
+        groupId={groupId}
+        userId={user?.id ?? null}
+        canLead={canEditItinerary}
+        scopeId={myScopeId ?? null}
+        members={members}
+        destinations={allScopedDestinations}
+        dailyAccommodations={dailyAccommodations}
+        departureDate={routeDepartureDate}
+        tripDays={routeTripDays}
+        session={navigationSessionState.session}
+        defaultRedMinutes={meetRedMin}
+        t={t}
+        departNow={(destination) => { void startNavigation(destination, Math.max(0, destinations.indexOf(destination))); }}
+      />
+    ) : null}
   </>;
 
   if (loading && !state) {

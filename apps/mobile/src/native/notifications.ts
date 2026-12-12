@@ -280,7 +280,7 @@ export function addForegroundListener(
 
 /** Registers the action buttons shown on notifications of each category. */
 export async function setActionCategories(
-  categories: ReadonlyArray<{ identifier: string; actions: readonly NotificationActionButton[] }>,
+  categories: readonly { identifier: string; actions: readonly NotificationActionButton[] }[],
 ): Promise<void> {
   await Promise.all(categories.map(category => Notifications.setNotificationCategoryAsync(
     category.identifier,

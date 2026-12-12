@@ -35,7 +35,9 @@ export function setActiveLanguage(language: Language): void {
 /** Notified when PreferencesProvider switches the app language. */
 export function onActiveLanguageChange(listener: (language: Language) => void): () => void {
   languageListeners.add(listener);
-  return () => languageListeners.delete(listener);
+  return () => {
+    languageListeners.delete(listener);
+  };
 }
 
 export function getActiveLanguage(): Language {

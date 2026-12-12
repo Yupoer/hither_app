@@ -17,5 +17,7 @@ export function takeMapIntents(groupId: string): MapIntent[] {
 
 export function subscribeMapIntents(listener: () => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
