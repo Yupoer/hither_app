@@ -4,6 +4,7 @@ import {
   flightControlPoint,
   quadraticPoint,
   ringSegments,
+  roundCapDeg,
   segmentArcPath,
   segmentMidpoint,
 } from '../utils/rollCallRing';
@@ -18,6 +19,15 @@ describe('roll-call ring geometry', () => {
     ]);
     expect(ringSegments(1)).toEqual([{ index: 0, startDeg: 0, sweepDeg: 360 }]);
     expect(ringSegments(0)).toEqual([]);
+  });
+
+  it('keeps the requested empty space between round-capped neighbours', () => {
+    const cap = roundCapDeg(5, 20.5);
+    const [first, second] = ringSegments(6, 14, cap);
+    const drawnEnd = first.startDeg + first.sweepDeg + cap;
+    const drawnStart = second.startDeg - cap;
+    expect(drawnStart - drawnEnd).toBeCloseTo(14);
+    for (const segment of ringSegments(30, 14, cap)) expect(segment.sweepDeg).toBeGreaterThanOrEqual(0);
   });
 
   it('lands the k-th check of an update in the next empty segment', () => {

@@ -32,7 +32,9 @@ import {
   arrivalSegmentIndex,
   flightControlPoint,
   quadraticPoint,
+  RING_GAP_DEG,
   ringSegments,
+  roundCapDeg,
   segmentArcPath,
   segmentMidpoint,
   type Point,
@@ -60,6 +62,7 @@ const RING_SIZE = 46;
 const RING_STROKE = 5;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CENTER = { x: RING_SIZE / 2, y: RING_SIZE / 2 };
+const RING_CAP_DEG = roundCapDeg(RING_STROKE, RING_RADIUS);
 const CHECK_SIZE = 22;
 const POP_MS = 220;
 const FLIGHT_MS = 540;
@@ -117,7 +120,7 @@ function Ring({ total, filled, sweepFrom, track, pulseKey, label, reducedMotion 
   label: string;
   reducedMotion: boolean;
 }) {
-  const segments = ringSegments(total);
+  const segments = ringSegments(total, RING_GAP_DEG, RING_CAP_DEG);
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
@@ -251,7 +254,7 @@ export function RollCallModal(props: RollCallModalProps) {
     const [card, ring, check] = await Promise.all([
       measureIn(cardRef.current), measureIn(ringRef.current), measureIn(checkRefs.current.get(userId) ?? null),
     ]);
-    const segment = ringSegments(rollCall.total)[segmentIndex];
+    const segment = ringSegments(rollCall.total, RING_GAP_DEG, RING_CAP_DEG)[segmentIndex];
     if (!card || !ring || !check || !segment) {
       land(userId);
       return;

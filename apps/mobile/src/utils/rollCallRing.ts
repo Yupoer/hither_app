@@ -12,14 +12,24 @@ export interface RingSegment {
   sweepDeg: number;
 }
 
-export const RING_GAP_DEG = 10;
+export const RING_GAP_DEG = 14;
 export const ARRIVAL_STAGGER_MS = 120;
 
-/** One arc per member, clockwise from the top, separated by `gapDeg`. */
-export function ringSegments(total: number, gapDeg = RING_GAP_DEG): RingSegment[] {
+/** Degrees a round stroke cap of `strokeWidth` extends past each end of an arc of `radius`. */
+export function roundCapDeg(strokeWidth: number, radius: number): number {
+  return (strokeWidth / 2 / radius) * (180 / Math.PI);
+}
+
+/**
+ * One arc per member, clockwise from the top. `gapDeg` is the empty space a
+ * reader sees between neighbours; `capDeg` is how far each round cap reaches
+ * past its arc end, so the drawn arcs leave that space open.
+ */
+export function ringSegments(total: number, gapDeg = RING_GAP_DEG, capDeg = 0): RingSegment[] {
   if (total <= 0) return [];
   const slot = 360 / total;
-  const gap = total === 1 ? 0 : Math.min(gapDeg, slot / 2);
+  if (total === 1) return [{ index: 0, startDeg: 0, sweepDeg: 360 }];
+  const gap = Math.min(slot, Math.min(gapDeg, slot * 0.4) + 2 * capDeg);
   return Array.from({ length: total }, (_, index) => ({
     index,
     startDeg: index * slot + gap / 2,
