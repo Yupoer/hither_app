@@ -24,7 +24,7 @@ import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
 import { glass } from '../../../glass';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import type { TranslationKey } from '../../../i18n';
-import { useTheme } from '../../../state/PreferencesContext';
+import { HITHER_ACCENT } from '../../../theme/brand';
 import { motionLayout } from '../../../theme/motion';
 import { formatDistance } from '../../../utils/geo';
 import type { RollCall, RollCallRow } from '../../../utils/rollCall';
@@ -191,7 +191,6 @@ function ArrivalTimer({ delayMs, onReady }: { delayMs: number; onReady: () => vo
  */
 export function RollCallModal(props: RollCallModalProps) {
   const { rollCall, t } = props;
-  const { colors } = useTheme();
   const reducedMotion = useReducedMotion();
   const [closing, setClosing] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -280,7 +279,6 @@ export function RollCallModal(props: RollCallModalProps) {
     transform: [{ scale: reducedMotion ? 1 : 0.96 + 0.04 * appear.value }],
   }));
   const chevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${(chevron.value - 1) * 90}deg` }] }));
-  const accent = colors.accent;
   const layout = reducedMotion || !settled ? undefined : motionLayout;
 
   const pendingRow = (row: RollCallRow, index: number, arriving: boolean) => (
@@ -381,14 +379,14 @@ export function RollCallModal(props: RollCallModalProps) {
                   {props.isLeader ? (
                     <>
                       <FooterButton title={t('rollCall.postpone')} onPress={() => act(props.onPostpone)} testID="roll-call-postpone" />
-                      <FooterButton title={t('rollCall.depart')} accent={accent} onPress={() => act(props.onDepart)} testID="roll-call-depart" />
+                      <FooterButton title={t('rollCall.depart')} primary onPress={() => act(props.onDepart)} testID="roll-call-depart" />
                     </>
                   ) : (
                     <>
                       {props.canReportLate ? (
                         <FooterButton title={t('rollCall.runningLate')} onPress={() => act(props.onRunningLate)} testID="roll-call-late" />
                       ) : null}
-                      <FooterButton title={t('rollCall.close')} accent={accent} onPress={close} testID="roll-call-close" />
+                      <FooterButton title={t('rollCall.close')} primary onPress={close} testID="roll-call-close" />
                     </>
                   )}
                 </View>
@@ -409,10 +407,10 @@ export function RollCallModal(props: RollCallModalProps) {
   );
 }
 
-/** Secondary actions use clear glass; the one primary action is accent-tinted prominent glass. */
-function FooterButton({ title, accent, onPress, testID }: {
+/** Secondary actions use clear glass; the one primary action is brand-blue prominent glass. */
+function FooterButton({ title, primary, onPress, testID }: {
   title: string;
-  accent?: string;
+  primary?: boolean;
   onPress: () => void;
   testID: string;
 }) {
@@ -420,7 +418,7 @@ function FooterButton({ title, accent, onPress, testID }: {
     <View style={styles.button}>
       <NativeGlassButton label={title} accessibilityLabel={title} onPress={onPress} testID={testID}
         layout="fill" height={BUTTON_HEIGHT} shape="capsule" fontWeight="semibold" centerText
-        variant={accent ? 'glassProminent' : 'glass'} tintColor={accent} foregroundColor={accent ? '#111' : glass.textPrimary} />
+        variant={primary ? 'glassProminent' : 'glass'} tintColor={primary ? HITHER_ACCENT : undefined} foregroundColor={glass.textPrimary} />
     </View>
   );
 }

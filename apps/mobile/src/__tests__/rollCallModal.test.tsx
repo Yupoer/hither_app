@@ -9,13 +9,7 @@ import { rollCallDemoStartedAt, startRollCallDemo } from '../state/rollCallDemo'
 import { buildRollCall, type RollCallMember } from '../utils/rollCall';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
-jest.mock('../state/PreferencesContext', () => {
-  const { themes } = jest.requireActual<typeof import('../theme')>('../theme');
-  return {
-    usePreferences: () => ({ textScale: 1 }),
-    useTheme: () => ({ colors: themes.night, themeName: 'night' }),
-  };
-});
+jest.mock('../state/PreferencesContext', () => ({ usePreferences: () => ({ textScale: 1 }) }));
 jest.mock('../api/client', () => ({ sendCommand: jest.fn(), setDestinationMeetTime: jest.fn() }));
 jest.mock('../native', () => ({ notifications: { scheduleLocalNotification: jest.fn() } }));
 jest.mock('../components/SwiftUIGlassSurface', () => ({ __esModule: true, default: 'Glass' }));
