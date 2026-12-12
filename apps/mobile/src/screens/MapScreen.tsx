@@ -287,6 +287,7 @@ import {
   shouldBlockNewDestination,
 } from '../entitlements';
 import { themes } from '../theme';
+import { promptNextStopTime } from './MapScreen/nextStopPrompt';
 import { glass } from '../glass';
 import { gatherCardHorizontalInset, mapKitChromeLayout } from '../utils/mapChromeLayout';
 
@@ -3083,7 +3084,16 @@ export default function MapScreen({ route, navigation }: Props) {
     }
   }, [handleGatherPointRequest, refresh, removeStartRequest, resolvingGatherRequestId, t]);
 
+  const nextStopPromptInputRef = useRef({ allScopedDestinations, dailyAccommodations, groupId, canEditItinerary, meetRedMin, t });
+  nextStopPromptInputRef.current = { allScopedDestinations, dailyAccommodations, groupId, canEditItinerary, meetRedMin, t };
+  const promptAfterStopCompleted = useCallback((completed: Destination) => {
+    const input = nextStopPromptInputRef.current;
+    if (!input.canEditItinerary || !input.groupId) return;
+    void promptNextStopTime({ completed, destinations: input.allScopedDestinations, dailyAccommodations: input.dailyAccommodations,
+      groupId: input.groupId, redMinutes: input.meetRedMin, t: input.t });
+  }, []);
   const { lifecycle: gatheringCompletionLifecycle, promptCompleteAfterArrival, runCompleteGatheringStop } = useGatheringCompletion({
+    onStopCompleted: promptAfterStopCompleted,
     manualCompletion: d6Enabled,
     groupId,
     user,
