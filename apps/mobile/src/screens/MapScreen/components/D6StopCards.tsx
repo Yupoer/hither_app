@@ -150,6 +150,9 @@ function TimeEditor({ stop, departureDate, displayFont, zh, busy, onTime }: Pick
       <Text style={[styles.bigTime, displayFont && { fontFamily: displayFont, fontStyle: 'normal', fontWeight: 'normal' }]}>{formatClock(time, zh)}</Text>
       <D6IconButton name="add" label={zh ? '加 15 分鐘' : 'Add 15 minutes'} onPress={() => step(15)} style={styles.softIcon} />
     </View>
+    <HitherText typeRole="caption" style={styles.timeHint}>
+      {zh ? `時間到自動開始前往「${stop.title}」，隊長可延後` : `Navigation to "${stop.title}" starts automatically at this time. The leader can postpone.`}
+    </HitherText>
     <CardRow label={zh ? '提醒' : 'Reminder'} value={zh ? `剩 ${reminder} 分` : `${reminder} min before`} onPress={() => setReminder(reminder === 5 ? 10 : reminder === 10 ? 15 : 5)} />
     <View style={styles.actionRow}>
       <Action title={zh ? '清除' : 'Clear'} disabled={busy} onPress={() => void onTime(null, reminder)} />
@@ -221,7 +224,7 @@ function StopCardContent(props: StopCardProps) {
         <SheetHeaderAction action="maps" accessibilityLabel={zh ? '地圖' : 'Maps'} onPress={onMaps} testID="d6-stop-maps" />
       </View>
       <ScrollView style={styles.scrollBody} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <CardRow label={zh ? '集合時間' : 'Meeting time'} value={showReservedTime ? formatClock(time, zh) : '—'}
+        <CardRow label={zh ? '集合出發時間' : 'Departure time'} value={showReservedTime ? formatClock(time, zh) : '—'}
           onPress={canEdit && !stays ? () => switchEdit('time') : undefined} />
         {canEdit ? <DetailEditor open={edit === 'time'}><TimeEditor key={`${stop.id}:${timeDraftKey}`} {...props} /></DetailEditor> : null}
         {canEdit && !stays ? <CardRow label={zh ? '圖標' : 'Icon'} value={stop.emoji ?? '📍'} onPress={() => switchEdit('icon')} /> : null}
@@ -582,6 +585,7 @@ const styles = StyleSheet.create({
   destructive: { color: '#FF8686' },
   editor: { padding: 10, borderRadius: 18, backgroundColor: '#ffffff0b' },
   timeControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
+  timeHint: { color: '#ffffff99', paddingHorizontal: 6, paddingTop: 4, paddingBottom: 2 },
   bigTime: { color: '#fff', fontSize: APP_TEXT_SIZE.metric, fontWeight: '800', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
   iconGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 4, marginBottom: 6 },
   emojiChoice: { width: '20%', minHeight: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

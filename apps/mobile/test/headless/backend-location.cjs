@@ -16,7 +16,7 @@ function ingest(b, { args, userId }) {
       continue;
     }
     const row = { group_id: event.groupId, user_id: userId, latitude: event.coords.latitude,
-      longitude: event.coords.longitude, captured_at: new Date(event.capturedAt).toISOString(),
+      longitude: event.coords.longitude, horizontal_accuracy: event.coords.accuracy ?? null, captured_at: new Date(event.capturedAt).toISOString(),
       updated_at: new Date(b.now).toISOString(), tracking_mode: event.trackingMode, source: event.source,
       navigation_session_id: event.navigationSessionId, sequence: event.sequence };
     const key = `${event.groupId}:${userId}`;

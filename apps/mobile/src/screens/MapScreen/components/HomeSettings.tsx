@@ -36,6 +36,7 @@ import { useSettingsUpdate } from './useSettingsUpdate';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
 import { HITHER_ACCENT } from '../../../theme/brand';
 import { formatInviteCode } from '../../../utils/inviteCode';
+import { startRollCallDemo } from '../../../state/rollCallDemo';
 
 export type SettingsPage = 'root' | 'profile' | 'team' | 'teams' | 'store' | 'notifications' | 'appearance' | 'account' | 'advanced' | 'coordination' | 'mapJourney' | 'support' | 'language';
 
@@ -97,6 +98,8 @@ function Row({ label, value, action, divider, icon, destructive, accent, testID 
 }
 
 const SETTINGS_SHEET_RATIO = 1;
+/** The roll call is a modal of its own, so it opens once the settings sheet has left. */
+const ROLL_CALL_DEMO_AFTER_CLOSE_MS = 700;
 
 export default function HomeSettings({
   visible, initialPage = 'root', liveActivitySettings, onClose, onDismissComplete, memberCount = 0, group,
@@ -204,7 +207,8 @@ export default function HomeSettings({
       {page === 'mapJourney' ? <MapJourneyPreferences activity={liveActivitySettings} onOpenStore={() => go('store')} /> : null}
       {page === 'language' ? <AppLanguage /> : null}
       {page === 'support' ? <Support visible={visible} onFeedback={onOpenFeedback} /> : null}
-      {page === 'advanced' ? <Advanced onFeedback={onOpenFeedback} openSupport={() => go('support')} onArchiveAllForTest={onArchiveAllForTest} onResetTravel={onConfirmResetPrefs} /> : null}
+      {page === 'advanced' ? <Advanced onFeedback={onOpenFeedback} openSupport={() => go('support')} onArchiveAllForTest={onArchiveAllForTest} onResetTravel={onConfirmResetPrefs}
+        onRollCallDemo={() => { onClose(); setTimeout(() => startRollCallDemo(), ROLL_CALL_DEMO_AFTER_CLOSE_MS); }} /> : null}
       {page === 'coordination' && onCreateCoordination ? (
         <CoordinationForm create={onCreateCoordination} onCancel={leave} onCreated={() => {
           if (onCoordinationCreated) {
@@ -428,11 +432,12 @@ function Appearance() {
   );
 }
 
-function Advanced({ onFeedback, openSupport, onArchiveAllForTest, onResetTravel }: {
+function Advanced({ onFeedback, openSupport, onArchiveAllForTest, onResetTravel, onRollCallDemo }: {
   onResetTravel: () => void;
   onFeedback: () => void;
   openSupport: () => void;
   onArchiveAllForTest: () => void;
+  onRollCallDemo: () => void;
 }) {
   const { t, language } = useTranslation();
   const { diagnosticUploadEnabled, setDiagnosticUploadEnabled, resetDisplayPreferences } = usePreferences();
@@ -492,7 +497,9 @@ function Advanced({ onFeedback, openSupport, onArchiveAllForTest, onResetTravel 
       <Box><Row label={t('feedback.title')} action={onFeedback} icon="chatbubble-ellipses-outline" accent testID="settings-feedback-advanced" /></Box>
       {__DEV__ ? (
         <Box><Row label={language === 'zh' ? '全部集合點標記為已完成（測試）' : 'Complete all stops (test)'}
-          action={onArchiveAllForTest} testID="settings-archive" /></Box>
+          action={onArchiveAllForTest} testID="settings-archive" />
+        <Row label={language === 'zh' ? '集合點名示範（測試）' : 'Roll call demo (test)'} action={onRollCallDemo} divider
+          testID="settings-roll-call-demo" /></Box>
       ) : null}
     </>
   );

@@ -16,6 +16,7 @@ import type { MapStyles } from '../styles';
 export interface MeetTimeSheetProps {
   accent: string;
   meetTimeEditor: { id: string; value: Date; redMin: number; quickMinutes: number | null; } | null;
+  destinationTitle?: string;
   openAndroidMeetDate: () => void;
   persistMeetTime: (destinationId: string, value: Date | null, redMin?: number) => void;
   setMeetTimeEditor: React.Dispatch<React.SetStateAction<{ id: string; value: Date; redMin: number; quickMinutes: number | null; } | null>>;
@@ -26,6 +27,7 @@ export interface MeetTimeSheetProps {
 export function MeetTimeSheet({
   accent,
   meetTimeEditor,
+  destinationTitle,
   openAndroidMeetDate,
   persistMeetTime,
   setMeetTimeEditor,
@@ -96,6 +98,11 @@ export function MeetTimeSheet({
     
           <Text style={[styles.sectionLabel, styles.meetSectionLabel]}>
             {t('meetTime.timeSection')}
+          </Text>
+          <Text style={styles.meetAutoStartHint}>
+            {destinationTitle
+              ? t('meetTime.autoStartHint', { title: destinationTitle })
+              : t('meetTime.autoStartHintGeneric')}
           </Text>
           <Pressable
             style={styles.meetDateSummary}

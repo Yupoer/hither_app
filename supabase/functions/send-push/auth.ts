@@ -30,7 +30,7 @@ export function commandSenderIsAuthorized(
   role: string,
 ): boolean {
   if (payload.category !== "leader_commands" && payload.category !== "follower_requests") return true;
-  const request = ["need_restroom", "need_break", "need_help", "found_something", "request_start"].includes(payload.type ?? "");
+  const request = ["need_restroom", "need_break", "need_help", "found_something", "request_start", "running_late"].includes(payload.type ?? "");
   if (payload.category === "follower_requests") return request || (payload.type === "custom" && role !== "leader");
   // v3 classifies a leader's request by sender role; the table trigger classifies by type.
   return role === "leader" && (request || ["gather", "find_gathering", "depart", "rest", "be_careful", "go_left", "go_right", "stop", "hurry_up", "custom"].includes(payload.type ?? ""));

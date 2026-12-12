@@ -688,6 +688,7 @@ export const makeStyles = (
     // left-aligned chips).
     meetEditorBody: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 40, gap: 14 },
     meetSectionLabel: { marginTop: 0, marginBottom: -6 },
+    meetAutoStartHint: { color: glass.textSecondary, fontSize: APP_TEXT_SIZE.caption, lineHeight: APP_TEXT_LINE_HEIGHT.caption, marginTop: 4 },
     meetQuickRow: { flexDirection: 'row', gap: 10, justifyContent: 'center', marginBottom: -4 },
     meetQuickBtn: {
       flex: 1,

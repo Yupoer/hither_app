@@ -6,6 +6,7 @@ export interface MemberLocationPatch extends LocationSampleMetadata {
   coordinates: Coordinates;
   updatedAt: string;
   capturedAt?: string | null;
+  accuracyM?: number;
 }
 
 /**
@@ -35,6 +36,7 @@ export function locationPatchFromRealtimePayload(
     coordinates: { latitude: lat, longitude: lon },
     updatedAt,
     ...(typeof row.captured_at === 'string' ? { capturedAt: row.captured_at } : {}),
+    ...(typeof row.horizontal_accuracy === 'number' ? { accuracyM: row.horizontal_accuracy } : {}),
     ...(typeof row.tracking_mode === 'string' || row.tracking_mode === null ? { locationTrackingMode: row.tracking_mode } : {}),
     ...(typeof row.source === 'string' || row.source === null ? { locationSource: row.source } : {}),
     ...(typeof row.navigation_session_id === 'string' || row.navigation_session_id === null
@@ -83,6 +85,7 @@ export function applyMemberLocationPatches(
       coordinates: patch.coordinates,
       capturedAt: patch.capturedAt ?? null,
       uploadedAt: patch.updatedAt,
+      accuracyM: patch.accuracyM,
       // Clear absent metadata on a new sample; an older passive profile must
       // not grant an unknown/journey sample the longer freshness allowance.
       locationTrackingMode: patch.locationTrackingMode,

@@ -48,6 +48,23 @@ export interface LocalNotificationInput {
   body?: string;
   /** Arbitrary payload delivered with the notification. */
   data?: Record<string, unknown>;
+  /** Registered action category whose buttons the notification shows. */
+  categoryIdentifier?: string;
+}
+
+export interface NotificationActionButton {
+  identifier: string;
+  title: string;
+  opensApp: boolean;
+}
+
+function localContent(input: LocalNotificationInput) {
+  return {
+    title: input.title,
+    body: input.body,
+    data: input.data ?? {},
+    ...(input.categoryIdentifier ? { categoryIdentifier: input.categoryIdentifier } : {}),
+  };
 }
 
 // Foreground presentation: without a handler, iOS suppresses notifications
@@ -163,7 +180,7 @@ export async function scheduleLocalNotification(
       return null;
     }
     return await Notifications.scheduleNotificationAsync({
-      content: { title: input.title, body: input.body, data: input.data ?? {} },
+      content: localContent(input),
       trigger: null,
     });
   } catch {
@@ -230,12 +247,7 @@ export async function scheduleLocalNotificationAt(
       return null;
     }
     return await Notifications.scheduleNotificationAsync({
-      content: {
-        title: input.title,
-        body: input.body,
-        data: input.data ?? {},
-        sound: true,
-      },
+      content: { ...localContent(input), sound: true },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date },
     });
   } catch {
@@ -264,4 +276,41 @@ export function addForegroundListener(
     handler((n.request.content.data ?? {}) as Record<string, unknown>);
   });
   return () => sub.remove();
+}
+
+/** Registers the action buttons shown on notifications of each category. */
+export async function setActionCategories(
+  categories: readonly { identifier: string; actions: readonly NotificationActionButton[] }[],
+): Promise<void> {
+  await Promise.all(categories.map(category => Notifications.setNotificationCategoryAsync(
+    category.identifier,
+    category.actions.map(action => ({
+      identifier: action.identifier,
+      buttonTitle: action.title,
+      options: { opensAppToForeground: action.opensApp },
+    })),
+  )));
+}
+
+/** Subscribe to taps and action buttons on any notification. */
+export function addResponseListener(handler: (response: unknown) => void): () => void {
+  const sub = Notifications.addNotificationResponseReceivedListener(handler);
+  return () => sub.remove();
+}
+
+/** The response that launched or reopened the app, consumed so it is handled once. */
+export function takeLaunchResponse(): unknown {
+  const response = Notifications.getLastNotificationResponse();
+  if (response) Notifications.clearLastNotificationResponse();
+  return response;
+}
+
+/**
+ * Route action responses that arrive while the app is not in the foreground to
+ * a defined task. Android runs such tasks headlessly; iOS delivers action
+ * responses only to the response listener, so the task is not registered there.
+ */
+export async function registerResponseTask(taskName: string): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.registerTaskAsync(taskName);
 }
