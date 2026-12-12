@@ -812,6 +812,12 @@
   {
     "file": "src/api/services/DestinationService.ts",
     "kind": "export",
+    "name": "postponeDestinationMeetTime",
+    "hash": "e02a9fb4a26742fc108033bba2ab753194e22a477056f878d3bb37f2039edda2"
+  },
+  {
+    "file": "src/api/services/DestinationService.ts",
+    "kind": "export",
     "name": "setDestinationMeetTime",
     "hash": "f57a4c1c7d75df7edb7e6d61e1bdb285914a31fc04c038bc9f130b41a70e7208"
   },
@@ -981,7 +987,7 @@
     "file": "src/api/services/GroupService.ts",
     "kind": "export",
     "name": "mapMember",
-    "hash": "a45e4e0a7382762abf55af014e33e37efc8644fedfc9f95b53a2e1dd6e08bee0"
+    "hash": "ba364900d046bdc25b214af6d053a0691e632f3b96947ba847fdc6678472ae73"
   },
   {
     "file": "src/api/services/GroupService.ts",
@@ -1029,7 +1035,7 @@
     "file": "src/api/services/GroupService.ts",
     "kind": "export",
     "name": "getGroupState",
-    "hash": "515d0c9c2acae30c59e1002d21654d60807fb5e640a7487a99bc332a8f64f883"
+    "hash": "50f6f262a61f3f40dc9eecf0dc5a9158459b392f2626186b30c5d06d567eb89e"
   },
   {
     "file": "src/api/services/GroupService.ts",
@@ -4587,7 +4593,13 @@
     "file": "src/i18n/index.ts",
     "kind": "export",
     "name": "setActiveLanguage",
-    "hash": "b819b9c11e1339df142bca168792c824a41e8bd26331c036b610722579b05cc0"
+    "hash": "45e088a829f2936a556e76c85a5347efe69d5d36a9a345c2d2d2d7e3c6a20417"
+  },
+  {
+    "file": "src/i18n/index.ts",
+    "kind": "export",
+    "name": "onActiveLanguageChange",
+    "hash": "1cf60095e86c7a64d6908f31ab490562570e814210fbbc7da9b18b817bf0c0c8"
   },
   {
     "file": "src/i18n/index.ts",
@@ -4617,13 +4629,13 @@
     "file": "src/i18n/locales/en.ts",
     "kind": "export",
     "name": "en",
-    "hash": "2c2e8363ab346fdbfd043393376f6e2de53618d16a2e6c5c041d6fa7b8548a37"
+    "hash": "a00994d7d244d7b2d28940fca201d827ea5cca8d512c8ed9c74291bc99196a54"
   },
   {
     "file": "src/i18n/locales/zh.ts",
     "kind": "export",
     "name": "zh",
-    "hash": "a0a0ef25675265efa4e87ef4b06dbce3f76b8cf9918173c587dfe67657ebd298"
+    "hash": "d3fe708d2cacd7249835ad1f927326af3f9e7377b3f7548d11ecaab0afd55dc1"
   },
   {
     "file": "src/native/backgroundLocation.ts",
@@ -5187,7 +5199,7 @@
     "file": "src/native/notifications.ts",
     "kind": "export",
     "name": "scheduleLocalNotification",
-    "hash": "da201bd47ae4546aff9103a7a6756987fad05d52e4c5adb6e6005d0711a4a530"
+    "hash": "7952ffda91e932832447a9477841e95eb85f370b07448889c9e1e20b29efb60a"
   },
   {
     "file": "src/native/notifications.ts",
@@ -5199,7 +5211,7 @@
     "file": "src/native/notifications.ts",
     "kind": "export",
     "name": "scheduleLocalNotificationAt",
-    "hash": "21a3acabacde5c9c88745b0e6cf787b29c469a50ee1f5fd2a84758ba9d50be99"
+    "hash": "10e1690427479328a93a6243c706d1e1084936c9ca3086ecc73f5b02b4fa299f"
   },
   {
     "file": "src/native/notifications.ts",
@@ -5212,6 +5224,30 @@
     "kind": "export",
     "name": "addForegroundListener",
     "hash": "875c821400ce21c12c3427a2dd96041fd04117a2b1e69350d42ed776240f6d0a"
+  },
+  {
+    "file": "src/native/notifications.ts",
+    "kind": "export",
+    "name": "setActionCategories",
+    "hash": "48cfb7d4c47c57a1f118f8632d6d787b897aa068639e680884f6131093944c26"
+  },
+  {
+    "file": "src/native/notifications.ts",
+    "kind": "export",
+    "name": "addResponseListener",
+    "hash": "e8750833a9217feff255bedf3623b3d14b86144ac3c0233077b7bd83298510ba"
+  },
+  {
+    "file": "src/native/notifications.ts",
+    "kind": "export",
+    "name": "takeLaunchResponse",
+    "hash": "a5ff270bb3ba6ae38ee3d5cb691233be2b33f635183d3357e75e7dc88db2e20c"
+  },
+  {
+    "file": "src/native/notifications.ts",
+    "kind": "export",
+    "name": "registerResponseTask",
+    "hash": "64f4742b35b5bef4a003b4ec4659ba2ff25dda9a6132cea4c2a8c74b0763fded"
   },
   {
     "file": "src/native/purchases.ts",
@@ -6219,7 +6255,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "f2c82bd450e8e1542e31f70331e429e38485e5b6c49939eec39586522bf48117"
+    "hash": "d42b9f15f367c26d5379ce39674166929ff28b69aeda4d27ad345786c2b3da84"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -9204,6 +9240,138 @@
     "hash": "e18d3faa84f16650e0dad9ed1a889a14ba7c986ea2bf68a46d9682e8d09e4748"
   },
   {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "24030cfbcea0d95bb3f893c9a2c4c4e21036cbb5c692e47af7120fbd1613b074"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "ec941866548c757e387102d537802076a9df1cfdaba8b09237073ee23765cf80"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "4992e9c6bdae416c8e76567ade9f36b521f0148106370b7c0069e6c3130244aa"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "090907aa14bb025dd8d77dcdf73e2f44e2e93e7cf3dc4dbab608e587902dffac"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "1d844141244c21818f25c25a9a8f4fa31ea46f24539d52b722c395b4285ffa9d"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onTick",
+    "hash": "fb5cb1f65bbddbc9358f470febfca41b1a3b13e7e2bd0b5b2dc409cd4465ff1f"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onPostpone",
+    "hash": "1fe580690a0da6f659dc8f5d2e473105d9bbf267ef1984ceeed3b39a5d316d67"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onDepart",
+    "hash": "e541ac351bb7e51d9a28000653e8cfef287d42ff6db730178ff905403b9948aa"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onRunningLate",
+    "hash": "61906144008cd6874efeb1b0b4ee6ceb72f7195432d6a0b5ca0e50ddaefbacda"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onClosed",
+    "hash": "db920b93e2effd06198c56fb614acfc5b2a3e28db8bb551ae23cf3d1e5a9ca39"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "export",
+    "name": "DepartureFlow",
+    "hash": "68b7eb43ffa6dac1b60c36e37ed6daa1dc5dd93fcd925f3eb778e11407ed431a"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onIntents",
+    "hash": "433011f85514d27b42764f4b19b399434a82467b378fdd8ae8c24a888aa93e1b"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onChange",
+    "hash": "5692d52f86c520b05f709e64e1f9085ad116df36484d3a3b0467a7744a8e9162"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onWarn",
+    "hash": "fb060508db8b03a8ee3e020eebab58d064039f4e0401e2ebb75786e71459c8fd"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onPassed",
+    "hash": "41b32b22c1d809e4bd881e87c51c79da697c32e96b501d6a28620880c636ab2e"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onTick",
+    "hash": "fb5cb1f65bbddbc9358f470febfca41b1a3b13e7e2bd0b5b2dc409cd4465ff1f"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onTick",
+    "hash": "fb5cb1f65bbddbc9358f470febfca41b1a3b13e7e2bd0b5b2dc409cd4465ff1f"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onPostpone",
+    "hash": "e4e56b7d4e8b6a101e43d537773471a02b34d162d34cbdfe77440fb798a5b8b4"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onDepart",
+    "hash": "79922b2a74d9128d8be89a3d94a11b46c98f8e978de2fb88eaad854911ad2204"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onRunningLate",
+    "hash": "407845a1d9fa3394b3a6ee0f08af90b59d6d7adff398c9ddaa3165869ea0be9f"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "callback",
+    "name": "onClosed",
+    "hash": "21cefa758bf02fa5231452f5f30ee80d57c15c1faf43ff1709aeae904a05d39c"
+  },
+  {
+    "file": "src/screens/MapScreen/components/DepartureFlow.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "7edafeead323278b45fc4fef178df583771eb92d1a6b78d1f2bd79e15fbc86fb"
+  },
+  {
     "file": "src/screens/MapScreen/components/FlockRow.tsx",
     "kind": "callback",
     "name": "onPress",
@@ -9339,7 +9507,7 @@
     "file": "src/screens/MapScreen/components/HomeSettings.tsx",
     "kind": "export",
     "name": "HomeSettings",
-    "hash": "a869a20eb7a72dba28e27ccaceded8f64ce91b24c16f066d315f2e3681dadb95"
+    "hash": "625e0ac8a9fd4eeed7225fe387e4071c272b6642520c7a9eaa0b4950c98a9595"
   },
   {
     "file": "src/screens/MapScreen/components/HomeSettings.tsx",
@@ -9424,6 +9592,12 @@
     "kind": "callback",
     "name": "onResetTravel",
     "hash": "bf1fe4cfea1b57aa29540b5daa4d7d1f1afaf1b9303d37df86f42f32ed17f8b4"
+  },
+  {
+    "file": "src/screens/MapScreen/components/HomeSettings.tsx",
+    "kind": "callback",
+    "name": "onRollCallDemo",
+    "hash": "60faff8b46560933eabc246c4768d2a393dcb9a3737111aaa034acddf13c251d"
   },
   {
     "file": "src/screens/MapScreen/components/HomeSettings.tsx",
@@ -9825,7 +9999,7 @@
     "file": "src/screens/MapScreen/components/MeetTimeSheet.tsx",
     "kind": "export",
     "name": "MeetTimeSheet",
-    "hash": "af0b533d8953d266386fe151818ddd8ba10249094c9ca17b4bb1671cfc357cfc"
+    "hash": "088b2171710a14d4f8ebdeb156eb049137c1dcbe379355d85744bff8697c0e8b"
   },
   {
     "file": "src/screens/MapScreen/components/MeetTimeSheet.tsx",
@@ -10150,6 +10324,102 @@
     "kind": "callback",
     "name": "onPress",
     "hash": "3821ac45bb1c1e0353187a8f04cf1c464b6804e156c50edef8be4215a55b6ab1"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "219069c3ef00d9a4c6ffcfdedc9ccca76276d1b468c9a1f5c6f946236c0fb7d4"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "54afc578f914baa6e0eadb4860e67d4a07ddecbe0d95eb402a7186a2efd01b51"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "8083dae8d74e453aa4fa1c3ec74ac4fe6f3d5d7f9c62c8d10124a4a0475c881e"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "3a6bbc761e167afec4d6bdf1f5fb4cc770356f5c5620fb560143ccde10904467"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "export",
+    "name": "RollCallModal",
+    "hash": "8e810f0e30b3ffa5042a034e7ca9dae70f098c1041e07d24e6bb96de7350c2b0"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "5f1c59494008658edd13f4e1777b0b35f4c08db8c82ffe2ca7b880698e0e99fa"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "callback",
+    "name": "onRequestClose",
+    "hash": "d17ac39a72afbe2a4b2cb5e2904b359ea8a2c3efba53006eed7ffb70d0ce20c6"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "2f96d778fa8c0668e2c34f01b0d1592a90edb01f09bdc5f4473976a1c9b6f884"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "20dbce7ffdf6fa674c831362c17836f46e395b354b96259e4528b1a9f9108e2e"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "73aea2025d76c0c7adc100157ff9785790a6e56aee2d36a4bf55d7bdac2cafac"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "c23d02957c67735ff1887f632ee977c946a7a5e4980512e89b83efd22ca7c1c7"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "2fcf09f727598c7c6801b057335860303651192779d5931d23b25077b04cbd60"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "2f96d778fa8c0668e2c34f01b0d1592a90edb01f09bdc5f4473976a1c9b6f884"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "callback",
+    "name": "onReady",
+    "hash": "4c553212750020a4c132abb848d70d3d5b625bc15ab6528227cc53e407d2b5ba"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "callback",
+    "name": "onLanded",
+    "hash": "26e78442e6afcf4d153145f5874f0392f4910f386c377998baf5e265759dc559"
+  },
+  {
+    "file": "src/screens/MapScreen/components/RollCallModal.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "05bd427e6a6ea3dfebf58c3e38107ff721cb7853c8c182b52517af4cfff1aa4a"
   },
   {
     "file": "src/screens/MapScreen/components/RouteEditorSheet.tsx",
@@ -11259,7 +11529,7 @@
     "file": "src/screens/MapScreen/hooks/useGatheringCompletion.ts",
     "kind": "export",
     "name": "useGatheringCompletion",
-    "hash": "57d6bf85894c2aabd1588726246d8d06e67ffac33f8b38c056fecd55948c130d"
+    "hash": "d97b80c02e000ab3d59466bc33aa2749a7c19610c7fe7b5db0de82060651c222"
   },
   {
     "file": "src/screens/MapScreen/hooks/useGatheringCompletion.ts",
@@ -11487,13 +11757,13 @@
     "file": "src/screens/MapScreen/hooks/useMeetTimeEditor.ts",
     "kind": "export",
     "name": "useMeetTimeEditor",
-    "hash": "d496712768cd6475832ba536477fc5443eda21ab9f7a7882aa354f9b4d829fa9"
+    "hash": "d00b395ed904b14d612ce4223543442d0a8dcf2c0f5c177ed15a9c06279bb78f"
   },
   {
     "file": "src/screens/MapScreen/hooks/useMeetTimeEditor.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "2622060ccdd8d5c6ebcf8388d1ccc763656eef9c4c631d3b936e431f49ee7924"
+    "hash": "15ca98d552dd7c9fea694b72fd4fdc6b409a64d4e871482e26f560866efd2635"
   },
   {
     "file": "src/screens/MapScreen/hooks/useMemberInbox.tsx",
@@ -11670,10 +11940,16 @@
     "hash": "1d8b3858362bcc43b2c81482ea73de898909fdf465026cfce2e98800e5b5615f"
   },
   {
+    "file": "src/screens/MapScreen/nextStopPrompt.ts",
+    "kind": "export",
+    "name": "promptNextStopTime",
+    "hash": "f76e03aab2824210d253daefd1fe1aa64b1712b6e99c45f9a75d687c40d0d54f"
+  },
+  {
     "file": "src/screens/MapScreen/styles.ts",
     "kind": "export",
     "name": "makeStyles",
-    "hash": "89f8ad03a6cf12fbfe81896f784d72212dfad621db10ef895d2178c77dbe0fde"
+    "hash": "7941d087415ba32a16302a8ac6f150185bedecc2c2a74f9a34a65b1efc148b92"
   },
   {
     "file": "src/screens/MyTeamsScreen.tsx",
@@ -13140,6 +13416,66 @@
     "hash": "63bcf9a90aca3fba38c421519cbad8e62b55d0967f697bec64cb6d88069b1279"
   },
   {
+    "file": "src/state/notificationActionRuntime.ts",
+    "kind": "export",
+    "name": "actionCategories",
+    "hash": "35a9eec7f0756c4477ff826cb3ebedd921c03bc0647fd6aa4868f660d3f13237"
+  },
+  {
+    "file": "src/state/notificationActionRuntime.ts",
+    "kind": "export",
+    "name": "syncActionCategories",
+    "hash": "62aeb404cd2b0a33b1db61c97731dafafb2576946fbddf7da7af74bad811177c"
+  },
+  {
+    "file": "src/state/notificationActionRuntime.ts",
+    "kind": "export",
+    "name": "handleNotificationResponse",
+    "hash": "ecf86d08b6dd81b869efda37f66a592a9e58b5b2e1fab786599624c53e682072"
+  },
+  {
+    "file": "src/state/notificationActionRuntime.ts",
+    "kind": "lifecycle",
+    "name": "TaskManager.defineTask",
+    "hash": "06c9ae36bc31e4e9c682e5de684d0d293844b30e0e273114e6733574a5450468"
+  },
+  {
+    "file": "src/state/notificationActionRuntime.ts",
+    "kind": "lifecycle",
+    "name": "AppState.addEventListener",
+    "hash": "9e83539d1b3163135725ee6cfed5992280193130a2587df5c2127ac939171def"
+  },
+  {
+    "file": "src/state/notificationIntents.ts",
+    "kind": "export",
+    "name": "queueMapIntent",
+    "hash": "caa5884f8ef2424e380af5c96b2d3f5037eb814ee4ae4eaafe0d18754f3bbab7"
+  },
+  {
+    "file": "src/state/notificationIntents.ts",
+    "kind": "export",
+    "name": "takeMapIntents",
+    "hash": "edb4bd0c302fe6d434c6c47548619325e385d1aa0a8c3689a8fb089ebf0f28a6"
+  },
+  {
+    "file": "src/state/notificationIntents.ts",
+    "kind": "export",
+    "name": "subscribeMapIntents",
+    "hash": "1fab6d9b90e9d0ea2ce90d17d21aa6b90d49d4472e571c59e066b6aded248e2b"
+  },
+  {
+    "file": "src/state/onceKeys.ts",
+    "kind": "export",
+    "name": "claimOnce",
+    "hash": "2cb0e3b17f5e863e0751990639076c7439e0ab63c79db092e93d8165797278eb"
+  },
+  {
+    "file": "src/state/onceKeys.ts",
+    "kind": "export",
+    "name": "wasClaimed",
+    "hash": "b6e59b09c20b8a812a5c669b7b172c83c958e176880df39f148f1c1b37deb8b4"
+  },
+  {
     "file": "src/state/performance.ts",
     "kind": "export",
     "name": "deriveCpuPercent",
@@ -13288,6 +13624,30 @@
     "kind": "export",
     "name": "startPerformanceMonitor",
     "hash": "83b76901a41659ccc9f2d1998edfb593c23fc46f1c008d6c5ec07633c75a1ebe"
+  },
+  {
+    "file": "src/state/rollCallDemo.ts",
+    "kind": "export",
+    "name": "startRollCallDemo",
+    "hash": "a401788e4af724f5b82ba50497cf762ec321453795057478aa353db5a9b9968d"
+  },
+  {
+    "file": "src/state/rollCallDemo.ts",
+    "kind": "export",
+    "name": "stopRollCallDemo",
+    "hash": "32e35488d92d8b29195a72aa07006d90ecdb5aa0886ee90caeef06230b6257d0"
+  },
+  {
+    "file": "src/state/rollCallDemo.ts",
+    "kind": "export",
+    "name": "rollCallDemoStartedAt",
+    "hash": "2bae681593407f3df308df4743de823fd5c0934370a6dd3f749438092d84c45a"
+  },
+  {
+    "file": "src/state/rollCallDemo.ts",
+    "kind": "export",
+    "name": "subscribeRollCallDemo",
+    "hash": "360bf5b1e13d10d157534874cfae4d67cbbf189286ef95c0351a0c1001c319dd"
   },
   {
     "file": "src/state/runtimePowerState.ts",
@@ -14334,6 +14694,60 @@
     "hash": "ec52b105e882eb5bd36d20b2e4ad38989b7f3bc13ae3b50dcb465c44f9abca90"
   },
   {
+    "file": "src/utils/departureFlow.ts",
+    "kind": "export",
+    "name": "stayDestinationIds",
+    "hash": "ec009ac63a4ba631c0fed3bd67035c67a81799cf5a5816b582c7a67ec80248d9"
+  },
+  {
+    "file": "src/utils/departureFlow.ts",
+    "kind": "export",
+    "name": "nextStopAfter",
+    "hash": "775d6bc68d2341db9dfc6f9143afc32c8430ab9962de131682770085c0af0e01"
+  },
+  {
+    "file": "src/utils/departureFlow.ts",
+    "kind": "export",
+    "name": "departureOrigin",
+    "hash": "8f42ea8c9abf0b4516925d4d4b4b5d62578015209e1ed83072eb1812a98a85ce"
+  },
+  {
+    "file": "src/utils/departureFlow.ts",
+    "kind": "export",
+    "name": "nextDepartureLeg",
+    "hash": "a78884b53a11bb45e272176e0f27dcc438258ab36517bf72ad3d509e3ae5c65e"
+  },
+  {
+    "file": "src/utils/departureFlow.ts",
+    "kind": "export",
+    "name": "upcomingRollCall",
+    "hash": "5da089ce9cf0046e6eee0477443504af32507dcbf834a05a0bf54289388d8de5"
+  },
+  {
+    "file": "src/utils/departureFlow.ts",
+    "kind": "export",
+    "name": "postponedMeetAt",
+    "hash": "843e07e5eef44799516029638939a3202caf2eb1f5821dab58a25cb45b295077"
+  },
+  {
+    "file": "src/utils/departureFlow.ts",
+    "kind": "export",
+    "name": "departureTimeFromNow",
+    "hash": "02bf9273c17ed8b04b5388be6ecfaf6a480adcc23e39757cd54b2ab0ab3fc0b3"
+  },
+  {
+    "file": "src/utils/departureFlow.ts",
+    "kind": "export",
+    "name": "DEPARTURE_DETECTION",
+    "hash": "3ad45d97314dc3e542177f9074adb3a4fa63325e0b13d5b1cf537ef96c5f81a1"
+  },
+  {
+    "file": "src/utils/departureFlow.ts",
+    "kind": "export",
+    "name": "detectDeparture",
+    "hash": "723a507f23985b64b4b38bcec4f6ad5a2c1b790960705fa520be282972bcada5"
+  },
+  {
     "file": "src/utils/destinationEmojiColor.ts",
     "kind": "export",
     "name": "presetsForCategory",
@@ -14631,13 +15045,13 @@
     "file": "src/utils/groupStatePatches.ts",
     "kind": "export",
     "name": "locationPatchFromRealtimePayload",
-    "hash": "e8c53c475aa0775afaa99c8c00892a5edce034e3624ab70ece36a7eb4383f035"
+    "hash": "6c0594d91ff61dfe071aea90c1c8684bea6c6d6e4abf55ca5528a4a944c61e87"
   },
   {
     "file": "src/utils/groupStatePatches.ts",
     "kind": "export",
     "name": "applyMemberLocationPatches",
-    "hash": "bd8da6055b1c5085e4af8e645131e8aecb09f3033ddcdce1ac05577f66500806"
+    "hash": "2b7c8fbcf8c9762cc8793b6475206c3d395fd76694c256797a2527e9890d4d92"
   },
   {
     "file": "src/utils/groupStatePatches.ts",
@@ -15282,6 +15696,36 @@
     "hash": "d852f9d8898ab115bc4abaf6d1bad1cf91298f510aeb588235dde27876bc676a"
   },
   {
+    "file": "src/utils/notificationActions.ts",
+    "kind": "export",
+    "name": "NOTIFICATION_ACTIONS",
+    "hash": "3d296338a604eaa2dffbc6ae289fda6c2933c8465c9d0b092ed9102833ee6a3c"
+  },
+  {
+    "file": "src/utils/notificationActions.ts",
+    "kind": "export",
+    "name": "NOTIFICATION_CATEGORIES",
+    "hash": "15c10b1a1011d9c6da779e73340a763b9fd14881ac873048cb30e441c52c6188"
+  },
+  {
+    "file": "src/utils/notificationActions.ts",
+    "kind": "export",
+    "name": "isMapIntent",
+    "hash": "19ffd4e700fcfe5d31ee314c430276642b2f07da39a9a53665c03eabb345b11f"
+  },
+  {
+    "file": "src/utils/notificationActions.ts",
+    "kind": "export",
+    "name": "notificationIntent",
+    "hash": "f5f76e4d87eb428978c4857c23a8aca60ce5d3895c0f831c2874bfc190ad08ed"
+  },
+  {
+    "file": "src/utils/notificationActions.ts",
+    "kind": "export",
+    "name": "parseNotificationResponse",
+    "hash": "3d5f1948c0aff107a361ff7c9010c8486f96d3cae15a86c564b3840c76cf64bd"
+  },
+  {
     "file": "src/utils/notificationDeliveryPolicy.ts",
     "kind": "export",
     "name": "classifyCommandNotification",
@@ -15718,6 +16162,66 @@
     "kind": "lifecycle",
     "name": "parent?.addEventListener",
     "hash": "6603cf9c541bfe07771803da935a7343af6a5758e9dd38229f3c606dc7961236"
+  },
+  {
+    "file": "src/utils/rollCall.ts",
+    "kind": "export",
+    "name": "buildRollCall",
+    "hash": "51ada122a329fdec5d87177d4ed194ba84118194b11ba4bdb563942475d6a48b"
+  },
+  {
+    "file": "src/utils/rollCallDemo.ts",
+    "kind": "export",
+    "name": "ROLL_CALL_DEMO_ORIGIN",
+    "hash": "e1678360131065d5a1b80d0eba2639fed4ef31cf1bcbb2a4636f442400cdca9e"
+  },
+  {
+    "file": "src/utils/rollCallDemo.ts",
+    "kind": "export",
+    "name": "rollCallDemoMembers",
+    "hash": "73957628943bdafd68ed8ef3c780c754d7a9070c3ae0524151c7ab46fa3fd277"
+  },
+  {
+    "file": "src/utils/rollCallRing.ts",
+    "kind": "export",
+    "name": "ringSegments",
+    "hash": "aa71a50f4e2f45365f544d4c25f98f5675296550d710f4e6bc720d87f3653aba"
+  },
+  {
+    "file": "src/utils/rollCallRing.ts",
+    "kind": "export",
+    "name": "arrivalSegmentIndex",
+    "hash": "f845c665d1f324ad7cfaaa06be1f0e87ca6e41b9ff8c5905d77285397a1d90d8"
+  },
+  {
+    "file": "src/utils/rollCallRing.ts",
+    "kind": "export",
+    "name": "segmentMidpoint",
+    "hash": "91aa366a75f884b03ae94f54180e8fcfe849526f284316010090fc33be27f7bc"
+  },
+  {
+    "file": "src/utils/rollCallRing.ts",
+    "kind": "export",
+    "name": "segmentArcPath",
+    "hash": "7b22c38f961477e878ee4665b4b85e1122da3de200bafb23d0ef3d8ac73b5f08"
+  },
+  {
+    "file": "src/utils/rollCallRing.ts",
+    "kind": "export",
+    "name": "flightControlPoint",
+    "hash": "20a143fe75a47bc597d26b40efd52fc4ab8453b1db4b59164ff212ebcb84540f"
+  },
+  {
+    "file": "src/utils/rollCallRing.ts",
+    "kind": "export",
+    "name": "quadraticPoint",
+    "hash": "2e2d19cab87c26d141f347bc982d7050e702975e826789d77f6537dd33e8fa50"
+  },
+  {
+    "file": "src/utils/rollCallRing.ts",
+    "kind": "export",
+    "name": "arrivalDelayMs",
+    "hash": "2d878c0d94820fa8c44e9313b3f750d9a8523494b1e817108253a6d5d447b17b"
   },
   {
     "file": "src/utils/routeLod.ts",
