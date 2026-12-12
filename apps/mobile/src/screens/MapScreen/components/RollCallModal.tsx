@@ -19,7 +19,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { HitherText } from '../../../components/HitherText';
-import MotionPressable from '../../../components/MotionPressable';
+import NativeGlassButton from '../../../components/NativeGlassButton';
+import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
 import { glass } from '../../../glass';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import type { TranslationKey } from '../../../i18n';
@@ -58,6 +59,8 @@ export interface RollCallModalProps {
   onClosed: () => void;
 }
 
+const CARD_RADIUS = 28;
+const BUTTON_HEIGHT = 48;
 const RING_SIZE = 46;
 const RING_STROKE = 5;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
@@ -277,7 +280,7 @@ export function RollCallModal(props: RollCallModalProps) {
     transform: [{ scale: reducedMotion ? 1 : 0.96 + 0.04 * appear.value }],
   }));
   const chevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${(chevron.value - 1) * 90}deg` }] }));
-  const highlight = `${colors.textPrimary}0F`;
+  const accent = colors.accent;
   const layout = reducedMotion || !settled ? undefined : motionLayout;
 
   const pendingRow = (row: RollCallRow, index: number, arriving: boolean) => (
@@ -285,7 +288,7 @@ export function RollCallModal(props: RollCallModalProps) {
       key={row.userId}
       layout={layout}
       exiting={reducedMotion ? undefined : FadeOut.duration(200)}
-      style={[styles.row, index === 0 && !arriving && { backgroundColor: highlight }]}
+      style={[styles.row, index === 0 && !arriving && { backgroundColor: glass.fill }]}
     >
       <View ref={view => { if (view) checkRefs.current.set(row.userId, view); else checkRefs.current.delete(row.userId); }}
         style={styles.checkSlot}>
@@ -294,17 +297,17 @@ export function RollCallModal(props: RollCallModalProps) {
             <Ionicons name="checkmark-circle" size={CHECK_SIZE} color={ARRIVED} />
           </Animated.View>
         ) : (
-          <View style={[styles.outline, { borderColor: colors.border }]} />
+          <View style={[styles.outline, { borderColor: glass.hairlineStrong }]} />
         )}
       </View>
       <View style={styles.rowText}>
-        <HitherText typeRole="body" numberOfLines={1} style={[styles.name, { color: colors.textPrimary }]}>{row.name}</HitherText>
-        <HitherText typeRole="caption" numberOfLines={1} style={[styles.detail, { color: colors.textSecondary }]}>
+        <HitherText typeRole="body" numberOfLines={1} style={[styles.name, { color: glass.textPrimary }]}>{row.name}</HitherText>
+        <HitherText typeRole="caption" numberOfLines={1} style={[styles.detail, { color: glass.textSecondary }]}>
           {arriving ? t('rollCall.pillArrived') : detailOf(row, t)}
         </HitherText>
       </View>
-      <View style={[styles.pill, { backgroundColor: arriving ? `${ARRIVED}26` : `${colors.textPrimary}12` }]}>
-        <HitherText typeRole="caption" style={[styles.pillText, { color: arriving ? ARRIVED : colors.textSecondary }]}>
+      <View style={[styles.pill, { backgroundColor: arriving ? `${ARRIVED}26` : glass.fillStrong }]}>
+        <HitherText typeRole="caption" style={[styles.pillText, { color: arriving ? ARRIVED : glass.textSecondary }]}>
           {arriving ? t('rollCall.pillArrived') : pillOf(row, t)}
         </HitherText>
       </View>
@@ -318,25 +321,27 @@ export function RollCallModal(props: RollCallModalProps) {
       </Animated.View>
       <View style={styles.center} pointerEvents="box-none">
         <Animated.View accessibilityViewIsModal style={[styles.cardFrame, cardStyle]}>
-          <Animated.View style={[styles.card, { backgroundColor: colors.surface }]} layout={layout}>
+          <Animated.View style={styles.card} layout={layout}>
+            <SwiftUIGlassSurface shape="roundedRectangle" cornerRadius={CARD_RADIUS} fallbackTintColor={glass.overlay}
+              style={StyleSheet.absoluteFill} />
             <View ref={cardRef} collapsable={false}>
               <LayoutAnimationConfig skipEntering>
                 <View style={styles.header}>
                   <View style={styles.headerText}>
-                    <HitherText typeRole="title" style={[styles.title, { color: colors.textPrimary }]}>{t('rollCall.title')}</HitherText>
+                    <HitherText typeRole="title" style={[styles.title, { color: glass.textPrimary }]}>{t('rollCall.title')}</HitherText>
                     <Animated.View key={`summary-${landedCount}`} entering={CROSSFADE}>
-                      <HitherText typeRole="caption" style={{ color: colors.textSecondary }}>
+                      <HitherText typeRole="caption" style={{ color: glass.textSecondary }}>
                         {`${t('rollCall.summary', { arrived: landedCount, total: rollCall.total })} · ${
                           minutesLeft > 0 ? t('rollCall.minutesLeft', { minutes: minutesLeft }) : t('rollCall.due')}`}
                       </HitherText>
                     </Animated.View>
-                    <HitherText typeRole="caption" numberOfLines={1} style={[styles.origin, { color: colors.textSecondary }]}>
+                    <HitherText typeRole="caption" numberOfLines={1} style={[styles.origin, { color: glass.textSecondary }]}>
                       {t('rollCall.origin', { title: props.originTitle })}
                     </HitherText>
                   </View>
                   <View ref={ringRef} collapsable={false}>
                     <Animated.View key={reducedMotion ? `ring-${landedCount}` : 'ring'} entering={reducedMotion ? CROSSFADE : undefined}>
-                      <Ring total={rollCall.total} filled={landedCount} sweepFrom={sweepFrom} track={colors.border}
+                      <Ring total={rollCall.total} filled={landedCount} sweepFrom={sweepFrom} track={glass.hairline}
                         pulseKey={pulseKey} reducedMotion={reducedMotion}
                         label={t('rollCall.ringLabel', { arrived: landedCount, total: rollCall.total })} />
                     </Animated.View>
@@ -351,11 +356,11 @@ export function RollCallModal(props: RollCallModalProps) {
                 {arrivedRows.length > 0 ? (
                   <Animated.View layout={layout} style={[styles.arrivedSection, { borderTopColor: glass.hairline }]}>
                     <Pressable onPress={toggleArrived} accessibilityRole="button" accessibilityState={{ expanded }} style={styles.arrivedHeader}>
-                      <HitherText typeRole="callout" style={[styles.arrivedTitle, { color: colors.textSecondary }]}>
+                      <HitherText typeRole="callout" style={[styles.arrivedTitle, { color: glass.textSecondary }]}>
                         {t('rollCall.arrivedSection', { count: arrivedRows.length })}
                       </HitherText>
                       <Animated.View style={chevronStyle}>
-                        <Ionicons name="chevron-down" size={18} color={colors.textSecondary} />
+                        <Ionicons name="chevron-down" size={18} color={glass.textSecondary} />
                       </Animated.View>
                     </Pressable>
                     {expanded ? arrivedRows.map(row => (
@@ -364,7 +369,7 @@ export function RollCallModal(props: RollCallModalProps) {
                         <View style={styles.checkSlot}>
                           <Ionicons name="checkmark-circle" size={CHECK_SIZE} color={ARRIVED} />
                         </View>
-                        <HitherText typeRole="body" numberOfLines={1} style={[styles.name, styles.rowText, { color: colors.textSecondary }]}>
+                        <HitherText typeRole="body" numberOfLines={1} style={[styles.name, styles.rowText, { color: glass.textSecondary }]}>
                           {row.name}
                         </HitherText>
                       </Animated.View>
@@ -375,15 +380,15 @@ export function RollCallModal(props: RollCallModalProps) {
                 <View style={styles.footer}>
                   {props.isLeader ? (
                     <>
-                      <FooterButton title={t('rollCall.postpone')} onPress={() => act(props.onPostpone)} colors={colors} testID="roll-call-postpone" />
-                      <FooterButton title={t('rollCall.depart')} primary onPress={() => act(props.onDepart)} colors={colors} testID="roll-call-depart" />
+                      <FooterButton title={t('rollCall.postpone')} onPress={() => act(props.onPostpone)} testID="roll-call-postpone" />
+                      <FooterButton title={t('rollCall.depart')} accent={accent} onPress={() => act(props.onDepart)} testID="roll-call-depart" />
                     </>
                   ) : (
                     <>
                       {props.canReportLate ? (
-                        <FooterButton title={t('rollCall.runningLate')} onPress={() => act(props.onRunningLate)} colors={colors} testID="roll-call-late" />
+                        <FooterButton title={t('rollCall.runningLate')} onPress={() => act(props.onRunningLate)} testID="roll-call-late" />
                       ) : null}
-                      <FooterButton title={t('rollCall.close')} primary onPress={close} colors={colors} testID="roll-call-close" />
+                      <FooterButton title={t('rollCall.close')} accent={accent} onPress={close} testID="roll-call-close" />
                     </>
                   )}
                 </View>
@@ -404,28 +409,28 @@ export function RollCallModal(props: RollCallModalProps) {
   );
 }
 
-function FooterButton({ title, primary, onPress, colors, testID }: {
+/** Secondary actions use clear glass; the one primary action is accent-tinted prominent glass. */
+function FooterButton({ title, accent, onPress, testID }: {
   title: string;
-  primary?: boolean;
+  accent?: string;
   onPress: () => void;
-  colors: ReturnType<typeof useTheme>['colors'];
   testID: string;
 }) {
   return (
-    <MotionPressable testID={testID} accessibilityRole="button" accessibilityLabel={title} onPress={onPress}
-      style={[styles.button, primary ? { backgroundColor: colors.textPrimary } : { backgroundColor: `${colors.textPrimary}14` }]}>
-      <HitherText typeRole="callout" style={[styles.buttonText, { color: primary ? colors.background : colors.textPrimary }]}>{title}</HitherText>
-    </MotionPressable>
+    <View style={styles.button}>
+      <NativeGlassButton label={title} accessibilityLabel={title} onPress={onPress} testID={testID}
+        layout="fill" height={BUTTON_HEIGHT} shape="capsule" fontWeight="semibold" centerText
+        variant={accent ? 'glassProminent' : 'glass'} tintColor={accent} foregroundColor={accent ? '#111' : glass.textPrimary} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
+  backdrop: { backgroundColor: glass.scrim },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
   cardFrame: { width: '100%', maxWidth: 420 },
   card: {
-    borderRadius: 28, paddingTop: 20, paddingBottom: 16, paddingHorizontal: 16,
-    shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 28, shadowOffset: { width: 0, height: 14 }, elevation: 14,
+    borderRadius: CARD_RADIUS, paddingTop: 20, paddingBottom: 16, paddingHorizontal: 16,
   },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 4, marginBottom: 12 },
   headerText: { flex: 1, gap: 2 },
@@ -445,7 +450,6 @@ const styles = StyleSheet.create({
   arrivedHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, paddingHorizontal: 10 },
   arrivedTitle: { fontWeight: '600' },
   footer: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  button: { flex: 1, minHeight: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  buttonText: { fontWeight: '700' },
+  button: { flex: 1 },
   flyingCheck: { position: 'absolute', left: 0, top: 0, width: CHECK_SIZE, height: CHECK_SIZE },
 });

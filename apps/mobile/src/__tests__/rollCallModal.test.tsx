@@ -18,6 +18,16 @@ jest.mock('../state/PreferencesContext', () => {
 });
 jest.mock('../api/client', () => ({ sendCommand: jest.fn(), setDestinationMeetTime: jest.fn() }));
 jest.mock('../native', () => ({ notifications: { scheduleLocalNotification: jest.fn() } }));
+jest.mock('../components/SwiftUIGlassSurface', () => ({ __esModule: true, default: 'Glass' }));
+jest.mock('../components/NativeGlassButton', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { Pressable, Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    default: ({ label, onPress, testID }: { label: string; onPress: () => void; testID: string }) =>
+      createElement(Pressable, { onPress, testID, accessibilityRole: 'button' }, createElement(Text, null, label)),
+  };
+});
 
 const t = (key: TranslationKey, params?: Record<string, string | number>) => translate('zh', key, params);
 const ORIGIN = { latitude: 25.0339, longitude: 121.5645 };

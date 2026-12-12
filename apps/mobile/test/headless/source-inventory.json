@@ -10353,13 +10353,13 @@
     "file": "src/screens/MapScreen/components/RollCallModal.tsx",
     "kind": "export",
     "name": "RollCallModal",
-    "hash": "8e810f0e30b3ffa5042a034e7ca9dae70f098c1041e07d24e6bb96de7350c2b0"
+    "hash": "07d5c3144a71c1dd81d5b0a839601de577f4eae2d80fce590a4de3ab06889703"
   },
   {
     "file": "src/screens/MapScreen/components/RollCallModal.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "5f1c59494008658edd13f4e1777b0b35f4c08db8c82ffe2ca7b880698e0e99fa"
+    "hash": "7c09deb35390b6893f3158f1bcd603ff2ac4a787bb85e3f77d15d24ba5191fe6"
   },
   {
     "file": "src/screens/MapScreen/components/RollCallModal.tsx",
@@ -16184,8 +16184,14 @@
   {
     "file": "src/utils/rollCallRing.ts",
     "kind": "export",
+    "name": "roundCapDeg",
+    "hash": "e1d3b666c0975ae4b73ebc84f447f8873e570b5f914a5a6991cabc052d96cf5c"
+  },
+  {
+    "file": "src/utils/rollCallRing.ts",
+    "kind": "export",
     "name": "ringSegments",
-    "hash": "aa71a50f4e2f45365f544d4c25f98f5675296550d710f4e6bc720d87f3653aba"
+    "hash": "b72bde6dab3b01cfbb693a04231ca628414c3f2286dce1f37700aa73d0324222"
   },
   {
     "file": "src/utils/rollCallRing.ts",
