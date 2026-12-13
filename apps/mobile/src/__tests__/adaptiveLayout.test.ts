@@ -1,6 +1,11 @@
 import {
+  ADAPTIVE_CONTROLS_HEIGHT,
   ADAPTIVE_CONTROLS_ISLAND_GAP,
   ADAPTIVE_CONTROLS_SLOT,
+  ADAPTIVE_CONTROLS_WIDTH,
+  ADAPTIVE_WIDE_BUTTON_INNER_GAP,
+  ADAPTIVE_WIDE_BUTTON_SIZE,
+  ADAPTIVE_WIDE_BUTTONS_GAP,
   ADAPTIVE_WIDE_DOCK_HEIGHT,
   computeAdaptiveLayout,
 } from '../utils/adaptiveLayout';
@@ -69,6 +74,9 @@ describe('adaptiveLayout', () => {
     expect(layout.dockWidth).toBe(366);
     expect(layout.dockRight).toBe(22 + ADAPTIVE_CONTROLS_SLOT);
     expect(layout.controlsBottom).toBe(layout.bottomEdge);
+    expect(layout.widePaneButtonsBottom).toBe(layout.controlsBottom + ADAPTIVE_CONTROLS_HEIGHT + ADAPTIVE_WIDE_BUTTONS_GAP);
+    expect(ADAPTIVE_WIDE_BUTTON_SIZE).toBe(ADAPTIVE_CONTROLS_WIDTH);
+    expect(ADAPTIVE_WIDE_BUTTON_INNER_GAP).toBe(10);
     expect(layout.columnsClearHorizontally).toBe(true);
     expect(layout.leftPanelBottomClearance).toBe(layout.bottomEdge);
     expect(layout.settingsDialogWidth).toBe(740);
@@ -94,6 +102,7 @@ describe('adaptiveLayout', () => {
     expect(layout.rollCallWidth).toBe(390);
     expect(layout.columnsClearHorizontally).toBe(true);
     expect(layout.controlsBottom).toBe(layout.bottomEdge);
+    expect(layout.widePaneButtonsBottom).toBe(layout.controlsBottom + 96 + 12);
   });
 
   it('prevents left-panel and bottom-right dock collision on mid-width Stage Manager windows (768x680)', () => {
@@ -107,5 +116,16 @@ describe('adaptiveLayout', () => {
     expect(midStage.tier).toBe('duo');
     expect(midStage.columnsClearHorizontally).toBe(false);
     expect(midStage.leftPanelBottomClearance).toBe(midStage.bottomEdge + ADAPTIVE_WIDE_DOCK_HEIGHT + 12);
+    expect(midStage.widePaneButtonsBottom).toBe(midStage.controlsBottom + ADAPTIVE_CONTROLS_HEIGHT + ADAPTIVE_WIDE_BUTTONS_GAP);
+
+    const narrowWide = computeAdaptiveLayout({
+      width: 620,
+      height: 680,
+      insets: { top: 24, bottom: 0, left: 0, right: 0 },
+    });
+    expect(narrowWide.wide).toBe(true);
+    expect(narrowWide.panelWidth).toBeLessThanOrEqual(
+      narrowWide.windowWidth - narrowWide.leftEdge - narrowWide.rightEdge - ADAPTIVE_CONTROLS_SLOT,
+    );
   });
 });

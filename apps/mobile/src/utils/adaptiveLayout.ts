@@ -31,13 +31,12 @@ export interface AdaptiveLayout {
   readonly panelWidth: number;
   readonly dockWidth: number;
   readonly dockRight: number;
-  readonly switcherSize: number;
-  readonly switcherGap: number;
   readonly controlsSlotWidth: number;
   readonly columnsClearHorizontally: boolean;
   readonly leftPanelBottomClearance: number;
   readonly leftPanelMaxHeight: number;
   readonly controlsBottom: number;
+  readonly widePaneButtonsBottom: number;
   readonly dialogWidth: number;
   readonly dialogMaxHeight: number;
   readonly settingsDialogWidth: number;
@@ -58,10 +57,12 @@ export const ADAPTIVE_LARGE_WIDE_MIN_WIDTH = 1024;
 export const ADAPTIVE_STAGE_MIN_WIDTH = 466;
 export const ADAPTIVE_STAGE_MIN_HEIGHT = 678;
 export const ADAPTIVE_CONTROLS_WIDTH = 50;
+export const ADAPTIVE_CONTROLS_HEIGHT = 96;
 export const ADAPTIVE_CONTROLS_GAP = 12;
 export const ADAPTIVE_CONTROLS_SLOT = ADAPTIVE_CONTROLS_WIDTH + ADAPTIVE_CONTROLS_GAP;
-export const ADAPTIVE_SWITCHER_SIZE = 52;
-export const ADAPTIVE_SWITCHER_GAP = 10;
+export const ADAPTIVE_WIDE_BUTTONS_GAP = 12;
+export const ADAPTIVE_WIDE_BUTTON_SIZE = 50;
+export const ADAPTIVE_WIDE_BUTTON_INNER_GAP = 10;
 export const ADAPTIVE_WIDE_DOCK_HEIGHT = 76;
 export const ADAPTIVE_LOW_DOCK_HEIGHT = 64;
 export const ADAPTIVE_CONTROLS_ISLAND_GAP = 16;
@@ -119,6 +120,7 @@ export function computeAdaptiveLayout({
     const leftPanelBottomClearance = bottomEdge + closedDock + MAP_FLOATING_EDGE_INSET;
     const compactDialogWidth = Math.max(MIN_COMPACT_PANEL_WIDTH, width - MAP_FLOATING_EDGE_INSET * 2);
     const compactDialogHeight = Math.max(240, height - topEdge - bottomEdge);
+    const controlsBottom = bottomEdge + closedDock + ADAPTIVE_CONTROLS_ISLAND_GAP;
     return {
       mode,
       tier,
@@ -135,13 +137,12 @@ export function computeAdaptiveLayout({
       panelWidth,
       dockWidth: panelWidth,
       dockRight: rightEdge,
-      switcherSize: ADAPTIVE_SWITCHER_SIZE,
-      switcherGap: ADAPTIVE_SWITCHER_GAP,
       controlsSlotWidth: ADAPTIVE_CONTROLS_SLOT,
       columnsClearHorizontally: false,
       leftPanelBottomClearance,
       leftPanelMaxHeight: Math.max(120, height - topEdge - leftPanelBottomClearance),
-      controlsBottom: bottomEdge + closedDock + ADAPTIVE_CONTROLS_ISLAND_GAP,
+      controlsBottom,
+      widePaneButtonsBottom: controlsBottom + ADAPTIVE_CONTROLS_HEIGHT + ADAPTIVE_WIDE_BUTTONS_GAP,
       dialogWidth: compactDialogWidth,
       dialogMaxHeight: compactDialogHeight,
       settingsDialogWidth: compactDialogWidth,
@@ -166,15 +167,13 @@ export function computeAdaptiveLayout({
 
   const usableWidth = Math.max(300, width - leftEdge - rightEdge);
   const preferredWidth = largeWide ? WIDE_PANEL_LARGE_WIDTH : WIDE_PANEL_STANDARD_WIDTH;
-  const maxWidthBeforeSwitcher = Math.floor(
-    usableWidth - ADAPTIVE_SWITCHER_SIZE - ADAPTIVE_SWITCHER_GAP - 24,
-  );
+  const maxPanelWidth = Math.floor(usableWidth - ADAPTIVE_CONTROLS_SLOT);
   const stageManagerCap = usableWidth < WIDE_PANEL_USABLE_THRESHOLD
     ? Math.floor(usableWidth * WIDE_PANEL_COMPACT_SHARE)
     : preferredWidth;
   const panelWidth = Math.max(
     MIN_COMPACT_PANEL_WIDTH,
-    Math.min(preferredWidth, maxWidthBeforeSwitcher, stageManagerCap),
+    Math.min(preferredWidth, maxPanelWidth, stageManagerCap),
   );
   const dockWidth = Math.max(
     MIN_COMPACT_PANEL_WIDTH,
@@ -220,13 +219,12 @@ export function computeAdaptiveLayout({
     panelWidth,
     dockWidth,
     dockRight,
-    switcherSize: ADAPTIVE_SWITCHER_SIZE,
-    switcherGap: ADAPTIVE_SWITCHER_GAP,
     controlsSlotWidth: ADAPTIVE_CONTROLS_SLOT,
     columnsClearHorizontally,
     leftPanelBottomClearance,
     leftPanelMaxHeight: Math.max(120, height - topEdge - leftPanelBottomClearance),
     controlsBottom: bottomEdge,
+    widePaneButtonsBottom: bottomEdge + ADAPTIVE_CONTROLS_HEIGHT + ADAPTIVE_WIDE_BUTTONS_GAP,
     dialogWidth,
     dialogMaxHeight,
     settingsDialogWidth,

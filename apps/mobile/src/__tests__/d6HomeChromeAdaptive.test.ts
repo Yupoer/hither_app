@@ -174,7 +174,17 @@ jest.mock('../utils/activityLog', () => ({ logError: jest.fn(), logEvent: jest.f
 // eslint-disable-next-line import/first
 import { D6HomeChrome } from '../screens/MapScreen/components/D6HomeChrome';
 // eslint-disable-next-line import/first
-import { ADAPTIVE_CONTROLS_SLOT, computeAdaptiveLayout } from '../utils/adaptiveLayout';
+import { cardMorphFrame } from '../screens/MapScreen/components/d6CardMorph';
+// eslint-disable-next-line import/first
+import { MAP_GATHERING_CORNER_RADIUS } from '../components/mapSheetChrome';
+// eslint-disable-next-line import/first
+import {
+  ADAPTIVE_CONTROLS_SLOT,
+  ADAPTIVE_CONTROLS_WIDTH,
+  ADAPTIVE_WIDE_BUTTON_INNER_GAP,
+  ADAPTIVE_WIDE_BUTTON_SIZE,
+  computeAdaptiveLayout,
+} from '../utils/adaptiveLayout';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -279,6 +289,22 @@ function translateYOf(node: ReactTestInstance): number {
   return entry?.translateY ?? 0;
 }
 
+function translateXOf(node: ReactTestInstance): number {
+  const transform = flatStyle(node).transform as Record<string, number>[] | undefined;
+  const entry = transform?.find(item => typeof item.translateX === 'number');
+  return entry?.translateX ?? 0;
+}
+
+function scaleOf(node: ReactTestInstance): number {
+  const transform = flatStyle(node).transform as Record<string, number>[] | undefined;
+  const entry = transform?.find(item => typeof item.scale === 'number');
+  return entry?.scale ?? 1;
+}
+
+function iconPropsOf(node: ReactTestInstance): Record<string, unknown> {
+  return node.find(child => (child.type as unknown) === 'Icon').props;
+}
+
 describe('D6HomeChrome adaptive layout', () => {
   beforeEach(() => {
     mockPanGestures.length = 0;
@@ -346,7 +372,7 @@ describe('D6HomeChrome adaptive layout', () => {
     }
   });
 
-  it('keeps iPad left itinerary always expanded full-height with no chevron, zero circular button shadows, and bottom-right dock + controls', async () => {
+  it('keeps iPad left itinerary always expanded full-height with bottom-right pane buttons above recenter controls and people icon', async () => {
     setViewport(1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 });
     const onPaneChange = jest.fn();
     const { tree } = await renderChrome({ pane: null, onPaneChange });
@@ -369,6 +395,8 @@ describe('D6HomeChrome adaptive layout', () => {
       expect(findAllHost(tree.root, 'home-wide-itinerary-chevron')).toHaveLength(0);
       expect(findAllHost(tree.root, 'home-itinerary-toggle')).toHaveLength(0);
       expect(findAllHost(tree.root, 'home-itinerary-grabber')).toHaveLength(0);
+      expect(findAllHost(tree.root, 'home-team-close')).toHaveLength(0);
+      expect(findAllHost(tree.root, 'home-itinerary-switch')).toHaveLength(0);
       expect(findAllHost(wideItineraryPane, 'home-wide-itinerary-divider')).toHaveLength(1);
       expect(findAllHost(wideItineraryPane, 'd6-route-viewport')).toHaveLength(1);
 
@@ -380,18 +408,39 @@ describe('D6HomeChrome adaptive layout', () => {
       const headerMain = titleNode.parent!;
       expect(flatStyle(headerMain).maxWidth).toBe(layout.panelWidth / 2 + 64 - 16 - 1);
 
-      // Top-left icon-only Team switcher button positioned right of the panel with zero drop shadow.
-      const teamButton = findHost(tree.root, 'home-team-toggle');
-      expectZeroShadow(teamButton);
-      const teamButtonWrap = teamButton.parent!.parent!;
-      expect(flatStyle(teamButtonWrap)).toMatchObject({
-        top: layout.topEdge,
-        left: layout.leftEdge + layout.panelWidth + layout.switcherGap,
-        width: layout.switcherSize,
-        height: layout.switcherSize,
+      // Bottom-right vertical pane button stack positioned directly above MapRecenterControl.
+      const paneButtons = findHost(tree.root, 'home-wide-pane-buttons');
+      expectZeroShadow(paneButtons);
+      expect(flatStyle(paneButtons)).toMatchObject({
+        right: layout.rightEdge,
+        bottom: layout.widePaneButtonsBottom,
+        width: ADAPTIVE_CONTROLS_WIDTH,
+        gap: ADAPTIVE_WIDE_BUTTON_INNER_GAP,
       });
-      const teamButtonTexts = teamButton.findAll(node => (node.type as unknown) === 'Text').map(node => node.props.children);
-      expect(teamButtonTexts).toEqual(['🧭']);
+
+      const itineraryBtn = findHost(paneButtons, 'home-itinerary-button');
+      expectZeroShadow(itineraryBtn);
+      expect(flatStyle(itineraryBtn)).toMatchObject({
+        width: ADAPTIVE_WIDE_BUTTON_SIZE,
+        height: ADAPTIVE_WIDE_BUTTON_SIZE,
+        borderRadius: ADAPTIVE_WIDE_BUTTON_SIZE / 2,
+      });
+      expect(iconPropsOf(itineraryBtn)).toMatchObject({ name: 'calendar', size: 21, color: '#fff' });
+      expect(findAllHost(itineraryBtn, 'home-itinerary-button-active')).toHaveLength(1);
+
+      const teamButton = findHost(paneButtons, 'home-team-toggle');
+      expectZeroShadow(teamButton);
+      expect(flatStyle(teamButton)).toMatchObject({
+        width: ADAPTIVE_WIDE_BUTTON_SIZE,
+        height: ADAPTIVE_WIDE_BUTTON_SIZE,
+        borderRadius: ADAPTIVE_WIDE_BUTTON_SIZE / 2,
+      });
+      expect(iconPropsOf(teamButton)).toMatchObject({ name: 'people-outline', size: 21, color: '#fff' });
+      expect(teamButton.findAll(node => (node.type as unknown) === 'Text')).toHaveLength(0);
+      expect(findAllHost(teamButton, 'home-team-toggle-active')).toHaveLength(0);
+
+      await act(async () => { itineraryBtn.props.onPress(); });
+      expect(onPaneChange).toHaveBeenCalledWith('itinerary');
 
       await act(async () => { teamButton.props.onPress(); });
       expect(onPaneChange).toHaveBeenCalledWith('team');
@@ -432,63 +481,114 @@ describe('D6HomeChrome adaptive layout', () => {
     }
   });
 
-  it('collapses empty iPad itinerary to zero-shadow top-left circular buttons and expands full-height when opened', async () => {
-    setViewport(1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 });
-    const onPaneChange = jest.fn();
-    const { tree, props } = await renderChrome({ stop: null, pane: null, onPaneChange });
+  it('morphs empty Itinerary from and back into the bottom-right circular button on both iPad and Duo unfolded', async () => {
+    jest.useFakeTimers();
     try {
-      const layout = computeAdaptiveLayout({ width: 1366, height: 1024, insets: mockInsets });
-      expect(findAllHost(tree.root, 'home-wide-itinerary-pane')).toHaveLength(0);
-      expect(findAllHost(tree.root, 'home-itinerary-grabber')).toHaveLength(0);
+      for (const viewport of [
+        { name: 'iPad', width: 1366, height: 1024, insets: { top: 24, right: 0, bottom: 20, left: 0 } },
+        { name: 'Duo', width: 951, height: 669, insets: { top: 20, right: 0, bottom: 16, left: 0 } },
+      ]) {
+        setViewport(viewport.width, viewport.height, viewport.insets);
+        const onPaneChange = jest.fn();
+        const { tree, props } = await renderChrome({ stop: null, pane: null, reduceMotion: false, onPaneChange });
+        try {
+          const layout = computeAdaptiveLayout({ width: viewport.width, height: viewport.height, insets: viewport.insets });
+          expect(findAllHost(tree.root, 'home-wide-itinerary-pane')).toHaveLength(0);
+          expect(findAllHost(tree.root, 'home-itinerary-grabber')).toHaveLength(0);
 
-      const calendarBtn = findHost(tree.root, 'home-itinerary-button');
-      expectZeroShadow(calendarBtn);
-      expect(flatStyle(calendarBtn.parent!.parent!)).toMatchObject({
-        top: layout.topEdge,
-        left: layout.leftEdge,
-      });
+          const paneButtons = findHost(tree.root, 'home-wide-pane-buttons');
+          expect(flatStyle(paneButtons)).toMatchObject({
+            right: layout.rightEdge,
+            bottom: layout.widePaneButtonsBottom,
+          });
+          const calendarBtn = findHost(paneButtons, 'home-itinerary-button');
+          const teamBtn = findHost(paneButtons, 'home-team-toggle');
+          expectZeroShadow(calendarBtn);
+          expectZeroShadow(teamBtn);
+          expect(iconPropsOf(calendarBtn)).toMatchObject({ name: 'calendar-outline', size: 21 });
+          expect(iconPropsOf(teamBtn)).toMatchObject({ name: 'people-outline', size: 21 });
 
-      const teamButton = findHost(tree.root, 'home-team-toggle');
-      expectZeroShadow(teamButton);
-      expect(flatStyle(teamButton.parent!.parent!)).toMatchObject({
-        top: layout.topEdge,
-        left: layout.leftEdge + layout.switcherSize + layout.switcherGap,
-      });
+          await act(async () => { calendarBtn.props.onPress(); });
+          expect(onPaneChange).toHaveBeenCalledWith('itinerary');
 
-      await act(async () => { calendarBtn.props.onPress(); });
-      expect(onPaneChange).toHaveBeenCalledWith('itinerary');
+          // Expand morph starts from exact cardMorphFrame at progress=0 centered on bottom-right button.
+          await act(async () => {
+            tree.update(React.createElement(D6HomeChrome, { ...props, stop: null, pane: 'itinerary', reduceMotion: false, zh: true }));
+          });
+          const morphingOpen = findHost(tree.root, 'home-wide-itinerary-pane');
+          const expectedFrame0 = cardMorphFrame({
+            progress: 0,
+            height: layout.leftPanelMaxHeight,
+            span: layout.leftPanelMaxHeight,
+            width: layout.panelWidth,
+            button: ADAPTIVE_WIDE_BUTTON_SIZE,
+            radius: MAP_GATHERING_CORNER_RADIUS,
+          });
+          const btnCenterX = layout.windowWidth - layout.rightEdge - ADAPTIVE_WIDE_BUTTON_SIZE / 2;
+          const btnCenterY = layout.windowHeight
+            - (layout.widePaneButtonsBottom + ADAPTIVE_WIDE_BUTTON_SIZE + ADAPTIVE_WIDE_BUTTON_INNER_GAP + ADAPTIVE_WIDE_BUTTON_SIZE / 2);
+          const panelCenterX = layout.leftEdge + layout.panelWidth / 2;
 
-      await act(async () => {
-        tree.update(React.createElement(D6HomeChrome, { ...props, stop: null, pane: 'itinerary', zh: true }));
-      });
-      expect(findAllHost(tree.root, 'home-itinerary-button')).toHaveLength(0);
-      const wideItineraryPane = findHost(tree.root, 'home-wide-itinerary-pane');
-      expect(flatStyle(wideItineraryPane)).toMatchObject({
-        left: layout.leftEdge,
-        top: layout.topEdge,
-        width: layout.panelWidth,
-        height: layout.leftPanelMaxHeight,
-      });
-      const emptyHeader = findHost(wideItineraryPane, 'home-wide-empty-header');
-      expect(emptyHeader.find(node => (node.type as unknown) === 'Text').props.children).toBe('行程');
-      expect(findAllHost(wideItineraryPane, 'd6-route-viewport')).toHaveLength(1);
+          expect(flatStyle(morphingOpen).opacity).toBeUndefined();
+          expect(flatStyle(morphingOpen).height).toBeCloseTo(expectedFrame0.height, 2);
+          expect(flatStyle(morphingOpen).borderRadius).toBeCloseTo(expectedFrame0.radius, 2);
+          expect(scaleOf(morphingOpen)).toBeCloseTo(expectedFrame0.scale, 4);
+          expect(translateXOf(morphingOpen)).toBeCloseTo(btnCenterX - panelCenterX, 2);
+          expect(translateYOf(morphingOpen)).toBeCloseTo(btnCenterY - (layout.topEdge + expectedFrame0.height / 2), 2);
 
-      const closeBtn = findHost(wideItineraryPane, 'home-itinerary-close');
-      expectZeroShadow(closeBtn);
-      await act(async () => { closeBtn.props.onPress(); });
-      expect(onPaneChange).toHaveBeenCalledWith(null);
+          // Static bottom-right Itinerary button is hidden while morphing; morph icon is inverse-scaled inside card.
+          const morphIcon = findHost(morphingOpen, 'home-wide-morph-icon');
+          expect(iconPropsOf(morphIcon)).toMatchObject({ name: 'calendar-outline', size: 21 });
+          expect(flatStyle(morphIcon).opacity).toBe(1);
+          expect(scaleOf(morphIcon)).toBeCloseTo(1 / expectedFrame0.scale, 3);
+          const staticSlotDuringExpand = findHost(tree.root, 'home-itinerary-button').parent!.parent!;
+          expect(flatStyle(staticSlotDuringExpand).opacity).toBe(0);
 
-      const shiftedTeamBtn = findHost(tree.root, 'home-team-toggle');
-      expect(flatStyle(shiftedTeamBtn.parent!.parent!)).toMatchObject({
-        top: layout.topEdge,
-        left: layout.leftEdge + layout.panelWidth + layout.switcherGap,
-      });
+          // After morph expand completes (330ms), pane rests full-height and static button shows active state.
+          await act(async () => { jest.advanceTimersByTime(330); });
+          const settledPane = findHost(tree.root, 'home-wide-itinerary-pane');
+          expect(flatStyle(settledPane)).toMatchObject({
+            left: layout.leftEdge,
+            top: layout.topEdge,
+            width: layout.panelWidth,
+            height: layout.leftPanelMaxHeight,
+          });
+          expect(findAllHost(settledPane, 'home-wide-morph-icon')).toHaveLength(0);
+          const emptyHeader = findHost(settledPane, 'home-wide-empty-header');
+          expect(emptyHeader.find(node => (node.type as unknown) === 'Text').props.children).toBe('行程');
+          expect(iconPropsOf(findHost(tree.root, 'home-itinerary-button'))).toMatchObject({ name: 'calendar', size: 21 });
+          expect(findAllHost(tree.root, 'home-itinerary-button-active')).toHaveLength(1);
+
+          // Tapping bottom-right Itinerary button while open requests collapse.
+          await act(async () => { findHost(tree.root, 'home-itinerary-button').props.onPress(); });
+          expect(onPaneChange).toHaveBeenCalledWith(null);
+
+          // Collapse morph keeps card mounted with pointerEvents="none" and hides static button until 330ms.
+          await act(async () => {
+            tree.update(React.createElement(D6HomeChrome, { ...props, stop: null, pane: null, reduceMotion: false, zh: true }));
+          });
+          const morphingClose = findHost(tree.root, 'home-wide-itinerary-pane');
+          expect(morphingClose.props.pointerEvents).toBe('none');
+          expect(flatStyle(morphingClose).opacity).toBeUndefined();
+          expect(findAllHost(morphingClose, 'home-wide-morph-icon')).toHaveLength(1);
+          expect(flatStyle(findHost(tree.root, 'home-itinerary-button').parent!.parent!).opacity).toBe(0);
+
+          // After morph collapse completes, card unmounts and static button reappears seamlessly.
+          await act(async () => { jest.advanceTimersByTime(330); });
+          expect(findAllHost(tree.root, 'home-wide-itinerary-pane')).toHaveLength(0);
+          expect(flatStyle(findHost(tree.root, 'home-itinerary-button').parent!.parent!).opacity).toBeUndefined();
+          expect(iconPropsOf(findHost(tree.root, 'home-itinerary-button'))).toMatchObject({ name: 'calendar-outline', size: 21 });
+        } finally {
+          await act(async () => { tree.unmount(); });
+        }
+      }
     } finally {
-      await act(async () => { tree.unmount(); });
+      jest.useRealTimers();
     }
   });
 
-  it('expands iPad Team full-height mutually exclusively, keeps D6Surface opaque during animated switches, and returns to Itinerary on close', async () => {
+  it('runs fast two-phase deck-swap between Itinerary and Team in both directions while keeping incoming D6Surface opaque', async () => {
+    jest.useFakeTimers();
     setViewport(1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 });
     const onPaneChange = jest.fn();
     const splitFooter = React.createElement('View', { testID: 'split-team-bar' });
@@ -496,60 +596,107 @@ describe('D6HomeChrome adaptive layout', () => {
     try {
       const layout = computeAdaptiveLayout({ width: 1366, height: 1024, insets: mockInsets });
 
-      // Switch from Itinerary -> Team with reduceMotion: false; glass container must remain opaque (no opacity: 0 ancestor).
+      // Phase 1 (0..110ms) of Itinerary -> Team deck-swap: outgoing on top (zIndex 4), incoming underneath (zIndex 2, opaque).
       await act(async () => {
         tree.update(React.createElement(D6HomeChrome, { ...props, pane: 'team', reduceMotion: false }));
       });
+      const exitingItinerary = findHost(tree.root, 'home-wide-swap-exiting');
+      expect(exitingItinerary.props.pointerEvents).toBe('none');
+      expect(flatStyle(exitingItinerary).zIndex).toBe(4);
 
       const wideTeamPane = findHost(tree.root, 'home-wide-team-pane');
-      const teamStyle = flatStyle(wideTeamPane);
-      expect(teamStyle).toMatchObject({
+      const teamPhase1Style = flatStyle(wideTeamPane);
+      expect(teamPhase1Style).toMatchObject({
         left: layout.leftEdge,
         top: layout.topEdge,
         width: layout.panelWidth,
         height: layout.leftPanelMaxHeight,
+        zIndex: 2,
       });
-      expect(teamStyle.opacity).toBeUndefined();
+      expect(teamPhase1Style.opacity).toBeUndefined();
       expect(wideTeamPane.findAll(node => (node.type as unknown) === 'Glass').length).toBeGreaterThan(0);
       expect(findAllHost(wideTeamPane, 'd6-team-viewport')).toHaveLength(1);
       expect(findAllHost(wideTeamPane, 'split-team-bar')).toHaveLength(1);
-
-      // Itinerary is completely unmounted while Team is open.
       expect(findAllHost(tree.root, 'home-wide-itinerary-pane')).toHaveLength(0);
-      expect(findAllHost(tree.root, 'home-itinerary-button')).toHaveLength(0);
-      expect(findAllHost(tree.root, 'd6-route-viewport')).toHaveLength(0);
 
-      // Top-left switcher shows vertical Close + Itinerary stack with zero drop shadows.
-      expect(findAllHost(tree.root, 'home-team-toggle')).toHaveLength(0);
-      const closeBtn = findHost(tree.root, 'home-team-close');
-      const itinerarySwitch = findHost(tree.root, 'home-itinerary-switch');
-      expectZeroShadow(closeBtn);
-      expectZeroShadow(itinerarySwitch);
-      expect(flatStyle(closeBtn.parent!.parent!)).toMatchObject({
-        top: layout.topEdge,
-        left: layout.leftEdge + layout.panelWidth + layout.switcherGap,
-        gap: layout.switcherGap,
-      });
+      // Phase 2 (120ms): z-order flips — incoming Team jumps to zIndex 4, outgoing drops to zIndex 1.
+      await act(async () => { jest.advanceTimersByTime(120); });
+      expect(flatStyle(findHost(tree.root, 'home-wide-team-pane')).zIndex).toBe(4);
+      expect(flatStyle(findHost(tree.root, 'home-wide-swap-exiting')).zIndex).toBe(1);
 
-      await act(async () => { closeBtn.props.onPress(); });
+      // After 270ms total: exiting layer unmounts cleanly.
+      await act(async () => { jest.advanceTimersByTime(150); });
+      expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(0);
+
+      // Bottom-right Team button shows active people icon; Itinerary button shows inactive calendar-outline.
+      const teamBtn = findHost(tree.root, 'home-team-toggle');
+      const itineraryBtn = findHost(tree.root, 'home-itinerary-button');
+      expect(iconPropsOf(teamBtn)).toMatchObject({ name: 'people', size: 21 });
+      expect(findAllHost(teamBtn, 'home-team-toggle-active')).toHaveLength(1);
+      expect(iconPropsOf(itineraryBtn)).toMatchObject({ name: 'calendar-outline', size: 21 });
+      expect(findAllHost(itineraryBtn, 'home-itinerary-button-active')).toHaveLength(0);
+
+      await act(async () => { teamBtn.props.onPress(); });
       expect(onPaneChange).toHaveBeenCalledWith(null);
 
-      await act(async () => { itinerarySwitch.props.onPress(); });
+      await act(async () => { itineraryBtn.props.onPress(); });
       expect(onPaneChange).toHaveBeenCalledWith('itinerary');
 
-      // Closing Team returns to full-height Itinerary when a stop exists, keeping D6Surface container opaque.
+      // Reverse swap (Team -> Itinerary): outgoing Team on top (zIndex 4), incoming Itinerary underneath (zIndex 2, opaque).
       await act(async () => {
         tree.update(React.createElement(D6HomeChrome, { ...props, pane: null, reduceMotion: false }));
       });
+      expect(flatStyle(findHost(tree.root, 'home-wide-swap-exiting')).zIndex).toBe(4);
       const returnedItinerary = findHost(tree.root, 'home-wide-itinerary-pane');
+      expect(flatStyle(returnedItinerary).zIndex).toBe(2);
       expect(flatStyle(returnedItinerary).height).toBe(layout.leftPanelMaxHeight);
       expect(flatStyle(returnedItinerary).opacity).toBeUndefined();
+
+      await act(async () => { jest.advanceTimersByTime(120); });
+      expect(flatStyle(findHost(tree.root, 'home-wide-itinerary-pane')).zIndex).toBe(4);
+      expect(flatStyle(findHost(tree.root, 'home-wide-swap-exiting')).zIndex).toBe(1);
+
+      await act(async () => { jest.advanceTimersByTime(150); });
+      expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(0);
     } finally {
       await act(async () => { tree.unmount(); });
+      jest.useRealTimers();
     }
   });
 
-  it('renders Duo unfolded draggable left itinerary sheet with grabber, no chevron, zero circular shadows, and pan drag detents', async () => {
+  it('glides Team cleanly in from and out to the left edge when stop is null', async () => {
+    jest.useFakeTimers();
+    setViewport(1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 });
+    const { tree, props } = await renderChrome({ stop: null, pane: null, reduceMotion: false });
+    try {
+      await act(async () => {
+        tree.update(React.createElement(D6HomeChrome, { ...props, stop: null, pane: 'team', reduceMotion: false }));
+      });
+      const teamPane = findHost(tree.root, 'home-wide-team-pane');
+      expect(flatStyle(teamPane).opacity).toBeUndefined();
+      expect(translateXOf(teamPane)).toBe(-28);
+      expect(scaleOf(teamPane)).toBeCloseTo(0.96, 3);
+      expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(0);
+
+      await act(async () => { jest.advanceTimersByTime(230); });
+
+      // Closing Team to empty map glides it out left before unmounting.
+      await act(async () => {
+        tree.update(React.createElement(D6HomeChrome, { ...props, stop: null, pane: null, reduceMotion: false }));
+      });
+      expect(findAllHost(tree.root, 'home-wide-team-pane')).toHaveLength(0);
+      const exitingTeam = findHost(tree.root, 'home-wide-team-exiting');
+      expect(exitingTeam.props.pointerEvents).toBe('none');
+
+      await act(async () => { jest.advanceTimersByTime(190); });
+      expect(findAllHost(tree.root, 'home-wide-team-exiting')).toHaveLength(0);
+    } finally {
+      await act(async () => { tree.unmount(); });
+      jest.useRealTimers();
+    }
+  });
+
+  it('renders Duo unfolded draggable left itinerary sheet with grabber, bottom-right pane buttons, and pan drag detents', async () => {
     setViewport(951, 669, { top: 20, right: 0, bottom: 16, left: 0 });
     const onPaneChange = jest.fn();
     const { tree, props } = await renderChrome({ pane: null, onPaneChange });
@@ -576,9 +723,17 @@ describe('D6HomeChrome adaptive layout', () => {
       expect(sheet.findAll(node => (node.type as unknown) === 'GestureDetector')).toHaveLength(2);
       expect(findAllHost(sheet, 'd6-route-viewport')).toHaveLength(0);
 
-      // Zero drop shadow on Duo top-left circular Team button.
-      const teamButton = findHost(tree.root, 'home-team-toggle');
+      // Bottom-right buttons toggle Duo draggable Itinerary and Team with zero shadow and people icon.
+      const paneButtons = findHost(tree.root, 'home-wide-pane-buttons');
+      const itineraryBtn = findHost(paneButtons, 'home-itinerary-button');
+      const teamButton = findHost(paneButtons, 'home-team-toggle');
+      expectZeroShadow(itineraryBtn);
       expectZeroShadow(teamButton);
+      expect(iconPropsOf(itineraryBtn)).toMatchObject({ name: 'calendar-outline', size: 21 });
+      expect(iconPropsOf(teamButton)).toMatchObject({ name: 'people-outline', size: 21 });
+
+      await act(async () => { itineraryBtn.props.onPress(); });
+      expect(onPaneChange).toHaveBeenCalledWith('itinerary');
 
       // Panning down on the grabber gesture expands and reports onPaneChange('itinerary').
       const grabberPan = mockPanGestures.at(-1)!;
@@ -598,6 +753,11 @@ describe('D6HomeChrome adaptive layout', () => {
       expect(flatStyle(expandedSheet).height).toBe(layout.leftPanelMaxHeight);
       expect(findAllHost(expandedSheet, 'home-wide-itinerary-divider')).toHaveLength(1);
       expect(findAllHost(expandedSheet, 'd6-route-viewport')).toHaveLength(1);
+      expect(iconPropsOf(findHost(tree.root, 'home-itinerary-button'))).toMatchObject({ name: 'calendar', size: 21 });
+
+      // Tapping Itinerary button while expanded collapses Duo draggable sheet.
+      await act(async () => { findHost(tree.root, 'home-itinerary-button').props.onPress(); });
+      expect(onPaneChange).toHaveBeenCalledWith(null);
 
       // Panning up collapses and reports onPaneChange(null).
       const activePan = mockPanGestures.at(-1)!;
@@ -609,27 +769,16 @@ describe('D6HomeChrome adaptive layout', () => {
       });
       expect(onPaneChange).toHaveBeenCalledWith(null);
 
-      // Duo Team page opens full-height, mutually exclusive with Itinerary, with zero-shadow circular switchers.
+      // Duo Team page opens full-height, mutually exclusive with Itinerary, with zero top-left switchers.
       await act(async () => {
         tree.update(React.createElement(D6HomeChrome, { ...props, pane: 'team' }));
       });
       const duoTeamPane = findHost(tree.root, 'home-wide-team-pane');
       expect(flatStyle(duoTeamPane).height).toBe(layout.leftPanelMaxHeight);
       expect(findAllHost(tree.root, 'home-wide-itinerary-pane')).toHaveLength(0);
-      expectZeroShadow(findHost(tree.root, 'home-team-close'));
-      expectZeroShadow(findHost(tree.root, 'home-itinerary-switch'));
-    } finally {
-      await act(async () => { tree.unmount(); });
-    }
-  });
-
-  it('shows zero-shadow top-left circular Itinerary and Team buttons on Duo unfolded when stop is null', async () => {
-    setViewport(951, 669, { top: 20, right: 0, bottom: 16, left: 0 });
-    const { tree } = await renderChrome({ stop: null, pane: null });
-    try {
-      expect(findAllHost(tree.root, 'home-wide-itinerary-pane')).toHaveLength(0);
-      expectZeroShadow(findHost(tree.root, 'home-itinerary-button'));
-      expectZeroShadow(findHost(tree.root, 'home-team-toggle'));
+      expect(findAllHost(tree.root, 'home-team-close')).toHaveLength(0);
+      expect(findAllHost(tree.root, 'home-itinerary-switch')).toHaveLength(0);
+      expect(iconPropsOf(findHost(tree.root, 'home-team-toggle'))).toMatchObject({ name: 'people', size: 21 });
     } finally {
       await act(async () => { tree.unmount(); });
     }
@@ -701,7 +850,8 @@ describe('D6HomeChrome adaptive layout', () => {
       });
       expect(findAllHost(tree.root, 'home-wide-team-pane')).toHaveLength(1);
       expect(findAllHost(tree.root, 'home-wide-dock')).toHaveLength(1);
-      expect(findAllHost(tree.root, 'home-team-close')).toHaveLength(1);
+      expect(findAllHost(tree.root, 'home-wide-pane-buttons')).toHaveLength(1);
+      expect(findAllHost(tree.root, 'home-team-close')).toHaveLength(0);
     } finally {
       await act(async () => { tree.unmount(); });
     }
