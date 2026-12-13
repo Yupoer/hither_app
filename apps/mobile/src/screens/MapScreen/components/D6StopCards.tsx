@@ -43,7 +43,7 @@ import type { FavoritePlace } from '../../../api/client';
 import type { TravelMode } from '../../../utils/geo';
 import type { Destination } from '../../../types';
 import { D6_ACCENT, D6IconButton, D6Surface, d6ChromeStyles } from './D6HomeChrome';
-import AddPlaceChoice, { type PlaceChoiceOption } from './D6AddPlaceChoice';
+import AddPlaceChoice, { AddPlaceChoiceMenu, type PlaceChoiceOption } from './D6AddPlaceChoice';
 import { computeAdaptiveLayout } from '../../../utils/adaptiveLayout';
 
 const STOP_DETENTS = ['medium', { fraction: 0.87 }] satisfies readonly SheetDetent[];
@@ -365,6 +365,7 @@ export function D6AddPlace(props: AddCardProps) {
   const [pinCoordinates, setPinCoordinates] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [selector, setSelector] = useState<'day' | 'placement' | null>(null);
+  const [fieldsTop, setFieldsTop] = useState(112);
   const visible = useVisibleUi();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -531,7 +532,13 @@ export function D6AddPlace(props: AddCardProps) {
                 </View>
               </View>
             </View>
-            <ScrollView style={styles.addFieldsScroll} keyboardShouldPersistTaps="handled" nestedScrollEnabled contentContainerStyle={styles.addFields}>
+            <ScrollView
+              style={styles.addFieldsScroll}
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled
+              contentContainerStyle={styles.addFields}
+              onLayout={({ nativeEvent: { layout: { y } } }) => setFieldsTop(y)}
+            >
               <AddPlaceChoice label={zh ? '行程日期' : 'Trip date'} value={dayDate(session.day) ?? dayName(session.day)}
                 options={dates} expanded={selector === 'day'} onToggle={() => toggleSelector('day')} testID="d6-place-day" />
               {canEdit && !session.stay ? (
@@ -558,6 +565,26 @@ export function D6AddPlace(props: AddCardProps) {
           </MotionView>}
           </View>
           {needsSheet ? nestedSheets : null}
+          {place && selector === 'day' ? (
+            <AddPlaceChoiceMenu
+              testID="d6-place-day"
+              options={dates}
+              onClose={() => setSelector(null)}
+              anchor="top"
+              insetRight={SHEET_CORNER_ACTION_INSET}
+              offset={SHEET_CORNER_ACTION_INSET + fieldsTop + 62}
+            />
+          ) : null}
+          {place && selector === 'placement' ? (
+            <AddPlaceChoiceMenu
+              testID="d6-place-position"
+              options={positions}
+              onClose={() => setSelector(null)}
+              anchor="bottom"
+              insetRight={SHEET_CORNER_ACTION_INSET}
+              offset={SHEET_CORNER_ACTION_INSET + 64}
+            />
+          ) : null}
         </View>
       </SheetPresentation>
     </View>

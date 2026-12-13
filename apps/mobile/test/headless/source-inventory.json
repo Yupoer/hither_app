@@ -3681,7 +3681,7 @@
     "file": "src/components/SwiftUIGlassSurface.ios.tsx",
     "kind": "export",
     "name": "SwiftUIGlassSurface",
-    "hash": "fca5ba08a3893ccd064a8b1c8116069fd34e4f80011df4959ce4a8d406751cf0"
+    "hash": "cd9f56200d5447f47918eb9822eb52967af44d1aabcb16e5a838326f449e15b0"
   },
   {
     "file": "src/components/SwiftUIGlassSurface.tsx",
@@ -8034,34 +8034,34 @@
     "hash": "8c735de1fc16124cdf1da13a63a1bcd4c7101566bf675bc4018a788883b69e68"
   },
   {
-    "file": "src/screens/MapScreen/components/D6AddPlaceChoice.ios.tsx",
+    "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
     "kind": "export",
     "name": "AddPlaceChoice",
-    "hash": "b4e226793462126f06008b51e234f6c7a294a8d6808ac75e9eaedb57d3ba703a"
+    "hash": "36aa0d0ac19519552643b77e3822b5c96c7ff2aaab5f986f99822ee9b6c0c2dc"
   },
   {
-    "file": "src/screens/MapScreen/components/D6AddPlaceChoice.ios.tsx",
+    "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "39e4549d530f39590c2ec13d4d57d1b4a1435cdebf07a69bdd83f568489b5910"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
+    "kind": "export",
+    "name": "AddPlaceChoiceMenu",
+    "hash": "afa03be675b6504377d57257d2238b14adee80f01e65cfff791ef4ccbc3eb00c"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "70f28dbe305bd98120e3025c08354cc0104cad025fc122e0d6817c93edcaded1"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
     "kind": "callback",
     "name": "onPress",
     "hash": "6a60f3a662b4506b45cd62cf80f071a8e596d3dbf0c7ffed05f8e232a0fa7b37"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
-    "kind": "export",
-    "name": "AddPlaceChoice",
-    "hash": "919310224c6e5c3c1a99c25147722b2f4ac877951ce4634cc1c75403ec0757ba"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "c7c71961849b8648f76d0d9e166db1e908b3039bc8bb49d92d2d0fe6b7ab4870"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "16199e4b36ed875c2f954245cdfd8c1d1221d433adf5037890d7e4a1515b9252"
   },
   {
     "file": "src/screens/MapScreen/components/D6CommandsSheet.tsx",
@@ -9501,7 +9501,7 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "export",
     "name": "D6AddPlace",
-    "hash": "41a047a0d8707bf1c799e0251b7d8e7ccd7e0ebb576c128598108d8b2b4d65a5"
+    "hash": "f89d850d09386853a73d060661e555a0d87ec82cc6177c00907ef9b482b59d26"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -9584,6 +9584,12 @@
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
+    "name": "onLayout",
+    "hash": "8944a2ee68539ffa55d8ce589517efff09f517704511b1dce3aa5b7185b239e2"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
     "name": "onToggle",
     "hash": "dae7f54a84632935ead73b3f554c7468ea6dcc31df6636e222ae30d6dfd97836"
   },
@@ -9610,6 +9616,18 @@
     "kind": "callback",
     "name": "onPress",
     "hash": "26f570647f7a1d6592f1c1ba7bbf14e15b47a9cf43e4d3a3262fca7ae252ca8f"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onClose",
+    "hash": "f4b1860d177272f3b348b0f13af68f7d5510b5333241b992db4fa4e848e7551a"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onClose",
+    "hash": "f4b1860d177272f3b348b0f13af68f7d5510b5333241b992db4fa4e848e7551a"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -11679,7 +11697,7 @@
     "file": "src/screens/MapScreen/components/d6CardMorph.ts",
     "kind": "export",
     "name": "cardMorphFrame",
-    "hash": "af286d1ca09b77c2e507d9dcc50a4a47f30402a58adee5e4b80889bd3dc27bdf"
+    "hash": "7b2761c271401aa34d79c799bc421c1011c2e4220ce3ec07e5db8948fda9a237"
   },
   {
     "file": "src/screens/MapScreen/components/d6DragOwnership.ts",
