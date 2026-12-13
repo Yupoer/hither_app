@@ -1,0 +1,42 @@
+{
+  "udid": "6E2BF7DA-611A-41D3-ACCD-DBB8B32E4D5F",
+  "bundleId": "app.hither.mobile",
+  "appRoot": "../..",
+  "entry": "scripts/sim-verify/demo-entry.tsx",
+  "baseApp": "/Volumes/1T/MacData/Desktop/Hither/release-artifacts/sim-verify/base/Hither-demo-land.app",
+  "artifactDir": "/Volumes/1T/MacData/Desktop/Hither/release-artifacts/sim-verify",
+  "outDir": "~/Desktop/Hither/adaptive-demo-20261213",
+  "hashPaths": [
+    "src",
+    "assets",
+    "scripts/sim-verify/demo-entry.tsx",
+    "package.json",
+    "babel.config.js",
+    "metro.config.js",
+    "app.config.ts"
+  ],
+  "launchArg": "-HitherDemoMode",
+  "scenarios": [
+    "ipad",
+    "duo-unfolded",
+    "duo-folded",
+    "stage-manager"
+  ],
+  "outputs": {
+    "ipad": "01-ipad-landscape.mp4",
+    "duo-unfolded": "02-iphone-duo-unfolded.mp4",
+    "duo-folded": "03-iphone-duo-folded.mp4",
+    "stage-manager": "04-ipad-stage-manager-resize.mp4"
+  },
+  "sheet": {
+    "stage-manager": {
+      "cols": 4,
+      "crop": {
+        "w": 1700,
+        "h": 1250,
+        "x": 174,
+        "y": 143
+      }
+    }
+  }
+}
