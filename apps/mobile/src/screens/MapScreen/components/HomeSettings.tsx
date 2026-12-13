@@ -2,7 +2,7 @@ import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import WaveLoading from '../../../components/WaveLoading';
 import { MotionView } from '../../../components/MotionView';
 import React, { useCallback, useRef, useState } from 'react';
-import { Alert, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import Pressable from '../../../components/MotionPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { AccountSheetContent } from '../../../components/AccountSheet';
@@ -30,12 +30,13 @@ import { ProfileEditor } from './ProfileEditor';
 import HomeTeamsPage, { HomeTeamCard } from './HomeTeamsPage';
 import { useIdentityEditor } from './useIdentityEditor';
 import { D6Surface, useD6Numbers } from './D6HomeChrome';
-import { MAP_SHEET_CORNER_RADIUS, SETTINGS_CHEVRON_COLOR, SETTINGS_CHEVRON_SIZE } from '../../../components/mapSheetChrome';
+import { MAP_SHEET_CORNER_RADIUS, SETTINGS_CHEVRON_COLOR, SETTINGS_CHEVRON_SIZE, SHEET_CORNER_BUTTON_INSET } from '../../../components/mapSheetChrome';
 import MarqueeSpeedSlider from './MarqueeSpeedSlider';
 import { useSettingsUpdate } from './useSettingsUpdate';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
 import { HITHER_ACCENT } from '../../../theme/brand';
 import { formatInviteCode } from '../../../utils/inviteCode';
+import { computeAdaptiveLayout } from '../../../utils/adaptiveLayout';
 import { startRollCallDemo } from '../../../state/rollCallDemo';
 
 export type SettingsPage = 'root' | 'profile' | 'team' | 'teams' | 'store' | 'notifications' | 'appearance' | 'account' | 'advanced' | 'coordination' | 'mapJourney' | 'support' | 'language';
@@ -100,6 +101,45 @@ function Row({ label, value, action, divider, icon, destructive, accent, testID 
 const SETTINGS_SHEET_RATIO = 1;
 /** The roll call is a modal of its own, so it opens once the settings sheet has left. */
 const ROLL_CALL_DEMO_AFTER_CLOSE_MS = 700;
+const WIDE_SIDEBAR_IPAD_WIDTH = 244;
+const WIDE_SIDEBAR_DUO_WIDTH = 216;
+const WIDE_NAV_ICON_COLOR = 'rgba(255,255,255,0.62)';
+
+type SidebarNavItemProps = {
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  selected?: boolean;
+  onPress: () => void;
+  testID?: string;
+};
+
+function SidebarNavItem({ label, icon, selected = false, onPress, testID }: SidebarNavItemProps) {
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      style={({ pressed }) => [
+        styles.wideNavItem,
+        selected && styles.wideNavItemSelected,
+        pressed && styles.wideNavItemPressed,
+      ]}
+    >
+      <Ionicons name={icon} size={19} color={selected ? '#FFFFFF' : WIDE_NAV_ICON_COLOR} />
+      <HitherText numberOfLines={1} style={[styles.wideNavLabel, selected && styles.wideNavLabelSelected]}>
+        {label}
+      </HitherText>
+    </Pressable>
+  );
+}
+
+function resolveDefaultWideSection(page: SettingsPage, hasGroup: boolean): SettingsPage {
+  if (page === 'root') return 'profile';
+  if (page === 'team' && !hasGroup) return 'profile';
+  if (page === 'coordination') return hasGroup ? 'team' : 'profile';
+  return page;
+}
 
 export default function HomeSettings({
   visible, initialPage = 'root', liveActivitySettings, onClose, onDismissComplete, memberCount = 0, group,
@@ -111,19 +151,40 @@ export default function HomeSettings({
   const { t, language } = useTranslation();
   const { user, isAnonymous, deleteAccount } = useSession();
   const { colors: palette } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const layout = computeAdaptiveLayout({ width, height });
   const avatar = displayMemberAvatar(user?.avatar, user?.id ?? '', user?.avatarColor);
   const [stack, setStack] = useState<SettingsPage[]>([]);
+  const [wideSection, setWideSection] = useState<SettingsPage>(() => resolveDefaultWideSection(initialPage, Boolean(group)));
+  const [wideSubpage, setWideSubpage] = useState<SettingsPage | null>(() => (initialPage === 'coordination' ? 'coordination' : null));
   const [entry, setEntry] = useState({ visible, initialPage });
   if (entry.visible !== visible || entry.initialPage !== initialPage) {
     setEntry({ visible, initialPage });
-    if (visible) setStack([]);
+    if (visible) {
+      setStack([]);
+      setWideSection(resolveDefaultWideSection(initialPage, Boolean(group)));
+      setWideSubpage(initialPage === 'coordination' ? 'coordination' : null);
+    }
   }
   const basePage = entry.initialPage;
   const childPage = stack.at(-1) ?? null;
-  const go = (next: SettingsPage) => setStack(previous => previous.at(-1) === next ? previous : [...previous, next]);
+  const resolvedWideSection: SettingsPage = wideSection === 'team' && !group ? 'profile' : wideSection;
+  const activeWidePage: SettingsPage = wideSubpage ?? resolvedWideSection;
+  const selectWideSection = (next: SettingsPage) => {
+    setWideSection(next);
+    setWideSubpage(null);
+  };
+  const wideBack = useCallback(() => setWideSubpage(null), []);
+  const go = (next: SettingsPage) => {
+    if (layout.wide) {
+      if (next === 'coordination') setWideSubpage('coordination');
+      else if (next !== 'root') selectWideSection(next);
+      return;
+    }
+    setStack(previous => previous.at(-1) === next ? previous : [...previous, next]);
+  };
   const back = useCallback(() => setStack(previous => previous.slice(0, -1)), []);
-  const leave = stack.length > 0 ? back : onClose;
+  const leave = layout.wide ? (wideSubpage ? wideBack : onClose) : (stack.length > 0 ? back : onClose);
   const [mounted, setMounted] = useState(visible);
   const [teamsLoading, setTeamsLoading] = useState(false);
   if (visible && !mounted) setMounted(true);
@@ -237,6 +298,223 @@ export default function HomeSettings({
       ) : null}
     </>
   );
+
+  if (layout.wide) {
+    const sidebarWidth = layout.tier === 'ipad' ? WIDE_SIDEBAR_IPAD_WIDTH : WIDE_SIDEBAR_DUO_WIDTH;
+    const wideDetailTitle = activeWidePage === 'profile'
+      ? t('profile.title')
+      : activeWidePage === 'team'
+        ? (group?.name ?? label('隊伍', 'Team'))
+        : title[activeWidePage];
+    const teamAvatarColor = group ? (group.avatarColor ?? avatarColorForGroup(group.id)) : undefined;
+    const teamAvatarEmoji = group ? (group.avatar ?? avatarForGroup(group.id)) : undefined;
+
+    return (
+      <SettingsChildSheet
+        home
+        singleStage
+        testID="settings-panel"
+        visible={visible}
+        zIndex={80}
+        stageTwoRatio={SETTINGS_SHEET_RATIO}
+        yieldToNestedSheet={nestedSheetOpen}
+        background={surface}
+        wrapContentInScrollView={false}
+        title=""
+        doneLabel={t('common.close')}
+        navigation="root"
+        onClose={onClose}
+        wideWidth={layout.settingsDialogWidth}
+        wideHeight={layout.settingsDialogHeight}
+        hideWideHeader
+        onDismissComplete={() => { setMounted(false); onDismissComplete?.(); }}
+      >
+        <View testID="settings-split-layout" style={styles.wideSplit}>
+          <View testID="settings-sidebar" style={[styles.wideSidebar, { width: sidebarWidth }]}>
+            <View style={styles.wideSidebarHeader}>
+              <HitherText typeRole="title" numberOfLines={1} style={styles.wideSidebarTitle}>
+                {t('map.overlaySettings')}
+              </HitherText>
+            </View>
+            <ScrollView
+              style={styles.wideSidebarScroll}
+              contentContainerStyle={styles.wideSidebarContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={styles.wideIdentityGroup}>
+                <Pressable
+                  testID="settings-page-profile"
+                  onPress={() => selectWideSection('profile')}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: resolvedWideSection === 'profile' }}
+                  accessibilityLabel={user?.name ? `${t('profile.title')}，${user.name}` : t('profile.title')}
+                  style={({ pressed }) => [
+                    styles.wideIdentityCard,
+                    resolvedWideSection === 'profile' && styles.wideIdentityCardSelected,
+                    pressed && styles.wideNavItemPressed,
+                  ]}
+                >
+                  <View style={[styles.wideProfileAvatar, { backgroundColor: avatar.color }, profileStatusColor ? { borderColor: profileStatusColor } : null]}>
+                    <HitherText typeRole="emoji" style={styles.wideAvatarEmoji}>{avatar.emoji}</HitherText>
+                  </View>
+                  <HitherText numberOfLines={1} style={styles.wideIdentityName}>
+                    {user?.name || t('profile.title')}
+                  </HitherText>
+                </Pressable>
+                {group ? (
+                  <Pressable
+                    testID="settings-page-team"
+                    onPress={() => selectWideSection('team')}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: resolvedWideSection === 'team' }}
+                    accessibilityLabel={group.name}
+                    style={({ pressed }) => [
+                      styles.wideIdentityCard,
+                      resolvedWideSection === 'team' && styles.wideIdentityCardSelected,
+                      pressed && styles.wideNavItemPressed,
+                    ]}
+                  >
+                    <View style={[styles.wideTeamAvatar, { backgroundColor: teamAvatarColor }]}>
+                      <HitherText typeRole="emoji" style={styles.wideAvatarEmoji}>{teamAvatarEmoji}</HitherText>
+                    </View>
+                    <HitherText numberOfLines={1} style={styles.wideIdentityName}>
+                      {group.name}
+                    </HitherText>
+                  </Pressable>
+                ) : null}
+              </View>
+
+              <View style={styles.wideNavGroup}>
+                <SidebarNavItem
+                  testID="settings-page-teams"
+                  label={title.teams}
+                  icon="people-outline"
+                  selected={resolvedWideSection === 'teams'}
+                  onPress={() => selectWideSection('teams')}
+                />
+                <SidebarNavItem
+                  testID="settings-page-store"
+                  label={title.store}
+                  icon="bag-handle-outline"
+                  selected={resolvedWideSection === 'store'}
+                  onPress={() => selectWideSection('store')}
+                />
+                {onGoHome ? (
+                  <SidebarNavItem
+                    testID="settings-go-home"
+                    label={t('map.backToHome')}
+                    icon="home-outline"
+                    onPress={onGoHome}
+                  />
+                ) : null}
+              </View>
+
+              <View style={styles.wideSidebarDivider} />
+
+              <View style={styles.wideNavGroup}>
+                <SidebarNavItem
+                  testID="settings-page-notifications"
+                  label={title.notifications}
+                  icon="notifications-outline"
+                  selected={resolvedWideSection === 'notifications'}
+                  onPress={() => selectWideSection('notifications')}
+                />
+                <SidebarNavItem
+                  testID="settings-page-appearance"
+                  label={title.appearance}
+                  icon="color-palette-outline"
+                  selected={resolvedWideSection === 'appearance'}
+                  onPress={() => selectWideSection('appearance')}
+                />
+                <SidebarNavItem
+                  testID="settings-page-language"
+                  label={title.language}
+                  icon="globe-outline"
+                  selected={resolvedWideSection === 'language'}
+                  onPress={() => selectWideSection('language')}
+                />
+                <SidebarNavItem
+                  testID="settings-page-map-journey"
+                  label={title.mapJourney}
+                  icon="map-outline"
+                  selected={resolvedWideSection === 'mapJourney'}
+                  onPress={() => selectWideSection('mapJourney')}
+                />
+              </View>
+
+              <View style={styles.wideSidebarDivider} />
+
+              <View style={styles.wideNavGroup}>
+                <SidebarNavItem
+                  testID="settings-page-account"
+                  label={title.account}
+                  icon="person-circle-outline"
+                  selected={resolvedWideSection === 'account'}
+                  onPress={() => selectWideSection('account')}
+                />
+                <SidebarNavItem
+                  testID="settings-page-advanced"
+                  label={title.advanced}
+                  icon="options-outline"
+                  selected={resolvedWideSection === 'advanced'}
+                  onPress={() => selectWideSection('advanced')}
+                />
+                <SidebarNavItem
+                  testID="settings-page-support"
+                  label={title.support}
+                  icon="help-circle-outline"
+                  selected={resolvedWideSection === 'support'}
+                  onPress={() => selectWideSection('support')}
+                />
+              </View>
+            </ScrollView>
+          </View>
+
+          <View style={styles.wideDetailPane}>
+            <View testID="settings-detail-header" style={styles.wideDetailHeader}>
+              <View style={styles.wideDetailHeaderLead}>
+                {wideSubpage ? (
+                  <SheetHeaderAction
+                    testID="settings-child-back"
+                    action="back"
+                    onPress={wideBack}
+                    accessibilityLabel={t('common.back')}
+                  />
+                ) : null}
+                <HitherText accessibilityRole="header" numberOfLines={1} style={styles.wideDetailTitle}>
+                  {wideDetailTitle}
+                </HitherText>
+              </View>
+              <SheetHeaderAction
+                testID="settings-root-close"
+                action="close"
+                onPress={onClose}
+                accessibilityLabel={t('common.close')}
+              />
+            </View>
+            <ScrollView
+              key={activeWidePage}
+              style={styles.wideDetailScroll}
+              contentContainerStyle={[styles.wideDetailContent, activeWidePage === 'teams' && styles.wideDetailFill]}
+              keyboardDismissMode="interactive"
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <View testID="settings-detail-pane" style={[styles.wideDetailInner, activeWidePage === 'teams' && styles.fillPage]}>
+                <SectionErrorBoundary key={activeWidePage} source={`settings_${activeWidePage}`}>
+                  {renderPage(activeWidePage)}
+                </SectionErrorBoundary>
+                {mounted ? renderStore(activeWidePage === 'store' ? 'shop' : 'hidden', openRegistration) : null}
+              </View>
+            </ScrollView>
+            {teamsOverlay(activeWidePage)}
+          </View>
+        </View>
+        {nestedSheets}
+      </SettingsChildSheet>
+    );
+  }
 
   const pages: SettingsStackPage<SettingsPage>[] = [
     { key: basePage, fill: basePage === 'teams', content: <View testID="settings-slide-page" style={basePage === 'teams' ? styles.fillPage : undefined}>
@@ -620,4 +898,112 @@ const styles = StyleSheet.create({
   cancel: { flex: 1, minHeight: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: colors.white, fontSize: APP_TEXT_SIZE.body, fontWeight: '700' },
   disabled: { opacity: 0.5 },
+  wideSplit: { flex: 1, flexDirection: 'row' },
+  wideSidebar: {
+    backgroundColor: 'rgba(0,0,0,0.22)',
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: 'rgba(255,255,255,0.12)',
+  },
+  wideSidebarHeader: { paddingTop: 24, paddingBottom: 14, paddingHorizontal: 18 },
+  wideSidebarTitle: { color: colors.white, fontSize: 22, fontWeight: '800' },
+  wideSidebarScroll: { flex: 1 },
+  wideSidebarContent: { paddingHorizontal: 12, paddingBottom: 18 },
+  wideIdentityGroup: { gap: 8, marginBottom: 14 },
+  wideIdentityCard: {
+    minHeight: 56,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
+  },
+  wideIdentityCardSelected: {
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderColor: 'rgba(255,255,255,0.20)',
+  },
+  wideProfileAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wideTeamAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wideAvatarEmoji: { fontSize: 22 },
+  wideIdentityName: {
+    flex: 1,
+    minWidth: 0,
+    color: colors.white,
+    fontSize: APP_TEXT_SIZE.body,
+    fontWeight: '700',
+  },
+  wideNavGroup: { gap: 4 },
+  wideNavItem: {
+    minHeight: 46,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  wideNavItemSelected: { backgroundColor: 'rgba(255,255,255,0.14)' },
+  wideNavItemPressed: { opacity: 0.78 },
+  wideNavLabel: {
+    flex: 1,
+    minWidth: 0,
+    color: 'rgba(255,255,255,0.88)',
+    fontSize: APP_TEXT_SIZE.caption + 1,
+    fontWeight: '600',
+  },
+  wideNavLabelSelected: { color: '#FFFFFF', fontWeight: '700' },
+  wideSidebarDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    marginVertical: 10,
+    marginHorizontal: 6,
+  },
+  wideDetailPane: { flex: 1, minWidth: 0 },
+  wideDetailHeader: {
+    paddingTop: SHEET_CORNER_BUTTON_INSET,
+    paddingBottom: SHEET_CORNER_BUTTON_INSET,
+    paddingRight: SHEET_CORNER_BUTTON_INSET,
+    paddingLeft: 22,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255,255,255,0.12)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  wideDetailHeaderLead: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  wideDetailTitle: {
+    flex: 1,
+    minWidth: 0,
+    color: colors.white,
+    fontSize: 19,
+    fontWeight: '700',
+  },
+  wideDetailScroll: { flex: 1 },
+  wideDetailContent: { paddingHorizontal: 22, paddingVertical: 16 },
+  wideDetailFill: { flexGrow: 1 },
+  wideDetailInner: { width: '100%', maxWidth: 440, alignSelf: 'center' },
 });

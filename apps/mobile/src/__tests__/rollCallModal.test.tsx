@@ -1,11 +1,12 @@
 import React from 'react';
 import * as Reanimated from 'react-native-reanimated';
-import { View } from 'react-native';
+import { Dimensions, Modal, StyleSheet, View } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { translate, type TranslationKey } from '../i18n';
 import { DepartureFlow } from '../screens/MapScreen/components/DepartureFlow';
 import { RollCallModal, type RollCallModalProps } from '../screens/MapScreen/components/RollCallModal';
 import { rollCallDemoStartedAt, startRollCallDemo } from '../state/rollCallDemo';
+import { computeAdaptiveLayout, MODAL_SUPPORTED_ORIENTATIONS } from '../utils/adaptiveLayout';
 import { buildRollCall, type RollCallMember } from '../utils/rollCall';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
@@ -136,6 +137,91 @@ describe('roll call card', () => {
     expect(screen.getByText('2 / 4 已到 · 還剩 3 分鐘')).toBeTruthy();
     expect(screen.getByText('已到 (2)')).toBeTruthy();
     expect(names()).toEqual(['Ken', '小林', '曉雯', 'Mika']);
+  });
+
+  it('supports landscape orientations on the modal', () => {
+    render(<RollCallModal {...modal()} />);
+    const modalNode = screen.UNSAFE_getByType(Modal);
+    expect(modalNode.props.supportedOrientations).toEqual([...MODAL_SUPPORTED_ORIENTATIONS]);
+    expect(modalNode.props.supportedOrientations).toContain('landscape');
+  });
+
+  it('keeps compact centered layout on phone widths and uses a centered rectangular dialog on wide windows', () => {
+    const initialWindow = Dimensions.get('window');
+    try {
+      Dimensions.set({ window: { width: 390, height: 844, scale: 3, fontScale: 1 } });
+      const props = modal();
+      const { rerender } = render(<RollCallModal {...props} />);
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-container').props.style)).toMatchObject({
+        alignItems: 'center',
+        justifyContent: 'center',
+      });
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-card-frame').props.style)).toMatchObject({
+        width: '100%',
+        maxWidth: 420,
+      });
+
+      const ipadLayout = computeAdaptiveLayout({ width: 1024, height: 768 });
+      expect(ipadLayout.rollCallWidth).toBe(420);
+      act(() => {
+        Dimensions.set({ window: { width: 1024, height: 768, scale: 2, fontScale: 1 } });
+      });
+      rerender(<RollCallModal {...props} gatheringHeight={120} />);
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-container').props.style)).toMatchObject({
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingTop: ipadLayout.topEdge,
+        paddingBottom: ipadLayout.bottomEdge,
+      });
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-card-frame').props.style)).toMatchObject({
+        width: 420,
+        maxWidth: 420,
+      });
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-card').props.style)).toMatchObject({
+        maxHeight: ipadLayout.dialogMaxHeight,
+        paddingHorizontal: 22,
+      });
+
+      const duoLayout = computeAdaptiveLayout({ width: 951, height: 669 });
+      expect(duoLayout.rollCallWidth).toBe(390);
+      act(() => {
+        Dimensions.set({ window: { width: 951, height: 669, scale: 3, fontScale: 1 } });
+      });
+      rerender(<RollCallModal {...props} />);
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-container').props.style)).toMatchObject({
+        alignItems: 'center',
+        justifyContent: 'center',
+      });
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-card-frame').props.style)).toMatchObject({
+        width: 390,
+        maxWidth: 390,
+      });
+
+      const lowHeightLayout = computeAdaptiveLayout({ width: 720, height: 440 });
+      act(() => {
+        Dimensions.set({ window: { width: 720, height: 440, scale: 2, fontScale: 1 } });
+      });
+      rerender(<RollCallModal {...props} />);
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-container').props.style)).toMatchObject({
+        alignItems: 'center',
+        justifyContent: 'center',
+      });
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-card-frame').props.style)).toMatchObject({
+        width: lowHeightLayout.rollCallWidth,
+        maxWidth: lowHeightLayout.rollCallWidth,
+      });
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-card').props.style)).toMatchObject({
+        maxHeight: lowHeightLayout.dialogMaxHeight,
+        paddingHorizontal: 22,
+      });
+
+      fireEvent.press(screen.getByTestId('roll-call-backdrop'));
+      expect(props.onClosed).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => {
+        Dimensions.set({ window: initialWindow });
+      });
+    }
   });
 });
 

@@ -149,7 +149,8 @@ import {
   ARRIVAL_RADIUS_MIN_M,
   ARRIVAL_RADIUS_MAX_M,
 } from '../state/PreferencesContext';
-import { displayMemberAvatar } from '../constants/avatars';
+import { avatarColorForGroup, avatarForGroup, displayMemberAvatar } from '../constants/avatars';
+import { computeAdaptiveLayout } from '../utils/adaptiveLayout';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import type { CoreOperation } from '../types/coreData';
 import { getCoreOperationOutbox } from '../state/coreDataSync';
@@ -395,6 +396,15 @@ type StopDetailDismissal =
 export default function MapScreen({ route, navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = insets;
+  const adaptiveLayout = useMemo(
+    () => computeAdaptiveLayout({
+      width: windowWidth,
+      height: windowHeight,
+      insets: { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft },
+    }),
+    [windowWidth, windowHeight, insetTop, insetRight, insetBottom, insetLeft],
+  );
   const {
     membership,
     user,
@@ -4667,6 +4677,7 @@ export default function MapScreen({ route, navigation }: Props) {
         tripDays={routeTripDays}
         session={navigationSessionState.session}
         defaultRedMinutes={meetRedMin}
+        gatheringHeight={homeStop ? (carouselHeight || 88) : 52}
         t={t}
         departNow={(destination) => { void startNavigation(destination, Math.max(0, destinations.indexOf(destination))); }}
       />
@@ -4916,8 +4927,14 @@ export default function MapScreen({ route, navigation }: Props) {
           routeColor={accent}
           // Settled detent only (not heightSV) so we don't re-render the map
           // mid-drag; top tracks measured carousel card height.
-          topOverlap={d6Enabled ? Math.max(56, insets.top - 3) + (carouselHeight || 88) : topPad}
-          bottomOverlap={d6Enabled ? Math.max(24, insets.bottom - 8) + MAP_ISLAND_HEIGHT : bottomPad}
+          topOverlap={d6Enabled
+            ? (adaptiveLayout.wide ? adaptiveLayout.mapSafePadding.top : adaptiveLayout.topEdge + (carouselHeight || 88))
+            : topPad}
+          bottomOverlap={d6Enabled
+            ? (adaptiveLayout.wide ? adaptiveLayout.mapSafePadding.bottom : adaptiveLayout.bottomEdge + MAP_ISLAND_HEIGHT)
+            : bottomPad}
+          leftOverlap={d6Enabled && adaptiveLayout.wide ? adaptiveLayout.mapSafePadding.left : undefined}
+          rightOverlap={d6Enabled && adaptiveLayout.wide ? adaptiveLayout.mapSafePadding.right : undefined}
           chromeStage={chromeStage}
           chromeBottomOffset={chromeBottomOffset}
           onLongPressCoordinate={d6Enabled ? stageHomeDrop : handleLongPressCoordinate}
@@ -5021,6 +5038,8 @@ export default function MapScreen({ route, navigation }: Props) {
             selfEmoji={homeSelf.emoji}
             selfColor={homeSelf.color ?? '#F3C443'}
             statusColor={homeStatusColor}
+            teamEmoji={group ? (group.avatar ?? avatarForGroup(group.id)) : '👥'}
+            teamColor={group ? (group.avatarColor ?? avatarColorForGroup(group.id)) : D6_ACCENT}
             suspended={Boolean(homeDetail) || Boolean(homeAdd && homeAdd.dismissal !== 'close')}
             commandsPresented={commandSheet?.phase === 'open'}
             celebration={homeCelebration}

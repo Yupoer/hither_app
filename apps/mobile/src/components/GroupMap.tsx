@@ -77,6 +77,7 @@ import {
 } from '../utils/destinationMarkerChrome';
 import { mergeMapMarkers } from '../utils/mapMarkerMerge';
 import { useArrivalRadiusPreview, type ArrivalRadiusPreview } from './arrivalRadiusPreview';
+import { computeAdaptiveLayout } from '../utils/adaptiveLayout';
 
 export {
   DEFAULT_LATITUDE_DELTA,
@@ -196,6 +197,10 @@ export interface GroupMapProps {
   topOverlap?: number;
   /** Peek-only sheet height overlapping the map. Never a live detent. */
   bottomOverlap?: number;
+  /** Left chrome overlapping the map on wide layouts. */
+  leftOverlap?: number;
+  /** Right chrome overlapping the map on wide layouts. */
+  rightOverlap?: number;
   /** Settled sheet stage used to place/hide native compass chrome. */
   chromeStage?: MapChromeStage;
   /** Bottom offset of the floating recenter capsule for compass placement. */
@@ -743,6 +748,8 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     completedDestinationIds = null,
     topOverlap = 0,
     bottomOverlap = 0,
+    leftOverlap,
+    rightOverlap,
     chromeStage = 'peek',
     chromeBottomOffset = 0,
     onUserLocationSample,
@@ -783,6 +790,15 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   const loadedTimeoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = insets;
+  const adaptiveLayout = useMemo(
+    () => computeAdaptiveLayout({
+      width: windowWidth,
+      height: windowHeight,
+      insets: { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft },
+    }),
+    [windowWidth, windowHeight, insetTop, insetRight, insetBottom, insetLeft],
+  );
   const { colors, themeName } = useTheme();
   const { dayColors } = usePreferences();
   const mergedMarkers = useMemo(
@@ -992,9 +1008,9 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
           mapRef.current?.fitToCoordinates(coordinates, {
             edgePadding: {
               top: Math.max(120, topOverlap + EDGE_BUFFER),
-              right: 60,
+              right: Math.max(60, rightOverlap ?? 0),
               bottom: Math.max(240, bottomOverlap + EDGE_BUFFER),
-              left: 60,
+              left: Math.max(60, leftOverlap ?? 0),
             },
             animated: true,
           });
@@ -1008,16 +1024,16 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
           mapRef.current.fitToCoordinates(coords, {
             edgePadding: {
               top: Math.max(80, topOverlap + EDGE_BUFFER),
-              right: 60,
+              right: Math.max(60, rightOverlap ?? 0),
               bottom: Math.max(220, bottomOverlap + EDGE_BUFFER),
-              left: 60,
+              left: Math.max(60, leftOverlap ?? 0),
             },
             animated: true,
           });
         }
       },
     }),
-    [gathering, members, latOffset, topOverlap, bottomOverlap, windowHeight, windowWidth],
+    [gathering, members, latOffset, topOverlap, bottomOverlap, leftOverlap, rightOverlap, windowHeight, windowWidth],
   );
 
   const handleMapSubtreeError = useCallback(() => {
@@ -1098,7 +1114,11 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       showsUserLocation={showsUserLocation}
       showsMyLocationButton={false}
       showsCompass={!homePresentation && (mapChrome.compassVisible ?? true)}
-      appleLogoInsets={homePresentation ? { top: 0, left: 12, right: 0, bottom: Math.max(24, insets.bottom - 8) + MAP_ISLAND_HEIGHT + 4 } : mapViewProps.appleLogoInsets}
+      appleLogoInsets={homePresentation
+        ? (adaptiveLayout.wide || leftOverlap != null)
+          ? { top: 0, left: adaptiveLayout.leftEdge, right: 0, bottom: adaptiveLayout.bottomEdge }
+          : { top: 0, left: 12, right: 0, bottom: Math.max(24, insets.bottom - 8) + MAP_ISLAND_HEIGHT + 4 }
+        : mapViewProps.appleLogoInsets}
       mapPadding={homePresentation ? { top: 0, left: 12, bottom: Math.max(128, insets.bottom + 96), right: 0 } : undefined}
       onPress={homePresentation ? event => { if (event.nativeEvent.action !== 'marker-press') homePresentation.onBlankPress(); } : undefined}
       pitchEnabled

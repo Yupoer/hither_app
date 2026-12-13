@@ -10,6 +10,7 @@ import {
   SETTINGS_SHEET_CONTENT_INSET,
 } from '../../../components/mapSheetChrome';
 import { useMountEffect } from '../../../hooks/useMountEffect';
+import { computeAdaptiveLayout } from '../../../utils/adaptiveLayout';
 import type { SettingsSheetPanelProps } from './SettingsSheetPanel';
 
 const STAGE_ONE_RATIO = 0.52;
@@ -50,8 +51,12 @@ export default function SettingsChildSheet({
   fillContent = false,
   yieldToNestedSheet = false,
   scrollResetKey,
+  wideWidth,
+  wideHeight,
+  hideWideHeader = false,
 }: SettingsSheetPanelProps) {
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const layout = computeAdaptiveLayout({ width, height });
   const { top, bottom } = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -108,7 +113,8 @@ export default function SettingsChildSheet({
     setActiveStage(current => current.stage === stage ? current : { ...current, stage });
   }
 
-  const header = navigation === 'root' && !title && !home ? null : (
+  const suppressWideHeader = hideWideHeader && layout.wide;
+  const header = suppressWideHeader || (navigation === 'root' && !title && !home) ? null : (
     <View style={styles.header}
       onLayout={fitContent ? event => setHeaderHeight(event.nativeEvent.layout.height) : undefined}>
       {isChild && onBack ? (
@@ -154,6 +160,9 @@ export default function SettingsChildSheet({
       onSelectionChange={usesTwoDetents ? handleSelectionChange : undefined}
       backgroundColor={darkMaterial ? '#263230f7' : undefined}
       useSystemBackground={usesSystemBackground}
+      wideWidth={wideWidth}
+      wideHeight={wideHeight}
+      wideFlushContent={suppressWideHeader}
     >
       <View style={styles.body} onAccessibilityEscape={onBack ?? requestClose}>
         {header}

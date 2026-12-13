@@ -24,6 +24,7 @@ import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useTranslation } from '../../../i18n';
 import type { DailyAccommodation, Destination } from '../../../types';
 import { destinationEmojiDisplay } from '../../../utils/destinationEmojiColor';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../../../utils/adaptiveLayout';
 import { lightTap, selectionTick } from '../../../utils/haptics';
 import { localDayKey, openDestinationsForReorder, parseDateOnlyLocal } from '../../../utils/tripDay';
 import { d6DayRows, d6Reorder, d6TallestDayReserve, d6TripDays, type D6RouteRow as RouteRow } from '../d6Itinerary';
@@ -742,7 +743,7 @@ export const D6RoutePane = memo(function D6RoutePane({
           {popupContent}
         </SheetPresentation>
       ) : popup ? (
-        <Modal animationType="fade" transparent statusBarTranslucent visible onRequestClose={() => closePopup()}>
+        <Modal animationType="fade" transparent statusBarTranslucent visible supportedOrientations={[...MODAL_SUPPORTED_ORIENTATIONS]} onRequestClose={() => closePopup()}>
           <GestureHandlerRootView style={styles.root}>
             <View style={[styles.popoverRoot, { paddingBottom: Math.max(insets.bottom, 24), paddingTop: insets.top + 8 }]}>
               <Pressable

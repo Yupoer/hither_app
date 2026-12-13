@@ -44,6 +44,7 @@ import type { TravelMode } from '../../../utils/geo';
 import type { Destination } from '../../../types';
 import { D6_ACCENT, D6IconButton, D6Surface, d6ChromeStyles } from './D6HomeChrome';
 import AddPlaceChoice, { type PlaceChoiceOption } from './D6AddPlaceChoice';
+import { computeAdaptiveLayout } from '../../../utils/adaptiveLayout';
 
 const STOP_DETENTS = ['medium', { fraction: 0.87 }] satisfies readonly SheetDetent[];
 const ADD_COORDINATE_DETENTS = [{ height: 140 }] satisfies readonly SheetDetent[];
@@ -366,7 +367,16 @@ export function D6AddPlace(props: AddCardProps) {
   const [selector, setSelector] = useState<'day' | 'placement' | null>(null);
   const visible = useVisibleUi();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = insets;
+  const layout = useMemo(
+    () => computeAdaptiveLayout({
+      width,
+      height,
+      insets: { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft },
+    }),
+    [width, height, insetTop, insetRight, insetBottom, insetLeft],
+  );
   const search = query.trim();
   const localized = session.stay ? `${search} ${zh ? '飯店' : 'hotel'}` : search;
   const searchKey = JSON.stringify([localized, biasRegion]);
@@ -433,7 +443,18 @@ export function D6AddPlace(props: AddCardProps) {
       {!sheetVisible && (!needsSheet || sheetGone) ? <FinishWithoutSheet onFinish={onSheetDismiss} /> : null}
       <View collapsable={false} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
         {sheetVisible && !needsSheet ? <MotionView enter="fade" exit="fade"
-          style={[styles.centerAction, { bottom: Math.max(24, insets.bottom - 8) + MAP_ISLAND_BOTTOM_INSET }]}>
+          style={[
+            styles.centerAction,
+            layout.wide
+              ? {
+                left: Math.max(layout.leftEdge, Math.round((width - layout.dockWidth) / 2)),
+                right: undefined,
+                width: layout.dockWidth,
+                maxWidth: layout.dockWidth,
+                bottom: layout.bottomEdge,
+              }
+              : { bottom: Math.max(24, insets.bottom - 8) + MAP_ISLAND_BOTTOM_INSET },
+          ]}>
           <Action testID="d6-add-map-center" title={zh ? '設定集合點' : 'Add a stop at map center'} primary
             onPress={() => { Keyboard.dismiss(); setShowSuggestions(false); onCenter(); }} />
         </MotionView> : null}
@@ -449,7 +470,12 @@ export function D6AddPlace(props: AddCardProps) {
             <Ionicons name="location" size={30} color={D6_ACCENT} />
           </MotionView> : null}
         </View>
-        <View style={[styles.search, { top: Math.max(56, insets.top) }]}>
+        <View style={[
+          styles.search,
+          layout.wide
+            ? { top: layout.topEdge, left: layout.leftEdge, right: undefined, width: layout.panelWidth }
+            : { top: Math.max(56, insets.top) },
+        ]}>
           <View style={styles.searchBar}>
             <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />
             <View style={styles.searchIcon}><Ionicons name="search" size={20} color="#ffffffb0" /></View>
