@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheet, ConcentricRectangle, EdgeCornerStyle, Group, Host, RNHostView, ZStack } from '@expo/ui/swift-ui';
 import {
@@ -20,9 +20,21 @@ import {
   MAP_FLOATING_EDGE_INSET,
   MAP_SHEET_CORNER_RADIUS,
 } from './mapSheetChrome';
+import SwiftUIGlassSurface from './SwiftUIGlassSurface';
+import { computeAdaptiveLayout, MODAL_SUPPORTED_ORIENTATIONS } from '../utils/adaptiveLayout';
 import type { SheetDetent, SheetPresentationProps } from './SheetPresentation';
 
 export const PRESENTED_SHEET_CONTENT_TOP = 16;
+
+const SUPPORTED_ORIENTATIONS = [...MODAL_SUPPORTED_ORIENTATIONS];
+const DIALOG_GLASS_TINT = 'rgba(28, 38, 36, 0.32)';
+
+function resolveWideDialogHeight(detent: SheetDetent | undefined, maxHeight: number): number {
+  if (detent == null) return maxHeight;
+  if (detent === 'medium') return Math.min(maxHeight, Math.round(maxHeight * 0.72));
+  if ('height' in detent) return Math.min(maxHeight, Math.max(280, detent.height));
+  return Math.min(maxHeight, Math.max(320, Math.round(maxHeight * Math.min(1, detent.fraction))));
+}
 
 const SHEET_CORNERS = {
   topLeadingCorner: EdgeCornerStyle.fixed(MAP_SHEET_CORNER_RADIUS),
@@ -51,6 +63,70 @@ export default function SheetPresentation({
   dismissDisabled = false,
   children,
 }: SheetPresentationProps) {
+  const { width, height } = useWindowDimensions();
+  const layout = computeAdaptiveLayout({ width, height });
+
+  if (layout.wide) {
+    const dialogHeight = resolveWideDialogHeight(selection ?? detents?.[0], layout.dialogMaxHeight);
+    const requestClose = dismissDisabled ? undefined : onClose;
+    const cardBackground = useSystemBackground ? undefined : backgroundColor;
+    return (
+      <Modal
+        transparent
+        visible={visible}
+        animationType="fade"
+        supportedOrientations={SUPPORTED_ORIENTATIONS}
+        onShow={onOpenComplete}
+        onDismiss={onDismiss}
+        onRequestClose={requestClose}
+      >
+        <GestureHandlerRootView style={styles.dialogGestureRoot}>
+          <View style={styles.dialogLayer}>
+            <Pressable
+              testID={testID ? `${testID}-backdrop` : 'sheet-dialog-backdrop'}
+              style={StyleSheet.absoluteFill}
+              onPress={requestClose}
+              accessible={false}
+            />
+            <View
+              testID={testID}
+              style={[
+                styles.dialogCard,
+                {
+                  width: layout.dialogWidth,
+                  height: dialogHeight,
+                  maxHeight: layout.dialogMaxHeight,
+                },
+                cardBackground != null && { backgroundColor: cardBackground },
+              ]}
+            >
+              {useSystemBackground ? (
+                <>
+                  <SwiftUIGlassSurface
+                    shape="roundedRectangle"
+                    cornerRadius={MAP_SHEET_CORNER_RADIUS}
+                    fallbackTintColor={D6_SURFACE_SOLID_COLOR}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      StyleSheet.absoluteFill,
+                      { backgroundColor: surfaceTint?.[0] ?? DIALOG_GLASS_TINT },
+                    ]}
+                  />
+                </>
+              ) : null}
+              <View style={styles.dialogContent}>
+                {children}
+              </View>
+            </View>
+          </View>
+        </GestureHandlerRootView>
+      </Modal>
+    );
+  }
+
   const usesSystemInsets = Number.parseInt(String(Platform.Version), 10) >= 26;
   const surfaceLayers: ShapeStyle[] = useSystemBackground
     ? [SYSTEM_MATERIAL, ...(surfaceTint ? [{ type: 'linearGradient' as const, colors: [...surfaceTint], startPoint: { x: 0.5, y: 0 }, endPoint: { x: 0.5, y: 1 } }] : [])]
@@ -107,5 +183,23 @@ const styles = StyleSheet.create({
   insetSurface: {
     borderRadius: MAP_SHEET_CORNER_RADIUS,
     overflow: 'hidden',
+  },
+  dialogGestureRoot: { flex: 1 },
+  dialogLayer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#00000070',
+  },
+  dialogCard: {
+    borderRadius: MAP_SHEET_CORNER_RADIUS,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  dialogContent: {
+    flex: 1,
+    paddingTop: PRESENTED_SHEET_CONTENT_TOP,
+    paddingBottom: 8,
   },
 });

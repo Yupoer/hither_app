@@ -146,11 +146,12 @@ describe('roll call card', () => {
     expect(modalNode.props.supportedOrientations).toContain('landscape');
   });
 
-  it('keeps the compact centered layout on phone widths and anchors left with panelWidth on wide windows', () => {
+  it('keeps compact centered layout on phone widths and uses a centered rectangular dialog on wide windows', () => {
     const initialWindow = Dimensions.get('window');
     try {
       Dimensions.set({ window: { width: 390, height: 844, scale: 3, fontScale: 1 } });
-      const { rerender } = render(<RollCallModal {...modal()} />);
+      const props = modal();
+      const { rerender } = render(<RollCallModal {...props} />);
       expect(StyleSheet.flatten(screen.getByTestId('roll-call-container').props.style)).toMatchObject({
         alignItems: 'center',
         justifyContent: 'center',
@@ -160,37 +161,62 @@ describe('roll call card', () => {
         maxWidth: 420,
       });
 
-      const wideLayout = computeAdaptiveLayout({ width: 1024, height: 768 });
+      const ipadLayout = computeAdaptiveLayout({ width: 1024, height: 768 });
+      expect(ipadLayout.rollCallWidth).toBe(520);
       act(() => {
         Dimensions.set({ window: { width: 1024, height: 768, scale: 2, fontScale: 1 } });
       });
-      rerender(<RollCallModal {...modal({ gatheringHeight: 120 })} />);
+      rerender(<RollCallModal {...props} gatheringHeight={120} />);
       expect(StyleSheet.flatten(screen.getByTestId('roll-call-container').props.style)).toMatchObject({
-        alignItems: 'flex-start',
-        justifyContent: 'flex-start',
-        paddingLeft: wideLayout.leftEdge,
-        paddingTop: wideLayout.topEdge + 120 + 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingTop: ipadLayout.topEdge,
+        paddingBottom: ipadLayout.bottomEdge,
       });
       expect(StyleSheet.flatten(screen.getByTestId('roll-call-card-frame').props.style)).toMatchObject({
-        width: wideLayout.panelWidth,
-        maxWidth: wideLayout.panelWidth,
+        width: 520,
+        maxWidth: 520,
+      });
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-card').props.style)).toMatchObject({
+        maxHeight: ipadLayout.dialogMaxHeight,
+        paddingHorizontal: 22,
+      });
+
+      const duoLayout = computeAdaptiveLayout({ width: 951, height: 669 });
+      expect(duoLayout.rollCallWidth).toBe(520);
+      act(() => {
+        Dimensions.set({ window: { width: 951, height: 669, scale: 3, fontScale: 1 } });
+      });
+      rerender(<RollCallModal {...props} />);
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-container').props.style)).toMatchObject({
+        alignItems: 'center',
+        justifyContent: 'center',
+      });
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-card-frame').props.style)).toMatchObject({
+        width: 520,
+        maxWidth: 520,
       });
 
       const lowHeightLayout = computeAdaptiveLayout({ width: 720, height: 440 });
       act(() => {
         Dimensions.set({ window: { width: 720, height: 440, scale: 2, fontScale: 1 } });
       });
-      rerender(<RollCallModal {...modal({ gatheringHeight: 120 })} />);
+      rerender(<RollCallModal {...props} />);
       expect(StyleSheet.flatten(screen.getByTestId('roll-call-container').props.style)).toMatchObject({
-        alignItems: 'flex-start',
-        justifyContent: 'flex-start',
-        paddingLeft: lowHeightLayout.leftEdge,
-        paddingTop: lowHeightLayout.topEdge + 8,
+        alignItems: 'center',
+        justifyContent: 'center',
       });
       expect(StyleSheet.flatten(screen.getByTestId('roll-call-card-frame').props.style)).toMatchObject({
-        width: lowHeightLayout.panelWidth,
-        maxWidth: lowHeightLayout.panelWidth,
+        width: lowHeightLayout.rollCallWidth,
+        maxWidth: lowHeightLayout.rollCallWidth,
       });
+      expect(StyleSheet.flatten(screen.getByTestId('roll-call-card').props.style)).toMatchObject({
+        maxHeight: lowHeightLayout.dialogMaxHeight,
+        paddingHorizontal: 22,
+      });
+
+      fireEvent.press(screen.getByTestId('roll-call-backdrop'));
+      expect(props.onClosed).toHaveBeenCalledTimes(1);
     } finally {
       act(() => {
         Dimensions.set({ window: initialWindow });

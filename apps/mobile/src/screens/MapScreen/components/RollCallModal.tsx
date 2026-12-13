@@ -64,8 +64,6 @@ export interface RollCallModalProps {
 
 const CARD_RADIUS = 28;
 const CARD_VERTICAL_PADDING = 36;
-const DEFAULT_GATHERING_HEIGHT = 108;
-const MIN_WIDE_CARD_HEIGHT = 220;
 const SUPPORTED_ORIENTATIONS = [...MODAL_SUPPORTED_ORIENTATIONS];
 const BUTTON_HEIGHT = 48;
 const RING_SIZE = 46;
@@ -289,19 +287,6 @@ export function RollCallModal(props: RollCallModalProps) {
   const chevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${(chevron.value - 1) * 90}deg` }] }));
   const layout = reducedMotion || !settled ? undefined : motionLayout;
 
-  const rawTopAnchor = adaptive.lowHeight
-    ? adaptive.topEdge + 8
-    : adaptive.topEdge + (props.gatheringHeight ?? DEFAULT_GATHERING_HEIGHT) + 10;
-  const maxTopAnchor = Math.max(
-    adaptive.topEdge,
-    adaptive.windowHeight - adaptive.bottomEdge - MIN_WIDE_CARD_HEIGHT,
-  );
-  const topAnchor = Math.min(rawTopAnchor, maxTopAnchor);
-  const wideMaxHeight = Math.max(
-    MIN_WIDE_CARD_HEIGHT,
-    adaptive.windowHeight - topAnchor - adaptive.bottomEdge,
-  );
-
   const pendingRow = (row: RollCallRow, index: number, arriving: boolean) => (
     <Animated.View
       key={row.userId}
@@ -376,16 +361,20 @@ export function RollCallModal(props: RollCallModalProps) {
       onRequestClose={close}
     >
       <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel={t('rollCall.close')} />
+        <Pressable
+          testID="roll-call-backdrop"
+          style={StyleSheet.absoluteFill}
+          onPress={close}
+          accessibilityRole="button"
+          accessibilityLabel={t('rollCall.close')}
+        />
       </Animated.View>
       <View
         testID="roll-call-container"
         style={adaptive.wide ? [
-          styles.wideContainer,
+          styles.center,
           {
-            paddingLeft: adaptive.leftEdge,
-            paddingRight: adaptive.rightEdge,
-            paddingTop: topAnchor,
+            paddingTop: adaptive.topEdge,
             paddingBottom: adaptive.bottomEdge,
           },
         ] : styles.center}
@@ -396,17 +385,24 @@ export function RollCallModal(props: RollCallModalProps) {
           accessibilityViewIsModal
           style={[
             styles.cardFrame,
-            adaptive.wide && { width: adaptive.panelWidth, maxWidth: adaptive.panelWidth },
+            adaptive.wide && { width: adaptive.rollCallWidth, maxWidth: adaptive.rollCallWidth },
             cardStyle,
           ]}
         >
-          <Animated.View style={[styles.card, adaptive.wide && { maxHeight: wideMaxHeight }]} layout={layout}>
+          <Animated.View
+            testID="roll-call-card"
+            style={[
+              styles.card,
+              adaptive.wide && [styles.wideCard, { maxHeight: adaptive.dialogMaxHeight }],
+            ]}
+            layout={layout}
+          >
             <SwiftUIGlassSurface shape="roundedRectangle" cornerRadius={CARD_RADIUS} fallbackTintColor={glass.overlay}
               style={StyleSheet.absoluteFill} />
             <View
               ref={cardRef}
               collapsable={false}
-              style={adaptive.wide ? [styles.wideCardInner, { maxHeight: Math.max(180, wideMaxHeight - CARD_VERTICAL_PADDING) }] : undefined}
+              style={adaptive.wide ? [styles.wideCardInner, { maxHeight: Math.max(180, adaptive.dialogMaxHeight - CARD_VERTICAL_PADDING) }] : undefined}
             >
               <LayoutAnimationConfig skipEntering>
                 <View style={styles.header}>
@@ -488,8 +484,8 @@ function FooterButton({ title, primary, onPress, testID }: {
 const styles = StyleSheet.create({
   backdrop: { backgroundColor: glass.scrim },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  wideContainer: { flex: 1, alignItems: 'flex-start', justifyContent: 'flex-start' },
   cardFrame: { width: '100%', maxWidth: 420 },
+  wideCard: { paddingHorizontal: 22 },
   wideCardInner: { flexShrink: 1 },
   wideBody: { flexShrink: 1 },
   card: {

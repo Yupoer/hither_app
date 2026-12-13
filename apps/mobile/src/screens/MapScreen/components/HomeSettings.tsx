@@ -36,6 +36,7 @@ import { useSettingsUpdate } from './useSettingsUpdate';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
 import { HITHER_ACCENT } from '../../../theme/brand';
 import { formatInviteCode } from '../../../utils/inviteCode';
+import { computeAdaptiveLayout } from '../../../utils/adaptiveLayout';
 import { startRollCallDemo } from '../../../state/rollCallDemo';
 
 export type SettingsPage = 'root' | 'profile' | 'team' | 'teams' | 'store' | 'notifications' | 'appearance' | 'account' | 'advanced' | 'coordination' | 'mapJourney' | 'support' | 'language';
@@ -111,7 +112,8 @@ export default function HomeSettings({
   const { t, language } = useTranslation();
   const { user, isAnonymous, deleteAccount } = useSession();
   const { colors: palette } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const layout = computeAdaptiveLayout({ width, height });
   const avatar = displayMemberAvatar(user?.avatar, user?.id ?? '', user?.avatarColor);
   const [stack, setStack] = useState<SettingsPage[]>([]);
   const [entry, setEntry] = useState({ visible, initialPage });
@@ -255,7 +257,7 @@ export default function HomeSettings({
       title={title[childPage ?? basePage]} titleFontSize={24} backLabel={t('common.back')} doneLabel={t('common.close')}
       navigation={childPage ? 'child' : 'root'} onBack={childPage ? back : undefined} onClose={onClose}
       onDismissComplete={() => { setMounted(false); onDismissComplete?.(); }}>
-      <SettingsPageStack testID="settings-page-stack" pages={pages} width={width} />
+      <SettingsPageStack testID="settings-page-stack" pages={pages} width={layout.wide ? layout.dialogWidth : width} />
       {nestedSheets}
       {teamsOverlay(childPage ?? basePage)}
     </SettingsChildSheet>
