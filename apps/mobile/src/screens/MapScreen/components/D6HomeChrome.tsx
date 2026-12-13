@@ -1443,12 +1443,12 @@ function SyncWideIncoming({ mode, armed, swapPhase, tx, ty, scale, contentOpacit
       contentOpacity.set(0);
       if (!armed) return;
       const cancelPaint = scheduleAfterPaint(() => {
-        tx.set(withTiming(0, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.cubic) }, finished => {
+        tx.set(withTiming(0, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.quad) }, finished => {
           'worklet';
           if (finished && onGlideComplete) runOnJS(onGlideComplete)();
         }));
-        ty.set(withTiming(0, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.cubic) }));
-        scale.set(withTiming(1, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.cubic) }));
+        ty.set(withTiming(0, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.quad) }));
+        scale.set(withTiming(1, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.quad) }));
         contentOpacity.set(withTiming(1, { duration: WIDE_GLIDE_CONTENT_FADE_MS, easing: Easing.out(Easing.cubic) }));
       });
       return () => {
