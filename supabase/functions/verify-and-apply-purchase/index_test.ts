@@ -57,6 +57,8 @@ function handlerFor(options: {
   applyError?: unknown;
   environment?: string;
   onRpc?: () => void;
+  env?: Record<string, string | undefined>;
+  onUserKey?: (key: string) => void;
   trip?: boolean;
 }) {
   const payload = options.trip
@@ -70,7 +72,7 @@ function handlerFor(options: {
     }
     : { ...transactionPayload, environment: options.environment ?? 'Sandbox' };
   return createPurchaseHandler({
-    env: (name) => envValues[name],
+    env: (name) => (options.env && name in options.env ? options.env[name] : envValues[name]),
     now: () => 1_800_000_010_000,
     verifyJws: () => Promise.resolve({
       ok: true as const,
@@ -78,14 +80,17 @@ function handlerFor(options: {
       payload: payload as never,
       jwsSha256: 'hash-txn',
     }),
-    createUser: () => ({
+    createUser: (_url, key) => {
+      options.onUserKey?.(key);
+      return {
       auth: {
         getUser: async () => ({
           data: { user: { id: USER_ID, is_anonymous: options.anonymous === true } },
           error: null,
         }),
       },
-    }),
+    };
+    },
     createAdmin: () => ({
       rpc: async () => {
         options.onRpc?.();
@@ -218,4 +223,20 @@ Deno.test('trip consumable returns team durable state without personal Premium',
     throw new Error(`trip durable state failed: ${response.status}`);
   }
   if (result.personalPremiumActive === true) throw new Error('trip pass leaked into personal Premium');
+});
+
+Deno.test('user client authenticates with the publishable key when one is configured', async () => {
+  const keys: string[] = [];
+  const response = await handlerFor({
+    env: { SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: 'sb_publishable_test' }) },
+    onUserKey: (key) => keys.push(key),
+  })(request());
+  if (response.status !== 200) throw new Error(`status ${response.status}`);
+  if (keys.join() !== 'sb_publishable_test') throw new Error(`user key ${keys.join()}`);
+});
+
+Deno.test('user client falls back to the legacy anon key without a publishable key', async () => {
+  const keys: string[] = [];
+  await handlerFor({ env: { SUPABASE_PUBLISHABLE_KEYS: undefined }, onUserKey: (key) => keys.push(key) })(request());
+  if (keys.join() !== 'anon') throw new Error(`user key ${keys.join()}`);
 });
