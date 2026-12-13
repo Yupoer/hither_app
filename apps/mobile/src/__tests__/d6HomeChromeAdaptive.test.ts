@@ -517,21 +517,21 @@ describe('D6HomeChrome adaptive layout', () => {
           await act(async () => { calendarBtn.props.onPress(); });
           expect(onPaneChange).toHaveBeenCalledWith('itinerary');
 
-          // Opening from empty emerges from left/top-left (-36, -8, scale 0.94), never flying from bottom-right button.
+          // Opening from empty emerges from left/top-left (-64, -14, scale 0.9), never flying from bottom-right button.
           await act(async () => {
             tree.update(React.createElement(D6HomeChrome, { ...props, stop: null, pane: 'itinerary', reduceMotion: false, zh: true }));
           });
           const glidingOpen = findHost(tree.root, 'home-wide-itinerary-pane');
           expect(flatStyle(glidingOpen).opacity ?? 1).toBe(1);
-          expect(translateXOf(glidingOpen)).toBe(-36);
-          expect(translateYOf(glidingOpen)).toBe(-8);
-          expect(scaleOf(glidingOpen)).toBeCloseTo(0.94, 4);
+          expect(translateXOf(glidingOpen)).toBe(-64);
+          expect(translateYOf(glidingOpen)).toBe(-14);
+          expect(scaleOf(glidingOpen)).toBeCloseTo(0.9, 4);
           expect(findAllHost(glidingOpen, 'home-wide-morph-icon')).toHaveLength(0);
           expect(flatStyle(findHost(tree.root, 'home-itinerary-button')).opacity).toBeUndefined();
 
-          // After paint frame + 250ms glide, pane rests full-height and bottom-right button shows active state.
+          // After paint frame + 420ms glide, pane rests full-height and bottom-right button shows active state.
           await act(async () => { jest.advanceTimersByTime(16); });
-          await act(async () => { jest.advanceTimersByTime(250); });
+          await act(async () => { jest.advanceTimersByTime(430); });
           const settledPane = findHost(tree.root, 'home-wide-itinerary-pane');
           expect(flatStyle(settledPane)).toMatchObject({
             left: layout.leftEdge,
@@ -701,7 +701,7 @@ describe('D6HomeChrome adaptive layout', () => {
       });
       expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(0);
       await act(async () => { jest.advanceTimersByTime(0); });
-      await act(async () => { jest.advanceTimersByTime(250); });
+      await act(async () => { jest.advanceTimersByTime(430); });
 
       // Now tap Team for the very first time while empty Itinerary is open -> MUST swap!
       await act(async () => {
@@ -777,13 +777,13 @@ describe('D6HomeChrome adaptive layout', () => {
       });
       const teamPane = findHost(tree.root, 'home-wide-team-pane');
       expect(flatStyle(teamPane).opacity).toBeUndefined();
-      expect(translateXOf(teamPane)).toBe(-36);
-      expect(translateYOf(teamPane)).toBe(-8);
-      expect(scaleOf(teamPane)).toBeCloseTo(0.94, 4);
+      expect(translateXOf(teamPane)).toBe(-64);
+      expect(translateYOf(teamPane)).toBe(-14);
+      expect(scaleOf(teamPane)).toBeCloseTo(0.9, 4);
       expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(0);
 
       await act(async () => { jest.advanceTimersByTime(0); });
-      await act(async () => { jest.advanceTimersByTime(250); });
+      await act(async () => { jest.advanceTimersByTime(430); });
 
       // Closing Team to empty map glides it out left before unmounting.
       await act(async () => {
