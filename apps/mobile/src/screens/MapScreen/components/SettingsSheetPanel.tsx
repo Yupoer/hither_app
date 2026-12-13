@@ -90,6 +90,9 @@ export type SettingsSheetPanelProps = {
   scrollResetKey?: string;
   backLabel?: string;
   background?: React.ReactNode;
+  wideWidth?: number;
+  wideHeight?: number;
+  hideWideHeader?: boolean;
 };
 
 /** RN sheet path used by the main settings page for exact full-width geometry. */

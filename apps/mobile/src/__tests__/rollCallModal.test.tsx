@@ -162,7 +162,7 @@ describe('roll call card', () => {
       });
 
       const ipadLayout = computeAdaptiveLayout({ width: 1024, height: 768 });
-      expect(ipadLayout.rollCallWidth).toBe(520);
+      expect(ipadLayout.rollCallWidth).toBe(420);
       act(() => {
         Dimensions.set({ window: { width: 1024, height: 768, scale: 2, fontScale: 1 } });
       });
@@ -174,8 +174,8 @@ describe('roll call card', () => {
         paddingBottom: ipadLayout.bottomEdge,
       });
       expect(StyleSheet.flatten(screen.getByTestId('roll-call-card-frame').props.style)).toMatchObject({
-        width: 520,
-        maxWidth: 520,
+        width: 420,
+        maxWidth: 420,
       });
       expect(StyleSheet.flatten(screen.getByTestId('roll-call-card').props.style)).toMatchObject({
         maxHeight: ipadLayout.dialogMaxHeight,
@@ -183,7 +183,7 @@ describe('roll call card', () => {
       });
 
       const duoLayout = computeAdaptiveLayout({ width: 951, height: 669 });
-      expect(duoLayout.rollCallWidth).toBe(520);
+      expect(duoLayout.rollCallWidth).toBe(390);
       act(() => {
         Dimensions.set({ window: { width: 951, height: 669, scale: 3, fontScale: 1 } });
       });
@@ -193,8 +193,8 @@ describe('roll call card', () => {
         justifyContent: 'center',
       });
       expect(StyleSheet.flatten(screen.getByTestId('roll-call-card-frame').props.style)).toMatchObject({
-        width: 520,
-        maxWidth: 520,
+        width: 390,
+        maxWidth: 390,
       });
 
       const lowHeightLayout = computeAdaptiveLayout({ width: 720, height: 440 });

@@ -286,6 +286,7 @@ export function RollCallModal(props: RollCallModalProps) {
   }));
   const chevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${(chevron.value - 1) * 90}deg` }] }));
   const layout = reducedMotion || !settled ? undefined : motionLayout;
+  const useDialogFrame = adaptive.wide || adaptive.lowHeight;
 
   const pendingRow = (row: RollCallRow, index: number, arriving: boolean) => (
     <Animated.View
@@ -371,7 +372,7 @@ export function RollCallModal(props: RollCallModalProps) {
       </Animated.View>
       <View
         testID="roll-call-container"
-        style={adaptive.wide ? [
+        style={useDialogFrame ? [
           styles.center,
           {
             paddingTop: adaptive.topEdge,
@@ -385,7 +386,7 @@ export function RollCallModal(props: RollCallModalProps) {
           accessibilityViewIsModal
           style={[
             styles.cardFrame,
-            adaptive.wide && { width: adaptive.rollCallWidth, maxWidth: adaptive.rollCallWidth },
+            useDialogFrame && { width: adaptive.rollCallWidth, maxWidth: adaptive.rollCallWidth },
             cardStyle,
           ]}
         >
@@ -393,7 +394,7 @@ export function RollCallModal(props: RollCallModalProps) {
             testID="roll-call-card"
             style={[
               styles.card,
-              adaptive.wide && [styles.wideCard, { maxHeight: adaptive.dialogMaxHeight }],
+              useDialogFrame && [styles.wideCard, { maxHeight: adaptive.dialogMaxHeight }],
             ]}
             layout={layout}
           >
@@ -402,7 +403,7 @@ export function RollCallModal(props: RollCallModalProps) {
             <View
               ref={cardRef}
               collapsable={false}
-              style={adaptive.wide ? [styles.wideCardInner, { maxHeight: Math.max(180, adaptive.dialogMaxHeight - CARD_VERTICAL_PADDING) }] : undefined}
+              style={useDialogFrame ? [styles.wideCardInner, { maxHeight: Math.max(180, adaptive.dialogMaxHeight - CARD_VERTICAL_PADDING) }] : undefined}
             >
               <LayoutAnimationConfig skipEntering>
                 <View style={styles.header}>
@@ -427,7 +428,7 @@ export function RollCallModal(props: RollCallModalProps) {
                   </View>
                 </View>
 
-                {adaptive.wide ? (
+                {useDialogFrame ? (
                   <ScrollView style={styles.wideBody} showsVerticalScrollIndicator={false} bounces={false}>
                     {listBody}
                   </ScrollView>

@@ -2,6 +2,7 @@ import React from 'react';
 import { Dimensions, Modal, StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import SheetPresentationIos from '../components/SheetPresentation.ios';
+import SettingsChildSheetIos from '../screens/MapScreen/components/SettingsChildSheet.ios';
 import { MAP_SHEET_CORNER_RADIUS } from '../components/mapSheetChrome';
 import { computeAdaptiveLayout, MODAL_SUPPORTED_ORIENTATIONS } from '../utils/adaptiveLayout';
 
@@ -53,6 +54,20 @@ jest.mock('../components/SwiftUIGlassSurface', () => {
   };
 });
 
+jest.mock('../components/SheetHeaderAction', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { Pressable } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    default: ({ testID, onPress }: { testID?: string; onPress: () => void }) =>
+      createElement(Pressable, { testID, onPress, accessibilityRole: 'button' }),
+  };
+});
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+
 describe('SheetPresentation adaptive dialog presentation', () => {
   const initialWindow = Dimensions.get('window');
 
@@ -103,7 +118,7 @@ describe('SheetPresentation adaptive dialog presentation', () => {
   it.each([
     ['iPad 1024x768', 1024, 768],
     ['iPhone Duo unfolded 951x669', 951, 669],
-  ])('renders centered Modal dialog with 540pt width and backdrop dismiss on %s', (_label, width, height) => {
+  ])('renders centered Modal dialog with adaptive width and backdrop dismiss on %s', (_label, width, height) => {
     setWindow(width, height);
     const expectedLayout = computeAdaptiveLayout({ width, height });
     const onClose = jest.fn();
@@ -137,7 +152,7 @@ describe('SheetPresentation adaptive dialog presentation', () => {
 
     const card = screen.getByTestId('wide-sheet');
     expect(StyleSheet.flatten(card.props.style)).toMatchObject({
-      width: 540,
+      width: expectedLayout.dialogWidth,
       height: expectedLayout.dialogMaxHeight,
       maxHeight: expectedLayout.dialogMaxHeight,
       borderRadius: MAP_SHEET_CORNER_RADIUS,
@@ -146,6 +161,49 @@ describe('SheetPresentation adaptive dialog presentation', () => {
 
     fireEvent.press(screen.getByTestId('wide-sheet-backdrop'));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('respects custom wideWidth and wideHeight while clamping safely to window bounds', () => {
+    setWindow(1024, 768);
+    const ipadLayout = computeAdaptiveLayout({ width: 1024, height: 768 });
+
+    const { rerender } = render(
+      <SheetPresentationIos
+        visible
+        onClose={jest.fn()}
+        testID="settings-wide"
+        wideWidth={ipadLayout.settingsDialogWidth}
+        wideHeight={ipadLayout.settingsDialogHeight}
+        wideFlushContent
+      >
+        <Text>Split Settings</Text>
+      </SheetPresentationIos>,
+    );
+
+    expect(StyleSheet.flatten(screen.getByTestId('settings-wide').props.style)).toMatchObject({
+      width: 740,
+      height: 600,
+      maxHeight: ipadLayout.dialogMaxHeight,
+    });
+
+    setWindow(640, 580);
+    const narrowWideLayout = computeAdaptiveLayout({ width: 640, height: 580 });
+    rerender(
+      <SheetPresentationIos
+        visible
+        onClose={jest.fn()}
+        testID="settings-wide"
+        wideWidth={800}
+        wideHeight={700}
+      >
+        <Text>Clamped Settings</Text>
+      </SheetPresentationIos>,
+    );
+
+    expect(StyleSheet.flatten(screen.getByTestId('settings-wide').props.style)).toMatchObject({
+      width: 608,
+      height: narrowWideLayout.dialogMaxHeight,
+    });
   });
 
   it('blocks backdrop dismiss and onRequestClose when dismissDisabled is true on wide windows', () => {
@@ -181,7 +239,7 @@ describe('SheetPresentation adaptive dialog presentation', () => {
     );
 
     expect(StyleSheet.flatten(screen.getByTestId('fallback-wide').props.style)).toMatchObject({
-      width: 540,
+      width: layout.dialogWidth,
       height: Math.round(layout.dialogMaxHeight * 0.72),
       maxHeight: layout.dialogMaxHeight,
     });
@@ -216,5 +274,33 @@ describe('SheetPresentation adaptive dialog presentation', () => {
 
     fireEvent.press(screen.getByTestId('fallback-wide-backdrop'));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('forwards wideWidth, wideHeight, and hideWideHeader from SettingsChildSheet.ios on wide layouts', () => {
+    setWindow(1024, 768);
+    render(
+      <SettingsChildSheetIos
+        visible
+        home
+        singleStage
+        testID="settings-panel"
+        title="Settings"
+        navigation="root"
+        onClose={jest.fn()}
+        wrapContentInScrollView={false}
+        wideWidth={740}
+        wideHeight={600}
+        hideWideHeader
+      >
+        <Text>Split Body</Text>
+      </SettingsChildSheetIos>,
+    );
+
+    expect(StyleSheet.flatten(screen.getByTestId('settings-panel').props.style)).toMatchObject({
+      width: 740,
+      height: 600,
+    });
+    expect(screen.queryByTestId('settings-root-close')).toBeNull();
+    expect(screen.getByText('Split Body')).toBeTruthy();
   });
 });

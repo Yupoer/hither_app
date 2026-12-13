@@ -1,6 +1,15 @@
 import React from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { BottomSheet, ConcentricRectangle, EdgeCornerStyle, Group, Host, RNHostView, ZStack } from '@expo/ui/swift-ui';
 import {
   interactiveDismissDisabled,
@@ -21,6 +30,7 @@ import {
   MAP_SHEET_CORNER_RADIUS,
 } from './mapSheetChrome';
 import SwiftUIGlassSurface from './SwiftUIGlassSurface';
+import { useMountEffect } from '../hooks/useMountEffect';
 import { computeAdaptiveLayout, MODAL_SUPPORTED_ORIENTATIONS } from '../utils/adaptiveLayout';
 import type { SheetDetent, SheetPresentationProps } from './SheetPresentation';
 
@@ -28,12 +38,38 @@ export const PRESENTED_SHEET_CONTENT_TOP = 16;
 
 const SUPPORTED_ORIENTATIONS = [...MODAL_SUPPORTED_ORIENTATIONS];
 const DIALOG_GLASS_TINT = 'rgba(28, 38, 36, 0.32)';
+const DIALOG_SPRING = { damping: 24, stiffness: 320, mass: 0.85 } as const;
+const DIALOG_EXIT_MS = 180;
 
 function resolveWideDialogHeight(detent: SheetDetent | undefined, maxHeight: number): number {
   if (detent == null) return maxHeight;
   if (detent === 'medium') return Math.min(maxHeight, Math.round(maxHeight * 0.72));
   if ('height' in detent) return Math.min(maxHeight, Math.max(280, detent.height));
   return Math.min(maxHeight, Math.max(320, Math.round(maxHeight * Math.min(1, detent.fraction))));
+}
+
+function WideDialogMotion({
+  visible,
+  reducedMotion,
+  progress,
+}: {
+  visible: boolean;
+  reducedMotion: boolean;
+  progress: SharedValue<number>;
+}) {
+  useMountEffect(() => {
+    if (reducedMotion) {
+      progress.set(visible ? 1 : 0);
+      return;
+    }
+    if (visible) {
+      progress.set(0);
+      progress.set(withSpring(1, DIALOG_SPRING));
+    } else {
+      progress.set(withTiming(0, { duration: DIALOG_EXIT_MS, easing: Easing.out(Easing.cubic) }));
+    }
+  });
+  return null;
 }
 
 const SHEET_CORNERS = {
@@ -61,13 +97,27 @@ export default function SheetPresentation({
   surfaceTint,
   allowBackgroundInteraction = false,
   dismissDisabled = false,
+  wideWidth,
+  wideHeight,
+  wideFlushContent = false,
   children,
 }: SheetPresentationProps) {
   const { width, height } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
+  const progress = useSharedValue(visible ? 1 : 0);
+  const cardMotionStyle = useAnimatedStyle(() => {
+    const value = progress.get();
+    return {
+      opacity: Math.min(1, value),
+      transform: [{ scale: reducedMotion ? 1 : 0.94 + 0.06 * value }],
+    };
+  });
   const layout = computeAdaptiveLayout({ width, height });
 
   if (layout.wide) {
-    const dialogHeight = resolveWideDialogHeight(selection ?? detents?.[0], layout.dialogMaxHeight);
+    const dialogWidth = Math.min(Math.max(240, width - 32), wideWidth ?? layout.dialogWidth);
+    const derivedHeight = resolveWideDialogHeight(selection ?? detents?.[0], layout.dialogMaxHeight);
+    const dialogHeight = Math.min(layout.dialogMaxHeight, Math.max(280, wideHeight ?? derivedHeight));
     const requestClose = dismissDisabled ? undefined : onClose;
     const cardBackground = useSystemBackground ? undefined : backgroundColor;
     return (
@@ -80,6 +130,7 @@ export default function SheetPresentation({
         onDismiss={onDismiss}
         onRequestClose={requestClose}
       >
+        <WideDialogMotion key={String(visible)} visible={visible} reducedMotion={reducedMotion} progress={progress} />
         <GestureHandlerRootView style={styles.dialogGestureRoot}>
           <View style={styles.dialogLayer}>
             <Pressable
@@ -88,16 +139,17 @@ export default function SheetPresentation({
               onPress={requestClose}
               accessible={false}
             />
-            <View
+            <Animated.View
               testID={testID}
               style={[
                 styles.dialogCard,
                 {
-                  width: layout.dialogWidth,
+                  width: dialogWidth,
                   height: dialogHeight,
                   maxHeight: layout.dialogMaxHeight,
                 },
                 cardBackground != null && { backgroundColor: cardBackground },
+                cardMotionStyle,
               ]}
             >
               {useSystemBackground ? (
@@ -117,10 +169,10 @@ export default function SheetPresentation({
                   />
                 </>
               ) : null}
-              <View style={styles.dialogContent}>
+              <View style={[styles.dialogContent, wideFlushContent && styles.dialogContentFlush]}>
                 {children}
               </View>
-            </View>
+            </Animated.View>
           </View>
         </GestureHandlerRootView>
       </Modal>
@@ -201,5 +253,9 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingTop: PRESENTED_SHEET_CONTENT_TOP,
     paddingBottom: 8,
+  },
+  dialogContentFlush: {
+    paddingTop: 0,
+    paddingBottom: 0,
   },
 });
