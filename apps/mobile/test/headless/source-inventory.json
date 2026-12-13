@@ -8318,6 +8318,12 @@
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "callback",
+    "name": "onArm",
+    "hash": "bc40b85a24be985b227559ed76c3e4e22d2369ff12faa2425afe678da31eae6c"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
     "name": "onComplete",
     "hash": "601d51186cb157cb544685a90fe82db714d0a62ec3aa2a4347c6bfd787e12398"
   },
@@ -8499,6 +8505,12 @@
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
+    "hash": "ad06fa8b8d440d89cbf626b7925a2b57bbbb04b3b7074930312dafb79ef72f93"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
     "hash": "466439c6ea2f5c069f5e9bbefb8212592fa661e9d2c9f08463ab9ad23e6619f3"
   },
   {
@@ -8517,7 +8529,7 @@
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "2cbf1b91d3c18b9254a55592bdac0737c8835d5348bfaac12eef4f591f45a73a"
+    "hash": "7669c41bb874c5eeca165abc89c27463b7d2351cd0959a4d4aeaab21c25e7680"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",

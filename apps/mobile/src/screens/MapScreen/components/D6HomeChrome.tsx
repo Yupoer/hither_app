@@ -79,7 +79,9 @@ const TOP_GRABBER_HEIGHT = 22;
 const WIDE_DEFAULT_HEADER_HEIGHT = 116;
 const WIDE_PANEL_SPRING = { damping: 28, stiffness: 280, mass: 0.8, overshootClamping: true } as const;
 const WIDE_SWAP_PHASE1_MS = 150;
-const WIDE_SWAP_PHASE2_MS = 160;
+const WIDE_SWAP_PHASE2_MS = 260;
+// Outgoing pane keeps sliding under the incoming one, then fades late so the hand-off reads as a tuck, not a vanish.
+const WIDE_SWAP_EXIT_TUCK_MS = 300;
 const WIDE_GLIDE_IN_MS = 240;
 const WIDE_GLIDE_CONTENT_FADE_MS = 180;
 const WIDE_GLIDE_OUT_MS = 180;
@@ -1102,6 +1104,7 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
       style={[styles.layer, presenceStyle]}>
       <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
       <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
+      {swapActive && !swapArmed ? <SwapArmFallback key={`swap-arm:${transition.id}`} onArm={armCurrentSwap} /> : null}
       {compact ? <CompactTopHeight report={onTopHeight} /> : null}
       {transition.kind === 'team-glide-out' ? (
         <D6WideTeamExitingPane
@@ -1482,6 +1485,16 @@ function SyncWideIncoming({ mode, armed, swapPhase, tx, ty, scale, contentOpacit
   return null;
 }
 
+// Arms a swap whose incoming pane never reported onLayout, so the outgoing pane cannot stay stuck on top.
+const WIDE_SWAP_ARM_FALLBACK_MS = 250;
+function SwapArmFallback({ onArm }: { onArm: () => void }) {
+  useMountEffect(() => {
+    const timer = setTimeout(onArm, WIDE_SWAP_ARM_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  });
+  return null;
+}
+
 function SyncWideCollapse({ collapsing, morphProgress, onComplete }: {
   collapsing: boolean;
   morphProgress: SharedValue<number>;
@@ -1594,10 +1607,11 @@ function SyncWideSwapExit({ phase, width, tx, ty, scale, opacity, onPhase2, onCo
         cancelAnimation(scale);
       };
     }
-    tx.set(withTiming(10, { duration: WIDE_SWAP_PHASE2_MS, easing: Easing.inOut(Easing.cubic) }));
-    ty.set(withTiming(24, { duration: WIDE_SWAP_PHASE2_MS, easing: Easing.inOut(Easing.cubic) }));
-    scale.set(withTiming(0.9, { duration: WIDE_SWAP_PHASE2_MS, easing: Easing.inOut(Easing.cubic) }));
-    opacity.set(withTiming(0, { duration: WIDE_SWAP_PHASE2_MS, easing: Easing.out(Easing.cubic) }, finished => {
+    tx.set(withTiming(14, { duration: WIDE_SWAP_EXIT_TUCK_MS, easing: Easing.inOut(Easing.cubic) }));
+    ty.set(withTiming(18, { duration: WIDE_SWAP_EXIT_TUCK_MS, easing: Easing.inOut(Easing.cubic) }));
+    scale.set(withTiming(0.93, { duration: WIDE_SWAP_EXIT_TUCK_MS, easing: Easing.inOut(Easing.cubic) }));
+    // Ease-in curve: opacity stays ~90% through the first half of the tuck and fades in the second half.
+    opacity.set(withTiming(0, { duration: WIDE_SWAP_EXIT_TUCK_MS, easing: Easing.bezier(0.55, 0, 0.85, 0.2) }, finished => {
       'worklet';
       if (finished) runOnJS(onComplete)();
     }));

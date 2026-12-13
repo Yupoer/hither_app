@@ -598,7 +598,7 @@ describe('D6HomeChrome adaptive layout', () => {
     }
   });
 
-  it('runs paint-synchronized two-phase deck-swap (150ms + 160ms) between Itinerary and Team in both directions', async () => {
+  it('runs paint-synchronized two-phase deck-swap (150ms + 300ms tuck) between Itinerary and Team in both directions', async () => {
     jest.useFakeTimers();
     setViewport(1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 });
     const onPaneChange = jest.fn();
@@ -646,8 +646,11 @@ describe('D6HomeChrome adaptive layout', () => {
       expect(flatStyle(findHost(tree.root, 'home-wide-team-pane')).zIndex).toBe(4);
       expect(flatStyle(findHost(tree.root, 'home-wide-swap-exiting')).zIndex).toBe(1);
 
-      // After 320ms from paint: exiting layer unmounts cleanly.
-      await act(async () => { jest.advanceTimersByTime(170); });
+      // Phase 2 tucks the outgoing pane under the incoming one: still mounted halfway through the 300ms tuck.
+      await act(async () => { jest.advanceTimersByTime(150); });
+      expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(1);
+      // 450ms from paint: exiting layer unmounts cleanly.
+      await act(async () => { jest.advanceTimersByTime(160); });
       expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(0);
 
       // Bottom-right Team button shows active people icon; Itinerary button shows inactive calendar-outline.
@@ -679,7 +682,7 @@ describe('D6HomeChrome adaptive layout', () => {
       expect(flatStyle(findHost(tree.root, 'home-wide-itinerary-pane')).zIndex).toBe(4);
       expect(flatStyle(findHost(tree.root, 'home-wide-swap-exiting')).zIndex).toBe(1);
 
-      await act(async () => { jest.advanceTimersByTime(170); });
+      await act(async () => { jest.advanceTimersByTime(310); });
       expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(0);
     } finally {
       await act(async () => { tree.unmount(); });
@@ -717,7 +720,7 @@ describe('D6HomeChrome adaptive layout', () => {
       await act(async () => { jest.advanceTimersByTime(150); });
       expect(flatStyle(findHost(tree.root, 'home-wide-team-pane')).zIndex).toBe(4);
       expect(flatStyle(findHost(tree.root, 'home-wide-swap-exiting')).zIndex).toBe(1);
-      await act(async () => { jest.advanceTimersByTime(170); });
+      await act(async () => { jest.advanceTimersByTime(310); });
       expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(0);
 
       // Switching back from Team to empty Itinerary also swaps.
@@ -730,7 +733,7 @@ describe('D6HomeChrome adaptive layout', () => {
       await act(async () => { jest.advanceTimersByTime(150); });
       expect(flatStyle(findHost(tree.root, 'home-wide-itinerary-pane')).zIndex).toBe(4);
       expect(flatStyle(findHost(tree.root, 'home-wide-swap-exiting')).zIndex).toBe(1);
-      await act(async () => { jest.advanceTimersByTime(170); });
+      await act(async () => { jest.advanceTimersByTime(310); });
       expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(0);
     } finally {
       await act(async () => { tree.unmount(); });
@@ -756,7 +759,7 @@ describe('D6HomeChrome adaptive layout', () => {
       await act(async () => { jest.advanceTimersByTime(150); });
       expect(flatStyle(findHost(tree.root, 'home-wide-team-pane')).zIndex).toBe(4);
       expect(flatStyle(findHost(tree.root, 'home-wide-swap-exiting')).zIndex).toBe(1);
-      await act(async () => { jest.advanceTimersByTime(170); });
+      await act(async () => { jest.advanceTimersByTime(310); });
       expect(findAllHost(tree.root, 'home-wide-swap-exiting')).toHaveLength(0);
     } finally {
       await act(async () => { tree.unmount(); });
