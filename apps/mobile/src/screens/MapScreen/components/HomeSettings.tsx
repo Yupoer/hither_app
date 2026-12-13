@@ -30,7 +30,7 @@ import { ProfileEditor } from './ProfileEditor';
 import HomeTeamsPage, { HomeTeamCard } from './HomeTeamsPage';
 import { useIdentityEditor } from './useIdentityEditor';
 import { D6Surface, useD6Numbers } from './D6HomeChrome';
-import { MAP_SHEET_CORNER_RADIUS, SETTINGS_CHEVRON_COLOR, SETTINGS_CHEVRON_SIZE } from '../../../components/mapSheetChrome';
+import { MAP_SHEET_CORNER_RADIUS, SETTINGS_CHEVRON_COLOR, SETTINGS_CHEVRON_SIZE, SHEET_CORNER_BUTTON_INSET } from '../../../components/mapSheetChrome';
 import MarqueeSpeedSlider from './MarqueeSpeedSlider';
 import { useSettingsUpdate } from './useSettingsUpdate';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
@@ -103,17 +103,17 @@ const SETTINGS_SHEET_RATIO = 1;
 const ROLL_CALL_DEMO_AFTER_CLOSE_MS = 700;
 const WIDE_SIDEBAR_IPAD_WIDTH = 244;
 const WIDE_SIDEBAR_DUO_WIDTH = 216;
+const WIDE_NAV_ICON_COLOR = 'rgba(255,255,255,0.62)';
 
 type SidebarNavItemProps = {
   label: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
-  iconBg: string;
   selected?: boolean;
   onPress: () => void;
   testID?: string;
 };
 
-function SidebarNavItem({ label, icon, iconBg, selected = false, onPress, testID }: SidebarNavItemProps) {
+function SidebarNavItem({ label, icon, selected = false, onPress, testID }: SidebarNavItemProps) {
   return (
     <Pressable
       testID={testID}
@@ -126,9 +126,7 @@ function SidebarNavItem({ label, icon, iconBg, selected = false, onPress, testID
         pressed && styles.wideNavItemPressed,
       ]}
     >
-      <View style={[styles.wideNavIconBadge, { backgroundColor: iconBg }]}>
-        <Ionicons name={icon} size={16} color={colors.white} />
-      </View>
+      <Ionicons name={icon} size={19} color={selected ? '#FFFFFF' : WIDE_NAV_ICON_COLOR} />
       <HitherText numberOfLines={1} style={[styles.wideNavLabel, selected && styles.wideNavLabelSelected]}>
         {label}
       </HitherText>
@@ -391,16 +389,14 @@ export default function HomeSettings({
                 <SidebarNavItem
                   testID="settings-page-teams"
                   label={title.teams}
-                  icon="people"
-                  iconBg="#34C759"
+                  icon="people-outline"
                   selected={resolvedWideSection === 'teams'}
                   onPress={() => selectWideSection('teams')}
                 />
                 <SidebarNavItem
                   testID="settings-page-store"
                   label={title.store}
-                  icon="bag-handle"
-                  iconBg="#FF9F0A"
+                  icon="bag-handle-outline"
                   selected={resolvedWideSection === 'store'}
                   onPress={() => selectWideSection('store')}
                 />
@@ -408,8 +404,7 @@ export default function HomeSettings({
                   <SidebarNavItem
                     testID="settings-go-home"
                     label={t('map.backToHome')}
-                    icon="home"
-                    iconBg="#0A84FF"
+                    icon="home-outline"
                     onPress={onGoHome}
                   />
                 ) : null}
@@ -421,16 +416,14 @@ export default function HomeSettings({
                 <SidebarNavItem
                   testID="settings-page-notifications"
                   label={title.notifications}
-                  icon="notifications"
-                  iconBg="#FF453A"
+                  icon="notifications-outline"
                   selected={resolvedWideSection === 'notifications'}
                   onPress={() => selectWideSection('notifications')}
                 />
                 <SidebarNavItem
                   testID="settings-page-appearance"
                   label={title.appearance}
-                  icon="color-palette"
-                  iconBg="#BF5AF2"
+                  icon="color-palette-outline"
                   selected={resolvedWideSection === 'appearance'}
                   onPress={() => selectWideSection('appearance')}
                 />
@@ -438,15 +431,13 @@ export default function HomeSettings({
                   testID="settings-page-language"
                   label={title.language}
                   icon="globe-outline"
-                  iconBg="#0A84FF"
                   selected={resolvedWideSection === 'language'}
                   onPress={() => selectWideSection('language')}
                 />
                 <SidebarNavItem
                   testID="settings-page-map-journey"
                   label={title.mapJourney}
-                  icon="map"
-                  iconBg="#30D158"
+                  icon="map-outline"
                   selected={resolvedWideSection === 'mapJourney'}
                   onPress={() => selectWideSection('mapJourney')}
                 />
@@ -458,24 +449,21 @@ export default function HomeSettings({
                 <SidebarNavItem
                   testID="settings-page-account"
                   label={title.account}
-                  icon="person-circle"
-                  iconBg="#5E5CE6"
+                  icon="person-circle-outline"
                   selected={resolvedWideSection === 'account'}
                   onPress={() => selectWideSection('account')}
                 />
                 <SidebarNavItem
                   testID="settings-page-advanced"
                   label={title.advanced}
-                  icon="options"
-                  iconBg="#636366"
+                  icon="options-outline"
                   selected={resolvedWideSection === 'advanced'}
                   onPress={() => selectWideSection('advanced')}
                 />
                 <SidebarNavItem
                   testID="settings-page-support"
                   label={title.support}
-                  icon="help-circle"
-                  iconBg="#32ADE6"
+                  icon="help-circle-outline"
                   selected={resolvedWideSection === 'support'}
                   onPress={() => selectWideSection('support')}
                 />
@@ -484,7 +472,7 @@ export default function HomeSettings({
           </View>
 
           <View style={styles.wideDetailPane}>
-            <View style={styles.wideDetailHeader}>
+            <View testID="settings-detail-header" style={styles.wideDetailHeader}>
               <View style={styles.wideDetailHeaderLead}>
                 {wideSubpage ? (
                   <SheetHeaderAction
@@ -916,7 +904,7 @@ const styles = StyleSheet.create({
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: 'rgba(255,255,255,0.12)',
   },
-  wideSidebarHeader: { paddingTop: 22, paddingBottom: 12, paddingHorizontal: 18 },
+  wideSidebarHeader: { paddingTop: 24, paddingBottom: 14, paddingHorizontal: 18 },
   wideSidebarTitle: { color: colors.white, fontSize: 22, fontWeight: '800' },
   wideSidebarScroll: { flex: 1 },
   wideSidebarContent: { paddingHorizontal: 12, paddingBottom: 18 },
@@ -971,15 +959,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
   },
-  wideNavItemSelected: { backgroundColor: 'rgba(255,255,255,0.16)' },
+  wideNavItemSelected: { backgroundColor: 'rgba(255,255,255,0.14)' },
   wideNavItemPressed: { opacity: 0.78 },
-  wideNavIconBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   wideNavLabel: {
     flex: 1,
     minWidth: 0,
@@ -987,7 +968,7 @@ const styles = StyleSheet.create({
     fontSize: APP_TEXT_SIZE.caption + 1,
     fontWeight: '600',
   },
-  wideNavLabelSelected: { color: colors.white, fontWeight: '700' },
+  wideNavLabelSelected: { color: '#FFFFFF', fontWeight: '700' },
   wideSidebarDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: 'rgba(255,255,255,0.12)',
@@ -996,8 +977,10 @@ const styles = StyleSheet.create({
   },
   wideDetailPane: { flex: 1, minWidth: 0 },
   wideDetailHeader: {
-    height: 60,
-    paddingHorizontal: 22,
+    paddingTop: SHEET_CORNER_BUTTON_INSET,
+    paddingBottom: SHEET_CORNER_BUTTON_INSET,
+    paddingRight: SHEET_CORNER_BUTTON_INSET,
+    paddingLeft: 22,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(255,255,255,0.12)',
     flexDirection: 'row',

@@ -110,6 +110,8 @@ jest.mock('../screens/MapScreen/components/useSettingsUpdate', () => ({
 }));
 
 // eslint-disable-next-line import/first
+import { MAP_SHEET_ACTION_HIT_SIZE, SHEET_CORNER_BUTTON_INSET } from '../components/mapSheetChrome';
+// eslint-disable-next-line import/first
 import HomeSettings from '../screens/MapScreen/components/HomeSettings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -179,12 +181,48 @@ describe('HomeSettings wide 2-column split view', () => {
       const teamButton = findHostByTestId('settings-page-team')[0];
       expect(teamButton.findAllByType('Text' as never).map(node => node.props.children)).toEqual(['🗾', 'Tokyo Trip']);
 
-      // Switching sections from the sidebar updates the right detail pane.
+      // Sidebar nav items use monochrome inline icons without colored badge wrappers.
+      const navTestIds = [
+        'settings-page-teams',
+        'settings-page-store',
+        'settings-page-notifications',
+        'settings-page-appearance',
+        'settings-page-language',
+        'settings-page-map-journey',
+        'settings-page-account',
+        'settings-page-advanced',
+        'settings-page-support',
+      ];
+      for (const id of navTestIds) {
+        const navItem = findHostByTestId(id)[0];
+        expect(navItem.findAllByType('View' as never)).toHaveLength(0);
+        const icon = navItem.findByType('Icon' as never);
+        expect(icon.props.size).toBe(19);
+        expect(icon.props.color).toBe('rgba(255,255,255,0.62)');
+      }
+
+      // Detail header aligns the 44x44 top-right close button concentrically with top and right edges.
+      const detailHeader = findHostByTestId('settings-detail-header')[0];
+      const detailHeaderStyle = Object.assign(
+        {},
+        ...(Array.isArray(detailHeader.props.style) ? detailHeader.props.style : [detailHeader.props.style]),
+      );
+      expect(detailHeaderStyle.height).toBeUndefined();
+      expect(detailHeaderStyle.paddingTop).toBe(SHEET_CORNER_BUTTON_INSET);
+      expect(detailHeaderStyle.paddingRight).toBe(SHEET_CORNER_BUTTON_INSET);
+      expect(detailHeaderStyle.paddingTop).toBe(detailHeaderStyle.paddingBottom);
+      const closeCenterFromTop = detailHeaderStyle.paddingTop + MAP_SHEET_ACTION_HIT_SIZE / 2;
+      const closeCenterFromRight = detailHeaderStyle.paddingRight + MAP_SHEET_ACTION_HIT_SIZE / 2;
+      expect(closeCenterFromTop).toBe(38);
+      expect(closeCenterFromRight).toBe(38);
+
+      // Switching sections from the sidebar updates the right detail pane and highlights the selected icon.
       act(() => {
         findHostByTestId('settings-page-notifications')[0].props.onPress();
       });
       expect(renderer.root.findAllByType('Notifications' as never)).toHaveLength(1);
       expect(renderer.root.findAllByType('ProfileEditor' as never)).toHaveLength(0);
+      expect(findHostByTestId('settings-page-notifications')[0].findByType('Icon' as never).props.color).toBe('#FFFFFF');
 
       act(() => {
         findHostByTestId('settings-page-language')[0].props.onPress();
