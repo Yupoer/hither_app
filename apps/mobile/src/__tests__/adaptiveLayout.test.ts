@@ -1,7 +1,6 @@
 import {
   ADAPTIVE_CONTROLS_ISLAND_GAP,
   ADAPTIVE_CONTROLS_SLOT,
-  ADAPTIVE_LOW_DOCK_HEIGHT,
   ADAPTIVE_WIDE_DOCK_HEIGHT,
   computeAdaptiveLayout,
 } from '../utils/adaptiveLayout';
@@ -16,8 +15,10 @@ describe('adaptiveLayout', () => {
     });
 
     expect(layout.mode).toBe('compact');
+    expect(layout.tier).toBe('compact');
     expect(layout.wide).toBe(false);
-    expect(layout.lowHeight).toBe(false);
+    expect(layout.alwaysExpandedItinerary).toBe(false);
+    expect(layout.draggableWideItinerary).toBe(false);
     expect(layout.leftEdge).toBe(MAP_FLOATING_EDGE_INSET);
     expect(layout.rightEdge).toBe(MAP_FLOATING_EDGE_INSET);
     expect(layout.topEdge).toBe(59);
@@ -29,18 +30,28 @@ describe('adaptiveLayout', () => {
     expect(layout.columnsClearHorizontally).toBe(false);
   });
 
-  it('reverts iPad split-view and narrow Stage Manager windows below 600pt to compact layout', () => {
-    const splitIpad = computeAdaptiveLayout({
+  it('falls back to compact whenever either width (< 600) or height (< 560) hits the Stage Manager minimum', () => {
+    const narrowWidth = computeAdaptiveLayout({
       width: 597,
       height: 834,
       insets: { top: 24, bottom: 20, left: 0, right: 0 },
     });
-    expect(splitIpad.mode).toBe('compact');
-    expect(splitIpad.wide).toBe(false);
-    expect(splitIpad.panelWidth).toBe(597 - MAP_FLOATING_EDGE_INSET * 2);
+    expect(narrowWidth.mode).toBe('compact');
+    expect(narrowWidth.tier).toBe('compact');
+    expect(narrowWidth.wide).toBe(false);
+
+    const shortHeight = computeAdaptiveLayout({
+      width: 820,
+      height: 540,
+      insets: { top: 24, bottom: 0, left: 0, right: 0 },
+    });
+    expect(shortHeight.mode).toBe('compact');
+    expect(shortHeight.tier).toBe('compact');
+    expect(shortHeight.wide).toBe(false);
+    expect(shortHeight.lowHeight).toBe(true);
   });
 
-  it('uses wide two-zone layout on iPad Air 13-inch landscape with bottom-aligned map controls', () => {
+  it('uses ipad tier with always-expanded left itinerary and split settings width on iPad landscape', () => {
     const layout = computeAdaptiveLayout({
       width: 1366,
       height: 1024,
@@ -48,8 +59,10 @@ describe('adaptiveLayout', () => {
     });
 
     expect(layout.mode).toBe('wide');
+    expect(layout.tier).toBe('ipad');
     expect(layout.wide).toBe(true);
-    expect(layout.lowHeight).toBe(false);
+    expect(layout.alwaysExpandedItinerary).toBe(true);
+    expect(layout.draggableWideItinerary).toBe(false);
     expect(layout.leftEdge).toBe(22);
     expect(layout.rightEdge).toBe(22);
     expect(layout.panelWidth).toBe(366);
@@ -58,13 +71,12 @@ describe('adaptiveLayout', () => {
     expect(layout.controlsBottom).toBe(layout.bottomEdge);
     expect(layout.columnsClearHorizontally).toBe(true);
     expect(layout.leftPanelBottomClearance).toBe(layout.bottomEdge);
-    expect(layout.dialogWidth).toBe(540);
-    expect(layout.dialogMaxHeight).toBe(680);
-    expect(layout.rollCallWidth).toBe(520);
+    expect(layout.settingsDialogWidth).toBe(740);
+    expect(layout.rollCallWidth).toBe(420);
     expect(layout.mapSafePadding.left).toBeGreaterThan(layout.leftEdge + layout.panelWidth);
   });
 
-  it('uses Duo unfolded geometry and reserves clear center canvas at 951x669', () => {
+  it('uses duo tier with draggable left itinerary and narrower roll call width on Duo unfolded (951x669)', () => {
     const layout = computeAdaptiveLayout({
       width: 951,
       height: 669,
@@ -72,39 +84,27 @@ describe('adaptiveLayout', () => {
     });
 
     expect(layout.mode).toBe('wide');
-    expect(layout.lowHeight).toBe(false);
+    expect(layout.tier).toBe('duo');
+    expect(layout.alwaysExpandedItinerary).toBe(false);
+    expect(layout.draggableWideItinerary).toBe(true);
     expect(layout.leftEdge).toBe(18);
     expect(layout.panelWidth).toBe(334);
     expect(layout.dockWidth).toBe(334);
+    expect(layout.settingsDialogWidth).toBe(680);
+    expect(layout.rollCallWidth).toBe(390);
     expect(layout.columnsClearHorizontally).toBe(true);
     expect(layout.controlsBottom).toBe(layout.bottomEdge);
   });
 
-  it('tightens margins and reserves dock clearance in narrow or low-height Stage Manager windows', () => {
-    const narrowStage = computeAdaptiveLayout({
-      width: 640,
-      height: 440,
-      insets: { top: 28, bottom: 0, left: 0, right: 0 },
-    });
-
-    expect(narrowStage.mode).toBe('wide');
-    expect(narrowStage.lowHeight).toBe(true);
-    expect(narrowStage.panelWidth).toBeLessThanOrEqual(334);
-    expect(narrowStage.leftEdge + narrowStage.panelWidth + narrowStage.switcherGap + narrowStage.switcherSize)
-      .toBeLessThan(640 - narrowStage.rightEdge);
-    expect(narrowStage.columnsClearHorizontally).toBe(false);
-    expect(narrowStage.leftPanelBottomClearance).toBe(narrowStage.bottomEdge + ADAPTIVE_LOW_DOCK_HEIGHT + 12);
-    expect(narrowStage.controlsBottom).toBe(narrowStage.bottomEdge);
-  });
-
-  it('prevents left-panel and bottom-right dock collision on mid-width Stage Manager windows (768pt)', () => {
+  it('prevents left-panel and bottom-right dock collision on mid-width Stage Manager windows (768x680)', () => {
     const midStage = computeAdaptiveLayout({
       width: 768,
-      height: 834,
+      height: 680,
       insets: { top: 32, bottom: 0, left: 0, right: 0 },
     });
 
     expect(midStage.wide).toBe(true);
+    expect(midStage.tier).toBe('duo');
     expect(midStage.columnsClearHorizontally).toBe(false);
     expect(midStage.leftPanelBottomClearance).toBe(midStage.bottomEdge + ADAPTIVE_WIDE_DOCK_HEIGHT + 12);
   });

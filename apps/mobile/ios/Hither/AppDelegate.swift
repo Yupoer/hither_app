@@ -20,7 +20,24 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
     reactNativeDelegate = delegate
     reactNativeFactory = factory
 
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    let result = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    applyMinimumWindowSize(for: application)
+    return result
+  }
+
+  public override func applicationDidBecomeActive(_ application: UIApplication) {
+    super.applicationDidBecomeActive(application)
+    applyMinimumWindowSize(for: application)
+  }
+
+  private func applyMinimumWindowSize(for application: UIApplication) {
+    guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+    let minimum = CGSize(width: 466, height: 678)
+    for scene in application.connectedScenes {
+      if let windowScene = scene as? UIWindowScene {
+        windowScene.sizeRestrictions?.minimumSize = minimum
+      }
+    }
   }
 
   // Linking API

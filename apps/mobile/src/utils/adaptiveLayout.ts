@@ -4,6 +4,7 @@ import {
 } from '../components/mapSheetChrome';
 
 export type AdaptiveLayoutMode = 'compact' | 'wide';
+export type AdaptiveWideTier = 'compact' | 'duo' | 'ipad';
 
 export interface AdaptiveInsets {
   readonly top: number;
@@ -14,8 +15,13 @@ export interface AdaptiveInsets {
 
 export interface AdaptiveLayout {
   readonly mode: AdaptiveLayoutMode;
+  readonly tier: AdaptiveWideTier;
   readonly wide: boolean;
   readonly lowHeight: boolean;
+  /** True on iPad wide layouts where the left itinerary stays expanded full-height whenever a stop exists. */
+  readonly alwaysExpandedItinerary: boolean;
+  /** True on Duo unfolded wide layouts where the left itinerary uses a vertical draggable sheet. */
+  readonly draggableWideItinerary: boolean;
   readonly windowWidth: number;
   readonly windowHeight: number;
   readonly leftEdge: number;
@@ -34,6 +40,8 @@ export interface AdaptiveLayout {
   readonly controlsBottom: number;
   readonly dialogWidth: number;
   readonly dialogMaxHeight: number;
+  readonly settingsDialogWidth: number;
+  readonly settingsDialogHeight: number;
   readonly rollCallWidth: number;
   readonly mapSafePadding: {
     readonly left: number;
@@ -44,8 +52,11 @@ export interface AdaptiveLayout {
 }
 
 export const ADAPTIVE_WIDE_MIN_WIDTH = 600;
-export const ADAPTIVE_LOW_HEIGHT_MAX = 500;
+export const ADAPTIVE_WIDE_MIN_HEIGHT = 560;
+export const ADAPTIVE_LOW_HEIGHT_MAX = 560;
 export const ADAPTIVE_LARGE_WIDE_MIN_WIDTH = 1024;
+export const ADAPTIVE_STAGE_MIN_WIDTH = 466;
+export const ADAPTIVE_STAGE_MIN_HEIGHT = 678;
 export const ADAPTIVE_CONTROLS_WIDTH = 50;
 export const ADAPTIVE_CONTROLS_GAP = 12;
 export const ADAPTIVE_CONTROLS_SLOT = ADAPTIVE_CONTROLS_WIDTH + ADAPTIVE_CONTROLS_GAP;
@@ -88,9 +99,15 @@ export function computeAdaptiveLayout({
   const safeBottom = Math.max(0, insets.bottom ?? 0);
   const safeLeft = Math.max(0, insets.left ?? 0);
 
-  const wide = width >= ADAPTIVE_WIDE_MIN_WIDTH;
-  const lowHeight = height < ADAPTIVE_LOW_HEIGHT_MAX;
+  const lowHeight = height < ADAPTIVE_WIDE_MIN_HEIGHT;
+  // Either dimension falling below its minimum drops into compact single-screen mode so no control is squashed.
+  const wide = width >= ADAPTIVE_WIDE_MIN_WIDTH && !lowHeight;
   const mode: AdaptiveLayoutMode = wide ? 'wide' : 'compact';
+  const tier: AdaptiveWideTier = !wide
+    ? 'compact'
+    : width >= ADAPTIVE_LARGE_WIDE_MIN_WIDTH
+      ? 'ipad'
+      : 'duo';
 
   if (!wide) {
     const leftEdge = MAP_FLOATING_EDGE_INSET + safeLeft;
@@ -100,10 +117,15 @@ export function computeAdaptiveLayout({
     const closedDock = dockClosedHeight ?? MAP_ISLAND_HEIGHT;
     const panelWidth = Math.max(MIN_COMPACT_PANEL_WIDTH, width - leftEdge - rightEdge);
     const leftPanelBottomClearance = bottomEdge + closedDock + MAP_FLOATING_EDGE_INSET;
+    const compactDialogWidth = Math.max(MIN_COMPACT_PANEL_WIDTH, width - MAP_FLOATING_EDGE_INSET * 2);
+    const compactDialogHeight = Math.max(240, height - topEdge - bottomEdge);
     return {
       mode,
+      tier,
       wide,
       lowHeight,
+      alwaysExpandedItinerary: false,
+      draggableWideItinerary: false,
       windowWidth: width,
       windowHeight: height,
       leftEdge,
@@ -120,9 +142,11 @@ export function computeAdaptiveLayout({
       leftPanelBottomClearance,
       leftPanelMaxHeight: Math.max(120, height - topEdge - leftPanelBottomClearance),
       controlsBottom: bottomEdge + closedDock + ADAPTIVE_CONTROLS_ISLAND_GAP,
-      dialogWidth: Math.max(MIN_COMPACT_PANEL_WIDTH, width - MAP_FLOATING_EDGE_INSET * 2),
-      dialogMaxHeight: Math.max(240, height - topEdge - bottomEdge),
-      rollCallWidth: Math.min(420, Math.max(MIN_COMPACT_PANEL_WIDTH, width - 40)),
+      dialogWidth: compactDialogWidth,
+      dialogMaxHeight: compactDialogHeight,
+      settingsDialogWidth: compactDialogWidth,
+      settingsDialogHeight: compactDialogHeight,
+      rollCallWidth: Math.min(380, Math.max(MIN_COMPACT_PANEL_WIDTH, width - 40)),
       mapSafePadding: {
         left: 60,
         right: 60,
@@ -132,17 +156,13 @@ export function computeAdaptiveLayout({
     };
   }
 
-  const largeWide = width >= ADAPTIVE_LARGE_WIDE_MIN_WIDTH;
+  const largeWide = tier === 'ipad';
   const gutter = largeWide ? 22 : 18;
   const leftEdge = Math.max(gutter, safeLeft + MAP_FLOATING_EDGE_INSET);
   const rightEdge = Math.max(gutter, safeRight + MAP_FLOATING_EDGE_INSET);
-  const topEdge = lowHeight
-    ? Math.max(16, safeTop + 8)
-    : Math.max(largeWide ? 24 : 20, safeTop + 12);
-  const bottomEdge = lowHeight
-    ? Math.max(16, safeBottom + 4)
-    : Math.max(22, safeBottom + 6);
-  const closedDock = dockClosedHeight ?? (lowHeight ? ADAPTIVE_LOW_DOCK_HEIGHT : ADAPTIVE_WIDE_DOCK_HEIGHT);
+  const topEdge = Math.max(largeWide ? 24 : 20, safeTop + 12);
+  const bottomEdge = Math.max(22, safeBottom + 6);
+  const closedDock = dockClosedHeight ?? ADAPTIVE_WIDE_DOCK_HEIGHT;
 
   const usableWidth = Math.max(300, width - leftEdge - rightEdge);
   const preferredWidth = largeWide ? WIDE_PANEL_LARGE_WIDTH : WIDE_PANEL_STANDARD_WIDTH;
@@ -170,14 +190,27 @@ export function computeAdaptiveLayout({
     : bottomEdge + closedDock + LEFT_PANEL_DOCK_GAP;
 
   const dialogHorizontalMargin = Math.max(64, leftEdge + rightEdge + 32);
-  const dialogWidth = Math.min(540, Math.max(360, width - dialogHorizontalMargin));
-  const dialogMaxHeight = Math.min(680, Math.max(260, height - topEdge - bottomEdge - 24));
-  const rollCallWidth = Math.min(520, Math.max(380, width - dialogHorizontalMargin));
+  const dialogWidth = Math.min(520, Math.max(360, width - dialogHorizontalMargin));
+  const dialogMaxHeight = Math.min(680, Math.max(320, height - topEdge - bottomEdge - 24));
+  const settingsDialogWidth = Math.min(
+    largeWide ? 740 : 680,
+    Math.max(540, width - Math.max(56, leftEdge + rightEdge + 24)),
+  );
+  const settingsDialogHeight = Math.min(
+    600,
+    Math.max(420, height - topEdge - bottomEdge - 36),
+  );
+  const rollCallWidth = largeWide
+    ? Math.min(420, Math.max(340, width - dialogHorizontalMargin))
+    : Math.min(390, Math.max(330, width - dialogHorizontalMargin));
 
   return {
     mode,
+    tier,
     wide,
     lowHeight,
+    alwaysExpandedItinerary: largeWide,
+    draggableWideItinerary: !largeWide,
     windowWidth: width,
     windowHeight: height,
     leftEdge,
@@ -196,6 +229,8 @@ export function computeAdaptiveLayout({
     controlsBottom: bottomEdge,
     dialogWidth,
     dialogMaxHeight,
+    settingsDialogWidth,
+    settingsDialogHeight,
     rollCallWidth,
     mapSafePadding: {
       left: leftEdge + panelWidth + 32,
