@@ -32,6 +32,9 @@ export interface AdaptiveLayout {
   readonly leftPanelBottomClearance: number;
   readonly leftPanelMaxHeight: number;
   readonly controlsBottom: number;
+  readonly dialogWidth: number;
+  readonly dialogMaxHeight: number;
+  readonly rollCallWidth: number;
   readonly mapSafePadding: {
     readonly left: number;
     readonly right: number;
@@ -117,6 +120,9 @@ export function computeAdaptiveLayout({
       leftPanelBottomClearance,
       leftPanelMaxHeight: Math.max(120, height - topEdge - leftPanelBottomClearance),
       controlsBottom: bottomEdge + closedDock + ADAPTIVE_CONTROLS_ISLAND_GAP,
+      dialogWidth: Math.max(MIN_COMPACT_PANEL_WIDTH, width - MAP_FLOATING_EDGE_INSET * 2),
+      dialogMaxHeight: Math.max(240, height - topEdge - bottomEdge),
+      rollCallWidth: Math.min(420, Math.max(MIN_COMPACT_PANEL_WIDTH, width - 40)),
       mapSafePadding: {
         left: 60,
         right: 60,
@@ -163,6 +169,11 @@ export function computeAdaptiveLayout({
     ? bottomEdge
     : bottomEdge + closedDock + LEFT_PANEL_DOCK_GAP;
 
+  const dialogHorizontalMargin = Math.max(64, leftEdge + rightEdge + 32);
+  const dialogWidth = Math.min(540, Math.max(360, width - dialogHorizontalMargin));
+  const dialogMaxHeight = Math.min(680, Math.max(260, height - topEdge - bottomEdge - 24));
+  const rollCallWidth = Math.min(520, Math.max(380, width - dialogHorizontalMargin));
+
   return {
     mode,
     wide,
@@ -183,6 +194,9 @@ export function computeAdaptiveLayout({
     leftPanelBottomClearance,
     leftPanelMaxHeight: Math.max(120, height - topEdge - leftPanelBottomClearance),
     controlsBottom: bottomEdge,
+    dialogWidth,
+    dialogMaxHeight,
+    rollCallWidth,
     mapSafePadding: {
       left: leftEdge + panelWidth + 32,
       right: rightEdge + ADAPTIVE_CONTROLS_SLOT + 24,

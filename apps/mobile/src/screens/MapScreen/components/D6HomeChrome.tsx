@@ -51,8 +51,8 @@ import SectionErrorBoundary from '../../../components/SectionErrorBoundary';
 import {
   ADAPTIVE_LOW_DOCK_HEIGHT,
   ADAPTIVE_WIDE_DOCK_HEIGHT,
-  ADAPTIVE_WIDE_MIN_WIDTH,
   computeAdaptiveLayout,
+  type AdaptiveLayout,
 } from '../../../utils/adaptiveLayout';
 export { d6MeetingDisplay } from '../d6GatheringHeader';
 
@@ -187,13 +187,78 @@ const HEADER_LAYOUT = LinearTransition.duration(420).easing(Easing.inOut(Easing.
 const HEADER_ENTER = FadeIn.duration(320);
 const HEADER_EXIT = FadeOut.duration(180);
 
+function HeaderFacts({ phase, travelMode, distance, eta, arrived, total, largeText, compactGoing, zh }: Pick<HeaderProps, 'phase' | 'travelMode' | 'distance' | 'eta' | 'arrived' | 'total' | 'zh'> & {
+  largeText: boolean;
+  compactGoing: boolean;
+}) {
+  return (
+    <Reanimated.View key={phase} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
+      style={[styles.facts, compactGoing && styles.factsGoing]}>
+      {phase === 'arrived' ? <View style={styles.fact}>
+        <FactIcon name="people-outline" color={FACT_TINT.people} />
+        <GatheringFact largeText={largeText}>{zh ? '全員到齊' : 'Everyone arrived'}</GatheringFact>
+      </View> : (
+        <>
+          {phase === 'ready' ? <View style={styles.fact}>
+            <FactIcon name={MODE_ICON[travelMode]} color={FACT_TINT.travel} />
+            <GatheringFact largeText={largeText}>{d6TravelTime(eta, zh)}</GatheringFact>
+          </View> : null}
+          <View style={styles.fact}>
+            <FactIcon name="location-outline" color={FACT_TINT.location} />
+            <GatheringFact largeText={largeText}>{distance == null ? '—' : formatDistance(distance)}</GatheringFact>
+          </View>
+          {phase === 'going' && total > 0 ? (
+            <View style={styles.fact}>
+              <FactIcon name="people-outline" color={FACT_TINT.people} />
+              <GatheringFact largeText={largeText}>{`${arrived}/${total} ${zh ? '已到' : 'arrived'}`}</GatheringFact>
+            </View>
+          ) : null}
+        </>
+      )}
+    </Reanimated.View>
+  );
+}
+
+function HeaderMetric({ phase, time, metricFont, largeText, compactGoing, zh }: {
+  phase: D6Journey;
+  time: Exclude<ReturnType<typeof d6MeetingDisplay>, { kind: 'none' }>;
+  metricFont?: { fontFamily: string; fontStyle: 'normal'; fontWeight: '400' };
+  largeText: boolean;
+  compactGoing: boolean;
+  zh: boolean;
+}) {
+  const unit = zh ? '分' : 'min';
+  return (
+    <Reanimated.View key={`${phase}:${time.kind}`} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
+      style={time.kind === 'status' ? styles.timeStatus : [styles.timeRow, compactGoing && styles.timeRowGoing]}>
+      {time.kind === 'status' ? <>
+        <Ionicons name="navigate-outline" size={17} color={FACT_TINT.travel} />
+        <HitherText testID="d6-home-meeting-time" style={styles.timeStatusText}>{zh ? '估算中' : 'Calculating'}</HitherText>
+      </> : time.kind === 'duration' ? (
+        <View accessible accessibilityLabel={zh ? `${time.hours} 小時 ${time.minutes} 分鐘` : `${time.hours} hours ${time.minutes} minutes`}
+          testID="d6-home-meeting-time" style={styles.durationRow}>
+          <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{time.hours}</HitherText>
+          <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '時' : 'h'}</HitherText>
+          <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{time.minutes}</HitherText>
+          <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '分' : 'm'}</HitherText>
+        </View>
+      ) : <>
+        <HitherText typeRole="metric" allowFontScaling={!largeText} testID="d6-home-meeting-time" numberOfLines={1} style={[
+          styles.time, largeText && styles.timeLarge, time.unit && styles.remainingTime,
+          largeText && time.unit && styles.remainingTimeLarge, compactGoing && styles.goingTime, metricFont, time.hot && styles.hot,
+        ]}>{time.value}</HitherText>
+        {time.unit ? <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, time.hot && styles.hot]}>{unit}</HitherText> : null}
+      </>}
+    </Reanimated.View>
+  );
+}
+
 const Header = React.memo(function Header({ stop, phase, cardWidth,
   travelMode, distance, eta, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, zh }: HeaderProps & { stop: Destination; cardWidth: number }) {
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
   const largeText = fontScale > 1.45;
-  const unit = zh ? '分' : 'min';
   const time = d6MeetingDisplay(stop, phase, eta, now, zh ? 'zh-TW' : 'en-GB');
   const going = phase === 'going';
   const stacked = largeText || (going && cardWidth < 350 - MAP_FLOATING_EDGE_INSET * 2 && time.kind === 'duration');
@@ -217,55 +282,71 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
           <OverflowMarquee text={label} style={styles.title} active={visible} pixelsPerSecond={marqueeSpeed} />
         ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
           numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
-        <Reanimated.View key={phase} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
-          style={[styles.facts, compactGoing && styles.factsGoing]}>
-          {phase === 'arrived' ? <View style={styles.fact}>
-            <FactIcon name="people-outline" color={FACT_TINT.people} />
-            <GatheringFact largeText={largeText}>{zh ? '全員到齊' : 'Everyone arrived'}</GatheringFact>
-          </View> : (
-            <>
-              {phase === 'ready' ? <View style={styles.fact}>
-                <FactIcon name={MODE_ICON[travelMode]} color={FACT_TINT.travel} />
-                <GatheringFact largeText={largeText}>{d6TravelTime(eta, zh)}</GatheringFact>
-              </View> : null}
-              <View style={styles.fact}>
-                <FactIcon name="location-outline" color={FACT_TINT.location} />
-                <GatheringFact largeText={largeText}>{distance == null ? '—' : formatDistance(distance)}</GatheringFact>
-              </View>
-              {phase === 'going' && total > 0 ? (
-                <View style={styles.fact}>
-                  <FactIcon name="people-outline" color={FACT_TINT.people} />
-                  <GatheringFact largeText={largeText}>{`${arrived}/${total} ${zh ? '已到' : 'arrived'}`}</GatheringFact>
-                </View>
-              ) : null}
-            </>
-          )}
-        </Reanimated.View>
+        <HeaderFacts phase={phase} travelMode={travelMode} distance={distance} eta={eta} arrived={arrived} total={total}
+          largeText={largeText} compactGoing={compactGoing} zh={zh} />
       </Reanimated.View>
-      {hasTime ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
-        <Reanimated.View key={`${phase}:${time.kind}`} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
-          style={time.kind === 'status' ? styles.timeStatus : [styles.timeRow, compactGoing && styles.timeRowGoing]}>
-          {time.kind === 'status' ? <>
-            <Ionicons name="navigate-outline" size={17} color={FACT_TINT.travel} />
-            <HitherText testID="d6-home-meeting-time" style={styles.timeStatusText}>{zh ? '估算中' : 'Calculating'}</HitherText>
-          </> : time.kind === 'duration' ? (
-            <View accessible accessibilityLabel={zh ? `${time.hours} 小時 ${time.minutes} 分鐘` : `${time.hours} hours ${time.minutes} minutes`}
-              testID="d6-home-meeting-time" style={styles.durationRow}>
-              <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{time.hours}</HitherText>
-              <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '時' : 'h'}</HitherText>
-              <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{time.minutes}</HitherText>
-              <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '分' : 'm'}</HitherText>
-            </View>
-          ) : <>
-            <HitherText typeRole="metric" allowFontScaling={!largeText} testID="d6-home-meeting-time" numberOfLines={1} style={[
-              styles.time, largeText && styles.timeLarge, time.unit && styles.remainingTime,
-              largeText && time.unit && styles.remainingTimeLarge, compactGoing && styles.goingTime, metricFont, time.hot && styles.hot,
-            ]}>{time.value}</HitherText>
-            {time.unit ? <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, time.hot && styles.hot]}>{unit}</HitherText> : null}
-          </>}
-        </Reanimated.View>
+      {time.kind !== 'none' ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
+        <HeaderMetric phase={phase} time={time} metricFont={metricFont} largeText={largeText} compactGoing={compactGoing} zh={zh} />
       </View> : null}
     </Reanimated.View>
+  );
+});
+
+const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, open, phase, cardWidth,
+  travelMode, distance, eta, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, zh }: HeaderProps & {
+  stop: Destination;
+  open: boolean;
+  cardWidth: number;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const visible = useVisibleUi();
+  const [now, setNow] = useState(Date.now);
+  const largeText = fontScale > 1.45;
+  const time = d6MeetingDisplay(stop, phase, eta, now, zh ? 'zh-TW' : 'en-GB');
+  const going = phase === 'going';
+  const stacked = largeText || (going && cardWidth < 350 - MAP_FLOATING_EDGE_INSET * 2 && time.kind === 'duration');
+  const compactGoing = going && !stacked;
+  const hasTime = time.kind !== 'none';
+  const itineraryDay = phase === 'ready' && stop.day != null && stop.day > 0 ? stop.day : null;
+  const titleMaxWidth = cardWidth / 2 + 64 - SHEET_CORNER_ACTION_INSET - 1;
+  const metricFont = displayFont ? { fontFamily: displayFont, fontStyle: 'normal' as const, fontWeight: '400' as const } : undefined;
+  const label = stop.title;
+  return (
+    <View style={styles.wideHeader}>
+      {visible && stop.meetAt && phase === 'ready' ? <MeetingClock key={stop.meetAt} onTick={setNow} /> : null}
+      <View style={styles.wideHeaderTopRow}>
+        {itineraryDay != null ? (
+          <View testID="home-wide-day-pill" style={styles.wideDayPill}>
+            <HitherText typeRole="caption" numberOfLines={1} style={styles.wideDayPillText}>
+              {zh ? `第 ${itineraryDay} 天` : `Day ${itineraryDay}`}
+            </HitherText>
+          </View>
+        ) : <View />}
+        <View
+          testID="home-wide-itinerary-chevron"
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.wideChevron}
+        >
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={15} color="#ffffffd9" />
+        </View>
+      </View>
+      <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerRow, going && styles.headerRowGoing, stacked && styles.headerRowStacked]}>
+        <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerMain, compactGoing && styles.headerMainGoing,
+          !stacked && !going && hasTime && { maxWidth: titleMaxWidth }, stacked && styles.headerMainStacked]}>
+          {!largeText && marqueeEnabled ? (
+            <OverflowMarquee text={label} style={styles.title} active={visible} pixelsPerSecond={marqueeSpeed} />
+          ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
+            numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
+          <HeaderFacts phase={phase} travelMode={travelMode} distance={distance} eta={eta} arrived={arrived} total={total}
+            largeText={largeText} compactGoing={compactGoing} zh={zh} />
+        </Reanimated.View>
+        {time.kind !== 'none' ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
+          <HeaderMetric phase={phase} time={time} metricFont={metricFont} largeText={largeText} compactGoing={compactGoing} zh={zh} />
+        </View> : null}
+      </Reanimated.View>
+    </View>
   );
 });
 
@@ -502,12 +583,26 @@ function mergeContent(current: PaneContent, part: D6PaneContentPart): PaneConten
 }
 
 export function D6HomeChrome(props: HomeChromeProps) {
-  const { pane, onPaneChange, itinerary, team, footer, floatingActions, selfEmoji, selfColor, statusColor,
-    teamEmoji = '👥', teamColor = HITHER_ACCENT, onProfile, onCommands,
-    onFit, onLocate, suspended = false, commandsPresented, celebration, onTopHeight,
-    stop, canLead, zh, error, phase, lowPowerMode, thermalState } = props;
   const insets = useSafeAreaInsets();
   const { height: screenHeight, width: screenWidth } = useWindowDimensions();
+  const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = insets;
+  const layout = useMemo(
+    () => computeAdaptiveLayout({
+      width: screenWidth,
+      height: screenHeight,
+      insets: { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft },
+    }),
+    [screenWidth, screenHeight, insetTop, insetRight, insetBottom, insetLeft],
+  );
+  return layout.wide
+    ? <D6WideChrome {...props} layout={layout} />
+    : <D6CompactChrome {...props} layout={layout} />;
+}
+
+function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+  const { pane, onPaneChange, itinerary, team, footer, floatingActions, selfEmoji, selfColor, statusColor,
+    onProfile, onCommands, onFit, onLocate, suspended = false, commandsPresented, celebration, onTopHeight,
+    stop, canLead, zh, error, phase, lowPowerMode, thermalState, layout } = props;
   const [headerHeight, setHeaderHeight] = useState(82);
   const owner = useSharedValue<D6DragOwner>('idle');
   const openPane = useSharedValue<D6Pane | null>(pane);
@@ -523,23 +618,15 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const islandHidden = commandsPresented || floatingActions != null;
   const interactive = !suspended && !commandsPresented;
   const islandClosed = islandControlsHeight + MAP_ISLAND_GRABBER_HEIGHT;
-  const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = insets;
-  const layout = useMemo(
-    () => computeAdaptiveLayout({
-      width: screenWidth,
-      height: screenHeight,
-      insets: { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft },
-      dockClosedHeight: screenWidth >= ADAPTIVE_WIDE_MIN_WIDTH ? undefined : islandClosed,
-    }),
-    [screenWidth, screenHeight, insetTop, insetRight, insetBottom, insetLeft, islandClosed],
-  );
-  const isWide = layout.wide;
-  const itineraryHiddenOnWide = isWide && teamOpen;
+  const screenHeight = layout.windowHeight;
   const topEdge = layout.topEdge;
   const bottom = layout.bottomEdge;
   const topClosed = compact ? TOP_GRABBER_HEIGHT : headerHeight + TOP_GRABBER_HEIGHT;
   const topVisibleHeight = compact ? ITINERARY_BUTTON_SIZE : topClosed;
-  const topMaxFull = Math.max(topClosed, layout.leftPanelMaxHeight);
+  const topMaxFull = Math.max(
+    topClosed,
+    Math.max(120, screenHeight - topEdge - bottom - islandClosed - MAP_FLOATING_EDGE_INSET),
+  );
   const islandMaxFull = Math.max(islandClosed, screenHeight - bottom - topEdge);
   const islandBelowTop = Math.max(islandClosed, screenHeight - bottom - topEdge - topVisibleHeight - MAP_FLOATING_EDGE_INSET);
 
@@ -585,16 +672,16 @@ export function D6HomeChrome(props: HomeChromeProps) {
     closed: topClosed,
     openHeight: itineraryOpenHeight,
     frameFloor: cardFrameFloor,
-    enabled: interactive && !itineraryHiddenOnWide,
+    enabled: interactive,
     full: topFull,
     direction: 1, open: topOpen, reduceMotion: props.reduceMotion, owner,
     onOpenChange: changeItinerary, onDragBegin: beginItineraryDrag, onContentHeight: reportItinerary,
   });
   const island = useD6PaneDrag({
     height: islandPaneHeight, peer: { height: topPaneHeight, closed: topClosed },
-    closed: islandClosed, openHeight: teamOpenHeight, enabled: !isWide && interactive && !islandHidden,
+    closed: islandClosed, openHeight: teamOpenHeight, enabled: interactive && !islandHidden,
     full: islandFull,
-    direction: -1, open: !isWide && teamOpen, reduceMotion: props.reduceMotion, owner,
+    direction: -1, open: teamOpen, reduceMotion: props.reduceMotion, owner,
     onOpenChange: changeTeam, onDragBegin: beginTeamDrag, onContentHeight: reportTeam,
   });
   const topLabel = topOpen ? (zh ? '收合行程' : 'Close itinerary') : (zh ? '展開行程' : 'Open itinerary');
@@ -618,7 +705,6 @@ export function D6HomeChrome(props: HomeChromeProps) {
   });
   const cueScale = useAnimatedStyle(() => ({ transform: [{ scale: 0.76 + celebration.get() * 0.24 }] }));
   const topLift = useAnimatedStyle(() => {
-    if (isWide) return { transform: [{ translateY: 0 }] };
     const span = islandMaxFull - islandBelowTop;
     const covered = span <= 0 ? 0 : Math.min(1, Math.max(0, (islandHeight.get() - islandBelowTop) / span));
     return { transform: [{ translateY: -covered * (topEdge + topVisibleHeight + MAP_FLOATING_EDGE_INSET) }] };
@@ -648,31 +734,29 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const itineraryButtonMorph = useAnimatedStyle(() => ({
     opacity: 1 - Math.min(1, Math.max(0, cardShape.get() / (COMPACT_FADE_START + COMPACT_FADE_SPAN))),
   }));
-  const controlsBottom = layout.controlsBottom;
+  const controlsBottom = bottom + islandClosed + CONTROLS_ISLAND_GAP;
   // Screen-space gap between the map controls and the nearer pane edge, negative while a pane overlaps them.
   // It runs on the UI thread so the controls fade with a drag and return as soon as the pane clears them.
   const controlsClearance = useDerivedValue(() => {
-    if (isWide) return CONTROLS_FADE_BAND;
     const controlsFloor = screenHeight - controlsBottom;
     const frame = compactFrame.get();
     const cardHeight = compact ? frame.height * frame.scale : topHeight.get();
     const islandCeiling = screenHeight - bottom - islandHeight.get();
     return Math.min(controlsFloor - controlsHeight - (topEdge + cardHeight), islandCeiling - controlsFloor);
   });
-  useAnimatedReaction(() => !isWide && controlsClearance.get() <= 0, (covered, previous) => {
+  useAnimatedReaction(() => controlsClearance.get() <= 0, (covered, previous) => {
     if (covered !== previous) runOnJS(setControlsCovered)(covered);
   });
   const controlsFade = useAnimatedStyle(() => ({
-    opacity: isWide ? 1 : Math.min(1, Math.max(0, controlsClearance.get() / CONTROLS_FADE_BAND)),
+    opacity: Math.min(1, Math.max(0, controlsClearance.get() / CONTROLS_FADE_BAND)),
   }));
-  const dockSlideHeight = isWide ? (layout.lowHeight ? ADAPTIVE_LOW_DOCK_HEIGHT : ADAPTIVE_WIDE_DOCK_HEIGHT) : islandClosed;
   const islandShift = useAnimatedStyle(() => ({
-    transform: [{ translateY: islandOffset.get() * (dockSlideHeight + bottom + ISLAND_HIDE_OVERSHOOT) }],
+    transform: [{ translateY: islandOffset.get() * (islandClosed + bottom + ISLAND_HIDE_OVERSHOOT) }],
   }));
-  const topStyle = useMemo(() => [styles.top, isWide && styles.topWide, { width: cardWidth }], [cardWidth, isWide]);
+  const topStyle = useMemo(() => [styles.top, { width: cardWidth }], [cardWidth]);
   const topSurface = useMemo(
-    () => itinerarySurfaceShown && !itineraryHiddenOnWide ? <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} /> : null,
-    [itinerarySurfaceShown, itineraryHiddenOnWide],
+    () => itinerarySurfaceShown ? <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} /> : null,
+    [itinerarySurfaceShown],
   );
   const { gesture: topGesture, detent: topDetent, snapTo: topSnapTo, pressCancelled: topPressCancelled } = top;
   const topGrabber = useMemo(() => <Reanimated.View style={itineraryContentFade}>
@@ -684,9 +768,6 @@ export function D6HomeChrome(props: HomeChromeProps) {
   const islandGrabber = useMemo(() => <Grabber gesture={islandGesture} detent={islandDetent} snapTo={islandSnapTo}
     pressCancelled={islandPressCancelled} label={islandLabel} testID="home-team-toggle" height={MAP_ISLAND_GRABBER_HEIGHT} />,
   [islandGesture, islandDetent, islandSnapTo, islandPressCancelled, islandLabel]);
-  const wideControlsHidden = !isWide && controlsCovered;
-  const wideTeamToggleLeft = layout.leftEdge + (itineraryCollapsed ? layout.switcherSize : layout.panelWidth) + layout.switcherGap;
-  const wideTeamStackLeft = layout.leftEdge + layout.panelWidth + layout.switcherGap;
   return (
     <Reanimated.View pointerEvents={interactive ? 'box-none' : 'none'}
       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
@@ -694,29 +775,22 @@ export function D6HomeChrome(props: HomeChromeProps) {
       {top.lifecycle}
       {island.lifecycle}
       <SyncPane key={pane ?? 'none'} pane={openPane} value={pane} />
-      <ResetDragOnMode key={layout.mode} owner={owner} />
       <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
       <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
       {compact ? <CompactTopHeight report={onTopHeight} /> : null}
       <Reanimated.View style={[StyleSheet.absoluteFill, topLift]} pointerEvents="box-none">
         <Reanimated.View
-          style={[
-            styles.topMorph,
-            isWide ? { top: topEdge, left: layout.leftEdge, right: undefined, transformOrigin: 'left top' } : { top: topEdge },
-            cardFolding && styles.topFolding,
-            itineraryMorph,
-            itineraryHiddenOnWide && styles.hiddenPane,
-          ]}
-          pointerEvents={itineraryCollapsed || itineraryHiddenOnWide ? 'none' : 'box-none'}
-          accessibilityElementsHidden={itineraryCollapsed || itineraryHiddenOnWide}
-          importantForAccessibility={itineraryCollapsed || itineraryHiddenOnWide ? 'no-hide-descendants' : 'auto'}>
+          style={[styles.topMorph, { top: topEdge }, cardFolding && styles.topFolding, itineraryMorph]}
+          pointerEvents={itineraryCollapsed ? 'none' : 'box-none'}
+          accessibilityElementsHidden={itineraryCollapsed}
+          importantForAccessibility={itineraryCollapsed ? 'no-hide-descendants' : 'auto'}>
           <D6PaneFrame panel={top} direction={1} cornerRadius={MAP_GATHERING_CORNER_RADIUS} grabberHeight={TOP_GRABBER_HEIGHT}
             style={topStyle} open={topOpen} surface={topSurface}
             header={stop ? <View>
-              {stop ? <Reanimated.View style={[styles.particleField, particleTone]} pointerEvents="none">
-                <GatheringCardParticles running={phase === 'going' && !suspended && !itineraryHiddenOnWide}
+              <Reanimated.View style={[styles.particleField, particleTone]} pointerEvents="none">
+                <GatheringCardParticles running={phase === 'going' && !suspended}
                   lowPowerMode={lowPowerMode} thermalState={thermalState} />
-              </Reanimated.View> : null}
+              </Reanimated.View>
               <MotionPressable testID="home-itinerary-toggle" accessibilityRole="button" accessibilityHint={topLabel}
                 onPress={event => {
                   if (cancelledD6Touch(top.pressCancelled.get(), event)) return;
@@ -738,12 +812,8 @@ export function D6HomeChrome(props: HomeChromeProps) {
             grabber={topGrabber}
           />
         </Reanimated.View>
-        {compact && !itineraryHiddenOnWide ? <Reanimated.View pointerEvents={itineraryCollapsed ? 'auto' : 'none'}
-          style={[
-            styles.itineraryButton,
-            isWide ? { top: topEdge, left: layout.leftEdge, right: undefined } : { top: topEdge },
-            itineraryButtonMorph,
-          ]}>
+        {compact ? <Reanimated.View pointerEvents={itineraryCollapsed ? 'auto' : 'none'}
+          style={[styles.itineraryButton, { top: topEdge }, itineraryButtonMorph]}>
           <MotionPressable testID="home-itinerary-button" accessibilityRole="button" onPress={openItineraryButton}
             accessibilityLabel={zh ? '查看行程' : 'View itinerary'} style={styles.itineraryButtonHit}>
             <D6Surface radius={ITINERARY_BUTTON_SIZE / 2} />
@@ -752,36 +822,168 @@ export function D6HomeChrome(props: HomeChromeProps) {
         </Reanimated.View> : null}
         <Reanimated.View testID="home-gathering-celebration" pointerEvents="none" accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[
-            styles.celebrationLayer,
-            isWide ? { top: topEdge, left: layout.leftEdge, right: undefined, width: layout.panelWidth } : { top: topEdge },
-            cueFrame,
-          ]}>
+          style={[styles.celebrationLayer, { top: topEdge }, cueFrame]}>
           <Reanimated.View style={[styles.celebrationBadge, cueScale]}>
             <Ionicons name="checkmark" size={24} color="#fff" />
           </Reanimated.View>
         </Reanimated.View>
       </Reanimated.View>
-      {isWide ? (
+      {!suspended && !islandHidden ? <Reanimated.View entering={FadeIn.duration(CONTROLS_FADE_MS)} exiting={FadeOut.duration(CONTROLS_FADE_MS)}
+        pointerEvents={controlsCovered ? 'none' : 'box-none'} testID="home-map-controls"
+        accessibilityElementsHidden={controlsCovered} importantForAccessibility={controlsCovered ? 'no-hide-descendants' : 'auto'}
+        onLayout={({ nativeEvent: { layout: { height } } }) => setControlsHeight(height)}
+        style={[styles.controls, { right: layout.rightEdge, bottom: controlsBottom }, controlsFade]}>
+        <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
+          locateLabel={zh ? '回到我的位置' : 'Show my location'} />
+      </Reanimated.View> : null}
+      <Reanimated.View pointerEvents={islandHidden ? 'none' : 'box-none'}
+        accessibilityElementsHidden={islandHidden} importantForAccessibility={islandHidden ? 'no-hide-descendants' : 'auto'}
+        style={[StyleSheet.absoluteFill, islandShift]}>
+        <D6PaneFrame panel={island} direction={-1} cornerRadius={MAP_ISLAND_CORNER_RADIUS} grabberHeight={MAP_ISLAND_GRABBER_HEIGHT}
+          style={islandStyle} open={teamOpen} surface={ISLAND_SURFACE}
+          body={<View collapsable={false} testID="d6-team-viewport" onLayout={island.contentDidLayout} style={styles.teamBody}>
+            <SectionErrorBoundary source="d6_team_pane">{team}</SectionErrorBoundary>
+          </View>}
+          grabber={islandGrabber}
+          footer={<View style={styles.islandControls} onLayout={({ nativeEvent: { layout: { height } } }) => {
+            if (!footer) setIslandControlsHeight(height);
+          }}>
+            {error && !topOpen ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
+            {footer ?? <View style={styles.islandRow}>
+              <MotionPressable motion="depth" testID="home-profile" accessibilityRole="button" accessibilityLabel={zh ? '你' : 'You'} onPressIn={lightTap} onPress={event => { if (!cancelledD6Touch(island.pressCancelled.get(), event)) onProfile(); }} style={[styles.avatar, { backgroundColor: selfColor, borderColor: statusColor }]}>
+                <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
+              </MotionPressable>
+              <JourneyButton interactive={interactive} phase={phase} pressCancelled={island.pressCancelled} canLead={canLead} asked={props.asked} busy={props.busy}
+                progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop} />
+              <MotionPressable motion="depth" testID="home-commands" accessibilityRole="button" accessibilityLabel={zh ? '快捷指令' : 'Quick commands'} onPressIn={lightTap} onPress={event => { if (!cancelledD6Touch(island.pressCancelled.get(), event)) onCommands(); }} style={styles.commands}>
+                <View>
+                  <Ionicons name="chatbubble-outline" size={27} color="#fff" />
+                  <Ionicons name="flash" size={13} color="#fff" style={styles.commandBolt} />
+                </View>
+              </MotionPressable>
+            </View>}
+          </View>}
+        />
+      </Reanimated.View>
+      {floatingActions ? <Reanimated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(160)}
+        pointerEvents="box-none" style={[styles.floatingActions, { bottom }]}>
+        {floatingActions}
+      </Reanimated.View> : null}
+    </Reanimated.View>
+  );
+}
+
+function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+  const { pane, onPaneChange, itinerary, team, footer, floatingActions, selfEmoji, selfColor, statusColor,
+    teamEmoji = '👥', teamColor = HITHER_ACCENT, onProfile, onCommands,
+    onFit, onLocate, suspended = false, commandsPresented, celebration, onTopHeight,
+    stop, canLead, zh, error, phase, lowPowerMode, thermalState, layout } = props;
+  const [wideHeaderHeight, setWideHeaderHeight] = useState(112);
+  const pressCancelled = useSharedValue(false);
+  const compact = !stop;
+  const topOpen = pane === 'itinerary';
+  const teamOpen = pane === 'team';
+  const islandHidden = commandsPresented || floatingActions != null;
+  const interactive = !suspended && !commandsPresented;
+  const topEdge = layout.topEdge;
+  const bottom = layout.bottomEdge;
+
+  const changeItinerary = useCallback((open: boolean) => onPaneChange(open ? 'itinerary' : null), [onPaneChange]);
+  const handleWideHeaderHeight = useCallback((height: number) => {
+    setWideHeaderHeight(height);
+    onTopHeight(height);
+  }, [onTopHeight]);
+
+  const islandOffset = useSharedValue(islandHidden ? 1 : 0);
+  const presence = useSharedValue(suspended ? 0 : 1);
+  const presenceStyle = useAnimatedStyle(() => ({ opacity: presence.get() }));
+  const wideCelebrationHeight = teamOpen ? 0 : topOpen ? layout.leftPanelMaxHeight : (compact ? ITINERARY_BUTTON_SIZE : wideHeaderHeight);
+  const cueFrame = useAnimatedStyle(() => {
+    const opacity = celebration.get();
+    return { opacity, height: opacity > 0 ? wideCelebrationHeight : 0 };
+  });
+  const cueScale = useAnimatedStyle(() => ({ transform: [{ scale: 0.76 + celebration.get() * 0.24 }] }));
+  const dockSlideHeight = layout.lowHeight ? ADAPTIVE_LOW_DOCK_HEIGHT : ADAPTIVE_WIDE_DOCK_HEIGHT;
+  const islandShift = useAnimatedStyle(() => ({
+    transform: [{ translateY: islandOffset.get() * (dockSlideHeight + bottom + ISLAND_HIDE_OVERSHOOT) }],
+  }));
+
+  const wideItineraryButtonOnly = compact && !topOpen;
+  const wideTeamToggleLeft = layout.leftEdge + (wideItineraryButtonOnly ? layout.switcherSize : layout.panelWidth) + layout.switcherGap;
+  const wideTeamStackLeft = layout.leftEdge + layout.panelWidth + layout.switcherGap;
+
+  return (
+    <Reanimated.View pointerEvents={interactive ? 'box-none' : 'none'}
+      accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
+      style={[styles.layer, presenceStyle]}>
+      <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
+      <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
+      {compact ? <CompactTopHeight report={onTopHeight} /> : null}
+      {!teamOpen ? (
+        wideItineraryButtonOnly ? (
+          <View style={[styles.wideItineraryButton, { top: topEdge, left: layout.leftEdge }]}>
+            <MotionPressable
+              motion="depth"
+              testID="home-itinerary-button"
+              accessibilityRole="button"
+              accessibilityLabel={zh ? '查看行程' : 'View itinerary'}
+              onPressIn={lightTap}
+              onPress={() => onPaneChange('itinerary')}
+              style={styles.itineraryButtonHit}
+            >
+              <D6Surface radius={ITINERARY_BUTTON_SIZE / 2} />
+              <Ionicons name="calendar-outline" size={23} color="#fff" />
+            </MotionPressable>
+          </View>
+        ) : (
+          <D6WideItineraryPane
+            open={topOpen}
+            stop={stop}
+            phase={phase}
+            left={layout.leftEdge}
+            top={topEdge}
+            width={layout.panelWidth}
+            maxHeight={layout.leftPanelMaxHeight}
+            travelMode={props.travelMode}
+            distance={props.distance}
+            eta={props.eta}
+            arrived={props.arrived}
+            total={props.total}
+            displayFont={props.displayFont}
+            marqueeEnabled={props.marqueeEnabled}
+            marqueeSpeed={props.marqueeSpeed}
+            zh={zh}
+            suspended={suspended}
+            lowPowerMode={lowPowerMode}
+            thermalState={thermalState}
+            onOpenChange={changeItinerary}
+            onHeaderHeight={handleWideHeaderHeight}
+            itinerary={itinerary}
+          />
+        )
+      ) : null}
+      <Reanimated.View testID="home-gathering-celebration" pointerEvents="none" accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[
+          styles.celebrationLayer,
+          { top: topEdge, left: layout.leftEdge, right: undefined, width: layout.panelWidth },
+          cueFrame,
+        ]}>
+        <Reanimated.View style={[styles.celebrationBadge, cueScale]}>
+          <Ionicons name="checkmark" size={24} color="#fff" />
+        </Reanimated.View>
+      </Reanimated.View>
+      {teamOpen ? (
         <D6WideTeamPane
-          open={teamOpen}
-          itineraryOpen={topOpen}
-          interactive={interactive}
-          reduceMotion={props.reduceMotion}
-          zh={zh}
           left={layout.leftEdge}
           top={topEdge}
           width={layout.panelWidth}
-          maxHeight={layout.leftPanelMaxHeight}
-          screenHeight={screenHeight}
-          owner={owner}
-          onOpenChange={changeTeam}
-          onDragBegin={beginTeamDrag}
+          height={layout.leftPanelMaxHeight}
           team={team}
           footer={footer}
         />
       ) : null}
-      {isWide && !teamOpen ? (
+      {!teamOpen ? (
         <View
           pointerEvents="box-none"
           style={[styles.wideSwitcherSingle, { top: topEdge, left: wideTeamToggleLeft, width: layout.switcherSize, height: layout.switcherSize }]}
@@ -802,7 +1004,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
           </MotionPressable>
         </View>
       ) : null}
-      {isWide && teamOpen ? (
+      {teamOpen ? (
         <View
           pointerEvents="box-none"
           style={[styles.wideSwitcherStack, { top: topEdge, left: wideTeamStackLeft, gap: layout.switcherGap }]}
@@ -834,73 +1036,44 @@ export function D6HomeChrome(props: HomeChromeProps) {
         </View>
       ) : null}
       {!suspended && !islandHidden ? <Reanimated.View entering={FadeIn.duration(CONTROLS_FADE_MS)} exiting={FadeOut.duration(CONTROLS_FADE_MS)}
-        pointerEvents={wideControlsHidden ? 'none' : 'box-none'} testID="home-map-controls"
-        accessibilityElementsHidden={wideControlsHidden} importantForAccessibility={wideControlsHidden ? 'no-hide-descendants' : 'auto'}
-        onLayout={({ nativeEvent: { layout: { height } } }) => setControlsHeight(height)}
-        style={[styles.controls, { right: layout.rightEdge, bottom: controlsBottom }, controlsFade]}>
+        pointerEvents="box-none" testID="home-map-controls"
+        accessibilityElementsHidden={false} importantForAccessibility="auto"
+        style={[styles.controls, { right: layout.rightEdge, bottom: layout.controlsBottom, opacity: 1 }]}>
         <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
           locateLabel={zh ? '回到我的位置' : 'Show my location'} />
       </Reanimated.View> : null}
       <Reanimated.View pointerEvents={islandHidden ? 'none' : 'box-none'}
         accessibilityElementsHidden={islandHidden} importantForAccessibility={islandHidden ? 'no-hide-descendants' : 'auto'}
         style={[StyleSheet.absoluteFill, islandShift]}>
-        {isWide ? (
-          <View
-            testID="home-wide-dock"
-            style={[
-              styles.wideDock,
-              layout.lowHeight && styles.wideDockLow,
-              { right: layout.dockRight, bottom, width: layout.dockWidth },
-            ]}
-          >
-            {ISLAND_SURFACE}
-            {error && !topOpen ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
-            <View style={styles.wideDockRow}>
-              <MotionPressable motion="depth" testID="home-profile" accessibilityRole="button" accessibilityLabel={zh ? '你' : 'You'} onPressIn={lightTap} onPress={onProfile} style={[styles.avatar, { backgroundColor: selfColor, borderColor: statusColor }]}>
-                <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
-              </MotionPressable>
-              <JourneyButton interactive={interactive} phase={phase} pressCancelled={island.pressCancelled} canLead={canLead} asked={props.asked} busy={props.busy}
-                progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop} />
-              <MotionPressable motion="depth" testID="home-commands" accessibilityRole="button" accessibilityLabel={zh ? '快捷指令' : 'Quick commands'} onPressIn={lightTap} onPress={onCommands} style={styles.commands}>
-                <View>
-                  <Ionicons name="chatbubble-outline" size={27} color="#fff" />
-                  <Ionicons name="flash" size={13} color="#fff" style={styles.commandBolt} />
-                </View>
-              </MotionPressable>
-            </View>
+        <View
+          testID="home-wide-dock"
+          style={[
+            styles.wideDock,
+            layout.lowHeight && styles.wideDockLow,
+            { right: layout.dockRight, bottom, width: layout.dockWidth },
+          ]}
+        >
+          {ISLAND_SURFACE}
+          {error && !topOpen ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
+          <View style={styles.wideDockRow}>
+            <MotionPressable motion="depth" testID="home-profile" accessibilityRole="button" accessibilityLabel={zh ? '你' : 'You'} onPressIn={lightTap} onPress={onProfile} style={[styles.avatar, { backgroundColor: selfColor, borderColor: statusColor }]}>
+              <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
+            </MotionPressable>
+            <JourneyButton interactive={interactive} phase={phase} pressCancelled={pressCancelled} canLead={canLead} asked={props.asked} busy={props.busy}
+              progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop} />
+            <MotionPressable motion="depth" testID="home-commands" accessibilityRole="button" accessibilityLabel={zh ? '快捷指令' : 'Quick commands'} onPressIn={lightTap} onPress={onCommands} style={styles.commands}>
+              <View>
+                <Ionicons name="chatbubble-outline" size={27} color="#fff" />
+                <Ionicons name="flash" size={13} color="#fff" style={styles.commandBolt} />
+              </View>
+            </MotionPressable>
           </View>
-        ) : (
-          <D6PaneFrame panel={island} direction={-1} cornerRadius={MAP_ISLAND_CORNER_RADIUS} grabberHeight={MAP_ISLAND_GRABBER_HEIGHT}
-            style={islandStyle} open={teamOpen} surface={ISLAND_SURFACE}
-            body={<View collapsable={false} testID="d6-team-viewport" onLayout={island.contentDidLayout} style={styles.teamBody}>
-              <SectionErrorBoundary source="d6_team_pane">{team}</SectionErrorBoundary>
-            </View>}
-            grabber={islandGrabber}
-            footer={<View style={styles.islandControls} onLayout={({ nativeEvent: { layout: { height } } }) => {
-              if (!footer) setIslandControlsHeight(height);
-            }}>
-              {error && !topOpen ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
-              {footer ?? <View style={styles.islandRow}>
-                <MotionPressable motion="depth" testID="home-profile" accessibilityRole="button" accessibilityLabel={zh ? '你' : 'You'} onPressIn={lightTap} onPress={event => { if (!cancelledD6Touch(island.pressCancelled.get(), event)) onProfile(); }} style={[styles.avatar, { backgroundColor: selfColor, borderColor: statusColor }]}>
-                  <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
-                </MotionPressable>
-                <JourneyButton interactive={interactive} phase={phase} pressCancelled={island.pressCancelled} canLead={canLead} asked={props.asked} busy={props.busy}
-                  progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop} />
-                <MotionPressable motion="depth" testID="home-commands" accessibilityRole="button" accessibilityLabel={zh ? '快捷指令' : 'Quick commands'} onPressIn={lightTap} onPress={event => { if (!cancelledD6Touch(island.pressCancelled.get(), event)) onCommands(); }} style={styles.commands}>
-                  <View>
-                    <Ionicons name="chatbubble-outline" size={27} color="#fff" />
-                    <Ionicons name="flash" size={13} color="#fff" style={styles.commandBolt} />
-                  </View>
-                </MotionPressable>
-              </View>}
-            </View>}
-          />
-        )}
+        </View>
       </Reanimated.View>
       {floatingActions ? <Reanimated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(160)}
         pointerEvents="box-none" style={[
           styles.floatingActions,
-          isWide ? { left: undefined, right: layout.dockRight, width: layout.dockWidth, bottom } : { bottom },
+          { left: undefined, right: layout.dockRight, width: layout.dockWidth, bottom },
         ]}>
         {floatingActions}
       </Reanimated.View> : null}
@@ -908,104 +1081,143 @@ export function D6HomeChrome(props: HomeChromeProps) {
   );
 }
 
-const D6WideTeamPane = React.memo(function D6WideTeamPane({
+const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
   open,
-  itineraryOpen,
-  interactive,
-  reduceMotion,
-  zh,
+  stop,
+  phase,
   left,
   top,
   width,
   maxHeight,
-  screenHeight,
-  owner,
+  travelMode,
+  distance,
+  eta,
+  arrived,
+  total,
+  displayFont,
+  marqueeEnabled,
+  marqueeSpeed,
+  zh,
+  suspended,
+  lowPowerMode,
+  thermalState,
   onOpenChange,
-  onDragBegin,
-  team,
-  footer,
-}: {
+  onHeaderHeight,
+  itinerary,
+}: HeaderProps & {
   open: boolean;
-  itineraryOpen: boolean;
-  interactive: boolean;
-  reduceMotion: boolean;
-  zh: boolean;
+  stop: Destination | null;
   left: number;
   top: number;
   width: number;
   maxHeight: number;
-  screenHeight: number;
-  owner: SharedValue<D6DragOwner>;
+  suspended: boolean;
+  lowPowerMode?: boolean | null;
+  thermalState?: string | null;
   onOpenChange: (open: boolean) => void;
-  onDragBegin: () => void;
+  onHeaderHeight: (height: number) => void;
+  itinerary: ReactNode;
+}) {
+  const toggleLabel = open ? (zh ? '收合行程' : 'Close itinerary') : (zh ? '展開行程' : 'Open itinerary');
+  return (
+    <View
+      testID="home-wide-itinerary-pane"
+      style={[styles.widePane, { left, top, width }, open && { height: maxHeight }]}
+    >
+      <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
+      {stop ? (
+        <View>
+          <View style={[styles.particleField, open && styles.wideParticlesOpen]} pointerEvents="none">
+            <GatheringCardParticles
+              running={phase === 'going' && !suspended}
+              lowPowerMode={lowPowerMode}
+              thermalState={thermalState}
+            />
+          </View>
+          <MotionPressable
+            testID="home-itinerary-toggle"
+            accessibilityRole="button"
+            accessibilityLabel={toggleLabel}
+            onPressIn={lightTap}
+            onPress={() => onOpenChange(!open)}
+            style={styles.wideHeadingButton}
+            onLayout={({ nativeEvent: { layout: { height } } }) => onHeaderHeight(height)}
+          >
+            <WideGatheringHeader
+              stop={stop}
+              open={open}
+              phase={phase}
+              cardWidth={width}
+              travelMode={travelMode}
+              distance={distance}
+              eta={eta}
+              arrived={arrived}
+              total={total}
+              displayFont={displayFont}
+              marqueeEnabled={marqueeEnabled}
+              marqueeSpeed={marqueeSpeed}
+              zh={zh}
+            />
+          </MotionPressable>
+        </View>
+      ) : (
+        <View testID="home-wide-empty-header" style={styles.wideEmptyHeader}>
+          <HitherText accessibilityRole="header" typeRole="title" style={styles.wideEmptyTitle}>
+            {zh ? '行程' : 'Itinerary'}
+          </HitherText>
+          <MotionPressable
+            motion="depth"
+            testID="home-itinerary-close"
+            accessibilityRole="button"
+            accessibilityLabel={zh ? '收合行程' : 'Close itinerary'}
+            onPressIn={lightTap}
+            onPress={() => onOpenChange(false)}
+            style={styles.wideCloseButton}
+            hitSlop={8}
+          >
+            <Ionicons name="close" size={18} color="#fff" />
+          </MotionPressable>
+        </View>
+      )}
+      {open ? (
+        <>
+          <View testID="home-wide-itinerary-divider" style={styles.wideDivider} />
+          <View collapsable={false} testID="d6-route-viewport" style={styles.wideItineraryBody}>
+            <SectionErrorBoundary source="d6_itinerary_pane">{itinerary}</SectionErrorBoundary>
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+});
+
+const D6WideTeamPane = React.memo(function D6WideTeamPane({
+  left,
+  top,
+  width,
+  height,
+  team,
+  footer,
+}: {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
   team: ReactNode;
   footer?: ReactNode;
 }) {
-  const [content, setContent] = useState<PaneContent>({ leading: 0, content: null });
-  const reportContent = useCallback((part: D6PaneContentPart) => setContent(current => mergeContent(current, part)), []);
-  const closed = TOP_GRABBER_HEIGHT;
-  const maxFull = Math.max(closed, maxHeight);
-  const footerAllowance = footer ? MAP_ISLAND_ACTION_HEIGHT + 16 : 0;
-  const measured = content.content == null ? null
-    : closed + COMPACT_BODY_INSET + content.leading + content.content + PANE_FIT_SLACK + footerAllowance;
-  const fallbackFit = Math.min(maxFull, Math.max(closed + MIN_PANE_BODY, Math.round(maxFull * 0.65)));
-  const fit = measured ?? fallbackFit;
-  const full = Math.min(maxFull, Math.max(closed + MIN_PANE_BODY, fit));
-  const openHeight = fit > screenHeight * STAGE_ONE_LIMIT ? full
-    : Math.min(full, Math.max(closed + MIN_PANE_BODY, fit));
-  const wideTeam = useD6PaneDrag({
-    closed,
-    openHeight,
-    full,
-    direction: 1,
-    open,
-    enabled: interactive && open,
-    reduceMotion,
-    owner,
-    onOpenChange,
-    onDragBegin,
-    onContentHeight: reportContent,
-  });
-  const shown = open || (!itineraryOpen && wideTeam.preview);
-  const surface = useMemo(
-    () => shown ? <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} /> : null,
-    [shown],
-  );
-  const frameStyle = useMemo(() => [styles.wideTeamFrame, { width }], [width]);
-  const label = open ? (zh ? '收合隊伍' : 'Close team') : (zh ? '展開隊伍' : 'Open team');
-  const { gesture, detent, snapTo, pressCancelled } = wideTeam;
-  const grabber = useMemo(
-    () => <Grabber gesture={gesture} detent={detent} snapTo={snapTo} pressCancelled={pressCancelled}
-      label={label} testID="home-wide-team-grabber" height={TOP_GRABBER_HEIGHT} />,
-    [gesture, detent, snapTo, pressCancelled, label],
-  );
   return (
     <View
       testID="home-wide-team-pane"
-      pointerEvents={shown ? 'box-none' : 'none'}
-      accessibilityElementsHidden={!shown}
-      importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
-      style={[styles.wideTeamWrap, { left, top, width, height: full }, !shown && styles.hiddenPane]}
+      style={[styles.widePane, { left, top, width, height }]}
     >
-      {wideTeam.lifecycle}
-      <D6PaneFrame
-        panel={wideTeam}
-        direction={1}
-        cornerRadius={MAP_GATHERING_CORNER_RADIUS}
-        grabberHeight={TOP_GRABBER_HEIGHT}
-        style={frameStyle}
-        open={open}
-        surface={surface}
-        body={
-          <View collapsable={false} testID="d6-team-viewport" onLayout={wideTeam.contentDidLayout} style={styles.wideTeamBody}>
-            <View style={styles.wideTeamContent}>
-              <SectionErrorBoundary source="d6_team_pane">{team}</SectionErrorBoundary>
-            </View>
-            {footer ? <View style={styles.wideTeamFooter}>{footer}</View> : null}
-          </View>
-        }
-        grabber={grabber}
-      />
+      <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
+      <View collapsable={false} testID="d6-team-viewport" style={styles.wideTeamBody}>
+        <View style={styles.wideTeamContent}>
+          <SectionErrorBoundary source="d6_team_pane">{team}</SectionErrorBoundary>
+        </View>
+        {footer ? <View style={styles.wideTeamFooter}>{footer}</View> : null}
+      </View>
     </View>
   );
 });
@@ -1014,11 +1226,6 @@ const ISLAND_SURFACE = <D6Surface radius={MAP_ISLAND_CORNER_RADIUS} />;
 
 function SyncPane({ pane, value }: { pane: SharedValue<D6Pane | null>; value: D6Pane | null }) {
   useMountEffect(() => { pane.set(value); });
-  return null;
-}
-
-function ResetDragOnMode({ owner }: { owner: SharedValue<D6DragOwner> }) {
-  useMountEffect(() => { owner.set('idle'); });
   return null;
 }
 
@@ -1059,11 +1266,21 @@ const styles = StyleSheet.create({
   topMorph: { position: 'absolute', right: MAP_FLOATING_EDGE_INSET, transformOrigin: 'right top' },
   topFolding: { overflow: 'hidden' },
   top: { position: 'absolute', right: 0, top: 0, borderRadius: MAP_GATHERING_CORNER_RADIUS },
-  topWide: { left: 0, right: undefined },
-  hiddenPane: { opacity: 0 },
-  wideTeamWrap: { position: 'absolute' },
-  wideTeamFrame: { position: 'absolute', left: 0, top: 0, borderRadius: MAP_GATHERING_CORNER_RADIUS },
-  wideTeamBody: { flex: 1, minHeight: 0, paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: COMPACT_BODY_INSET, paddingBottom: TEAM_BODY_INSET },
+  widePane: { position: 'absolute', borderRadius: MAP_GATHERING_CORNER_RADIUS, overflow: 'hidden' },
+  wideItineraryButton: { position: 'absolute', width: ITINERARY_BUTTON_SIZE, height: ITINERARY_BUTTON_SIZE },
+  wideHeadingButton: { flexShrink: 0, paddingHorizontal: 16, paddingVertical: 14 },
+  wideParticlesOpen: { opacity: 0.55 },
+  wideHeader: { gap: 8 },
+  wideHeaderTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 26 },
+  wideDayPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: '#ffffff1f' },
+  wideDayPillText: { color: '#ffffffe6', fontSize: APP_TEXT_SIZE.caption, lineHeight: APP_TEXT_LINE_HEIGHT.caption, fontWeight: '700' },
+  wideChevron: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#ffffff1a', alignItems: 'center', justifyContent: 'center' },
+  wideDivider: { height: StyleSheet.hairlineWidth, backgroundColor: '#ffffff24', marginHorizontal: 16 },
+  wideEmptyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14 },
+  wideEmptyTitle: { color: '#fff', fontSize: APP_TEXT_SIZE.title, lineHeight: APP_TEXT_LINE_HEIGHT.title, fontWeight: '800' },
+  wideCloseButton: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#ffffff1f', alignItems: 'center', justifyContent: 'center' },
+  wideItineraryBody: { flex: 1, minHeight: 0, paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: 10, paddingBottom: 12 },
+  wideTeamBody: { flex: 1, minHeight: 0, paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: 14, paddingBottom: 14 },
   wideTeamContent: { flex: 1, minHeight: 0 },
   wideTeamFooter: { flexShrink: 0, paddingTop: 8 },
   wideSwitcherSingle: { position: 'absolute' },

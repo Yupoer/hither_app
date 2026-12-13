@@ -58,6 +58,9 @@ describe('adaptiveLayout', () => {
     expect(layout.controlsBottom).toBe(layout.bottomEdge);
     expect(layout.columnsClearHorizontally).toBe(true);
     expect(layout.leftPanelBottomClearance).toBe(layout.bottomEdge);
+    expect(layout.dialogWidth).toBe(540);
+    expect(layout.dialogMaxHeight).toBe(680);
+    expect(layout.rollCallWidth).toBe(520);
     expect(layout.mapSafePadding.left).toBeGreaterThan(layout.leftEdge + layout.panelWidth);
   });
 
