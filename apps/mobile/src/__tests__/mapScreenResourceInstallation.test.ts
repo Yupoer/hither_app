@@ -163,6 +163,7 @@ jest.mock('react-native-reanimated', () => {
   });
   return modules.get('react-native-reanimated');
 });
+jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'mock-view' }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'icon' }));
 jest.mock('expo-clipboard', () => ({}));

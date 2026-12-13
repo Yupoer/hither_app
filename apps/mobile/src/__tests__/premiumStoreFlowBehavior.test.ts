@@ -48,6 +48,17 @@ type SessionShape = {
 
 let sessionState: SessionShape;
 
+jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'mock-view' }));
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: { View: 'Animated.View' },
+  Easing: { out: (value: unknown) => value, cubic: () => 0 },
+  useAnimatedStyle: (style: () => object) => style(),
+  useReducedMotion: () => true,
+  useSharedValue: (value: unknown) => ({ value, get: () => value, set: () => undefined }),
+  withSpring: (value: unknown) => value,
+  withTiming: (value: unknown) => value,
+}));
 jest.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Alert: { alert: (...args: unknown[]) => mockAlert(...args) },

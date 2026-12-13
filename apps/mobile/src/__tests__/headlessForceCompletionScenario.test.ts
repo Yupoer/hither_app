@@ -48,8 +48,13 @@ describe.each(['ios', 'android'])('leader force completion on %s', platform => {
       expect(await press(device, visibleAction)).toEqual({ invoked: true });
     }
   }
+  // Compact iOS slides the journey dock away while the itinerary is open, so a user closes the itinerary first.
+  async function revealDock(device: Device) {
+    if (!usable(await device.observe(), 'home-journey-action')) await press(device, 'home-itinerary-grabber');
+  }
   async function start(device: Device) {
     if (platform === 'ios') {
+      await revealDock(device);
       for (const event of ['onPressIn', 'onPressOut']) {
         await device.host.call({ kind: 'nativeEvent', testId: 'home-journey-action', value: { event } });
       }
@@ -58,6 +63,7 @@ describe.each(['ios', 'android'])('leader force completion on %s', platform => {
   }
   async function stop(device: Device) {
     if (platform === 'ios') {
+      await revealDock(device);
       for (const event of ['onPressIn', 'onLongPress', 'onPressOut']) {
         await device.host.call({ kind: 'nativeEvent', testId: 'home-journey-action', value: { event } });
       }

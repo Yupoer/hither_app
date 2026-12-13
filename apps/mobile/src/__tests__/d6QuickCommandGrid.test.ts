@@ -9,6 +9,17 @@ const mockRequestStart = jest.fn<Promise<void>, [string, string]>();
 const mockSave = jest.fn<Promise<void>, [number, CustomQuickCommand]>();
 let mockCommands: (CustomQuickCommand | null)[] = [];
 
+jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'mock-view' }));
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: { View: 'Animated.View' },
+  Easing: { out: (value: unknown) => value, cubic: () => 0 },
+  useAnimatedStyle: (style: () => object) => style(),
+  useReducedMotion: () => true,
+  useSharedValue: (value: unknown) => ({ value, get: () => value, set: () => undefined }),
+  withSpring: (value: unknown) => value,
+  withTiming: (value: unknown) => value,
+}));
 jest.mock('react-native', () => ({
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
