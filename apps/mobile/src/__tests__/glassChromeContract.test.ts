@@ -47,6 +47,7 @@ describe('glass chrome native material contract', () => {
     );
     expect(app).toContain("Appearance.setColorScheme('dark')");
     expect(swiftUiSurfaceIos).toContain('colorScheme="dark"');
+    expect(swiftUiSurfaceIos).toContain('ignoreSafeArea="all"');
     expect(nativeGlassButtonIos).toContain('colorScheme="dark"');
     expect(systemToggle).toContain('colorScheme="dark"');
   });

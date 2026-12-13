@@ -39,10 +39,11 @@ export function cardMorphFrame({ progress, height, span, width, button, radius }
   radius: number;
 }) {
   'worklet';
-  const scale = button / width + (1 - button / width) * progress;
+  const clampedProgress = Math.min(1, Math.max(0, progress));
+  const scale = button / width + (1 - button / width) * clampedProgress;
   const full = Math.max(height, span);
-  const frameHeight = Math.min(full, width + (full - width) * progress);
-  const scaledRadius = button / 2 + (radius - button / 2) * progress;
+  const frameHeight = width + (full - width) * clampedProgress;
+  const scaledRadius = button / 2 + (radius - button / 2) * clampedProgress;
   return {
     scale,
     height: frameHeight,
