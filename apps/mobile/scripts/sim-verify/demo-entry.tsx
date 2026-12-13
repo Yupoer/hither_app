@@ -1,10 +1,11 @@
 /**
- * Standalone RN entry for the simulator verification pipeline (scripts/sim-verify/run.mjs).
- * Not part of the shipped app: run.mjs bundles this file with `expo export:embed` and swaps it into a Release sim app.
+ * Standalone RN entry for the visual-verify iOS simulator adapter (run via scripts/sim-verify/run.mjs).
+ * Not part of the shipped app: the adapter bundles this file with `expo export:embed` and swaps it into a Release sim app.
  *
- * - Mode: launch argument `-HitherDemoMode ipad|duo-unfolded|duo-folded|stage-manager`.
- * - Every step prints `console.error('[simv] <mode> <step> probes=<ms,ms,...>')` when its action fires;
- *   `[simv] <mode> sync` marks the magenta flash, `[simv] <mode> done` ends the run, `[simv] <mode> metric ...` carries numeric checks.
+ * - Modes: launch argument `-HitherDemoMode ipad[,duo-unfolded,duo-folded,stage-manager]`; a list runs back to back in one session.
+ * - Markers via console.error (Release only surfaces errors): `[simv] <mode> sync` (magenta flash laid out),
+ *   `[simv] <mode> <step> <durationMs> probes=<ms,...>` (action fired), `[simv] <mode> done`,
+ *   `[simv] metric <mode>.<name> <value> pass=<0|1> expect="..."`. Probes are ms after the visual onset detected in the video.
  * - Fake window sizes (Dimensions.set) emulate Duo / Stage Manager on the iPad simulator.
  * Touches are scripted here because AXe / XcodeBuildMCP taps do not reliably reach the sim app.
  * Typecheck: `node node_modules/typescript/bin/tsc -p scripts/sim-verify/demo-entry.tsconfig.json` (not part of the app tsconfig).
