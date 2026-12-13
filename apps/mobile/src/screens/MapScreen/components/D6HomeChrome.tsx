@@ -82,8 +82,10 @@ const WIDE_SWAP_PHASE1_MS = 150;
 const WIDE_SWAP_PHASE2_MS = 260;
 // Outgoing pane keeps sliding under the incoming one, then fades late so the hand-off reads as a tuck, not a vanish.
 const WIDE_SWAP_EXIT_TUCK_MS = 300;
-const WIDE_GLIDE_IN_MS = 240;
-const WIDE_GLIDE_CONTENT_FADE_MS = 180;
+const WIDE_GLIDE_IN_MS = 420;
+const WIDE_GLIDE_CONTENT_FADE_MS = 300;
+// First open: the pane starts left of and slightly above its slot, then glides in once it has laid out.
+const WIDE_GLIDE_FROM = { tx: -64, ty: -14, scale: 0.9 } as const;
 const WIDE_GLIDE_OUT_MS = 180;
 const WIDE_MORPH_DURATION_MS = 320;
 const WIDE_MORPH_CONTENT_START = 0.12;
@@ -1063,7 +1065,8 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const [swapArmedId, setSwapArmedId] = useState(-1);
   const [swapPhase2Id, setSwapPhase2Id] = useState(-1);
   const swapActive = transition.kind === 'swap-to-team' || transition.kind === 'swap-to-itinerary';
-  const swapArmed = !swapActive
+  const glideActive = transition.kind === 'itinerary-glide-in' || transition.kind === 'team-glide-in';
+  const swapArmed = !(swapActive || glideActive)
     || typeof requestAnimationFrame !== 'function'
     || swapArmedId === transition.id;
   const swapPhase: 1 | 2 = swapActive && swapPhase2Id === transition.id ? 2 : 1;
@@ -1104,7 +1107,7 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
       style={[styles.layer, presenceStyle]}>
       <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
       <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
-      {swapActive && !swapArmed ? <SwapArmFallback key={`swap-arm:${transition.id}`} onArm={armCurrentSwap} /> : null}
+      {(swapActive || glideActive) && !swapArmed ? <SwapArmFallback key={`swap-arm:${transition.id}`} onArm={armCurrentSwap} /> : null}
       {compact ? <CompactTopHeight report={onTopHeight} /> : null}
       {transition.kind === 'team-glide-out' ? (
         <D6WideTeamExitingPane
@@ -1132,7 +1135,7 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
             enterTransitionId={transition.id}
             swapArmed={swapArmed}
             swapPhase={swapPhase}
-            onSwapReady={transition.kind === 'swap-to-itinerary' ? armCurrentSwap : undefined}
+            onSwapReady={transition.kind === 'swap-to-itinerary' || transition.kind === 'itinerary-glide-in' ? armCurrentSwap : undefined}
             onGlideComplete={itineraryEnterMode === 'glide' ? handleCurrentTransitionComplete : undefined}
             reduceMotion={props.reduceMotion}
             travelMode={props.travelMode}
@@ -1163,7 +1166,7 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
             enterTransitionId={transition.id}
             swapArmed={swapArmed}
             swapPhase={swapPhase}
-            onSwapReady={transition.kind === 'swap-to-itinerary' ? armCurrentSwap : undefined}
+            onSwapReady={transition.kind === 'swap-to-itinerary' || transition.kind === 'itinerary-glide-in' ? armCurrentSwap : undefined}
             onGlideComplete={itineraryEnterMode === 'glide' ? handleCurrentTransitionComplete : undefined}
             collapsing={morphCollapsing}
             collapseTransitionId={transition.id}
@@ -1208,7 +1211,7 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           enterTransitionId={transition.id}
           swapArmed={swapArmed}
           swapPhase={swapPhase}
-          onSwapReady={transition.kind === 'swap-to-team' ? armCurrentSwap : undefined}
+          onSwapReady={transition.kind === 'swap-to-team' || transition.kind === 'team-glide-in' ? armCurrentSwap : undefined}
           onGlideComplete={transition.kind === 'team-glide-in' ? handleCurrentTransitionComplete : undefined}
           team={team}
           footer={footer}
@@ -1394,16 +1397,16 @@ function useWideIncomingMotion(
   swapPhase: 1 | 2,
   onGlideComplete?: () => void,
 ) {
-  const tx = useSharedValue(mode === 'swap' ? -16 : mode === 'glide' ? -36 : 0);
-  const ty = useSharedValue(mode === 'swap' ? 18 : mode === 'glide' ? -8 : 0);
-  const scale = useSharedValue(mode === 'swap' ? 0.92 : mode === 'glide' ? 0.94 : 1);
+  const tx = useSharedValue(mode === 'swap' ? -16 : mode === 'glide' ? WIDE_GLIDE_FROM.tx : 0);
+  const ty = useSharedValue(mode === 'swap' ? 18 : mode === 'glide' ? WIDE_GLIDE_FROM.ty : 0);
+  const scale = useSharedValue(mode === 'swap' ? 0.92 : mode === 'glide' ? WIDE_GLIDE_FROM.scale : 1);
   const contentOpacity = useSharedValue(mode === 'glide' ? 0 : 1);
   const zIndex = mode === 'swap' && swapPhase === 1 ? 2 : 4;
   const driver = (
     <SyncWideIncoming
-      key={`${mode}:${transitionId}:${mode === 'swap' ? `${armed}:${swapPhase}` : 'ready'}`}
+      key={`${mode}:${transitionId}:${mode === 'swap' ? `${armed}:${swapPhase}` : mode === 'glide' ? `${armed}` : 'ready'}`}
       mode={mode}
-      armed={mode === 'swap' ? armed : true}
+      armed={mode === 'none' ? true : armed}
       swapPhase={swapPhase}
       tx={tx}
       ty={ty}
@@ -1434,17 +1437,18 @@ function SyncWideIncoming({ mode, armed, swapPhase, tx, ty, scale, contentOpacit
       return;
     }
     if (mode === 'glide') {
-      tx.set(-36);
-      ty.set(-8);
-      scale.set(0.94);
+      tx.set(WIDE_GLIDE_FROM.tx);
+      ty.set(WIDE_GLIDE_FROM.ty);
+      scale.set(WIDE_GLIDE_FROM.scale);
       contentOpacity.set(0);
+      if (!armed) return;
       const cancelPaint = scheduleAfterPaint(() => {
-        tx.set(withTiming(0, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.cubic) }, finished => {
+        tx.set(withTiming(0, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.quad) }, finished => {
           'worklet';
           if (finished && onGlideComplete) runOnJS(onGlideComplete)();
         }));
-        ty.set(withTiming(0, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.cubic) }));
-        scale.set(withTiming(1, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.cubic) }));
+        ty.set(withTiming(0, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.quad) }));
+        scale.set(withTiming(1, { duration: WIDE_GLIDE_IN_MS, easing: Easing.out(Easing.quad) }));
         contentOpacity.set(withTiming(1, { duration: WIDE_GLIDE_CONTENT_FADE_MS, easing: Easing.out(Easing.cubic) }));
       });
       return () => {
