@@ -1,8 +1,12 @@
 import {
+  ADAPTIVE_COMPACT_MAX_WIDTH,
   ADAPTIVE_CONTROLS_HEIGHT,
   ADAPTIVE_CONTROLS_ISLAND_GAP,
   ADAPTIVE_CONTROLS_SLOT,
   ADAPTIVE_CONTROLS_WIDTH,
+  ADAPTIVE_LOW_BUTTON_SIZE,
+  ADAPTIVE_LOW_BUTTONS_GAP,
+  ADAPTIVE_LOW_DOCK_HEIGHT,
   ADAPTIVE_WIDE_BUTTON_INNER_GAP,
   ADAPTIVE_WIDE_BUTTON_SIZE,
   ADAPTIVE_WIDE_BUTTONS_GAP,
@@ -30,12 +34,50 @@ describe('adaptiveLayout', () => {
     expect(layout.bottomEdge).toBe(26);
     expect(layout.panelWidth).toBe(393 - MAP_FLOATING_EDGE_INSET * 2);
     expect(layout.dockWidth).toBe(layout.panelWidth);
+    expect(layout.compactSideInset).toBe(MAP_FLOATING_EDGE_INSET);
     expect(layout.dockRight).toBe(MAP_FLOATING_EDGE_INSET);
     expect(layout.controlsBottom).toBe(26 + MAP_ISLAND_HEIGHT + ADAPTIVE_CONTROLS_ISLAND_GAP);
     expect(layout.columnsClearHorizontally).toBe(false);
   });
 
-  it('falls back to compact whenever either width (< 600) or height (< 560) hits the Stage Manager minimum', () => {
+  it('adapts wide-and-short windows (420 <= height < 560) to low-height duo wide mode without horizontal stretching', () => {
+    for (const viewport of [
+      { width: 860, height: 480, insets: { top: 24, bottom: 0, left: 0, right: 0 } },
+      { width: 1024, height: 460, insets: { top: 24, bottom: 16, left: 0, right: 0 } },
+    ]) {
+      const layout = computeAdaptiveLayout(viewport);
+      expect(layout.mode).toBe('wide');
+      expect(layout.wide).toBe(true);
+      expect(layout.lowHeight).toBe(true);
+      expect(layout.tier).toBe('duo');
+      expect(layout.alwaysExpandedItinerary).toBe(false);
+      expect(layout.draggableWideItinerary).toBe(true);
+      expect(layout.panelWidth).toBeGreaterThanOrEqual(320);
+      expect(layout.panelWidth).toBeLessThanOrEqual(334);
+      expect(layout.dockWidth).toBeLessThanOrEqual(420);
+      expect(layout.topEdge).toBe(Math.max(14, viewport.insets.top + 8));
+      expect(layout.bottomEdge).toBe(Math.max(14, viewport.insets.bottom + 4));
+      expect(layout.widePaneButtonSize).toBe(ADAPTIVE_LOW_BUTTON_SIZE);
+      expect(layout.widePaneButtonGap).toBe(ADAPTIVE_LOW_BUTTONS_GAP);
+      expect(layout.widePaneButtonsBottom).toBe(
+        layout.controlsBottom + ADAPTIVE_CONTROLS_HEIGHT + ADAPTIVE_LOW_BUTTONS_GAP,
+      );
+    }
+
+    const narrowLowHeight = computeAdaptiveLayout({
+      width: 720,
+      height: 460,
+      insets: { top: 24, bottom: 0, left: 0, right: 0 },
+    });
+    expect(narrowLowHeight.wide).toBe(true);
+    expect(narrowLowHeight.lowHeight).toBe(true);
+    expect(narrowLowHeight.columnsClearHorizontally).toBe(false);
+    expect(narrowLowHeight.leftPanelBottomClearance).toBe(
+      narrowLowHeight.bottomEdge + ADAPTIVE_LOW_DOCK_HEIGHT + 12,
+    );
+  });
+
+  it('falls back to centered max-466pt compact layout whenever width < 600 or height < 420', () => {
     const narrowWidth = computeAdaptiveLayout({
       width: 597,
       height: 834,
@@ -44,16 +86,24 @@ describe('adaptiveLayout', () => {
     expect(narrowWidth.mode).toBe('compact');
     expect(narrowWidth.tier).toBe('compact');
     expect(narrowWidth.wide).toBe(false);
+    expect(narrowWidth.panelWidth).toBe(ADAPTIVE_COMPACT_MAX_WIDTH);
+    expect(narrowWidth.dockWidth).toBe(ADAPTIVE_COMPACT_MAX_WIDTH);
+    expect(narrowWidth.compactSideInset).toBe(Math.round((597 - ADAPTIVE_COMPACT_MAX_WIDTH) / 2));
+    expect(narrowWidth.dockRight).toBe(narrowWidth.compactSideInset);
 
-    const shortHeight = computeAdaptiveLayout({
-      width: 820,
-      height: 540,
+    const ultraFlat = computeAdaptiveLayout({
+      width: 840,
+      height: 380,
       insets: { top: 24, bottom: 0, left: 0, right: 0 },
     });
-    expect(shortHeight.mode).toBe('compact');
-    expect(shortHeight.tier).toBe('compact');
-    expect(shortHeight.wide).toBe(false);
-    expect(shortHeight.lowHeight).toBe(true);
+    expect(ultraFlat.mode).toBe('compact');
+    expect(ultraFlat.tier).toBe('compact');
+    expect(ultraFlat.wide).toBe(false);
+    expect(ultraFlat.lowHeight).toBe(true);
+    expect(ultraFlat.panelWidth).toBe(ADAPTIVE_COMPACT_MAX_WIDTH);
+    expect(ultraFlat.dockWidth).toBe(ADAPTIVE_COMPACT_MAX_WIDTH);
+    expect(ultraFlat.compactSideInset).toBe(Math.round((840 - ADAPTIVE_COMPACT_MAX_WIDTH) / 2));
+    expect(ultraFlat.dockRight).toBe(ultraFlat.compactSideInset);
   });
 
   it('uses ipad tier with always-expanded left itinerary and split settings width on iPad landscape', () => {
@@ -75,6 +125,8 @@ describe('adaptiveLayout', () => {
     expect(layout.dockRight).toBe(22 + ADAPTIVE_CONTROLS_SLOT);
     expect(layout.controlsBottom).toBe(layout.bottomEdge);
     expect(layout.widePaneButtonsBottom).toBe(layout.controlsBottom + ADAPTIVE_CONTROLS_HEIGHT + ADAPTIVE_WIDE_BUTTONS_GAP);
+    expect(layout.widePaneButtonSize).toBe(ADAPTIVE_WIDE_BUTTON_SIZE);
+    expect(layout.widePaneButtonGap).toBe(ADAPTIVE_WIDE_BUTTON_INNER_GAP);
     expect(ADAPTIVE_WIDE_BUTTON_SIZE).toBe(ADAPTIVE_CONTROLS_WIDTH);
     expect(ADAPTIVE_WIDE_BUTTON_INNER_GAP).toBe(10);
     expect(layout.columnsClearHorizontally).toBe(true);

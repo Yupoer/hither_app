@@ -8324,14 +8324,44 @@
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "callback",
-    "name": "onComplete",
-    "hash": "601d51186cb157cb544685a90fe82db714d0a62ec3aa2a4347c6bfd787e12398"
+    "name": "onSwapReady",
+    "hash": "227c358fbe3303395199c2a7ebb8e744ba1e76bad93b98b8b93b6b6b915022ae"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "callback",
-    "name": "onComplete",
-    "hash": "601d51186cb157cb544685a90fe82db714d0a62ec3aa2a4347c6bfd787e12398"
+    "name": "onGlideComplete",
+    "hash": "9ccc41d7585f049d8c84f889e01a6c4ad45166cc565d3900a0eb3f9296b3b92d"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onOpenChange",
+    "hash": "321cc6bdaed66055c0fd528499379b75469393ac80e24f410d1f56cfdb94fe65"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onHeaderHeight",
+    "hash": "9aedfd12a4bad55e31459c603b8fef29ba510cf15b2cbc8fc20970d85533b739"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onSwapReady",
+    "hash": "227c358fbe3303395199c2a7ebb8e744ba1e76bad93b98b8b93b6b6b915022ae"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onGlideComplete",
+    "hash": "9ccc41d7585f049d8c84f889e01a6c4ad45166cc565d3900a0eb3f9296b3b92d"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onCollapseComplete",
+    "hash": "cc0bf74439e9607e2661093428e4a1cfd98c1640726a79f3cb54534289cbef69"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -8348,26 +8378,38 @@
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "callback",
-    "name": "onMorphComplete",
-    "hash": "8284c0a95f2f50a16818edbf58614aa21b3c746f4113b82d4c787217bf82f94a"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
-    "kind": "callback",
-    "name": "onOpenChange",
-    "hash": "321cc6bdaed66055c0fd528499379b75469393ac80e24f410d1f56cfdb94fe65"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
-    "kind": "callback",
-    "name": "onHeaderHeight",
-    "hash": "9aedfd12a4bad55e31459c603b8fef29ba510cf15b2cbc8fc20970d85533b739"
+    "name": "onSwapReady",
+    "hash": "2b889ec6f91965f56629e2ccf60cfd92f4706986e38fd766d3bc8fbe12300135"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "callback",
     "name": "onGlideComplete",
     "hash": "7b94e26bde268a21cf0041088f90063c64afeeb7ec4272d5c00c748105b023da"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onPhase2",
+    "hash": "8307c72c331205f6224747dd74cf81579734bf3022b469fb2eeafc2cc2d1c045"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onComplete",
+    "hash": "601d51186cb157cb544685a90fe82db714d0a62ec3aa2a4347c6bfd787e12398"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onPhase2",
+    "hash": "8307c72c331205f6224747dd74cf81579734bf3022b469fb2eeafc2cc2d1c045"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onComplete",
+    "hash": "601d51186cb157cb544685a90fe82db714d0a62ec3aa2a4347c6bfd787e12398"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -8444,12 +8486,6 @@
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "callback",
-    "name": "onPhase2",
-    "hash": "fb5dab8fe08fe9ed9d7612e37a0f8bbd7324b6a688bb5f9e77b3f0046554b846"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
-    "kind": "callback",
     "name": "onGlideComplete",
     "hash": "9aa7bd6a2e2c534aea2b783b7eca6fb02093b3e4d0943a5f4913a47a319e1d9d"
   },
@@ -8457,31 +8493,49 @@
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "2e7fad84af9e33bd3712753779242a5f4c48fa1a5233279433b0945b3e3922fd"
+    "hash": "82d420da0469619f3a2f26cea311c89f11d9adf495152cc951a36cb667c99ae9"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "0837055c66aec416f73bf8c27947fce9f4fff2055a86982a873aee549cbf46b3"
+    "hash": "466439c6ea2f5c069f5e9bbefb8212592fa661e9d2c9f08463ab9ad23e6619f3"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
-    "kind": "lifecycle",
-    "name": "useMountEffect",
-    "hash": "6f0951f266b52346bdc82d6bc5f0dc37b1220ac6536193f44bb3f50426e3bcc3"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
-    "kind": "lifecycle",
-    "name": "useMountEffect",
-    "hash": "bef4f987755946e8d0db916fd1ae5c91363de526fbb6f45f0f2726acb7d55dbe"
+    "kind": "callback",
+    "name": "onPhase2",
+    "hash": "f1aaef1e05a309c350444804fa04f60211c0ac93f39dfc12a74fe52c60d46b08"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "callback",
     "name": "onComplete",
-    "hash": "71e9293ec9d6284c985d3ad686d9e961df0a2edfe0ba0943c6298f2d0fba1b62"
+    "hash": "bf94010ee7695c9be29b8c01df3d7468bd6b41d94791323f9cfcd1be651a4405"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "2cbf1b91d3c18b9254a55592bdac0737c8835d5348bfaac12eef4f591f45a73a"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "d407360edd992d96d0643e7bd3f1e161397880f47182616c408c20d48799f747"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "dac8f0e3aaf051500cc31807c5835cd518145484542dabc86c39829bc2cc9b9d"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onComplete",
+    "hash": "440e7f062b90a32cc31ee7447c68456d5d7fb2d6e2f319e9160b9788136d4fda"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -8500,6 +8554,12 @@
     "kind": "callback",
     "name": "onPress",
     "hash": "9878811f83c394afeb4cd09408e9e7c9bb5ff19b2af2016dc67e2fbeeaf8ca1a"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "dac8f0e3aaf051500cc31807c5835cd518145484542dabc86c39829bc2cc9b9d"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -8530,6 +8590,12 @@
     "kind": "callback",
     "name": "onPress",
     "hash": "eff94afa293fa7f98ef903d23ae150a2342a50951f2e3d87175efac0d8606586"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "dac8f0e3aaf051500cc31807c5835cd518145484542dabc86c39829bc2cc9b9d"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -14943,7 +15009,7 @@
     "file": "src/utils/adaptiveLayout.ts",
     "kind": "export",
     "name": "computeAdaptiveLayout",
-    "hash": "46f0d1f59a432004df76d9c3ded095e8daa853b65617f0d57bbbd95167cbac28"
+    "hash": "8a6c007f3c9cb861f4ed5b56fb1f25a332a8f7d9810f0fd2407eca7f92515a94"
   },
   {
     "file": "src/utils/advanceRouteToCoordinate.ts",

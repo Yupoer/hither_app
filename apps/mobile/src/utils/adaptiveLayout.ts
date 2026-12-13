@@ -37,6 +37,9 @@ export interface AdaptiveLayout {
   readonly leftPanelMaxHeight: number;
   readonly controlsBottom: number;
   readonly widePaneButtonsBottom: number;
+  readonly widePaneButtonSize: number;
+  readonly widePaneButtonGap: number;
+  readonly compactSideInset: number;
   readonly dialogWidth: number;
   readonly dialogMaxHeight: number;
   readonly settingsDialogWidth: number;
@@ -52,16 +55,20 @@ export interface AdaptiveLayout {
 
 export const ADAPTIVE_WIDE_MIN_WIDTH = 600;
 export const ADAPTIVE_WIDE_MIN_HEIGHT = 560;
+export const ADAPTIVE_WIDE_LOW_HEIGHT_MIN = 420;
 export const ADAPTIVE_LOW_HEIGHT_MAX = 560;
 export const ADAPTIVE_LARGE_WIDE_MIN_WIDTH = 1024;
 export const ADAPTIVE_STAGE_MIN_WIDTH = 466;
 export const ADAPTIVE_STAGE_MIN_HEIGHT = 678;
+export const ADAPTIVE_COMPACT_MAX_WIDTH = 466;
 export const ADAPTIVE_CONTROLS_WIDTH = 50;
 export const ADAPTIVE_CONTROLS_HEIGHT = 96;
 export const ADAPTIVE_CONTROLS_GAP = 12;
 export const ADAPTIVE_CONTROLS_SLOT = ADAPTIVE_CONTROLS_WIDTH + ADAPTIVE_CONTROLS_GAP;
 export const ADAPTIVE_WIDE_BUTTONS_GAP = 12;
+export const ADAPTIVE_LOW_BUTTONS_GAP = 8;
 export const ADAPTIVE_WIDE_BUTTON_SIZE = 50;
+export const ADAPTIVE_LOW_BUTTON_SIZE = 44;
 export const ADAPTIVE_WIDE_BUTTON_INNER_GAP = 10;
 export const ADAPTIVE_WIDE_DOCK_HEIGHT = 76;
 export const ADAPTIVE_LOW_DOCK_HEIGHT = 64;
@@ -101,12 +108,11 @@ export function computeAdaptiveLayout({
   const safeLeft = Math.max(0, insets.left ?? 0);
 
   const lowHeight = height < ADAPTIVE_WIDE_MIN_HEIGHT;
-  // Either dimension falling below its minimum drops into compact single-screen mode so no control is squashed.
-  const wide = width >= ADAPTIVE_WIDE_MIN_WIDTH && !lowHeight;
+  const wide = width >= ADAPTIVE_WIDE_MIN_WIDTH && height >= ADAPTIVE_WIDE_LOW_HEIGHT_MIN;
   const mode: AdaptiveLayoutMode = wide ? 'wide' : 'compact';
   const tier: AdaptiveWideTier = !wide
     ? 'compact'
-    : width >= ADAPTIVE_LARGE_WIDE_MIN_WIDTH
+    : !lowHeight && width >= ADAPTIVE_LARGE_WIDE_MIN_WIDTH
       ? 'ipad'
       : 'duo';
 
@@ -116,9 +122,19 @@ export function computeAdaptiveLayout({
     const topEdge = Math.max(56, safeTop - 3);
     const bottomEdge = Math.max(24, safeBottom - 8);
     const closedDock = dockClosedHeight ?? MAP_ISLAND_HEIGHT;
-    const panelWidth = Math.max(MIN_COMPACT_PANEL_WIDTH, width - leftEdge - rightEdge);
+    const availableWidth = width - leftEdge - rightEdge;
+    const panelWidth = Math.max(
+      MIN_COMPACT_PANEL_WIDTH,
+      Math.min(ADAPTIVE_COMPACT_MAX_WIDTH, availableWidth),
+    );
+    const compactSideInset = availableWidth > ADAPTIVE_COMPACT_MAX_WIDTH
+      ? Math.max(leftEdge, rightEdge, Math.round((width - panelWidth) / 2))
+      : leftEdge;
     const leftPanelBottomClearance = bottomEdge + closedDock + MAP_FLOATING_EDGE_INSET;
-    const compactDialogWidth = Math.max(MIN_COMPACT_PANEL_WIDTH, width - MAP_FLOATING_EDGE_INSET * 2);
+    const compactDialogWidth = Math.max(
+      MIN_COMPACT_PANEL_WIDTH,
+      Math.min(ADAPTIVE_COMPACT_MAX_WIDTH, width - MAP_FLOATING_EDGE_INSET * 2),
+    );
     const compactDialogHeight = Math.max(240, height - topEdge - bottomEdge);
     const controlsBottom = bottomEdge + closedDock + ADAPTIVE_CONTROLS_ISLAND_GAP;
     return {
@@ -136,13 +152,16 @@ export function computeAdaptiveLayout({
       bottomEdge,
       panelWidth,
       dockWidth: panelWidth,
-      dockRight: rightEdge,
+      dockRight: compactSideInset,
       controlsSlotWidth: ADAPTIVE_CONTROLS_SLOT,
       columnsClearHorizontally: false,
       leftPanelBottomClearance,
       leftPanelMaxHeight: Math.max(120, height - topEdge - leftPanelBottomClearance),
       controlsBottom,
       widePaneButtonsBottom: controlsBottom + ADAPTIVE_CONTROLS_HEIGHT + ADAPTIVE_WIDE_BUTTONS_GAP,
+      widePaneButtonSize: ADAPTIVE_WIDE_BUTTON_SIZE,
+      widePaneButtonGap: ADAPTIVE_WIDE_BUTTON_INNER_GAP,
+      compactSideInset,
       dialogWidth: compactDialogWidth,
       dialogMaxHeight: compactDialogHeight,
       settingsDialogWidth: compactDialogWidth,
@@ -161,9 +180,16 @@ export function computeAdaptiveLayout({
   const gutter = largeWide ? 22 : 18;
   const leftEdge = Math.max(gutter, safeLeft + MAP_FLOATING_EDGE_INSET);
   const rightEdge = Math.max(gutter, safeRight + MAP_FLOATING_EDGE_INSET);
-  const topEdge = Math.max(largeWide ? 24 : 20, safeTop + 12);
-  const bottomEdge = Math.max(22, safeBottom + 6);
-  const closedDock = dockClosedHeight ?? ADAPTIVE_WIDE_DOCK_HEIGHT;
+  const topEdge = lowHeight
+    ? Math.max(14, safeTop + 8)
+    : Math.max(largeWide ? 24 : 20, safeTop + 12);
+  const bottomEdge = lowHeight
+    ? Math.max(14, safeBottom + 4)
+    : Math.max(22, safeBottom + 6);
+  const closedDock = dockClosedHeight ?? (lowHeight ? ADAPTIVE_LOW_DOCK_HEIGHT : ADAPTIVE_WIDE_DOCK_HEIGHT);
+  const widePaneButtonSize = lowHeight ? ADAPTIVE_LOW_BUTTON_SIZE : ADAPTIVE_WIDE_BUTTON_SIZE;
+  const widePaneButtonGap = lowHeight ? ADAPTIVE_LOW_BUTTONS_GAP : ADAPTIVE_WIDE_BUTTON_INNER_GAP;
+  const widePaneButtonsGap = lowHeight ? ADAPTIVE_LOW_BUTTONS_GAP : ADAPTIVE_WIDE_BUTTONS_GAP;
 
   const usableWidth = Math.max(300, width - leftEdge - rightEdge);
   const preferredWidth = largeWide ? WIDE_PANEL_LARGE_WIDTH : WIDE_PANEL_STANDARD_WIDTH;
@@ -197,7 +223,7 @@ export function computeAdaptiveLayout({
   );
   const settingsDialogHeight = Math.min(
     600,
-    Math.max(420, height - topEdge - bottomEdge - 36),
+    Math.max(320, height - topEdge - bottomEdge - 36),
   );
   const rollCallWidth = largeWide
     ? Math.min(420, Math.max(340, width - dialogHorizontalMargin))
@@ -224,7 +250,10 @@ export function computeAdaptiveLayout({
     leftPanelBottomClearance,
     leftPanelMaxHeight: Math.max(120, height - topEdge - leftPanelBottomClearance),
     controlsBottom: bottomEdge,
-    widePaneButtonsBottom: bottomEdge + ADAPTIVE_CONTROLS_HEIGHT + ADAPTIVE_WIDE_BUTTONS_GAP,
+    widePaneButtonsBottom: bottomEdge + ADAPTIVE_CONTROLS_HEIGHT + widePaneButtonsGap,
+    widePaneButtonSize,
+    widePaneButtonGap,
+    compactSideInset: leftEdge,
     dialogWidth,
     dialogMaxHeight,
     settingsDialogWidth,
