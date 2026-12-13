@@ -1,17 +1,34 @@
-/* Hither — Motion tokens.
- * Playful but not silly: quick springy taps, gentle eases for surfaces.
- * Follows the Duolingo-fun / Apple-clean balance. */
+/* Hither motion tokens. Reanimated presets honour the system Reduce Motion setting;
+ * kit pages honour prefers-reduced-motion the same way. */
 
 :root {
-  --dur-fast: 120ms; /* @kind other */
-  --dur-base: 200ms; /* @kind other */
-  --dur-slow: 320ms; /* @kind other */
-  --dur-sheet: 380ms; /* @kind other */
+  --motion-exit: 160ms;                          /* apps/mobile/src/theme/motion.ts:15 */
+  --motion-enter: 220ms;                         /* apps/mobile/src/theme/motion.ts:15 */
+  --motion-swap: 260ms;                          /* apps/mobile/src/theme/motion.ts:15 */
+  --ease-out: cubic-bezier(0.2, 0.9, 0.25, 1);   /* apps/mobile/src/theme/motion.ts:18 */
+  --motion-rise: 8px;                            /* apps/mobile/src/theme/motion.ts:20 */
+  --motion-slide: 16px;                          /* apps/mobile/src/theme/motion.ts:21 */
+  --motion-pop: 180ms;                           /* apps/mobile/src/theme/motion.ts:34 */
+  --motion-pop-scale: 0.85;                      /* apps/mobile/src/theme/motion.ts:35 */
 
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* @kind other */
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* @kind other */
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* @kind other */
+  /* Press feedback (MotionPressable) */
+  --press-in: 100ms;                             /* apps/mobile/src/components/MotionPressable.tsx:36 */
+  --press-out: 160ms;                            /* apps/mobile/src/components/MotionPressable.tsx:43 */
+  --press-scale: 0.982;                          /* derived: 1 - 0.018 apps/mobile/src/components/MotionPressable.tsx:31 */
+  --press-opacity: 0.92;                         /* derived: 1 - 0.08 apps/mobile/src/components/MotionPressable.tsx:31 */
+  --press-spring: cubic-bezier(0.3, 1.5, 0.6, 1); /* approximation of spring stiffness 340, damping 18 apps/mobile/src/components/MotionPressable.tsx:42 */
 
-  /* Press feedback: buttons shrink slightly on press. */
-  --press-scale: 0.96; /* @kind other */
+  /* Home chrome */
+  --header-layout: 420ms;                        /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:179 */
+  --ease-in-out-cubic: cubic-bezier(0.65, 0, 0.35, 1); /* Easing.inOut(Easing.cubic) apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:179 */
+  --header-enter: 320ms;                         /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:180 */
+  --header-exit: 180ms;                          /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:181 */
+  --controls-fade: 160ms;                        /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:74 */
+  --journey-hold: 1500ms;                        /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:77 */
+  --segment-slide: 220ms;                        /* apps/mobile/src/screens/MapScreen/components/Segmented.tsx:52 */
+  --ease-out-cubic: cubic-bezier(0.33, 1, 0.68, 1); /* Easing.out(Easing.cubic) apps/mobile/src/screens/MapScreen/components/Segmented.tsx:52 */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --press-scale: 1; --motion-rise: 0px; --motion-slide: 0px; }
 }

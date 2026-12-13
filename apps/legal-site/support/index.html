@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hithera 支援</title>
+    <link rel="stylesheet" href="../styles.css" />
+  </head>
+  <body>
+    <main>
+      <header><a class="brand" href="../">hithera</a><nav class="lang" aria-label="Language"><button type="button" data-lang="zh" aria-pressed="true">中文</button><button type="button" data-lang="en" aria-pressed="false">English</button></nav></header>
+      <article data-copy="zh">
+        <h1>支援</h1>
+        <p>使用 Hithera 遇到問題、想回報錯誤或提出建議，請寄信至 <a href="mailto:__CONTACT_EMAIL__">__CONTACT_EMAIL__</a>，我們會盡快回覆。</p>
+        <h2>常見問題</h2>
+        <ul>
+          <li><strong>看不到隊友位置：</strong>請確認雙方都已允許位置權限，並加入同一個隊伍。</li>
+          <li><strong>收不到通知：</strong>請在系統設定中允許 Hithera 傳送通知。</li>
+          <li><strong>刪除帳號：</strong>在 App 的帳號設定中即可刪除帳號，詳見<a href="../privacy/">隱私權政策</a>。</li>
+          <li><strong>Premium 訂閱：</strong>訂閱由 Apple 管理，可在 iPhone 的「設定 › Apple 帳號 › 訂閱項目」取消或變更。</li>
+        </ul>
+        <p>其他說明請參考<a href="../terms/">服務條款</a>。</p>
+      </article>
+      <article data-copy="en" hidden>
+        <h1>Support</h1>
+        <p>If you run into a problem with Hithera, want to report a bug or share feedback, email <a href="mailto:__CONTACT_EMAIL__">__CONTACT_EMAIL__</a> and we will get back to you.</p>
+        <h2>FAQ</h2>
+        <ul>
+          <li><strong>Can't see teammates:</strong> make sure everyone has granted location permission and joined the same group.</li>
+          <li><strong>No notifications:</strong> allow notifications for Hithera in system settings.</li>
+          <li><strong>Delete account:</strong> delete your account from the app's account settings. See the <a href="../privacy/">privacy policy</a>.</li>
+          <li><strong>Premium subscription:</strong> subscriptions are managed by Apple. Cancel or change them in Settings › Apple Account › Subscriptions on your iPhone.</li>
+        </ul>
+        <p>See also the <a href="../terms/">terms of service</a>.</p>
+      </article>
+    </main>
+    <script>
+      const buttons = [...document.querySelectorAll('[data-lang]')];
+      const copies = [...document.querySelectorAll('[data-copy]')];
+      function setLanguage(language) { document.documentElement.lang = language === 'zh' ? 'zh-Hant' : 'en'; buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === language))); copies.forEach((c) => { c.hidden = c.dataset.copy !== language; }); }
+      buttons.forEach((b) => b.addEventListener('click', () => setLanguage(b.dataset.lang)));
+    </script>
+  </body>
+</html>

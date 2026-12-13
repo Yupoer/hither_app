@@ -6,6 +6,7 @@ import { notifications } from '../native';
 import { useSession } from './SessionContext';
 import { useTranslation } from '../i18n';
 import { formatDistance } from '../utils/geo';
+import { logError } from '../utils/activityLog';
 import { isLeaderCommand, type CommandType, type NotificationCategory } from '../types';
 import {
   buildAlignedNotificationEventId,
@@ -116,6 +117,10 @@ function GroupNotificationSubscription({ groupId, myUserId, tRef, isLeaderRef, i
       const eventId = eventIdFromPushData(data);
       markNotificationDelivered(myUserId, eventId, 'push');
     });
+
+    const reportFailure = (table: string) => (error: unknown) => {
+      logError('group_notification_failed', error, { source: table });
+    };
 
     const fire = async (opts: {
       category: NotificationCategory;
@@ -300,7 +305,7 @@ function GroupNotificationSubscription({ groupId, myUserId, tRef, isLeaderRef, i
               pushCategory: classified.pushCategory,
               recipientId: row.target_user_id,
             });
-          })();
+          })().catch(reportFailure('commands'));
         },
       )
       .on(
@@ -332,7 +337,7 @@ function GroupNotificationSubscription({ groupId, myUserId, tRef, isLeaderRef, i
               titleKey: row.title,
               pushCategory: 'add_gathering',
             });
-          })();
+          })().catch(reportFailure('itinerary_items'));
         },
       )
       .on(
@@ -427,7 +432,7 @@ function GroupNotificationSubscription({ groupId, myUserId, tRef, isLeaderRef, i
               status: next.journey_status,
               pushCategory: 'journey',
             });
-          })();
+          })().catch(reportFailure('groups'));
         },
       )
       .on(
@@ -475,7 +480,7 @@ function GroupNotificationSubscription({ groupId, myUserId, tRef, isLeaderRef, i
               commandType: row.source ?? undefined,
               pushCategory: 'arrival',
             });
-          })();
+          })().catch(reportFailure('destination_arrivals'));
         },
       )
       .subscribe();

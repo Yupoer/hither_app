@@ -62,17 +62,19 @@ export function EmojiCarousel({ avatar, color, onChange, prefix }: {
   const scroll = useRef<ScrollView>(null);
   const reducedMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
-  const initialAvatar = useRef(avatar);
+  const [initialAvatar] = useState(avatar);
   const indexFor = (value: string) => Math.max(0, AVATAR_EMOJI.findIndex(emoji => emoji === value));
   const hapticIndex = useRef(indexFor(avatar));
   const scrolling = useRef(false);
   const committedAvatar = useRef(avatar);
   const [positioned, setPositioned] = useState(false);
   const [centeredAvatar, setCenteredAvatar] = useState(avatar);
+  const [highlightedAvatar, setHighlightedAvatar] = useState(avatar);
   const centerAvatar = (value: string, animated: boolean) => {
     committedAvatar.current = value;
     hapticIndex.current = indexFor(value);
     setCenteredAvatar(value);
+    setHighlightedAvatar(value);
     scroll.current?.scrollTo({ x: indexFor(value) * EMOJI_STRIDE, animated: animated && !reducedMotion });
   };
 
@@ -80,7 +82,9 @@ export function EmojiCarousel({ avatar, color, onChange, prefix }: {
     if (!scrolling.current) return;
     const index = Math.max(0, Math.min(AVATAR_EMOJI.length - 1, Math.round(event.nativeEvent.contentOffset.x / EMOJI_STRIDE)));
     const crossed = Math.abs(index - hapticIndex.current);
+    if (crossed === 0) return;
     hapticIndex.current = index;
+    setHighlightedAvatar(AVATAR_EMOJI[index]);
     for (let step = 0; step < crossed; step++) selectionTick();
   };
 
@@ -91,6 +95,7 @@ export function EmojiCarousel({ avatar, color, onChange, prefix }: {
     const next = AVATAR_EMOJI[index];
     if (!next) return;
     setCenteredAvatar(next);
+    setHighlightedAvatar(next);
     if (next !== committedAvatar.current) {
       committedAvatar.current = next;
       onChange(next);
@@ -105,6 +110,7 @@ export function EmojiCarousel({ avatar, color, onChange, prefix }: {
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           snapToInterval={EMOJI_STRIDE}
+          contentOffset={{ x: indexFor(initialAvatar) * EMOJI_STRIDE, y: 0 }}
           scrollEventThrottle={16}
           onScrollBeginDrag={() => { scrolling.current = true; }}
           onScroll={tickNearest}
@@ -114,7 +120,7 @@ export function EmojiCarousel({ avatar, color, onChange, prefix }: {
           }}
           onContentSizeChange={() => {
             if (positioned) return;
-            centerAvatar(initialAvatar.current, false);
+            centerAvatar(initialAvatar, false);
             setPositioned(true);
           }}
           contentContainerStyle={[styles.emojiRow, { paddingHorizontal: Math.max(0, (width - EMOJI_WIDTH) / 2) }]}
@@ -130,7 +136,7 @@ export function EmojiCarousel({ avatar, color, onChange, prefix }: {
                 onChange(value);
                 centerAvatar(value, true);
               }}
-              style={[styles.emoji, avatar === value && { backgroundColor: color, borderColor: '#fff', transform: [{ scale: 1.18 }] }]}
+              style={[styles.emoji, highlightedAvatar === value && { backgroundColor: color, borderColor: '#fff', transform: [{ scale: 1.18 }] }]}
             >
               <HitherText typeRole="emoji" style={styles.emojiText}>{value}</HitherText>
             </Pressable>

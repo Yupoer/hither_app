@@ -1,5 +1,5 @@
 /**
- * Dynamic Type policy for Hither.
+ * Dynamic Type policy for Hithera.
  *
  * System text may scale up to {@link GLOBAL_FONT_SCALE_CAP}. Beyond that,
  * RN `maxFontSizeMultiplier` freezes visual size so glass layouts stay usable.

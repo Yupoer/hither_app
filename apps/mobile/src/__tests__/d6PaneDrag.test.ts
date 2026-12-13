@@ -1,12 +1,14 @@
 import React from 'react';
 import type { ScrollHandler } from 'react-native-reanimated';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { subscribeGestureFailures } from '../screens/MapScreen/components/d6GestureGuard';
 import { useD6PaneDrag } from '../screens/MapScreen/components/useD6PaneDrag';
 
 let mockNative = true;
 let mockVisible = true;
 let mockReadHeight: () => number | null = () => null;
 let mockDeliverHeight = () => {};
+const mockArrival = { read: () => false, deliver: (_now: boolean, _previous: boolean | null) => {}, previous: null as boolean | null };
 const mockCommand = jest.fn((_ref: unknown, _name: string, _args: unknown[]) => {});
 let mockStyle: () => { height?: number } = () => ({});
 type Spring = { next: number; completion?: (finished: boolean) => void };
@@ -44,8 +46,13 @@ jest.mock('react-native-reanimated', () => ({
   },
   useAnimatedScrollHandler: (handler: ScrollHandler) => { mockScrollHandler = handler; return handler; },
   scrollTo: (...args: unknown[]) => mockScrollTo(...args),
-  useAnimatedReaction: (reader: typeof mockReadHeight, deliver: (height: number | null) => void) => {
-    mockReadHeight = reader;
+  useAnimatedReaction: (reader: () => unknown, deliver: (value: unknown, previous?: unknown) => void) => {
+    if (typeof reader() === 'boolean') {
+      mockArrival.read = reader as () => boolean;
+      mockArrival.deliver = deliver;
+      return;
+    }
+    mockReadHeight = reader as typeof mockReadHeight;
     mockDeliverHeight = () => deliver(reader());
   },
   dispatchCommand: (ref: unknown, name: string, args: unknown[]) => mockCommand(ref, name, args),
@@ -120,6 +127,7 @@ function spring(): Spring {
   return value;
 }
 beforeEach(() => {
+  mockArrival.previous = null;
   mockNative = true; mockVisible = true; mockSprings.length = 0; renders = 0;
   jest.clearAllMocks();
 });
@@ -143,19 +151,27 @@ it.each([1, -1] satisfies (1 | -1)[])('regrabs the actual intermediate spring po
   expect(spring().next).toBe(620);
 });
 
-it('keeps closing content until the spring completes and ignores an interrupted close completion', () => {
+function observeArrival() {
+  const now = mockArrival.read();
+  mockArrival.deliver(now, mockArrival.previous);
+  mockArrival.previous = now;
+}
+
+it('keeps closing content until the height arrives closed, even when a peer retargets the spring', () => {
   render({ open: true });
+  act(() => observeArrival());
   act(() => panel().snapTo('closed'));
-  const closing = spring();
   expect(panel().preview).toBe(true);
   expect(panel().layoutHeight).toBe(620);
   height().value = 200;
   act(() => startChrome(mockHandlers));
-  act(() => closing.completion?.(true));
+  act(() => observeArrival());
   expect(panel().preview).toBe(true);
   act(() => mockHandlers.end({ translationY: -100, velocityY: -100 }, true));
   act(() => mockHandlers.finalize());
-  act(() => spring().completion?.(true));
+  expect(panel().preview).toBe(true);
+  height().value = 100;
+  act(() => observeArrival());
   expect(panel().detent).toBe('closed');
   expect(panel().preview).toBe(false);
   expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -246,6 +262,22 @@ it('leaves pane height and scroll offset unchanged while reorder owns the touch'
   expect(onDragBegin).not.toHaveBeenCalled();
 });
 
+it('pins the list once while reorder owns the touch even when the pinned offset is out of reach', () => {
+  render({ open: true });
+  act(() => scrollContent(90));
+  panel().owner.set('reorder');
+  // Like React Native, a non-animated scrollTo clamps and re-dispatches onScroll synchronously into the handler.
+  mockScrollTo.mockImplementation((_ref: unknown, _x: number, y: number) => scrollContent(Math.min(y, 60)));
+  try {
+    expect(() => act(() => scrollContent(40))).not.toThrow();
+    expect(mockScrollTo).toHaveBeenCalledTimes(1);
+    expect(mockScrollTo).toHaveBeenCalledWith(expect.any(Function), 0, 90, false);
+    expect(panel().scrollOffset.get()).toBe(90);
+  } finally {
+    mockScrollTo.mockImplementation(() => {});
+  }
+});
+
 it('keeps the content layout fixed through a settled half detent and a regrab', () => {
   render();
   act(() => panel().snapTo('half'));
@@ -286,7 +318,7 @@ it.each([1, -1] satisfies (1 | -1)[])('hands content scrolling into collapse usi
   act(() => scrollContent(edge));
   act(() => handlers.update({ translationY: -direction * 36, velocityY: 0 }));
   expect(height().get()).toBe(344);
-  expect(mockScrollTo).toHaveBeenLastCalledWith(expect.any(Function), 0, direction === 1 ? 576 : 0, false);
+  expect(panel().scrollOffset.get()).toBe(direction === 1 ? 576 : 0);
   expect(onDragBegin).toHaveBeenCalledTimes(1);
   act(() => handlers.end({ translationY: -direction * 36, velocityY: -direction * 360 }, true));
   act(() => handlers.finalize());
@@ -309,7 +341,7 @@ it.each([1, -1] satisfies (1 | -1)[])('scrolls to the edge before expanding and 
   act(() => scrollContent(edge));
   act(() => handlers.update({ translationY: direction * 40, velocityY: 0 }));
   expect(height().get()).toBe(360);
-  expect(mockScrollTo).toHaveBeenLastCalledWith(expect.any(Function), 0, direction === 1 ? 0 : 560, false);
+  expect(panel().scrollOffset.get()).toBe(direction === 1 ? 0 : 560);
   act(() => handlers.finalize());
   expect(spring().next).toBe(349.6);
 });
@@ -353,10 +385,10 @@ function contentHandlers() {
   if (!handlers) throw new Error('Content gesture is missing');
   return handlers;
 }
-function scrollContent(y: number) {
+function scrollContent(y: number, contentHeight = 800) {
   mockScrollHandler({
     eventName: 'onScroll', contentInset: { top: 0, left: 0, bottom: 0, right: 0 }, zoomScale: 1,
-    contentOffset: { x: 0, y }, contentSize: { width: 320, height: 800 },
+    contentOffset: { x: 0, y }, contentSize: { width: 320, height: contentHeight },
     layoutMeasurement: { width: 320, height: 500 },
   }, {});
 }
@@ -369,7 +401,7 @@ it.each([1, -1] satisfies (1 | -1)[])('scrolls full-detent overflow and can coll
   act(() => startContent(handlers));
   act(() => handlers.update({ translationY: direction * 330, velocityY: 0 }));
   expect(height().get()).toBe(620);
-  expect(mockScrollTo).toHaveBeenLastCalledWith(expect.any(Function), 0, direction === 1 ? 0 : 300, false);
+  expect(panel().scrollOffset.get()).toBe(direction === 1 ? 0 : 300);
   act(() => handlers.update({ translationY: -direction * 10, velocityY: 0 }));
   expect(height().get()).toBe(580);
   expect(mockScrollTo).toHaveBeenLastCalledWith(expect.any(Function), 0, direction === 1 ? 340 : 0, false);
@@ -531,4 +563,99 @@ it('preserves a full detent when another sheet temporarily owns interaction', ()
   expect(panel().detent).toBe('full');
   expect(height().get()).toBe(620);
   expect(mockPanEnabled.get(panel().gesture)).toBe(true);
+});
+
+it('keeps an active chrome drag when only the open height changes and snaps against the new open height', () => {
+  render({ open: true, openHeight: 300, reduceMotion: true });
+  act(() => startChrome(mockHandlers));
+  act(() => mockHandlers.update({ translationY: 40, velocityY: 0 }));
+  expect(height().get()).toBe(340);
+  const springs = mockSprings.length;
+  render({ open: true, openHeight: 360, reduceMotion: true });
+  expect(height().get()).toBe(340);
+  expect(panel().owner.get()).toBe('pane');
+  expect(mockSprings).toHaveLength(springs);
+  act(() => mockHandlers.update({ translationY: 65, velocityY: 0 }));
+  expect(height().get()).toBe(365);
+  act(() => mockHandlers.end({ translationY: 65, velocityY: 0 }, true));
+  act(() => mockHandlers.finalize());
+  expect(panel().owner.get()).toBe('idle');
+  expect(panel().detent).toBe('half');
+  expect(height().get()).toBe(360);
+});
+
+it('recovers a chrome drag whose update throws and reports the failing gesture', () => {
+  Object.assign(globalThis, { __DEV__: false });
+  const failures = jest.fn();
+  const unsubscribe = subscribeGestureFailures(failures);
+  render({ open: true });
+  height().value = 349.6;
+  act(() => startChrome(mockHandlers));
+  const shared = height();
+  const set = shared.set;
+  shared.set = () => { shared.set = set; throw new Error('detached view'); };
+  expect(() => act(() => mockHandlers.update({ translationY: 40, velocityY: 0 }))).not.toThrow();
+  unsubscribe();
+  expect(failures).toHaveBeenCalledWith('pane-chrome-update', 'Error: detached view');
+  expect(panel().owner.get()).toBe('idle');
+  expect(spring().next).toBe(349.6);
+  act(() => mockHandlers.update({ translationY: 120, velocityY: 0 }));
+  act(() => mockHandlers.end({ translationY: 120, velocityY: 2000 }, true));
+  expect(height().get()).toBe(349.6);
+  expect(panel().detent).toBe('half');
+  expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+it('collapses content that fits with a light flick and leaves its scroll position alone', () => {
+  render({ open: true, full: 344, openHeight: 344 });
+  const handlers = contentHandlers();
+  act(() => scrollContent(0, 200));
+  act(() => startContent(handlers));
+  act(() => handlers.update({ translationY: -6, velocityY: -300 }));
+  expect(height().get()).toBeLessThan(344);
+  act(() => handlers.update({ translationY: -10, velocityY: -300 }));
+  act(() => handlers.end({ translationY: -10, velocityY: -300 }, true));
+  act(() => handlers.finalize());
+  expect(mockScrollTo).not.toHaveBeenCalled();
+  expect(panel().scrollOffset.get()).toBe(0);
+  expect(panel().detent).toBe('closed');
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+it('collapses a list scrolled to its end in one touch while the native pane clamps scrolling to its applied height', () => {
+  Object.assign(globalThis, { __DEV__: false });
+  const failures = jest.fn();
+  const unsubscribe = subscribeGestureFailures(failures);
+  let panelHeight = 620;
+  mockCommand.mockImplementation((_ref, name, args) => { if (name === 'setPanelHeight') panelHeight = args[0] as number; });
+  // Like React Native, scrollTo clamps to the range the native inset currently allows and reports the result synchronously.
+  mockScrollTo.mockImplementation((_ref: unknown, _x: number, y: number) => scrollContent(Math.min(y, 300 + 620 - panelHeight)));
+  try {
+    render({ open: true, openHeight: 620 });
+    act(() => scrollContent(300));
+    const handlers = contentHandlers();
+    act(() => startContent(handlers));
+    act(() => handlers.update({ translationY: -10, velocityY: 0 }));
+    act(() => handlers.update({ translationY: -200, velocityY: 0 }));
+    expect(failures).not.toHaveBeenCalled();
+    expect(height().get()).toBe(420);
+    expect(panel().scrollOffset.get()).toBe(500);
+    act(() => handlers.end({ translationY: -200, velocityY: -400 }, true));
+    act(() => handlers.finalize());
+    expect(panel().detent).toBe('closed');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  } finally {
+    unsubscribe();
+    mockCommand.mockImplementation(() => {});
+    mockScrollTo.mockImplementation(() => {});
+  }
+});
+
+it('starts closing the peer pane on the UI thread the moment this pane opens', () => {
+  const peerValues: unknown[] = [];
+  const peerHeight = { value: 300, get: () => 300, set: (next: unknown) => { peerValues.push(next); } };
+  render({ peer: { height: peerHeight as never, closed: 60 } });
+  act(() => panel().snapTo('half'));
+  expect(peerValues).toEqual([expect.objectContaining({ next: 60 })]);
+  expect(onOpenChange).toHaveBeenCalledWith(true);
 });

@@ -38,6 +38,7 @@ import {
 import { getHitherDatabase } from './hitherDatabase';
 import { classifyOperationError } from '../utils/operationError';
 import { projectOperationGroupState } from './coreOperationProjection';
+import { keepReadableRows, parseStoredJson } from '../utils/storedJson';
 
 type OutboxListener = () => void;
 const outboxListeners = new Set<OutboxListener>();
@@ -132,7 +133,11 @@ interface OutboxRow {
   updated_at: number;
 }
 
-function rowToOperation(row: OutboxRow): CoreOperation {
+function rowToOperation(row: OutboxRow): CoreOperation | null {
+  const payload = parseStoredJson(row.payload);
+  const dependencyIds = row.dependency_ids ? parseStoredJson(row.dependency_ids) : [];
+  const conflictResult = row.conflict_result ? parseStoredJson(row.conflict_result) : null;
+  if (payload === undefined || dependencyIds === undefined || conflictResult === undefined) return null;
   return {
     id: row.id,
     ...(row.actor_id ? { actorId: row.actor_id } : {}),
@@ -141,20 +146,27 @@ function rowToOperation(row: OutboxRow): CoreOperation {
     entityId: row.entity_id,
     entityVersion: row.entity_version,
     operationType: row.operation_type as CoreOperationType,
-    payload: JSON.parse(row.payload) as Record<string, unknown>,
+    payload: payload as Record<string, unknown>,
     sequence: row.sequence ?? 0,
-    dependencyIds: row.dependency_ids ? (JSON.parse(row.dependency_ids) as string[]) : [],
+    dependencyIds: dependencyIds as string[],
     createdAt: row.created_at,
     status: row.status as CoreOperationStatus,
     attempts: row.attempts,
     nextAttemptAt: row.next_attempt_at,
-    conflictResult: row.conflict_result
-      ? (JSON.parse(row.conflict_result) as CoreConflictResult)
-      : null,
+    conflictResult: conflictResult as CoreConflictResult | null,
     ...(row.inflight_started_at == null ? {} : { inflightStartedAt: row.inflight_started_at }),
     ...(row.last_error ? { lastError: row.last_error } : {}),
     updatedAt: row.updated_at,
   };
+}
+
+function readOperations(exec: Pick<CoreSqlExecutor, 'runAsync'>, rows: readonly OutboxRow[]): Promise<CoreOperation[]> {
+  return keepReadableRows(rows, rowToOperation,
+    id => exec.runAsync('DELETE FROM core_operation_outbox WHERE id = ?', id));
+}
+
+async function readOperation(exec: Pick<CoreSqlExecutor, 'runAsync'>, row: OutboxRow | null): Promise<CoreOperation | null> {
+  return row ? (await readOperations(exec, [row]))[0] ?? null : null;
 }
 
 function stableJson(value: unknown): string {
@@ -256,8 +268,8 @@ async function insertOutboxRow(
     'SELECT * FROM core_operation_outbox WHERE id = ?',
     operation.id,
   );
-  if (existing) {
-    const current = rowToOperation(existing);
+  const current = await readOperation(exec, existing);
+  if (current) {
     if (!sameOperationIntent(current, operation)) throw operationIdMismatch();
     return;
   }
@@ -586,7 +598,7 @@ export class SQLiteCoreOperationOutboxDatabase implements CoreOperationOutboxDat
       'SELECT * FROM core_operation_outbox WHERE id = ?',
       id,
     );
-    return row ? rowToOperation(row) : null;
+    return readOperation(database, row);
   }
 
   async getDue(now: number, limit: number): Promise<CoreOperation[]> {
@@ -596,7 +608,7 @@ export class SQLiteCoreOperationOutboxDatabase implements CoreOperationOutboxDat
        WHERE status IN ('pending', 'failed', 'inflight', 'conflict')
        ORDER BY created_at ASC`,
     );
-    return dueHeads(rows.map(rowToOperation), now, limit);
+    return dueHeads(await readOperations(database, rows), now, limit);
   }
 
   async update(operation: CoreOperation): Promise<void> {
@@ -671,7 +683,7 @@ export class SQLiteCoreOperationOutboxDatabase implements CoreOperationOutboxDat
        ORDER BY created_at ASC`,
       groupId,
     );
-    return rows.map(rowToOperation);
+    return readOperations(database, rows);
   }
 
   async listAll(): Promise<CoreOperation[]> {
@@ -679,7 +691,7 @@ export class SQLiteCoreOperationOutboxDatabase implements CoreOperationOutboxDat
     const rows = await database.getAllAsync<OutboxRow>(
       'SELECT * FROM core_operation_outbox ORDER BY created_at ASC',
     );
-    return rows.map(rowToOperation);
+    return readOperations(database, rows);
   }
 
   async listOpenByGroup(groupId: string): Promise<CoreOperation[]> {
@@ -691,7 +703,7 @@ export class SQLiteCoreOperationOutboxDatabase implements CoreOperationOutboxDat
        ORDER BY created_at ASC`,
       groupId,
     );
-    return rows.map(rowToOperation);
+    return readOperations(database, rows);
   }
 
   async withExclusiveTransaction<T>(
@@ -953,8 +965,8 @@ export function createCoreOperationOutbox(
         'SELECT * FROM core_operation_outbox WHERE id = ?',
         operation.id,
       );
-      if (existingRow) {
-        const existing = rowToOperation(existingRow);
+      const existing = await readOperation(exec, existingRow);
+      if (existing) {
         if (!sameEnqueueIntent(existing, operation)) throw operationIdMismatch();
         operation.sequence = existing.sequence;
         operation.dependencyIds = existing.dependencyIds;

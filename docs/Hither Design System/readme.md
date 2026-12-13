@@ -1,137 +1,73 @@
 # Hither Design System
 
-Design system for **Hither** — an iOS app that keeps a moving group together. A leader
-(the *shepherd*) sets gather points; followers (the *flock*) always see **which way** and
-**how far**. The brand metaphor is the **shepherd's crook**: gather the scattered, guide
-them to one place.
+This is an HTML reference for how the Hither mobile app looks today. It is copied from the React Native code. It is not production code, and nothing in `apps/mobile` imports it.
 
-> **Product core:** one leader guides several followers through physical space (tours,
-> field trips, large venues). People scatter. The leader periodically sets the next gather
-> point; each follower sees the straight-line distance + estimated walking time to it.
+**The source of truth is `apps/mobile/src`.** Every token and component rule in this folder ends with a comment naming the RN line it copies, for example `/* apps/mobile/src/components/mapSheetChrome.ts:6 */`. Values marked `derived` are computed from RN constants. Values marked `approximation` stand in for something CSS cannot draw. When the app changes, change the RN code first, then update the matching line here. If this kit and the app disagree, the app is right.
 
-## Design north star
-Two feelings held in tension, on purpose:
-- **Duolingo-fun** — playful, rounded, encouraging, a little sticker-y (onboarding, empty states, delight moments).
-- **Apple-Maps-clean** — calm, legible, uncluttered, trustworthy when it matters (the live map + navigation).
+## Platforms
 
-Executed as **iOS 26 Liquid Glass** controls floating over a dark Apple-Maps navy basemap.
+- **iOS** renders the D6 home chrome (`MapScreen.tsx`: `d6Enabled = Platform.OS === 'ios'`). It is dark and translucent: white text on a green-grey glass over the map, with one blue accent, `#4C6FFF` (`src/theme/brand.ts`). On iOS 26 the surfaces are native Liquid Glass (`src/native/liquidGlass.tsx`). Sheets follow the iOS 26 system geometry in `src/components/mapSheetChrome.ts`: 26pt top corners and 44pt glass corner buttons 16pt from the edges.
+- **Android** keeps the legacy chrome (`MapScreen/styles.ts`). It reads the theme palettes in `src/theme.ts`: night (the default, accent `#F5B142`), day, dusk and forest, plus the glass fallbacks in `src/glass.ts`. The kit lists these on the Colour page but does not draw the Android screens.
 
----
+## Files
 
-## Sources given
-- `assets/reference-setlog.png` — the **art-style target** (the "SETLOG" screen): bold rounded
-  display type, bright saturated accents, sticker-style emoji, dark rounded cards.
-- `assets/reference-app-map.png`, `reference-app-members.png`, `reference-app-group.png` —
-  the user's **actual current app** (Apple Maps + bottom sheet + members/group-code/gather-points).
-  The layout of these screens is intentionally preserved; only UI/type/color evolve.
-- Product brief (Chinese) describing the shepherd metaphor, roles, and core scenario.
+| Path | What it holds |
+| --- | --- |
+| `styles.css` | Imports every token and component file. Link this one file. |
+| `tokens/colors.css` | Brand, D6 surface, fills, text, status, day and avatar palettes, entry, store, glass fallbacks, theme palettes |
+| `tokens/typography.css` | System font, Barlow Condensed (numerals), Bricolage Grotesque (entry), Fredoka (Android display); the `APP_TEXT_SIZE` scale |
+| `tokens/spacing.css` | `theme.ts` spacing and radius, map sheet geometry, home chrome sizes |
+| `tokens/surfaces.css` | D6 gradients and blur, depth ledges, shadows, scrims |
+| `tokens/motion.css` | `MOTION_MS`, ease-out curve, press feedback, home chrome timings |
+| `components/icons.css` | Ionicons glyphs from the app's own `Ionicons.ttf`, as CSS masks (`<i class="i i-add">`) |
+| `components/<group>/` | `<group>.css` (classes), `<group>.card.html` (specimen), `<group>.prompt.md` (usage). Groups: chrome, itinerary, team, sheets, entry, map |
+| `guidelines/*.html` | Colour, type, spacing, surfaces and motion pages |
+| `design-system.html` | Index that embeds every guideline and component page |
+| `ui_kits/hither_ios/` | Seven static iPhone screens built from the component classes |
+| `kit.css`, `kit.js` | Layout and swatch helpers for the kit's own pages. Not part of the app design |
 
-No codebase, Figma, logo, or font files were provided — see **Caveats**.
+The fonts load from the repo (`apps/mobile/assets/fonts/BricolageGrotesque.ttf`, `apps/mobile/targets/live-activity/BarlowCondensed-ExtraBoldItalic.ttf`) and from Google Fonts (Fredoka), so open the pages from inside the repo checkout.
 
----
+## Key values
 
-## CONTENT FUNDAMENTALS
-- **Language:** primary UI is **Traditional Chinese (zh-Hant)**; the app also runs Japanese
-  (per the live screens). Keep copy short and spoken, not formal.
-- **Voice:** warm, direct, second-person implied. Encouraging like a good guide, never bossy.
-  e.g. 「把走散的夥伴，重新聚在一起」, 「還差多遠？一眼就知道」, 「通知所有隊員」.
-- **Roles:** 隊長 (Leader / shepherd) and 隊員 (Follower / flock). Status verbs are terse:
-  未出發, 領隊中, 已抵達, 前往集合點.
-- **Numbers matter, and read as data:** `3 min · 273 m`. Time is emphasized (display face, bold),
-  distance is the muted companion. Never invent precision the app wouldn't have.
-- **Casing:** Latin fragments (SETLOG-style) can be lowercase/uppercase for personality; Chinese
-  needs no casing. Group codes are uppercase mono-ish caps: `4WBNC7`.
-- **Emoji:** yes — as **member identity** (🐑 🦊 🐰 ⚽️) and small delight accents (🚩 ⭐️ 🧭).
-  Used deliberately, not decoratively sprinkled.
-- **Tone examples to reuse:** 「免費版上限 4 人」 (plain, honest limits), 「拖動地圖，把大頭針對準集合地點」
-  (instructional, gentle).
+| Token | Value | Source |
+| --- | --- | --- |
+| `--hither-accent` | `#4C6FFF` | `src/theme/brand.ts:1` |
+| `--hither-accent-depth` | `#354FC5` (4pt ledge) | `src/components/mapSheetChrome.ts:42` |
+| `--hither-countdown` | `#7993FF` | `D6HomeChrome.tsx:75` |
+| `--d6-thin-*` / `--d6-thick-*` | `rgba(47,62,59,.33)` → `rgba(28,43,40,.35)` / `rgba(42,54,52,.56)` → `rgba(25,37,35,.73)` | `mapSheetChrome.ts:37-38` |
+| `--d6-border`, `--d6-solid` | `#ffffff67`, `#26302E` | `mapSheetChrome.ts:40-41` |
+| `--theme-accent` (night) | `#F5B142` | `src/theme.ts:48` |
+| `--paywall-cta-start` | `#37B6FF` | `src/components/PremiumPresentation.tsx:610` |
+| `--text-caption` … `--text-metric` | 16 / 18 / 22 / 28 / 50 | `src/theme/typeScale.ts:61` |
+| `--sheet-corner-radius`, `--island-radius` | 26, 42 | `mapSheetChrome.ts:6, 28` |
+| `--sheet-action-size`, `--sheet-corner-button-inset` | 44, 16 | `mapSheetChrome.ts:3, 10` |
+| `--motion-exit/enter/swap` | 160 / 220 / 260ms | `src/theme/motion.ts:15` |
 
----
+## Voice
 
-## VISUAL FOUNDATIONS
-- **Theme:** dark-first. UI sits on a **navy Apple-Maps basemap** (`--map-navy #16264A`),
-  with app chrome in cool near-black inks (`--ink-900 … ink-100`).
-- **Accent (theme color, swappable):** default **Signal Orange `#FF6B35`** — the "gather beacon".
-  Secondary **Electric Sky `#37B6FF`** (navigation), success **Grass `#4ADE80`** (arrived/go).
-  The accent is one token (`--accent` + friends) — retheme by repointing it. A playful member
-  palette (pink, cyan, sun, plum, sky, grass) colors avatar rings, markers, and onboarding.
-- **Material — Liquid Glass:** the signature. Floating panes/pills/sheets use
-  `backdrop-filter: blur + saturate`, a translucent fill, a bright top edge highlight, a
-  diagonal specular sheen, and a soft ambient shadow. Tokens in `tokens/glass.css`.
-  *Limitation:* CSS can't refract like true Liquid Glass; depth is faked with blur + sheen.
-- **Type:** display = **Fredoka** (chunky, rounded, friendly) for headings, brand, and big
-  time/distance numbers; UI/body = **Plus Jakarta Sans** (clean humanist) for everything else.
-- **Corner radii:** generous. Cards `24px`, large panes/sheets `30–38px`, pills fully round.
-  Icon tiles `12px`. Nothing is sharp.
-- **Elevation:** on dark, depth reads through **soft ambient shadow + a colored glow** (the beacon
-  feel), never white borders. Accent controls emit `--glow-accent`.
-- **Shape language:** rounded rectangles + full pills. Map markers are teardrop pins with a white
-  ring so they pop on the basemap; the gather point is a pulsing flag beacon.
-- **Motion:** quick and springy on taps (`--ease-spring`, scale to `0.96` on press), gentle decel
-  eases for surfaces/sheets. Onboarding progress uses a stretching capsule. No infinite decorative loops.
-- **Hover/press:** hover lightens the fill + adds glow; press shrinks (`--press-scale`).
-- **Transparency & blur:** used specifically for floating-over-map chrome (glass). Opaque `Card`
-  is available when legibility over busy content matters (sheets use the *heavy* glass weight).
-- **Imagery vibe:** cool navy map + warm saturated accent pops; emoji as bright focal stickers.
-- **Spacing:** 4px grid; `--gutter-screen 20px` default side padding; `44px` min tap targets.
+Only `zh` (Traditional Chinese, the default) and `en` ship (`src/i18n/locales`). The copy is short and plain:
+- Actions are verbs: 出發, 集合, 邀請, 領取.
+- Counts carry units: `12 分`, `3/5 已到`, `5 人`.
+- Times read as data: `14:30`, `第 1 天`.
+- The leader is 隊長. Members are 成員 or 隊員. Stops are 集合點. Onboarding keeps the shepherd image (像牧羊人一樣，把散開的隊員輕鬆聚回同一個集合點。).
+- The tagline is 一起出發，一起到。 / Set out together. Arrive together.
+- Exclamation marks are rare; the only one is 一切就緒！ in onboarding.
 
----
+## What the kit cannot copy
 
-## ICONOGRAPHY
-- **Emoji-first for identity & delight:** members and markers use emoji (🐑 🦊 🐰 ⚽️), plus
-  🚩 (gather point), 🧭 (navigate), ⭐️ (leader badge). This matches both the SETLOG art target
-  and the live app.
-- **Functional glyphs:** the live app uses **SF Symbols** (search, expand, locate/compass, share,
-  chevron, the crook glyph). SF Symbols are Apple-proprietary and can't ship here. **Substitution:**
-  in the kit/cards, functional icons are stand-in Unicode/text glyphs (🔍 ⤢ ➤ ‹ ›). For production,
-  keep SF Symbols on-device; for web mocks, substitute **Phosphor Icons** (rounded, multi-weight —
-  the closest match) via CDN. *Flagged — no icon assets were provided.*
-- **No hand-drawn brand SVGs.** The only SVGs here are the stylized basemap landmasses and the
-  follower path — decorative map stand-ins, not brand marks.
+- **Basemap.** The app renders MapKit (iOS) or Google Maps (Android). `.h-map` is a flat stand-in.
+- **Liquid Glass.** The refraction is native. The kit draws the BlurView fallback, and the blur radii (24/36/14px for intensity 48/72/28) are approximations.
+- **MetalForge.** The entry backdrop is an SkSL shader. The kit uses a nine-colour radial mesh with the shader's colours.
+- **Press spring.** The spring is stiffness 340, damping 18. CSS has no spring, so the kit uses a cubic-bezier.
+- **SF Symbols.** Header actions use SF Symbols (`SHEET_HEADER_SYMBOLS`). The kit uses the nearest Ionicons glyph.
+- **Content.** Sample names, places, prices and catalog items are made up. Only the UI copy comes from the locale files.
 
----
+## What changed from the old kit
 
-## Foundations (Design System tab)
-Colors: theme accents · member palette · neutrals. Type: Fredoka display · Plus Jakarta UI ·
-type scale. Spacing: spacing scale · corner radii. Brand: Liquid Glass material.
-
-## Components
-Reusable primitives, exposed under the compiled namespace (see `check_design_system`).
-- **Core:** `Button`, `IconButton`, `Card`, `Pill`, `Avatar`, `Banner`
-- **Forms:** `Input`, `Switch`, `Segmented`
-- **Glass:** `GlassSurface` (the Liquid Glass material slab)
-- **Hither (product-specific):** `GroupChip`, `RolePill`, `MapControl`, `MemberRow`,
-  `DistanceChip`, `GatherPointRow`, `ProgressDots`, `MemberMarker`
-
-*Intentional additions:* `GlassSurface`, `GroupChip`, `RolePill`, `MapControl`, `MemberRow`,
-`DistanceChip`, `GatherPointRow`, `ProgressDots`, `MemberMarker` — no source component library
-was provided, so these are derived directly from the live app screens and the core product loop
-(map chrome, members list, gather points, "how far / how long").
-
-## UI kit
-- **`ui_kits/hither_ios/`** — interactive iPhone kit: onboarding, map home, members sheet,
-  set gather point, follower navigation. Open `index.html`.
-
----
-
-## Index / manifest
-- `styles.css` — global entry (import manifest only).
-- `tokens/` — `fonts.css`, `colors.css`, `typography.css`, `spacing.css`, `radius.css`,
-  `shadows.css`, `glass.css`, `motion.css`.
-- `guidelines/` — foundation specimen cards (colors, type, spacing, radius, glass).
-- `components/` — `core/`, `forms/`, `glass/`, `hither/` (each: `Name.jsx` + `Name.d.ts` +
-  `Name.prompt.md`, one `*.card.html` per group).
-- `ui_kits/hither_ios/` — the interactive app kit + `README.md`.
-- `assets/` — reference screenshots (SETLOG art target + live app).
-- `SKILL.md` — Agent-Skills-compatible entry point.
-
----
-
-## Caveats
-- **No fonts provided** → Fredoka + Plus Jakarta Sans are Google-Fonts **substitutions** for the
-  reference art (loaded via CDN in `tokens/fonts.css`). Swap in real files when available.
-- **No logo/brand mark provided** → the brand name is set in plain Fredoka; no mark was invented.
-- **No icon assets** → SF Symbols substituted with Unicode/text glyphs (Phosphor recommended for web).
-- **Liquid Glass** is approximated in CSS (no true real-time refraction).
-- **Basemap** in the kit is a stylized stand-in, not real Apple Maps.
-- **Theme color** is a single swappable token — Signal Orange is a default, not a mandate.
+The previous kit was a web prototype export. Its navy, Signal Orange, Grass and Plus Jakarta Sans tokens were never in the app, and it claimed a Japanese locale. It has been replaced. These were removed:
+- the React/JSX components;
+- the `templates/` folder;
+- references to an `assets/` folder that did not exist;
+- references to a `check_design_system` tool that did not exist;
+- three generated files, `_adherence.oxlintrc.json`, `_ds_manifest.json` and `_ds_bundle.js`. Nothing loaded them; only a table row in `docs/README.md` mentioned them.

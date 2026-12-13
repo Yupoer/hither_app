@@ -38,6 +38,7 @@ import {
   hasEligibleIntroductoryOffer,
   type PremiumStoreProduct,
 } from '../native/purchases';
+import { MotionView } from './MotionView';
 
 /** Free vs account-owned auto-renewable Premium comparison rows. */
 export const PAYWALL_INTRO_SLIDES: { key: string; title: TranslationKey; body: TranslationKey }[] = [
@@ -459,7 +460,7 @@ export default React.memo(function PremiumPresentation({
               </Pressable>
             </View>
             {redeemOpen ? (
-              <View style={homeStyles.code}>
+              <MotionView enter="rise" exit="fade" style={homeStyles.code}>
                 <TextInput style={homeStyles.input}
                   placeholder={t('account.redeemPlaceholder')}
                   placeholderTextColor={glass.textTertiary}
@@ -472,7 +473,7 @@ export default React.memo(function PremiumPresentation({
                   disabled={busy !== null || !promoCode.trim()} accessibilityRole="button" testID="paywall-redeem-submit">
                   <Text style={homeStyles.linkText}>{t('account.redeemCta')}</Text>
                 </Pressable>
-              </View>
+              </MotionView>
             ) : null}
           </>
         ) : null}

@@ -75,6 +75,8 @@ export interface ApnsResult {
 export interface AlertPayload {
   title: string;
   body: string;
+  /** UNNotificationCategory identifier registered by the app for action buttons. */
+  category?: string;
   data?: Record<string, unknown>;
 }
 
@@ -170,6 +172,7 @@ export function buildAlertRequest(
         aps: {
           alert: { title: payload.title, body: payload.body },
           sound: "default",
+          ...(payload.category ? { category: payload.category } : {}),
         },
         ...(payload.data ?? {}),
       }),

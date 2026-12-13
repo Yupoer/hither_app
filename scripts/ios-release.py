@@ -14,7 +14,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     add_source_arguments(parser, release_dir_required=False)
     parser.add_argument("--execute", action="store_true", help="Start the route selected by the plan.")
-    parser.add_argument("--submit", action="store_true", help="Upload a fresh Mac build after startup review.")
+    parser.add_argument("--submit", action="store_true", help="Upload a fresh Mac build once its startup evidence passes.")
     parser.add_argument("--simulator", help="Booted simulator UDID for the Mac route.")
     args = parser.parse_args(argv)
     require_pinned_checkout(args.source_sha)

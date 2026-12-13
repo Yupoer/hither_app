@@ -1,3 +1,5 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 
@@ -208,6 +210,16 @@ const LEGACY_REACT_COMPILER_EXCEPTIONS = {
   ],
 };
 
+for (const [rule, files] of Object.entries(LEGACY_REACT_COMPILER_EXCEPTIONS)) {
+  for (const file of files) {
+    if (/[*?{[]/.test(file)) throw new Error(`${rule} exception must name a file, not a glob: ${file}`);
+    if (!fs.existsSync(path.join(__dirname, file))) throw new Error(`${rule} exception names a missing file: ${file}`);
+  }
+}
+
+const NAVIGATION_GRADE_ACCURACY =
+  "MemberExpression[property.name=/^(Highest|BestForNavigation)$/]";
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -229,6 +241,28 @@ module.exports = defineConfig([
     files: ['src/**/*.{js,jsx,ts,tsx}'],
     plugins: { hither: { rules: { 'no-react-effects': noReactEffects } } },
     rules: { 'hither/no-react-effects': 'error' },
+  },
+  {
+    files: ['src/**/*.{js,jsx,ts,tsx}', 'App.tsx', 'index.ts'],
+    ignores: ['src/__tests__/**'],
+    rules: {
+      'no-warning-comments': ['error', { terms: ['todo', 'fixme'], location: 'anywhere' }],
+      '@typescript-eslint/ban-ts-comment': ['error', {
+        'ts-ignore': true, 'ts-nocheck': true, 'ts-expect-error': true,
+      }],
+      'no-restricted-syntax': ['error',
+        { selector: `${NAVIGATION_GRADE_ACCURACY}[object.name=/Accuracy$/]`, message: 'Location accuracy is capped at High (see docs/product-decision-log.md).' },
+        { selector: `${NAVIGATION_GRADE_ACCURACY}[object.property.name=/Accuracy$/]`, message: 'Location accuracy is capped at High (see docs/product-decision-log.md).' },
+      ],
+      'no-restricted-imports': ['error', { patterns: [{
+        group: ['**/googleMapsProxy'],
+        message: 'Map search and routes go through src/native/maps.ts.',
+      }] }],
+    },
+  },
+  {
+    files: ['src/native/maps.ts'],
+    rules: { 'no-restricted-imports': 'off' },
   },
   {
     files: ['src/hooks/useMountEffect.ts'],

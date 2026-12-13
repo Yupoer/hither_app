@@ -60,3 +60,16 @@ function compare(expected, actual) {
 
 exports.scan = scan;
 exports.compare = compare;
+
+if (require.main === module) {
+  if (process.argv.slice(2).join(' ') !== '--check') throw new Error('Usage: source-inventory.cjs --check');
+  const root = path.resolve(__dirname, '../..');
+  const {added, removed} = compare(JSON.parse(fs.readFileSync(path.join(__dirname, 'source-inventory.json'), 'utf8')), scan(root));
+  if (added.length || removed.length) {
+    console.error('Headless source inventory is stale. Review these operations against their scenarios, then refresh test/headless/source-inventory.json:');
+    for (const [sign, entries] of [['+', added], ['-', removed]]) {
+      for (const {file, kind, name} of entries) console.error(`  ${sign} ${file} ${kind} ${name}`);
+    }
+    process.exitCode = 1;
+  }
+}

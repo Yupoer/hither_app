@@ -21,7 +21,7 @@ function evaluate(results, families = matrix.families) {
   const critical = rows.filter(row => row.critical);
   const criticalPassed = critical.filter(row => row.status === 'passed').length;
   return { scope: matrix.scope, total: rows.length, passed, percent: 100 * passed / rows.length,
-    criticalTotal: critical.length, criticalPassed, accepted: passed / rows.length >= 0.95 && criticalPassed === critical.length,
+    criticalTotal: critical.length, criticalPassed, accepted: passed === rows.length,
     evidenceStartTime: results.startTime, rows };
 }
 

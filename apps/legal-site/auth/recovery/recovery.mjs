@@ -39,7 +39,7 @@ if (typeof document !== 'undefined') {
     form.hidden = false;
     status.textContent = '請設定至少 8 個字元的新密碼。 / Choose a new password with at least 8 characters.';
   } else if (confirmed) {
-    status.textContent = '電子信箱已驗證，請回 Hither 登入。 / Email verified. Return to Hither and sign in.';
+    status.textContent = '電子信箱已驗證，請回 Hithera 登入。 / Email verified. Return to Hithera and sign in.';
   }
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -50,11 +50,11 @@ if (typeof document !== 'undefined') {
       token = null;
       form.reset();
       form.hidden = true;
-      status.textContent = '密碼已更新，請回 Hither 重新登入。 / Password updated. Return to Hither and sign in again.';
+      status.textContent = '密碼已更新，請回 Hithera 重新登入。 / Password updated. Return to Hithera and sign in again.';
     } catch (error) {
       status.textContent = error.message === 'validation'
         ? '密碼須至少 8 個字元，兩次輸入須相同。 / Use at least 8 characters and enter the same password twice.'
-        : '連結可能已過期或網路暫時無法連線，請重試或從 Hither 重新提出要求。 / Retry, or request a new reset link from Hither.';
+        : '連結可能已過期或網路暫時無法連線，請重試或從 Hithera 重新提出要求。 / Retry, or request a new reset link from Hithera.';
     } finally {
       button.disabled = false;
     }

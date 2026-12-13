@@ -1,27 +1,13 @@
 ---
 name: hither-design
-description: Use this skill to generate well-branded interfaces and assets for Hither (an iOS app that keeps a moving group together — a leader sets gather points, followers see which way and how far), either for production or throwaway prototypes/mocks. Contains design guidelines, colors, type, fonts, Liquid Glass materials, assets, and a full iOS UI kit for prototyping.
+description: Reference for how the Hither mobile app looks, copied from its React Native code into static HTML/CSS. Use for mocks, prototypes or design review of Hither screens. For production UI, edit apps/mobile/src; this kit only mirrors it.
 user-invocable: true
 ---
 
-Read the `readme.md` file within this skill first — it is the design guide and manifest.
-Then explore the other files as needed:
-- `styles.css` + `tokens/` — the CSS custom properties (colors, type, spacing, radius, shadows,
-  Liquid Glass material, motion). Link `styles.css` to inherit everything.
-- `components/` — reusable React primitives (Core, Forms, Glass, Hither-specific). Each has a
-  `.prompt.md` with a usage example.
-- `ui_kits/hither_ios/` — a full interactive iPhone kit (onboarding, map, members sheet, set
-  gather point, follower nav) built from the components.
-- `guidelines/` — foundation specimen cards.
-- `assets/` — reference screenshots.
+Read `readme.md` first. Then:
 
-Design north star: **Duolingo-fun meets Apple-Maps-clean**, expressed as iOS 26 **Liquid Glass**
-controls floating over a dark navy basemap, with the Fredoka display face + a swappable accent
-(default Signal Orange). Primary UI language is Traditional Chinese.
-
-If creating visual artifacts (slides, mocks, throwaway prototypes), copy assets out and create
-static HTML files for the user to view. If working on production code, copy assets and read the
-rules here to design as an expert in this brand.
-
-If the user invokes this skill without other guidance, ask what they want to build, ask a few
-focused questions, and act as an expert designer who outputs HTML artifacts or production code.
+- For production changes, edit the RN files under `apps/mobile/src`. Each token and class here names its source line (`/* apps/mobile/src/...:N */`). Start from that line, then update this kit to match.
+- For mocks, link `styles.css` and build from the classes in `components/<group>/<group>.css`. Each group has a `.prompt.md` with markup, and `ui_kits/hither_ios/index.html` shows full screens.
+- iOS uses the D6 chrome: dark green-grey glass, white text, accent `#4C6FFF`, 26pt sheet corners and 44pt corner buttons. Android uses the `src/theme.ts` palettes; night is the default.
+- Take copy from `apps/mobile/src/i18n/locales/zh.ts` or `en.ts`. Those are the only two locales.
+- Do not invent tokens. If a value is not in `tokens/`, find it in the RN code and add it with its source line.

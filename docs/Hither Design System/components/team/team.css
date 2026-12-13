@@ -1,0 +1,40 @@
+/* Team pane (D6MembersPane): team header, member rows, invite code, split actions. */
+
+.h-team-header { display: flex; align-items: center; gap: 10px; padding-bottom: 6px; margin: 6px 0 12px; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:558 */
+.h-team-header__identity { flex: 1; min-height: 44px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.h-team-header__avatar { width: 44px; height: 44px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 23px; flex: none; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:560 */
+.h-team-header__name { flex: 1; color: var(--text-primary); font-size: var(--text-title); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:562 */
+
+/* Invite: accent pill on a depth ledge (MotionPressable motion="depth") */
+.h-invite-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 8px 14px; border-radius: 22px; border: 0; background: var(--hither-accent); color: var(--text-primary); font: 700 var(--text-caption) var(--font-system); box-shadow: var(--depth-accent); flex: none; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:573 */
+.h-invite-button .i { font-size: 17px; }
+.h-invite-button:active { transform: translateY(var(--press-depth)); box-shadow: none; }
+
+/* Member row */
+.h-member-row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 7px 0; border-top: 0.5px solid var(--hairline-row); } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:579 */
+.h-member-row__avatar { position: relative; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 21px; flex: none; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:586 */
+.h-member-row__avatar.is-stealth { opacity: .4; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:591 */
+.h-member-row__status { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border-radius: 6px; border: 2px solid var(--d6-solid); box-sizing: border-box; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:589 */
+.h-member-row__identity { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.h-member-row__name { color: var(--text-primary); font-size: var(--text-body); font-weight: 600; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:585 */
+.h-member-row__meta { color: var(--text-muted); font-size: var(--text-caption); } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:582 */
+.h-member-row__warning { color: var(--location-warning); font-size: var(--text-caption); font-weight: 600; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:584 */
+.h-member-row__trailing { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--text-caption); } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:596 */
+.h-member-row__trailing.is-arrived { color: var(--text-primary); font-weight: 600; }
+.h-member-row__trailing.is-arrived::before { content: ''; width: 8px; height: 8px; border-radius: 4px; background: var(--hither-accent); } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:597 */
+.h-status-pill { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 6px 13.5px; border-radius: 16px; background: var(--fill-10); color: var(--text-primary); font-size: var(--text-caption); font-weight: 600; margin-right: 12px; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:593 */
+.h-status-pill .i { font-size: 13px; color: var(--text-muted); }
+
+/* Invite code card for a new team: accent at 22% under the six-character code */
+.h-invite-code { display: flex; align-items: center; gap: 12px; padding: 12px 0 12px 16px; margin: 6px 0; border-radius: 20px; background: rgba(76, 111, 255, 0.22); } /* derived: accentMix(accent, 22) apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:308 */
+.h-invite-code__code { flex: 1; color: var(--text-primary); font-family: var(--font-numeral); font-style: italic; font-weight: 800; font-size: var(--text-heading); letter-spacing: var(--tracking-invite-code); font-variant-numeric: tabular-nums; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:566 */
+.h-invite-code .h-invite-button { margin-right: 12px; }
+
+/* Split actions: dashed buttons to step away or create a subgroup */
+.h-split-row { display: flex; gap: 10px; margin-top: 12px; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:606 */
+.h-split-button { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; border: 1px dashed var(--dashed-border); border-radius: 18px; background: none; color: rgba(255,255,255,0.75); font: 600 var(--text-caption) var(--font-system); } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:607, apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:610 */
+
+/* Subgroup card: tinted with the subgroup colour */
+.h-subgroup { margin-top: 12px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--subgroup) 45%, transparent); background: color-mix(in srgb, var(--subgroup) 14%, transparent); padding: 0 12px; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:382 */
+.h-subgroup__head { min-height: 46px; display: flex; align-items: center; gap: 10px; color: var(--text-primary); font-size: var(--text-caption); font-weight: 700; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:601 */
+.h-subgroup__head::before { content: ''; width: 10px; height: 10px; border-radius: 5px; background: var(--subgroup); } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:602 */

@@ -2,12 +2,13 @@ const { World } = require('../../test/headless/world.cjs');
 const { LEADER, PEER, GROUP_ID, DESTINATION } = require('../../test/headless/backend.cjs');
 
 type Observation = {
-  presentation: { hosts: { testId?: string; label?: string; disabled?: boolean }[] };
+  presentation: { hosts: { testId?: string; label?: string; disabled?: boolean; acceptsInput: boolean }[] };
   external: { watches: number; alertDetails: { title: string; message?: string; buttons: string[] }[] };
   durable: { snapshot: { destinations: { id: string; closedAt?: string }[] }; operations: { operationType: string; payload: { sessionId?: string; reason?: string } }[] };
 };
 type Device = Awaited<ReturnType<InstanceType<typeof World>['device']>>;
 const has = (value: Observation, id: string) => value.presentation.hosts.some(host => host.testId === id);
+const usable = (value: Observation, id: string) => value.presentation.hosts.some(host => host.testId === id && host.acceptsInput);
 const press = (device: Device, testId: string) => device.host.call({ kind: 'press', testId });
 
 describe.each(['ios', 'android'])('leader force completion on %s', platform => {
@@ -24,9 +25,9 @@ describe.each(['ios', 'android'])('leader force completion on %s', platform => {
   async function readActions(device: Device) {
     if (platform === 'ios') {
       const value = await device.observe();
-      if (!has(value, 'd6-route-options')) await press(device, 'home-itinerary-grabber');
+      if (!usable(value, 'd6-route-options')) await press(device, 'home-itinerary-grabber');
       const opened = await device.observe();
-      if (!has(opened, 'd6-route-options')) return false;
+      if (!usable(opened, 'd6-route-options')) return false;
       expect(await press(device, 'd6-route-options')).toEqual({ invoked: true });
     }
     const available = has(await device.observe(), visibleAction);
@@ -42,13 +43,18 @@ describe.each(['ios', 'android'])('leader force completion on %s', platform => {
       await device.perform('map.journey.complete', { destinationId: DESTINATION });
     } else {
       const value = await device.observe();
-      if (!has(value, 'd6-route-options')) await press(device, 'home-itinerary-grabber');
+      if (!usable(value, 'd6-route-options')) await press(device, 'home-itinerary-grabber');
       expect(await press(device, 'd6-route-options')).toEqual({ invoked: true });
       expect(await press(device, visibleAction)).toEqual({ invoked: true });
     }
   }
+  // Compact iOS slides the journey dock away while the itinerary is open, so a user closes the itinerary first.
+  async function revealDock(device: Device) {
+    if (!usable(await device.observe(), 'home-journey-action')) await press(device, 'home-itinerary-grabber');
+  }
   async function start(device: Device) {
     if (platform === 'ios') {
+      await revealDock(device);
       for (const event of ['onPressIn', 'onPressOut']) {
         await device.host.call({ kind: 'nativeEvent', testId: 'home-journey-action', value: { event } });
       }
@@ -57,6 +63,7 @@ describe.each(['ios', 'android'])('leader force completion on %s', platform => {
   }
   async function stop(device: Device) {
     if (platform === 'ios') {
+      await revealDock(device);
       for (const event of ['onPressIn', 'onLongPress', 'onPressOut']) {
         await device.host.call({ kind: 'nativeEvent', testId: 'home-journey-action', value: { event } });
       }

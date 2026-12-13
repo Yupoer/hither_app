@@ -1,7 +1,7 @@
 const { World } = require('../../test/headless/world.cjs');
 const { LEADER, GROUP_ID, DESTINATION } = require('../../test/headless/backend.cjs');
 
-type MapHost = { testId?: string; label?: string; text?: string; value?: unknown; disabled?: boolean; acceptsInput: boolean };
+type MapHost = { testId?: string; label?: string; text?: string; value?: unknown; checked?: boolean; disabled?: boolean; acceptsInput: boolean };
 type Observation = {
   presentation: { hosts: MapHost[]; receipts: { host: string; method: string; style?: string }[] };
   external: { watches: number; alerts: number };
@@ -48,6 +48,13 @@ describe('iOS D6 Map', () => {
       expect(await press(device, 'd6-place-day-2')).toEqual({ invoked: true });
       expect(await press(device, 'd6-place-position')).toEqual({ invoked: true });
       await press(device, 'd6-place-after-a1111111-1111-4111-8111-111111111111');
+      const favorites = () => world.backend.tables.account_favorite_places.filter((item: { title: string }) => item.title === 'Coffee stop');
+      expect(await device.host.call({ kind: 'toggle', testId: 'd6-place-favorite', value: true })).toEqual({ invoked: true });
+      await world.waitFor(device, (value: Observation) => favorites().length === 1 && field(value, 'd6-place-favorite')?.checked === true,
+        'favorite toggle saves the staged place');
+      expect(await device.host.call({ kind: 'toggle', testId: 'd6-place-favorite', value: false })).toEqual({ invoked: true });
+      await world.waitFor(device, (value: Observation) => favorites().length === 0 && field(value, 'd6-place-favorite')?.checked === false,
+        'favorite toggle removes the staged place');
       expect(world.backend.itinerary).toHaveLength(3);
       const lightImpacts = (value: Observation) => value.presentation.receipts
         .filter(receipt => receipt.host === 'Haptics' && receipt.method === 'impactAsync' && receipt.style === 'light').length;
@@ -61,7 +68,7 @@ describe('iOS D6 Map', () => {
       const row = world.backend.itinerary.find((item: { title: string }) => item.title === 'Coffee stop');
       await world.waitFor(device, (value: Observation) => field(value, `d6-route-row-${row.id}`), 'new stop row');
       await press(device, `d6-route-row-${row.id}`);
-      const details = await world.waitFor(device, (value: Observation) => textOf(value).includes('Meeting time'), 'stop details');
+      const details = await world.waitFor(device, (value: Observation) => textOf(value).includes('Departure time'), 'stop details');
       expect(textOf(details)).toContain('Coffee stop');
     } finally { await world.close(); }
   });
@@ -79,13 +86,65 @@ describe('iOS D6 Map', () => {
       const pinned = await world.waitFor(device, (value: Observation) => field(value, 'confirm-place-add'), 'pin confirmation');
       expect(field(pinned, 'd6-stop-close')).toBeUndefined();
       expect(field(pinned, 'd6-add-close')).toBeDefined();
-      expect(field(pinned, 'home-journey-action')).toBeUndefined();
+      expect(field(pinned, 'home-journey-action')?.acceptsInput).toBe(false);
       expect(textOf(pinned)).toContain('New gathering point');
 
       await press(device, 'd6-add-close');
-      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action'), 'map controls restored');
+      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action')?.acceptsInput, 'map controls restored');
       expect(field(map, 'confirm-place-add')).toBeUndefined();
       expect(world.backend.itinerary).toHaveLength(1);
+    } finally { await world.close(); }
+  });
+
+  it('restores the home controls when a held-pin sheet is swiped away', async () => {
+    const world = new World();
+    try {
+      const device = await openMap(world);
+      await device.perform('map.pin.drop', { latitude: 25.05, longitude: 121.54 });
+      await world.waitFor(device, (value: Observation) => field(value, 'confirm-place-add'), 'pin confirmation');
+      expect(await device.host.call({ kind: 'nativeEvent', testId: 'd6-add-sheet-presentation',
+        value: { event: 'onIsPresentedChange', isPresented: false } })).toEqual({ invoked: true });
+      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action')?.acceptsInput, 'map controls restored');
+      expect(field(map, 'confirm-place-add')).toBeUndefined();
+      expect(field(map, 'map-search-input')).toBeUndefined();
+      expect(await press(device, 'home-itinerary-grabber')).toEqual({ invoked: true });
+      expect(world.backend.itinerary).toHaveLength(1);
+    } finally { await world.close(); }
+  });
+
+  it('clears the held pin when the sheet reports its dismissal before the close request', async () => {
+    const world = new World();
+    try {
+      const device = await openMap(world);
+      await device.perform('map.pin.drop', { latitude: 25.05, longitude: 121.54 });
+      await world.waitFor(device, (value: Observation) => field(value, 'confirm-place-add'), 'pin confirmation');
+      expect(await device.host.call({ kind: 'nativeEvent', testId: 'd6-add-sheet-presentation',
+        value: { event: 'onDismiss' } })).toEqual({ invoked: true });
+      expect(await device.host.call({ kind: 'nativeEvent', testId: 'd6-add-sheet-presentation',
+        value: { event: 'onIsPresentedChange', isPresented: false } })).toEqual({ invoked: true });
+      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action')?.acceptsInput, 'map controls restored');
+      expect(map.presentation.mapPendingPlace).toBeNull();
+      await press(device, 'home-itinerary-grabber');
+      expect(await press(device, 'd6-route-add-place')).toEqual({ invoked: true });
+      await world.waitFor(device, (value: Observation) => field(value, 'd6-add-map-center')?.acceptsInput, 'a new add session opens');
+      expect(world.backend.itinerary).toHaveLength(1);
+    } finally { await world.close(); }
+  });
+
+  it('floats the map-center action without a sheet and cancels straight back to the map', async () => {
+    const world = new World();
+    try {
+      const device = await openMap(world);
+      await press(device, 'home-itinerary-grabber');
+      expect(await press(device, 'd6-route-add-place')).toEqual({ invoked: true });
+      const searching = await device.observe();
+      expect(field(searching, 'd6-add-map-center')?.acceptsInput).toBe(true);
+      expect(field(searching, 'd6-add-card')).toBeUndefined();
+      expect(field(searching, 'home-journey-action')?.acceptsInput).toBe(false);
+      await press(device, 'd6-add-close');
+      const map = await world.waitFor(device, (value: Observation) => field(value, 'home-journey-action')?.acceptsInput, 'map controls restored');
+      expect(field(map, 'd6-add-map-center')).toBeUndefined();
+      expect(field(map, 'map-search-input')).toBeUndefined();
     } finally { await world.close(); }
   });
 
@@ -96,8 +155,8 @@ describe('iOS D6 Map', () => {
       await press(device, 'home-itinerary-grabber');
       await world.waitFor(device, (value: Observation) => field(value, `d6-route-row-${DESTINATION}`), 'current stop row');
       await press(device, `d6-route-row-${DESTINATION}`);
-      await world.waitFor(device, (value: Observation) => textOf(value).includes('Meeting time'), 'meeting time row');
-      await pressLabel(device, 'Meeting time');
+      await world.waitFor(device, (value: Observation) => textOf(value).includes('Departure time'), 'departure time row');
+      await pressLabel(device, 'Departure time');
       expect(await pressLabel(device, 'Add 15 minutes')).toEqual({ invoked: true });
       expect(await press(device, 'd6-stop-time-save')).toEqual({ invoked: true });
       await world.waitFor(device, () => Boolean(world.backend.itinerary.find((row: { id: string }) =>
@@ -107,14 +166,14 @@ describe('iOS D6 Map', () => {
       const updated = await world.waitFor(device, (value: Observation) => field(value, 'd6-stop-time-save')?.acceptsInput === false, 'time editor closes');
       const stopTime = textOf(updated).find(text => /\d:\d{2}/.test(text ?? ''));
       expect(stopTime).toBeTruthy();
-      await pressLabel(device, 'Meeting time');
+      await pressLabel(device, 'Departure time');
       expect(await pressLabel(device, 'Clear')).toEqual({ invoked: true });
       await world.waitFor(device, () => world.backend.itinerary.find((row: { id: string }) =>
         row.id === DESTINATION)?.meet_at === null, 'cleared meeting time');
     } finally { await world.close(); }
   });
 
-  it('drags both panels through half and full and can reverse before release', async () => {
+  it('keeps short panels at their content height and closes them by drag', async () => {
     const world = new World();
     try {
       const device = await openMap(world);
@@ -131,16 +190,15 @@ describe('iOS D6 Map', () => {
       const team = 'home-team-toggle';
       await press(device, itinerary);
       expect(field(await device.observe(), itinerary)?.value).toBe(1);
-      await move(itinerary, [64], 2);
-      await move(itinerary, [-400, -64], 1);
-      await move(itinerary, [-64], 0);
+      await move(itinerary, [64], 1);
+      await move(itinerary, [-400, -64], 0);
       await move(team, [-64], 1);
-      await move(team, [-18], 2, -900);
-      await move(team, [390, 64], 1);
+      await move(team, [-18], 1, -900);
+      await move(team, [390, 64], 0);
       await move(itinerary, [64], 1);
       const result = await device.observe();
       expect(field(result, team)?.value).toBe(0);
-      expect(field(result, 'd6-members-pane')).toBeUndefined();
+      expect(field(result, 'd6-members-pane')?.acceptsInput).toBe(false);
     } finally { await world.close(); }
   });
 
@@ -162,6 +220,39 @@ describe('iOS D6 Map', () => {
       const details = await world.waitFor(device, (value: Observation) => !field(value, 'd6-stop-stay')?.disabled && textOf(value).includes('Icon'), 'open regular stop');
       expect(field(details, 'd6-stop-close')).toBeDefined();
       expect(world.backend.itinerary.find((row: { id: string }) => row.id === DESTINATION)?.day).toBe(1);
+    } finally { await world.close(); }
+  });
+
+  it('keeps the map controls usable until a pane actually covers them', async () => {
+    const world = new World();
+    try {
+      const device = await openMap(world);
+      const layout = (testId: string, height: number) => device.host.call({ kind: 'nativeEvent', testId,
+        value: { event: 'onLayout', nativeEvent: { layout: { x: 0, y: 0, width: 50, height } } } });
+      const controlsUsable = (value: Observation) => field(value, 'map-fit-all')?.acceptsInput === true
+        && field(value, 'map-locate-me')?.acceptsInput === true;
+      expect(await layout('home-map-controls', 96)).toEqual({ invoked: true });
+      expect(controlsUsable(await device.observe())).toBe(true);
+
+      await press(device, 'home-itinerary-grabber');
+      await world.waitFor(device, (value: Observation) => field(value, `d6-route-row-${DESTINATION}`), 'raised itinerary card');
+      expect(controlsUsable(await device.observe())).toBe(true);
+      expect(await press(device, 'map-locate-me')).toEqual({ invoked: true });
+      await press(device, 'home-itinerary-grabber');
+
+      await press(device, 'home-team-toggle');
+      await world.waitFor(device, (value: Observation) => field(value, 'd6-members-pane')?.acceptsInput, 'raised team island');
+      expect(controlsUsable(await device.observe())).toBe(false);
+      await press(device, 'home-team-toggle');
+      await world.waitFor(device, controlsUsable, 'controls back once the island clears them');
+
+      // A large Dynamic Type header leaves the closed card clear of the controls on the 844pt screen, and raising it reaches them.
+      expect(await layout('home-itinerary-toggle', 500)).toEqual({ invoked: true });
+      expect(controlsUsable(await device.observe())).toBe(true);
+      await press(device, 'home-itinerary-grabber');
+      await world.waitFor(device, (value: Observation) => !controlsUsable(value), 'controls covered by the raised card');
+      await press(device, 'home-itinerary-grabber');
+      await world.waitFor(device, controlsUsable, 'controls back once the card clears them');
     } finally { await world.close(); }
   });
 

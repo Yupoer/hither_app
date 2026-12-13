@@ -126,14 +126,6 @@
             "ios",
             "android"
           ]
-        },
-        {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
-          "pattern": "submits a six-character invite only after keyboard confirmation during rollout",
-          "platforms": [
-            "ios",
-            "android"
-          ]
         }
       ]
     },
@@ -1781,7 +1773,7 @@
         },
         {
           "file": "src/__tests__/headlessD6MapScenario.test.ts",
-          "pattern": "drags both panels through half and full",
+          "pattern": "keeps short panels at their content height and closes them by drag",
           "platforms": [
             "ios"
           ]

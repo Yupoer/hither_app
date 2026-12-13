@@ -109,6 +109,7 @@ export interface LocationRow {
   longitude: number | null;
   updated_at: string | null;
   captured_at?: string | null;
+  horizontal_accuracy?: number | null;
   tracking_mode?: string | null;
   source?: string | null;
   navigation_session_id?: string | null;
@@ -164,6 +165,7 @@ export function mapMember(
     coordinates,
     capturedAt: location?.captured_at ?? null,
     uploadedAt: location?.updated_at ?? null,
+    ...(typeof location?.horizontal_accuracy === 'number' ? { accuracyM: location.horizontal_accuracy } : {}),
     ...metadata,
     locationAvailability: !coordinates ? 'unavailable'
       : isLocationSampleFresh(location?.captured_at ?? location?.updated_at, metadata)
@@ -345,7 +347,7 @@ export async function getGroupState(groupId: string): Promise<GroupState> {
       .order('position', { ascending: true }),
     supabase
       .from('member_locations')
-      .select('user_id, latitude, longitude, captured_at, updated_at, tracking_mode, source, navigation_session_id')
+      .select('user_id, latitude, longitude, captured_at, updated_at, horizontal_accuracy, tracking_mode, source, navigation_session_id')
       .eq('group_id', groupId),
     // Do not swallow load failures as an empty list (false "no stay").
     listDailyAccommodations(groupId),

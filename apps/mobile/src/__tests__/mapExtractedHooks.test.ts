@@ -391,7 +391,7 @@ describe('MapScreen gathering completion', () => {
   });
 
   it('releases the in-flight guard after failure and retries the same session', async () => {
-    const input = completionInput();
+    const input = { ...completionInput(), onStopCompleted: jest.fn() };
     jest.mocked(enqueueJourneyCompletion).mockRejectedValueOnce(new Error('disk failed')).mockResolvedValueOnce(completionOperation);
     const mounted = await mountHook(useGatheringCompletion, input);
     await act(async () => { expect(await mounted.value.runCompleteGatheringStop(completionStop)).toBe(false); });
@@ -402,6 +402,8 @@ describe('MapScreen gathering completion', () => {
     expect(input.startArrivalCardExit).toHaveBeenCalledWith(expect.objectContaining({ id: 'stop', closedAt: expect.any(String) }), 0);
     expect(input.stopRemovedDestination).toHaveBeenCalledWith('stop', 'session');
     expect(input.loadHistory).toHaveBeenCalledTimes(1);
+    expect(input.onStopCompleted).toHaveBeenCalledTimes(1);
+    expect(input.onStopCompleted).toHaveBeenCalledWith(expect.objectContaining({ id: 'stop', closedAt: expect.any(String) }));
     await mounted.unmount();
   });
 
@@ -579,7 +581,7 @@ function presenceInput(): UseMemberPresenceInput {
     members: [{ userId: 'me', name: 'Old Name', role: 'follower', status: 'active', lastUpdated: '2026-10-22T00:00:00Z', solo: false }],
     user: { id: 'me', name: 'New Name', email: 'me@example.test', avatar: 'bird', avatarColor: '#123456' },
     activePoint: undefined, memberRoutes: {}, travelMode: 'walk', navTarget: undefined,
-    activeDestinationArrivals: [], deviceCoordsAcceptedAtMs: null, myScopeId: undefined,
+    activeDestinationArrivals: [], myScopeId: undefined,
     sharingEnabled: true, handleSharingEnabledChange: jest.fn(async () => true),
   };
 }

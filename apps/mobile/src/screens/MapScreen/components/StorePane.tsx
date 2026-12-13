@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { AppText as Text } from '../../../components/AppText';
 import Pressable from '../../../components/MotionPressable';
+import { MotionView, SkipInitialEntering } from '../../../components/MotionView';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { glass } from '../../../glass';
@@ -1130,19 +1131,21 @@ export const StorePane = React.memo(function StorePane({
               <>
                 <PremiumPresentation homeStore showRestore storeAccent={accent} storeNumberFont={numberFont} testID="store-premium"
                   onRequireRegistration={onRequireRegistration} onEntitlementActivated={onEntitlementChanged} />
+                <SkipInitialEntering>
                 <View style={homeStoreStyles.products}>
                   {loading && allProducts.length === 0 ? (
                     <View style={homeStoreStyles.product}><ActivityIndicator accessibilityRole="progressbar" color={accent} /></View>
                   ) : null}
                   {!loading && allProducts.length === 0 ? (
-                    <Text style={homeStoreStyles.hint}>{t('store.emptyCatalog')}</Text>
+                    <MotionView enter="fade"><Text style={homeStoreStyles.hint}>{t('store.emptyCatalog')}</Text></MotionView>
                   ) : null}
                   {(pinnedProduct ? [pinnedProduct, ...allProducts.filter(product => product.code !== pinnedProduct.code)] : allProducts).map((product, index) => {
                     const recent = redeemed && redeemed.groupId === groupId && redeemed.codes.has(product.code);
                     const owned = recent || (product.code === 'personal_live_activity_lifetime' && snapshot?.liveActivityPersonal);
                     const disabled = owned || balance < product.priceTokens || isAnonymous || offline || !!redeeming || !snapshot?.canRedeem;
                     return (
-                      <View key={product.code} ref={product.code === highlight ? highlightCardRef : undefined}
+                      <MotionView key={product.code} enter="fade">
+                      <View ref={product.code === highlight ? highlightCardRef : undefined}
                         style={[homeStoreStyles.product, index > 0 && homeStoreStyles.divider,
                           product.code === highlight && { backgroundColor: 'rgba(76,111,255,0.14)' }]}>
                         <Text style={homeStoreStyles.productName}>{product.displayName}</Text>
@@ -1161,9 +1164,11 @@ export const StorePane = React.memo(function StorePane({
                           )}
                         </Pressable>
                       </View>
+                      </MotionView>
                     );
                   })}
                 </View>
+                </SkipInitialEntering>
               </>
             ) : null}
           </View>
@@ -1173,7 +1178,7 @@ export const StorePane = React.memo(function StorePane({
   }
 
   return (
-    <>
+    <SkipInitialEntering>
     {runtimes}
     <View
       accessibilityRole="summary"
@@ -1193,10 +1198,10 @@ export const StorePane = React.memo(function StorePane({
       ) : null}
 
       {loading && !snapshot ? (
-        <View style={styles.shellCard} testID="store-loading">
+        <MotionView enter="fade" style={styles.shellCard} testID="store-loading">
           <ActivityIndicator accessibilityRole="progressbar" color={accent} />
           <Text style={styles.shellHint}>{t('store.loading')}</Text>
-        </View>
+        </MotionView>
       ) : null}
 
       {isAnonymous ? (
@@ -1287,11 +1292,11 @@ export const StorePane = React.memo(function StorePane({
 
       <Text style={styles.heading}>{t('store.teamProducts')}</Text>
       {teamList.length === 0 && !loading && !pinnedProduct ? (
-        <View style={styles.shellCard} testID="store-team-empty">
+        <MotionView key="team-empty" enter="fade" style={styles.shellCard} testID="store-team-empty">
           <Text style={styles.shellHint}>{t('store.emptyCatalog')}</Text>
-        </View>
+        </MotionView>
       ) : (
-        <View style={styles.productGrid}>
+        <MotionView key={teamList.length ? 'team-products' : 'team-grid'} enter="fade" style={styles.productGrid}>
           {teamList.map((p) => (
             <ProductCard
               key={p.code}
@@ -1306,16 +1311,16 @@ export const StorePane = React.memo(function StorePane({
               onRedeem={() => confirmRedeem(p)}
             />
           ))}
-        </View>
+        </MotionView>
       )}
 
       <Text style={styles.heading}>{t('store.personalProducts')}</Text>
       {personalList.length === 0 && !loading && pinnedProduct?.scope !== 'personal' ? (
-        <View style={styles.shellCard} testID="store-personal-empty">
+        <MotionView key="personal-empty" enter="fade" style={styles.shellCard} testID="store-personal-empty">
           <Text style={styles.shellHint}>{t('store.emptyCatalog')}</Text>
-        </View>
+        </MotionView>
       ) : (
-        <View style={styles.productGrid}>
+        <MotionView key={personalList.length ? 'personal-products' : 'personal-grid'} enter="fade" style={styles.productGrid}>
           {personalList.map((p) => (
             <ProductCard
               key={p.code}
@@ -1330,7 +1335,7 @@ export const StorePane = React.memo(function StorePane({
               onRedeem={() => confirmRedeem(p)}
             />
           ))}
-        </View>
+        </MotionView>
       )}
 
       {credits > 0 ? (
@@ -1339,7 +1344,7 @@ export const StorePane = React.memo(function StorePane({
         </Text>
       ) : null}
     </View>
-    </>
+    </SkipInitialEntering>
   );
 });
 

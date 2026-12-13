@@ -9,6 +9,17 @@ const mockRequestStart = jest.fn<Promise<void>, [string, string]>();
 const mockSave = jest.fn<Promise<void>, [number, CustomQuickCommand]>();
 let mockCommands: (CustomQuickCommand | null)[] = [];
 
+jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'mock-view' }));
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: { View: 'Animated.View' },
+  Easing: { out: (value: unknown) => value, cubic: () => 0 },
+  useAnimatedStyle: (style: () => object) => style(),
+  useReducedMotion: () => true,
+  useSharedValue: (value: unknown) => ({ value, get: () => value, set: () => undefined }),
+  withSpring: (value: unknown) => value,
+  withTiming: (value: unknown) => value,
+}));
 jest.mock('react-native', () => ({
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
@@ -85,7 +96,7 @@ describe('D6 quick commands', () => {
     render(false);
     expect(renderer.root.findAllByType(Pressable).map(node => node.props.testID)).toEqual([
       'quick-command-need_restroom', 'quick-command-need_break', 'quick-command-need_help',
-      'quick-command-found_something', 'quick-command-request_start',
+      'quick-command-found_something', 'quick-command-request_start', 'quick-command-running_late',
       'quick-command-find_gathering', 'd6-command-add',
     ]);
     await act(async () => { button('quick-command-find_gathering').onPress(); });

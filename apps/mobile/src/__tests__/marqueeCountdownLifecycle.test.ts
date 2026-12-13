@@ -49,7 +49,7 @@ beforeEach(() => {
   mockVisuals = true; mockNow = 0; mockValues.length = 0; mockClockListeners.clear(); jest.clearAllMocks();
 });
 afterEach(() => jest.useRealTimers());
-const measure = (root: any) => root.root.findAllByType('Text').find((node: any) => node.props.onTextLayout);
+const measure = (root: any) => root.root.find((node: any) => node.type === 'View' && node.props.collapsable === false).findByType('Text');
 const viewport = (root: any) => root.root.findAllByType('View').find((node: any) => node.props.onLayout);
 
 it('preserves marquee measurement on equal fonts, updates speed, and retries a font reset only once', async () => {
@@ -67,7 +67,7 @@ it('preserves marquee measurement on equal fonts, updates speed, and retries a f
   expect(root.root.findAllByType('AnimatedView')).toHaveLength(0);
   await act(async () => { jest.advanceTimersByTime(1); });
   expect(mockTiming).toHaveBeenCalledWith(-232, expect.objectContaining({ duration: 5800 }));
-  const movingTexts = root.root.findAllByType('Text').filter((node: any) => !node.props.onTextLayout);
+  const movingTexts = root.root.findByType('AnimatedView').findAllByType('Text');
   expect(movingTexts.map((node: any) => node.props.children)).toEqual(['Long title', 'Long title']);
   expect(movingTexts[1].props.accessibilityElementsHidden).toBe(true);
   expect(mockRepeat).toHaveBeenCalledWith(-232, -1, false);

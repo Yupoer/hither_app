@@ -9,7 +9,18 @@ const mockNotifications = {
     mockReceived.add(listener);
     return { remove: () => mockReceived.delete(listener) };
   }),
+  setNotificationCategoryAsync: jest.fn(async () => null),
+  addNotificationResponseReceivedListener: jest.fn((listener: (response: unknown) => void) => {
+    mockResponses.add(listener);
+    return { remove: () => mockResponses.delete(listener) };
+  }),
+  getLastNotificationResponse: jest.fn((): unknown => null),
+  clearLastNotificationResponse: jest.fn(),
+  registerTaskAsync: jest.fn(async () => null),
+  scheduleNotificationAsync: jest.fn(async () => 'scheduled-id'),
+  SchedulableTriggerInputTypes: { DATE: 'date' },
 };
+const mockResponses = new Set<(response: unknown) => void>();
 jest.mock('expo-notifications', () => mockNotifications);
 jest.mock('expo-constants', () => ({ __esModule: true, default: mockConstants, ExecutionEnvironment: { StoreClient: 'storeClient' } }));
 jest.mock('expo-modules-core', () => ({ requireOptionalNativeModule: (name: string) =>
@@ -62,5 +73,51 @@ describe('notifications boundary remote push guard', () => {
     expect(mockReceived.size).toBe(0);
     for (const listener of mockReceived) listener({ request: { content: { data } } });
     expect(received).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers action categories with buttons that open the app only when they need it', async () => {
+    const notifications = jest.requireActual<typeof import('../native/notifications')>('../native/notifications');
+    await notifications.setActionCategories([{ identifier: 'meet_warning_member', actions: [
+      { identifier: 'running_late', title: '我會晚到', opensApp: false },
+      { identifier: 'need_help', title: '需要協助', opensApp: true },
+    ] }]);
+    expect(mockNotifications.setNotificationCategoryAsync).toHaveBeenCalledWith('meet_warning_member', [
+      { identifier: 'running_late', buttonTitle: '我會晚到', options: { opensAppToForeground: false } },
+      { identifier: 'need_help', buttonTitle: '需要協助', options: { opensAppToForeground: true } },
+    ]);
+  });
+
+  it('delivers responses until unsubscribed and consumes the launch response once', async () => {
+    const notifications = jest.requireActual<typeof import('../native/notifications')>('../native/notifications');
+    const handler = jest.fn();
+    const off = notifications.addResponseListener(handler);
+    for (const listener of mockResponses) listener({ actionIdentifier: 'depart_now' });
+    off();
+    expect(mockResponses.size).toBe(0);
+    expect(handler).toHaveBeenCalledWith({ actionIdentifier: 'depart_now' });
+
+    expect(notifications.takeLaunchResponse()).toBeNull();
+    expect(mockNotifications.clearLastNotificationResponse).not.toHaveBeenCalled();
+    mockNotifications.getLastNotificationResponse.mockReturnValueOnce({ actionIdentifier: 'postpone_5' });
+    expect(notifications.takeLaunchResponse()).toEqual({ actionIdentifier: 'postpone_5' });
+    expect(mockNotifications.clearLastNotificationResponse).toHaveBeenCalledTimes(1);
+
+    await notifications.registerResponseTask('hither-notification-action');
+    expect(mockNotifications.registerTaskAsync).toHaveBeenCalledWith('hither-notification-action');
+  });
+
+  it('attaches the action category to local notifications', async () => {
+    const notifications = jest.requireActual<typeof import('../native/notifications')>('../native/notifications');
+    await notifications.scheduleLocalNotification({ title: 'T', body: 'B', data: { kind: 'departure_detected' }, categoryIdentifier: 'departure_detected_leader' });
+    expect(mockNotifications.scheduleNotificationAsync).toHaveBeenLastCalledWith({
+      content: { title: 'T', body: 'B', data: { kind: 'departure_detected' }, categoryIdentifier: 'departure_detected_leader' },
+      trigger: null,
+    });
+    const at = new Date(Date.now() + 60_000);
+    await notifications.scheduleLocalNotificationAt({ title: 'W', data: { kind: 'meetTimeWarn' } }, at);
+    expect(mockNotifications.scheduleNotificationAsync).toHaveBeenLastCalledWith({
+      content: { title: 'W', body: undefined, data: { kind: 'meetTimeWarn' }, sound: true },
+      trigger: { type: 'date', date: at },
+    });
   });
 });

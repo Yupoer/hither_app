@@ -26,7 +26,6 @@ import CrookIcon from './src/components/CrookIcon';
 import WaveLoading from './src/components/WaveLoading';
 import { installGlobalErrorLogger } from './src/utils/activityLog';
 import { SessionProvider, useSession } from './src/state/SessionContext';
-import { SessionNotifications } from './src/state/SessionNotifications';
 import {
   PreferencesProvider,
   usePreferences,
@@ -62,11 +61,11 @@ import {
 import { getDiagnosticConsentRevision, isDiagnosticConsentCurrent } from './src/state/diagnosticConsent';
 import { uploadLocalLogs } from './src/utils/uploadLocalLogs';
 import { startOtaUpdateBootstrap } from './src/utils/otaUpdates';
-import OtaUpdateToast from './src/components/OtaUpdateToast';
-import PremiumPurchaseRecovery from './src/components/PremiumPurchaseRecovery';
+import AppRuntimes from './src/components/AppRuntimes';
 import PasswordRecoveryScreen from './src/screens/PasswordRecoveryScreen';
 import { initializeCoreDataLayer } from './src/state/coreDataSync';
 import { startCoreSyncRuntime } from './src/state/coreSyncRuntime';
+import { MotionView } from './src/components/MotionView';
 
 // Keep every RN-native presentation dark, regardless of the iOS system scheme.
 Appearance.setColorScheme('dark');
@@ -245,7 +244,9 @@ function ThemedNavigation() {
 
   if (initializing || needsOnboarding === null || !fontsReady) {
     return (
-      <View
+      <MotionView
+        key="splash"
+        exit="fade"
         style={{
           flex: 1,
           alignItems: 'center',
@@ -266,26 +267,26 @@ function ThemedNavigation() {
         >
           <WaveLoading size="large" color={colors.accent} />
         </View>
-      </View>
+      </MotionView>
     );
   }
 
   if (isPasswordRecovery || passwordRecoverySuccess) {
     return (
-      <>
+      <MotionView key="password-recovery" enter="fade" style={{ flex: 1 }}>
         <PasswordRecoveryScreen />
         <StatusBar style="light" />
-      </>
+      </MotionView>
     );
   }
 
   if (needsOnboarding) {
     return (
-      <>
+      <MotionView key="onboarding" enter="fade" exit="fade" style={{ flex: 1 }}>
         <OnboardingScreen onDone={() => setNeedsOnboarding(false)} />
         {/* BUG-04: glass chrome is always dark — force light status icons. */}
         <StatusBar style="light" />
-      </>
+      </MotionView>
     );
   }
 
@@ -305,31 +306,33 @@ function ThemedNavigation() {
   };
 
   return (
-    <NavigationContainer
-      ref={navigationRef}
-      theme={navTheme}
-      onReady={() => {
-        const deepest = getDeepestRoute(navigationRef.getRootState());
-        if (deepest) {
-          setLastRoute(deepest.name, deepest.key);
-          lastRouteNameRef.current = deepest.name;
-        }
-      }}
-      onStateChange={(state) => {
-        const deepest = getDeepestRoute(state);
-        if (deepest) setLastRoute(deepest.name, deepest.key);
-        const nextName = deepest?.name ?? null;
-        if (shouldRecheckOnboardingOnRouteChange(lastRouteNameRef.current, nextName)) {
+    <MotionView key="navigation" enter="fade" style={{ flex: 1 }}>
+      <NavigationContainer
+        ref={navigationRef}
+        theme={navTheme}
+        onReady={() => {
+          const deepest = getDeepestRoute(navigationRef.getRootState());
+          if (deepest) {
+            setLastRoute(deepest.name, deepest.key);
+            lastRouteNameRef.current = deepest.name;
+          }
+        }}
+        onStateChange={(state) => {
+          const deepest = getDeepestRoute(state);
+          if (deepest) setLastRoute(deepest.name, deepest.key);
+          const nextName = deepest?.name ?? null;
+          if (shouldRecheckOnboardingOnRouteChange(lastRouteNameRef.current, nextName)) {
+            lastRouteNameRef.current = nextName;
+            reevaluateOnboarding('consume');
+            return;
+          }
           lastRouteNameRef.current = nextName;
-          reevaluateOnboarding('consume');
-          return;
-        }
-        lastRouteNameRef.current = nextName;
-      }}
-    >
-      <RootNavigator />
-      <StatusBar style="light" />
-    </NavigationContainer>
+        }}
+      >
+        <RootNavigator />
+        <StatusBar style="light" />
+      </NavigationContainer>
+    </MotionView>
   );
 }
 
@@ -391,10 +394,10 @@ export default function App() {
         <SafeAreaProvider>
           <PreferencesProvider>
             <SessionProvider>
-              <ThemedNavigation />
-              <PremiumPurchaseRecovery />
-              <SessionNotifications />
-              <OtaUpdateToast />
+              <View collapsable={false} style={{ flex: 1 }}>
+                <ThemedNavigation />
+              </View>
+              <AppRuntimes />
             </SessionProvider>
           </PreferencesProvider>
         </SafeAreaProvider>

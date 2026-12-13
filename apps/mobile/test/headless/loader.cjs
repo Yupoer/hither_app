@@ -17,11 +17,22 @@ exports.install = function install({ mobileRoot }) {
   const defaults = require(path.join(path.dirname(require.resolve('jest-config')), 'Defaults.js')).default;
   const asset = require(path.join(mobileRoot, 'test/headless/asset.cjs'));
   const { ModernFakeTimers } = require('@jest/fake-timers');
+  const sourceMapFiles = new Map();
   const sourceMaps = new Map();
+  function readSourceMap(filename) {
+    if (!sourceMaps.has(filename)) {
+      const encoded = fs.readFileSync(sourceMapFiles.get(filename), 'utf8');
+      sourceMaps.set(filename, encoded ? JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')) : null);
+    }
+    return sourceMaps.get(filename);
+  }
   require('source-map-support').install({
     environment: 'node',
     handleUncaughtExceptions: false,
-    retrieveSourceMap: filename => sourceMaps.has(filename) ? { url: filename, map: sourceMaps.get(filename) } : null,
+    retrieveSourceMap: filename => {
+      const map = sourceMapFiles.has(filename) ? readSourceMap(filename) : null;
+      return map ? { url: filename, map } : null;
+    },
   });
 
   const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -103,19 +114,23 @@ exports.install = function install({ mobileRoot }) {
     }
     const source = fs.readFileSync(filename, 'utf8');
     if (!metadata) initializeTransformer();
-    let cacheFile = path.join(cacheDirectory, `${hash(JSON.stringify([metadata.signature, filename, source]))}.json`);
-    let output;
-    if (fs.existsSync(cacheFile)) {
-      output = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    const cacheKey = () => path.join(cacheDirectory, hash(JSON.stringify([metadata.signature, filename, source])));
+    let cacheFile = cacheKey();
+    let code;
+    if (fs.existsSync(`${cacheFile}.js`)) {
+      code = fs.readFileSync(`${cacheFile}.js`, 'utf8');
     } else {
       if (!transformer) initializeTransformer();
-      cacheFile = path.join(cacheDirectory, `${hash(JSON.stringify([metadata.signature, filename, source]))}.json`);
-      output = transformer.process(source, filename, transformOptions);
-      publish(cacheFile, JSON.stringify(output));
+      cacheFile = cacheKey();
+      const output = transformer.process(source, filename, transformOptions);
+      const inlineMap = /\/\/# sourceMappingURL=data:application\/json(?:;charset=utf-8)?;base64,([^\s]+)\s*$/.exec(output.code);
+      code = inlineMap ? output.code.slice(0, inlineMap.index) : output.code;
+      // The map lands first so a published code file always has its map beside it.
+      publish(`${cacheFile}.map`, inlineMap ? inlineMap[1] : '');
+      publish(`${cacheFile}.js`, code);
     }
-    const inlineMap = /sourceMappingURL=data:application\/json(?:;charset=utf-8)?;base64,([^\s]+)/.exec(output.code);
-    if (inlineMap) sourceMaps.set(filename, JSON.parse(Buffer.from(inlineMap[1], 'base64').toString('utf8')));
-    module._compile(output.code, filename);
+    sourceMapFiles.set(filename, `${cacheFile}.map`);
+    module._compile(code, filename);
   }
 
   const factories = new Map();

@@ -146,7 +146,7 @@ describe('GroupService pure mappers and group lifecycle', () => {
       expect(state.members[0]).toMatchObject({ capturedAt, locationAvailability: 'available' });
       const index = mockedSupabase.from.mock.calls.findIndex(([table]) => table === 'member_locations');
       expect(mockedSupabase.from.mock.results[index].value.select).toHaveBeenCalledWith(
-        expect.stringContaining('tracking_mode, source, navigation_session_id'));
+        expect.stringContaining('horizontal_accuracy, tracking_mode, source, navigation_session_id'));
       expect(mapMember(membership as any, undefined, { ...fix, tracking_mode: 'navigationMax',
         navigation_session_id: 'session-1' }).locationAvailability).toBe('stale');
       expect(mapMember(membership as any, undefined, { ...fix, source: 'refresh_request' }).locationAvailability).toBe('stale');
@@ -437,14 +437,14 @@ describe('GroupService mutations and demo branches', () => {
     stop();
   });
 
-  it('kicks members only through the atomic RPC and accepts current and legacy response codes', async () => {
+  it('kicks members only through the atomic RPC and accepts only six-character response codes', async () => {
     mockIsDemoGroup.mockReturnValue(true);
     await expect(kickGroupMember('demo', 'u-2')).rejects.toThrow('kick_not_supported_in_demo');
     mockIsDemoGroup.mockReturnValue(false);
+    mockedSupabase.rpc.mockResolvedValueOnce({ data: 'TEST42', error: null });
+    await expect(kickGroupMember('g-1', 'u-2')).resolves.toBe('TEST42');
     mockedSupabase.rpc.mockResolvedValueOnce({ data: 'TEST42ABCDEFGHJKLMNP', error: null });
-    await expect(kickGroupMember('g-1', 'u-2')).resolves.toBe('TEST42ABCDEFGHJKLMNP');
-    mockedSupabase.rpc.mockResolvedValueOnce({ data: 'OLD123', error: null });
-    await expect(kickGroupMember('g-1', 'u-2')).resolves.toBe('OLD123');
+    await expect(kickGroupMember('g-1', 'u-2')).rejects.toThrow('kick_group_member_invalid_code');
     mockedSupabase.rpc.mockResolvedValueOnce({ data: 'bad', error: null });
     await expect(kickGroupMember('g-1', 'u-2')).rejects.toThrow('kick_group_member_invalid_code');
   });

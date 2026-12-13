@@ -1,8 +1,9 @@
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Keyboard,
+  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -14,6 +15,7 @@ import { AppText as Text, AppTextInput as TextInput } from '../../../components/
 import Pressable from '../../../components/MotionPressable';
 import Slider from '@react-native-community/slider';
 import { HitherText } from '../../../components/HitherText';
+import { MotionView } from '../../../components/MotionView';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -22,8 +24,18 @@ import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useVisibleUi } from '../../../state/foregroundUi';
 import SystemToggle from '../../../components/SystemToggle';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
-import SheetPresentation, { type SheetDetent } from '../../../components/SheetPresentation';
-import { D6_SURFACE_SOLID_COLOR, MAP_FLOATING_EDGE_INSET, MAP_SHEET_CORNER_RADIUS, MAP_SHEET_ACTION_HIT_SIZE, SHEET_CORNER_ACTION_INSET } from '../../../components/mapSheetChrome';
+import SheetPresentation, { PRESENTED_SHEET_CONTENT_TOP, type SheetDetent } from '../../../components/SheetPresentation';
+import {
+  D6_SURFACE_COLORS,
+  MAP_FLOATING_EDGE_INSET,
+  MAP_ISLAND_BOTTOM_INSET,
+  MAP_ISLAND_SIDE_INSET,
+  MAP_SHEET_ACTION_HIT_SIZE,
+  MAP_SHEET_CORNER_RADIUS,
+  SHEET_CORNER_ACTION_INSET,
+  sheetCornerHeaderInset,
+} from '../../../components/mapSheetChrome';
+import { useArrivalRadiusPreview, type ArrivalRadiusPreview } from '../../../components/arrivalRadiusPreview';
 import { lightTap } from '../../../utils/haptics';
 import { normalizePlaceSearchResults } from '../../../utils/normalizePlaceSearchResults';
 import { dateForTripDay, localDayKey } from '../../../utils/tripDay';
@@ -32,11 +44,15 @@ import type { TravelMode } from '../../../utils/geo';
 import type { Destination } from '../../../types';
 import { D6_ACCENT, D6IconButton, D6Surface, d6ChromeStyles } from './D6HomeChrome';
 import AddPlaceChoice, { type PlaceChoiceOption } from './D6AddPlaceChoice';
+import { computeAdaptiveLayout } from '../../../utils/adaptiveLayout';
 
 const STOP_DETENTS = ['medium', { fraction: 0.87 }] satisfies readonly SheetDetent[];
-const ADD_CENTER_DETENTS = [{ height: 112 }] satisfies readonly SheetDetent[];
 const ADD_COORDINATE_DETENTS = [{ height: 140 }] satisfies readonly SheetDetent[];
-const ADD_CONFIRM_DETENTS = [{ fraction: 0.52 }] satisfies readonly SheetDetent[];
+const ADD_IDENTITY_TOP = 28;
+const ADD_CONFIRM_DETENTS = [{ fraction: 0.55 }] satisfies readonly SheetDetent[];
+
+/** iOS 26 sheets draw their own material and tint behind the content. */
+const SYSTEM_SHEET_SURFACE = Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26;
 
 const DETAIL_TIMING = { duration: 280, easing: Easing.inOut(Easing.cubic) };
 
@@ -92,14 +108,14 @@ type StopCardProps = {
   onEdit: (edit: D6StopEditor) => void;
   radius: number;
   radiusOverride?: number;
-  onRadiusPreview: (meters?: number) => void;
+  radiusPreview: ArrivalRadiusPreview;
   onRadius: (meters?: number) => void;
   travelMode: TravelMode | 'auto';
   modeEtas: Readonly<Record<TravelMode, number | null>>;
   onMode: (mode: TravelMode | 'auto') => void;
   onTime: (value: Date | null, reminder: number) => Promise<boolean>;
   onIcon: (emoji: string) => Promise<boolean>;
-  onStay: (next: boolean) => void;
+  onStay: (next: boolean) => Promise<boolean>;
   onClose: () => void;
   onMaps: () => void;
   onDelete: () => void;
@@ -135,6 +151,9 @@ function TimeEditor({ stop, departureDate, displayFont, zh, busy, onTime }: Pick
       <Text style={[styles.bigTime, displayFont && { fontFamily: displayFont, fontStyle: 'normal', fontWeight: 'normal' }]}>{formatClock(time, zh)}</Text>
       <D6IconButton name="add" label={zh ? '加 15 分鐘' : 'Add 15 minutes'} onPress={() => step(15)} style={styles.softIcon} />
     </View>
+    <HitherText typeRole="caption" style={styles.timeHint}>
+      {zh ? `時間到自動開始前往「${stop.title}」，隊長可延後` : `Navigation to "${stop.title}" starts automatically at this time. The leader can postpone.`}
+    </HitherText>
     <CardRow label={zh ? '提醒' : 'Reminder'} value={zh ? `剩 ${reminder} 分` : `${reminder} min before`} onPress={() => setReminder(reminder === 5 ? 10 : reminder === 10 ? 15 : 5)} />
     <View style={styles.actionRow}>
       <Action title={zh ? '清除' : 'Clear'} disabled={busy} onPress={() => void onTime(null, reminder)} />
@@ -144,18 +163,34 @@ function TimeEditor({ stop, departureDate, displayFont, zh, busy, onTime }: Pick
 }
 
 export function D6StopCard(props: StopCardProps) {
+  const [selection, setSelection] = useState<SheetDetent>(STOP_DETENTS[0]);
+  const { onEdit } = props;
+  const handleEdit = (editor: D6StopEditor) => {
+    if (editor) setSelection(STOP_DETENTS[1]);
+    onEdit(editor);
+  };
   return (
-    <SheetPresentation visible={props.visible} detents={STOP_DETENTS}
-      onClose={props.onClose} onDismiss={props.onDismiss} allowBackgroundInteraction>
-      <StopCardContent key={props.stop.id} {...props} />
+    <SheetPresentation visible={props.visible} detents={STOP_DETENTS} selection={selection} onSelectionChange={setSelection}
+      onClose={props.onClose} onDismiss={props.onDismiss} backgroundColor="transparent" useSystemBackground
+      surfaceTint={D6_SURFACE_COLORS.thin} allowBackgroundInteraction>
+      {SYSTEM_SHEET_SURFACE ? null : <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />}
+      <StopCardContent key={props.stop.id} {...props} onEdit={handleEdit} />
     </SheetPresentation>
   );
 }
 
+function RadiusRow({ zh, radius, radiusOverride, radiusPreview, onPress }:
+  Pick<StopCardProps, 'zh' | 'radius' | 'radiusOverride' | 'radiusPreview'> & { onPress?: () => void }) {
+  const previewRadius = useArrivalRadiusPreview(radiusPreview);
+  return <CardRow label={zh ? '抵達範圍' : 'Arrival radius'}
+    value={radiusOverride != null ? `${previewRadius ?? radius} m` : zh ? '自動' : 'Automatic'} onPress={onPress} />;
+}
+
 function StopCardContent(props: StopCardProps) {
   const { stop, departureDate, color, zh, current, canEdit, canSetStay, stays, busy, edit, onEdit, radius, radiusOverride,
-    onRadiusPreview, onRadius, travelMode, modeEtas, onMode, onIcon, onStay, onClose, onMaps, onDelete, onHistory, error } = props;
+    radiusPreview, onRadius, travelMode, modeEtas, onMode, onIcon, onStay, onClose, onMaps, onDelete, onHistory, error } = props;
   const [timeDraftKey, setTimeDraftKey] = useState(0);
+  const [stayKey, setStayKey] = useState(0);
   const date = stop.day == null ? null : dateForTripDay(departureDate, stop.day);
   const dateLabel = date && (zh
     ? `${date.getMonth() + 1}/${date.getDate()} 週${'日一二三四五六'[date.getDay()]}`
@@ -166,9 +201,16 @@ function StopCardContent(props: StopCardProps) {
     if (editor === 'time' && edit !== 'time') setTimeDraftKey(value => value + 1);
     onEdit(edit === editor ? null : editor);
   };
+  const changeStay = (next: boolean) => {
+    void onStay(next).then(applied => { if (!applied) setStayKey(value => value + 1); });
+  };
   return (
     <View testID="d6-stop-card" style={styles.sheetBody}>
-      <View style={styles.cardHead}>
+      <View style={[styles.cardHead, styles.titleRow]}>
+        <HitherText typeRole="title" style={[styles.sheetTitle, styles.grow]}>{zh ? '集合點' : 'Stop'}</HitherText>
+        <SheetHeaderAction action="close" accessibilityLabel={zh ? '關閉集合點詳情' : 'Close stop details'} onPress={onClose} testID="d6-stop-close" />
+      </View>
+      <View style={styles.identityRow}>
         <View style={styles.cardIdentity}>
           <View style={[styles.tile, { backgroundColor: color }]}>
             {stays ? <Ionicons name="bed-outline" size={24} color="#fff" /> : <Text allowFontScaling={false} style={styles.tileEmoji}>{stop.emoji ?? '📍'}</Text>}
@@ -180,10 +222,10 @@ function StopCardContent(props: StopCardProps) {
             </HitherText>
           </View>
         </View>
-        <SheetHeaderAction action="close" accessibilityLabel={zh ? '關閉集合點詳情' : 'Close stop details'} onPress={onClose} testID="d6-stop-close" />
+        <SheetHeaderAction action="maps" accessibilityLabel={zh ? '地圖' : 'Maps'} onPress={onMaps} testID="d6-stop-maps" />
       </View>
-      <ScrollView style={styles.scrollBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <CardRow label={zh ? '集合時間' : 'Meeting time'} value={showReservedTime ? formatClock(time, zh) : '—'}
+      <ScrollView style={styles.scrollBody} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <CardRow label={zh ? '集合出發時間' : 'Departure time'} value={showReservedTime ? formatClock(time, zh) : '—'}
           onPress={canEdit && !stays ? () => switchEdit('time') : undefined} />
         {canEdit ? <DetailEditor open={edit === 'time'}><TimeEditor key={`${stop.id}:${timeDraftKey}`} {...props} /></DetailEditor> : null}
         {canEdit && !stays ? <CardRow label={zh ? '圖標' : 'Icon'} value={stop.emoji ?? '📍'} onPress={() => switchEdit('icon')} /> : null}
@@ -197,20 +239,20 @@ function StopCardContent(props: StopCardProps) {
             value={mode === 'auto' || modeEtas[mode] == null ? undefined : `${Math.ceil(modeEtas[mode] / 60)} ${zh ? '分' : 'min'}`}
             onPress={() => onMode(mode)}>{mode === travelMode ? <Ionicons name="checkmark" size={19} color="#fff" /> : <View />}</CardRow>)}
         </View></DetailEditor> : null}
-        <CardRow label={zh ? '抵達範圍' : 'Arrival radius'} value={radiusOverride != null ? `${radius} m` : zh ? '自動' : 'Automatic'}
+        <RadiusRow zh={zh} radius={radius} radiusOverride={radiusOverride} radiusPreview={radiusPreview}
           onPress={canEdit ? () => switchEdit('radius') : undefined} />
         {canEdit ? <DetailEditor open={edit === 'radius'} style={styles.radiusEditor}>
           <Slider accessibilityLabel={zh ? '抵達範圍（公尺）' : 'Arrival radius in metres'} minimumValue={20} maximumValue={200} step={10}
-            value={radius} onValueChange={onRadiusPreview} onSlidingComplete={onRadius}
+            value={radius} onValueChange={radiusPreview.set} onSlidingComplete={onRadius}
             minimumTrackTintColor="#ffffffcf" maximumTrackTintColor="#ffffff35" />
           <Action title={zh ? '自動' : 'Automatic'} primary style={styles.automatic} onPress={() => onRadius(undefined)} />
         </DetailEditor> : null}
         {canSetStay ? <CardRow label={zh ? '住宿' : 'Accommodation'}>
-          <SystemToggle accessibilityLabel={zh ? '住宿' : 'Accommodation'} testID="d6-stop-stay" value={stays} disabled={busy} onValueChange={onStay} />
+          <SystemToggle key={stayKey} accessibilityLabel={zh ? '住宿' : 'Accommodation'} testID="d6-stop-stay" value={stays} disabled={busy} onValueChange={changeStay} />
         </CardRow> : null}
-        {error ? <Text accessibilityRole="alert" style={styles.destructive}>{error}</Text> : null}
+        {error ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.destructive}>{error}</Text></MotionView> : null}
         <View style={[styles.actionRow, styles.detailActions]}>
-          <Action title={zh ? '地圖' : 'Maps'} onPress={onMaps} />
+          <Action testID="d6-stop-done" title={zh ? '完成' : 'Done'} primary onPress={onClose} />
           {onHistory ? <Action title={zh ? '抵達紀錄' : 'Arrivals'} onPress={onHistory} /> : null}
           {canEdit ? <Action title={zh ? '刪除' : 'Delete'} disabled={busy} destructive onPress={onDelete} /> : null}
         </View>
@@ -288,7 +330,8 @@ function PlaceTitle({ title, name, zh, onTitle }: {
 }) {
   const [editing, setEditing] = useState(false);
   const edit = () => setEditing(true);
-  const doubleTap = Gesture.Tap().numberOfTaps(2).runOnJS(true).onEnd((_event, success) => { if (success) edit(); });
+  const doubleTap = useMemo(() => Gesture.Tap().numberOfTaps(2).runOnJS(true)
+    .onEnd((_event, success) => { if (success) setEditing(true); }), []);
   if (editing) return <TextInput testID="confirm-place-name" accessibilityLabel={zh ? '集合點名稱' : 'Place name'}
     autoFocus selectTextOnFocus value={title} onChangeText={onTitle} placeholder={name} placeholderTextColor="#ffffff80" returnKeyType="done"
     onEndEditing={({ nativeEvent }) => {
@@ -306,6 +349,13 @@ function PlaceTitle({ title, name, zh, onTitle }: {
   </>;
 }
 
+
+/** Without a presented sheet there is no native onDismiss, so a hidden add flow finishes its dismissal on mount. */
+function FinishWithoutSheet({ onFinish }: { onFinish: () => void }) {
+  useMountEffect(onFinish);
+  return null;
+}
+
 export function D6AddPlace(props: AddCardProps) {
   const { session, place, title, favoritePlaces, biasRegion, departureDate, stops, canEdit, canSetStay, quota,
     favorite, favoriteBusy, busy, sheetVisible, onSheetDismiss, nestedSheets, zh, color, onClose, onCenter, onPick, onTitle, onDay, onPlacement,
@@ -313,11 +363,20 @@ export function D6AddPlace(props: AddCardProps) {
   const [query, setQuery] = useState('');
   const [response, setResponse] = useState<{ key: string; results: PlaceResult[] | null } | null>(null);
   const [pinCoordinates, setPinCoordinates] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(true);
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [selector, setSelector] = useState<'day' | 'placement' | null>(null);
   const visible = useVisibleUi();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = insets;
+  const layout = useMemo(
+    () => computeAdaptiveLayout({
+      width,
+      height,
+      insets: { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft },
+    }),
+    [width, height, insetTop, insetRight, insetBottom, insetLeft],
+  );
   const search = query.trim();
   const localized = session.stay ? `${search} ${zh ? '飯店' : 'hotel'}` : search;
   const searchKey = JSON.stringify([localized, biasRegion]);
@@ -369,16 +428,54 @@ export function D6AddPlace(props: AddCardProps) {
     Keyboard.dismiss();
     setSelector(current => current === value ? null : value);
   };
-  const detents = place ? ADD_CONFIRM_DETENTS : pinCoordinates ? ADD_COORDINATE_DETENTS : ADD_CENTER_DETENTS;
+  const needsSheet = place != null || pinCoordinates;
+  const sheetPresented = sheetVisible && needsSheet;
+  // A swipe can report the finished dismissal before the close request; the close then has no sheet left to wait for.
+  const [sheetGone, setSheetGone] = useState(false);
+  const [wasPresented, setWasPresented] = useState(sheetPresented);
+  if (wasPresented !== sheetPresented) {
+    setWasPresented(sheetPresented);
+    if (sheetPresented) setSheetGone(false);
+  }
+  const detents = place ? ADD_CONFIRM_DETENTS : ADD_COORDINATE_DETENTS;
   return (
     <View pointerEvents="box-none" style={styles.addLayer}>
+      {!sheetVisible && (!needsSheet || sheetGone) ? <FinishWithoutSheet onFinish={onSheetDismiss} /> : null}
+      <View collapsable={false} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        {sheetVisible && !needsSheet ? <MotionView enter="fade" exit="fade"
+          style={[
+            styles.centerAction,
+            layout.wide
+              ? {
+                left: Math.max(layout.leftEdge, Math.round((width - layout.dockWidth) / 2)),
+                right: undefined,
+                width: layout.dockWidth,
+                maxWidth: layout.dockWidth,
+                bottom: layout.bottomEdge,
+              }
+              : { bottom: Math.max(24, insets.bottom - 8) + MAP_ISLAND_BOTTOM_INSET },
+          ]}>
+          <Action testID="d6-add-map-center" title={zh ? '設定集合點' : 'Add a stop at map center'} primary
+            onPress={() => { Keyboard.dismiss(); setShowSuggestions(false); onCenter(); }} />
+        </MotionView> : null}
+      </View>
+      {needsSheet ? null : nestedSheets}
       {sheetVisible && <>
         {visible && showSuggestions && !place && search ? <SearchPlaces
           key={searchKey} query={localized} region={biasRegion}
           onResult={results => setResponse({ key: searchKey, results })}
         /> : null}
-        {!place && !pinCoordinates ? <View pointerEvents="none" style={styles.crosshair}><Ionicons name="location" size={30} color={D6_ACCENT} /></View> : null}
-        <View style={[styles.search, { top: Math.max(56, insets.top) }]}>
+        <View collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {!place && !pinCoordinates ? <MotionView enter="fade" exit="fade" style={styles.crosshair}>
+            <Ionicons name="location" size={30} color={D6_ACCENT} />
+          </MotionView> : null}
+        </View>
+        <View style={[
+          styles.search,
+          layout.wide
+            ? { top: layout.topEdge, left: layout.leftEdge, right: undefined, width: layout.panelWidth }
+            : { top: Math.max(56, insets.top) },
+        ]}>
           <View style={styles.searchBar}>
             <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />
             <View style={styles.searchIcon}><Ionicons name="search" size={20} color="#ffffffb0" /></View>
@@ -389,8 +486,10 @@ export function D6AddPlace(props: AddCardProps) {
             <SheetHeaderAction action="close" accessibilityLabel={zh ? '關閉搜尋' : 'Close search'} onPress={onClose} testID="d6-add-close" />
           </View>
           {showSuggestions && !place ? (
-            <View style={[styles.results, { maxHeight: height * .40 }]}>
-              <D6Surface radius={24} thick />
+            <MotionView exit="fade" style={[styles.results, { maxHeight: height * .40 }]}>
+              <D6Surface radius={24} />
+              {/* Only the rows rise in: native glass under an ancestor fading up from 0 stays see-through. */}
+              <MotionView enter="rise" style={styles.resultsContent}>
               <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 {currentResponse === null ? <Text accessibilityRole="alert" style={styles.destructive}>{zh ? '搜尋暫時無法使用' : 'Search is temporarily unavailable'}</Text> : null}
                 {currentResponse?.map(item => <Pressable key={item.id} accessibilityRole="button" style={styles.result}
@@ -406,18 +505,21 @@ export function D6AddPlace(props: AddCardProps) {
                   }}><Ionicons name="grid-outline" size={20} color="#fff" /><Label>{zh ? '座標' : 'Coordinates'}</Label></Pressable>
                 <Pressable accessibilityRole="button" style={[styles.result, styles.lastResult]} onPress={onImport}><Ionicons name="cloud-upload-outline" size={20} color="#fff" /><Label>{zh ? '匯入 KML' : 'Import KML'}</Label></Pressable>
               </ScrollView>
-            </View>
+              </MotionView>
+            </MotionView>
           ) : null}
         </View>
       </>}
-      <SheetPresentation visible={sheetVisible} detents={detents} selection={detents[0]} onClose={onClose} onDismiss={onSheetDismiss}
-        backgroundColor={D6_SURFACE_SOLID_COLOR} allowBackgroundInteraction>
+      <SheetPresentation testID="d6-add-sheet" visible={sheetPresented} detents={detents} selection={detents[0]} onClose={onClose}
+        onDismiss={() => { setSheetGone(true); onSheetDismiss(); }}
+        backgroundColor="transparent" useSystemBackground surfaceTint={D6_SURFACE_COLORS.thin} allowBackgroundInteraction>
+        {SYSTEM_SHEET_SURFACE ? null : <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />}
         <View testID="d6-add-card" style={[styles.addSheetBody, place && styles.addPlaceBody]}>
-          {!place && pinCoordinates ? <View testID="d6-coordinate-pin-hint" accessibilityLiveRegion="polite">
+          <View collapsable={false} style={[styles.addSwap, !place && styles.addSwapHint]}>
+          {!place ? <MotionView key="pin" enter="fade" exit="fade" testID="d6-coordinate-pin-hint" accessibilityLiveRegion="polite">
             <Text style={styles.pinTitle}>{zh ? '長按地圖選擇位置' : 'Touch and hold a spot on the map'}</Text>
             <Text style={styles.rowValue}>{zh ? '放下圖釘後，就能用該位置新增集合點。' : 'Drop a pin to use that location for your new stop.'}</Text>
-          </View> : !place ? <Action testID="d6-add-map-center" title={zh ? '設定集合點' : 'Add a stop at map center'} primary
-            style={styles.footerAction} onPress={() => { Keyboard.dismiss(); setShowSuggestions(false); onCenter(); }} /> : <>
+          </MotionView> : <MotionView key={place.id} enter="fade" exit="fade" style={styles.addSwap}>
             <View style={[styles.cardHead, styles.addHead]}>
               <View style={styles.addIdentity}>
                 <View style={[styles.placeIcon, { backgroundColor: color }]}>
@@ -428,10 +530,6 @@ export function D6AddPlace(props: AddCardProps) {
                   {place.address ? <HitherText style={styles.placeAddress} numberOfLines={2}>{place.address}</HitherText> : null}
                 </View>
               </View>
-            </View>
-            <View style={styles.cornerAction}>
-              <SheetHeaderAction action={favorite ? 'favorited' : 'favorite'} disabled={favoriteBusy} onPress={onFavorite} testID="d6-place-favorite"
-                accessibilityLabel={favorite ? (zh ? '從我的最愛移除' : 'Remove from favorites') : (zh ? '加到我的最愛' : 'Add to favorites')} />
             </View>
             <ScrollView style={styles.addFieldsScroll} keyboardShouldPersistTaps="handled" nestedScrollEnabled contentContainerStyle={styles.addFields}>
               <AddPlaceChoice label={zh ? '行程日期' : 'Trip date'} value={dayDate(session.day) ?? dayName(session.day)}
@@ -448,12 +546,18 @@ export function D6AddPlace(props: AddCardProps) {
                 <SystemToggle testID="d6-add-stay" accessibilityLabel={zh ? '設為住宿' : 'Set as accommodation'} value={session.stay}
                   disabled={busy} onValueChange={stay => { setSelector(null); onStay(stay); }} />
               </View> : null}
+              <View style={styles.stayRow}>
+                <HitherText style={[styles.choiceLabel, styles.grow]}>{zh ? '加到我的最愛' : 'Add to favorites'}</HitherText>
+                <SystemToggle testID="d6-place-favorite" accessibilityLabel={zh ? '加到我的最愛' : 'Add to favorites'} value={favorite}
+                  disabled={favoriteBusy} onValueChange={next => { if (next !== favorite) onFavorite(); }} />
+              </View>
             </ScrollView>
-            {error ? <Text accessibilityRole="alert" style={styles.destructive}>{error}</Text> : null}
+            {error ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.destructive}>{error}</Text></MotionView> : null}
             <Action testID="confirm-place-add" title={quota ? (zh ? '解鎖更多集合點' : 'Unlock more stops') : canEdit ? (zh ? '加入' : 'Add') : (zh ? '建議' : 'Suggest')}
               primary style={[styles.footerAction, styles.commitAction]} disabled={busy || !title.trim()} onPress={() => { if (!quota) lightTap(); onCommit(); }} />
-          </>}
-          {nestedSheets}
+          </MotionView>}
+          </View>
+          {needsSheet ? nestedSheets : null}
         </View>
       </SheetPresentation>
     </View>
@@ -466,15 +570,24 @@ export function defaultD6Departure(departureDate?: string) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
-  cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 10 },
+  cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 10,
+    ...sheetCornerHeaderInset(PRESENTED_SHEET_CONTENT_TOP + SHEET_CORNER_ACTION_INSET, SHEET_CORNER_ACTION_INSET) },
   sheetBody: { flex: 1, minHeight: 0, padding: SHEET_CORNER_ACTION_INSET },
   scrollBody: { flex: 1, minHeight: 0 },
-  addSheetBody: { flex: 1, minHeight: 0, padding: SHEET_CORNER_ACTION_INSET, justifyContent: 'flex-end', backgroundColor: D6_SURFACE_SOLID_COLOR },
+  scrollContent: { paddingBottom: 32 },
+  titleRow: { alignItems: 'center', marginBottom: 4 },
+  sheetTitle: { color: '#fff', fontSize: APP_TEXT_SIZE.title, fontWeight: '700' },
+  identityRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  addSheetBody: { flex: 1, minHeight: 0, padding: SHEET_CORNER_ACTION_INSET, justifyContent: 'flex-end' },
   footerAction: { flexGrow: 0, flexShrink: 0 },
+  centerAction: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET, right: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET,
+    boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
   commitAction: { width: '66.67%', alignSelf: 'center' },
   addPlaceBody: { justifyContent: 'flex-start' },
-  addHead: { paddingRight: MAP_SHEET_ACTION_HIT_SIZE + 12 },
-  cornerAction: { position: 'absolute', top: SHEET_CORNER_ACTION_INSET, right: SHEET_CORNER_ACTION_INSET, zIndex: 1 },
+  addSwap: { flex: 1, minHeight: 0 },
+  addSwapHint: { justifyContent: 'flex-end' },
+  /** With no corner action, the place identity spans the header and clears the grabber by a fixed gap. */
+  addHead: { marginTop: ADD_IDENTITY_TOP - PRESENTED_SHEET_CONTENT_TOP - SHEET_CORNER_ACTION_INSET, marginRight: 0 },
   editorClip: { overflow: 'hidden' },
   editorMeasure: { position: 'absolute', top: 0, left: 0, right: 0 },
   cardIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MAP_SHEET_ACTION_HIT_SIZE },
@@ -498,6 +611,7 @@ const styles = StyleSheet.create({
   destructive: { color: '#FF8686' },
   editor: { padding: 10, borderRadius: 18, backgroundColor: '#ffffff0b' },
   timeControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
+  timeHint: { color: '#ffffff99', paddingHorizontal: 6, paddingTop: 4, paddingBottom: 2 },
   bigTime: { color: '#fff', fontSize: APP_TEXT_SIZE.metric, fontWeight: '800', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
   iconGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 4, marginBottom: 6 },
   emojiChoice: { width: '20%', minHeight: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
@@ -508,6 +622,7 @@ const styles = StyleSheet.create({
   searchBar: { minHeight: 68, flexDirection: 'row', alignItems: 'center', borderRadius: MAP_SHEET_CORNER_RADIUS, gap: 6, padding: 12, backgroundColor: '#26302E99', boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
   searchIcon: { height: MAP_SHEET_ACTION_HIT_SIZE, justifyContent: 'center' },
   searchInput: { flex: 1, minHeight: MAP_SHEET_ACTION_HIT_SIZE, fontSize: APP_TEXT_SIZE.body, color: '#fff' },
+  resultsContent: { flexShrink: 1 },
   results: { marginTop: 8, borderRadius: 24, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: '#26302E99' },
   result: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#ffffff1a' },
   lastResult: { borderBottomWidth: 0 },

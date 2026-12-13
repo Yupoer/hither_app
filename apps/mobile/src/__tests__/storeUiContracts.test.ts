@@ -24,7 +24,7 @@ describe('four-pane store navigation contracts', () => {
     expect(mapScreen).toContain("key: 'store'");
     expect(mapScreen).toContain("t('map.tabStore')");
     expect(mapScreen).toContain('SheetPaneTabs');
-    expect(read('screens/MapScreen/components/SheetPaneTabs.tsx')).toContain('@expo/ui/community/segmented-control');
+    expect(read('screens/MapScreen/components/SegmentedSheetPaneTabs.tsx')).toContain('@expo/ui/community/segmented-control');
     expect(mapScreen).not.toContain('PaneCoverFlow');
     expect(mapScreen).toContain('selectedSection === \'store\'');
     expect(mapScreen).toContain('StorePane');
@@ -36,7 +36,7 @@ describe('four-pane store navigation contracts', () => {
   });
 
   it('SheetPaneTabs keeps the Android segmented fallback', () => {
-    const tabs = read('screens/MapScreen/components/SheetPaneTabs.tsx');
+    const tabs = read('screens/MapScreen/components/SegmentedSheetPaneTabs.tsx');
     expect(tabs).toContain('testID="sheet-pane-tabs"');
     expect(tabs).toContain('@expo/ui/community/segmented-control');
     expect(tabs).toContain('selectionTick');

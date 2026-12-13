@@ -1,7 +1,8 @@
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import React from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { AppText as Text } from '../../../components/AppText';
+import { MotionView } from '../../../components/MotionView';
 
 export function MemberInboxBadge({ count, style, testID, accessibilityLabel }: {
   count: number;
@@ -9,8 +10,10 @@ export function MemberInboxBadge({ count, style, testID, accessibilityLabel }: {
   testID: string;
   accessibilityLabel?: string;
 }) {
+  const label = count > 99 ? '99+' : String(count);
   return (
-    <View
+    <MotionView
+      enter="pop"
       pointerEvents="none"
       accessible={accessibilityLabel !== undefined}
       accessibilityLabel={accessibilityLabel}
@@ -19,8 +22,10 @@ export function MemberInboxBadge({ count, style, testID, accessibilityLabel }: {
       style={[styles.badge, style]}
       testID={testID}
     >
-      <Text allowFontScaling={false} style={styles.count}>{count > 99 ? '99+' : count}</Text>
-    </View>
+      <MotionView key={label} enter="fade">
+        <Text allowFontScaling={false} style={styles.count}>{label}</Text>
+      </MotionView>
+    </MotionView>
   );
 }
 

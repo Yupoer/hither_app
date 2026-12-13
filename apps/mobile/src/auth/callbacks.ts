@@ -9,7 +9,7 @@ const KEY = 'hither.auth-pending-transaction';
 let exchanging: { url: string; result: ReturnType<typeof exchange> } | null = null;
 
 export function authCallbackOrigin(): string {
-  const value = process.env.EXPO_PUBLIC_AUTH_CALLBACK_ORIGIN ?? 'https://hither-legal.pages.dev';
+  const value = process.env.EXPO_PUBLIC_AUTH_CALLBACK_ORIGIN ?? 'https://hithera-legal.pages.dev';
   if (!value) throw new Error('HTTPS auth callback origin is not configured.');
   const url = new URL(value);
   if (url.protocol !== 'https:' || url.username || url.password || url.port

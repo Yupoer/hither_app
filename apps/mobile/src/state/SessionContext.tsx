@@ -191,7 +191,7 @@ export interface SessionContextValue {
   ensurePremiumAccess: () => Promise<boolean>;
 }
 
-const SessionContext = createContext<SessionContextValue | undefined>(undefined);
+export const SessionContext = createContext<SessionContextValue | undefined>(undefined);
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);

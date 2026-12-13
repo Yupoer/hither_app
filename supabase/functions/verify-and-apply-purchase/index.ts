@@ -1,7 +1,7 @@
 /**
  * StoreKit 2 purchase verifier (#223 / #232).
  *
- * Accepts only the opaque signed transaction. Authenticates the Hither user
+ * Accepts only the opaque signed transaction. Authenticates the Hithera user
  * JWT, verifies Apple's JWS, writes the ledger + personal grant, and returns
  * durable projection fields from the database. The client may finish the
  * native transaction only after durable: true.
@@ -79,6 +79,20 @@ function adminKey(env: (name: string) => string | undefined): string {
   return key;
 }
 
+function publicApiKey(env: (name: string) => string | undefined): string | null {
+  const publishableKeys = env('SUPABASE_PUBLISHABLE_KEYS');
+  if (publishableKeys) {
+    try {
+      const defaultKey = (JSON.parse(publishableKeys) as Record<string, unknown>).default;
+      if (typeof defaultKey === 'string' && defaultKey.length > 0) return defaultKey;
+    } catch {
+      // Use the legacy anon key below when the key map is not configured.
+    }
+  }
+  const legacyKey = env('SUPABASE_ANON_KEY');
+  return legacyKey && legacyKey.length > 0 ? legacyKey : null;
+}
+
 function requiredString(body: JsonRecord, ...names: string[]): string | null {
   for (const name of names) {
     if (typeof body[name] === 'string' && body[name].trim()) return body[name].trim();
@@ -133,7 +147,7 @@ export function createPurchaseHandler(
     }
 
     const supabaseUrl = env('SUPABASE_URL');
-    const anonKey = env('SUPABASE_ANON_KEY');
+    const anonKey = publicApiKey(env);
     if (!supabaseUrl || !anonKey) return json(503, { ok: false, error: 'server_configuration_missing' });
 
     const userClient = createUser(supabaseUrl, anonKey, authorization);

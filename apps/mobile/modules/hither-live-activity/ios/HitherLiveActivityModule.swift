@@ -279,7 +279,7 @@ public class HitherLiveActivityModule: Module {
       }
     }
 
-    // Ends every Hither Live Activity regardless of JS handle. Used on leave,
+    // Ends every Hithera Live Activity regardless of JS handle. Used on leave,
     // sign-out, and cold start so orphaned lock-screen activities cannot stick
     // after the in-memory activity id is lost.
     AsyncFunction("endAllGroupActivities") {

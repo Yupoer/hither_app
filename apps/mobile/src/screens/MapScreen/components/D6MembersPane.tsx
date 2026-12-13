@@ -1,7 +1,7 @@
 import { useForegroundClock } from '../../../state/foregroundUi';
 import { locationFreshness, resolveSelfAwareLastUpdated } from '../../../utils/locationFreshness';
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { D6PaneScrollView } from './D6PaneScrollView';
 import { AppText as Text } from '../../../components/AppText';
@@ -25,7 +25,10 @@ import {
 } from '../d6TeamPresentation';
 import type { UseCoordinationRequestsResult } from '../hooks/useCoordinationRequests';
 import { MemberInboxBadge } from './MemberInboxBadge';
+import { MotionView } from '../../../components/MotionView';
 import { formatInviteCode } from '../../../utils/inviteCode';
+
+type TeamCoordination = Pick<UseCoordinationRequestsResult, 'requests' | 'respond' | 'busyRequestId' | 'error'>;
 
 type TeamMember = Pick<MemberLocation, 'userId' | 'name' | 'avatar' | 'subgroupId' | 'sharingEnabled' | 'lastUpdated'>
   & { color: string; dist: string; arrived: boolean; isLeader: boolean };
@@ -42,12 +45,35 @@ const STATUS_TITLES: Record<D6MemberStatus, TranslationKey> = {
   stealth: 'solo.stealth',
 };
 
+/** The latest accepted own location time, read only by the self row's freshness label. */
+export type SelfSampleSource = {
+  subscribe: (listener: () => void) => () => void;
+  get: () => number | null;
+};
+
+export function createSelfSampleSource(): SelfSampleSource & { publish: (sampledAtMs: number | null) => void } {
+  let sampledAt: number | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => sampledAt,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    publish: (sampledAtMs) => {
+      if (Object.is(sampledAtMs, sampledAt)) return;
+      sampledAt = sampledAtMs;
+      listeners.forEach(listener => listener());
+    },
+  };
+}
+
 export interface D6MembersPaneProps {
   accent: string;
   onAccent: string;
   group: Group | null;
   isNewTeam?: boolean;
-  selfSampleAtMs?: number | null;
+  selfSample: SelfSampleSource;
   locationWarning?: string | null;
   onLocationRecovery?: () => void;
   displayFont?: string;
@@ -63,7 +89,7 @@ export interface D6MembersPaneProps {
   subgroups: readonly Subgroup[];
   pendingInvites: readonly PendingInvite[];
   sentInvites: readonly { id: string; inviteeName: string }[];
-  coordination: UseCoordinationRequestsResult;
+  coordination: TeamCoordination;
   onOpenTeamSettings: () => void;
   onInviteTeam: () => void;
   onAcceptInvite: (id: string) => Promise<void>;
@@ -79,12 +105,12 @@ export interface D6MembersPaneProps {
   onOpenMemberInbox: (id: string) => void;
 }
 
-export function D6MembersPane({
+export const D6MembersPane = React.memo(function D6MembersPane({
   accent,
   onAccent,
   group,
   isNewTeam,
-  selfSampleAtMs, locationWarning, onLocationRecovery,
+  selfSample, locationWarning, onLocationRecovery,
   displayFont,
   flock,
   myUserId,
@@ -160,11 +186,6 @@ export function D6MembersPane({
     const inboxCount = memberInbox.get(memberId)?.count ?? 0;
     const hideLocation = isMe ? status === 'stealth' : member.sharingEnabled === false;
     const selected = selectedMemberIds?.includes(memberId) ?? false;
-    const updated = resolveSelfAwareLastUpdated({ isSelf: isMe, remoteLastUpdated: member.lastUpdated, selfSampleAtMs });
-    const age = locationFreshness(updated, clock.now);
-    const freshnessLabel = hideLocation ? t('map.locationSharingStopped')
-      : age.unit === 'minutes' ? t('locationUpdate.minutes', { minutes: age.value })
-        : age.unit === 'hours' ? t('locationUpdate.hours', { hours: age.value }) : t(`locationUpdate.${age.unit}`);
     const identity = (
       <>
         <View style={styles.avatarSlot}>
@@ -177,11 +198,14 @@ export function D6MembersPane({
         </View>
         <View style={styles.memberIdentity}>
           <Text numberOfLines={2} style={styles.memberName}>{name}</Text>
-          <Text style={styles.freshness} testID={`d6-member-updated-${memberId}`}>{freshnessLabel}</Text>
-          {isMe && locationWarning ? <Pressable testID="d6-self-location-warning" onPress={onLocationRecovery}
-            accessibilityRole="button" accessibilityLabel={locationWarning} style={styles.locationRecovery}>
-            <Text style={styles.locationWarning}>{locationWarning}</Text>
-          </Pressable> : null}
+          <MemberFreshness memberId={memberId} isSelf={isMe} hidden={hideLocation} remoteLastUpdated={member.lastUpdated}
+            now={clock.now} selfSample={selfSample} />
+          {isMe && locationWarning ? <MotionView enter="rise">
+            <Pressable testID="d6-self-location-warning" onPress={onLocationRecovery}
+              accessibilityRole="button" accessibilityLabel={locationWarning} style={styles.locationRecovery}>
+              <Text style={styles.locationWarning}>{locationWarning}</Text>
+            </Pressable>
+          </MotionView> : null}
         </View>
       </>
     );
@@ -209,13 +233,15 @@ export function D6MembersPane({
       return (
         <View key={memberId} style={styles.memberRow}>
           {identity}
-          <MemberStatusMenu items={statusItems} onSelect={id => void changeStatus(id)}
-            label={t(STATUS_LABELS[status])} accessibilityLabel={t('solo.statusCurrent', { status: t(STATUS_TITLES[status]) })}>
-            <View style={styles.statusPill}>
-              <Text style={styles.statusLabel}>{t(STATUS_LABELS[status])}</Text>
-              <Ionicons name="chevron-down" size={13} color={muted} />
-            </View>
-          </MemberStatusMenu>
+          <View style={styles.trailingAction}>
+            <MemberStatusMenu items={statusItems} onSelect={id => void changeStatus(id)}
+              label={t(STATUS_LABELS[status])} accessibilityLabel={t('solo.statusCurrent', { status: t(STATUS_TITLES[status]) })}>
+              <View style={styles.statusPill}>
+                <Text style={styles.statusLabel}>{t(STATUS_LABELS[status])}</Text>
+                <Ionicons name="chevron-down" size={13} color={muted} />
+              </View>
+            </MemberStatusMenu>
+          </View>
         </View>
       );
     }
@@ -279,7 +305,7 @@ export function D6MembersPane({
         action={showInviteAction && !picking ? invite('map-invite-members') : null} />
       {myMember && !picking ? renderMember(myMember) : null}
       {inviteCode && !picking ? (
-        <View style={[styles.codeCard, { backgroundColor: accentMix(accent, 22) }]}>
+        <MotionView enter="fade" layout style={[styles.codeCard, { backgroundColor: accentMix(accent, 22) }]}>
           <Text
             selectable
             style={[styles.inviteCode, displayFont ? { fontFamily: displayFont } : styles.fallbackCodeFont]}
@@ -289,7 +315,7 @@ export function D6MembersPane({
             {formatInviteCode(inviteCode)}
           </Text>
           {invite('d6-team-invite-code')}
-        </View>
+        </MotionView>
       ) : null}
       {group && myMember && (
         <CoordinationVotes
@@ -385,7 +411,7 @@ export function D6MembersPane({
         );
       })}
       {!picking && showSplitActions ? (
-        <View style={styles.teamActions}>
+        <MotionView enter="fade" exit="fade" layout style={styles.teamActions}>
           <View style={styles.splitRow}>
             <Pressable
               style={styles.splitButton}
@@ -404,11 +430,30 @@ export function D6MembersPane({
               <Text style={styles.splitLabel}>{t('solo.tempLeave')}</Text>
             </Pressable>
           </View>
-        </View>
+        </MotionView>
       ) : null}
       </D6PaneScrollView>
     </View>
   );
+});
+
+const noSelfSample = () => null;
+
+function MemberFreshness({ memberId, isSelf, hidden, remoteLastUpdated, now, selfSample }: {
+  memberId: string;
+  isSelf: boolean;
+  hidden: boolean;
+  remoteLastUpdated: TeamMember['lastUpdated'];
+  now: number;
+  selfSample: SelfSampleSource;
+}) {
+  const { t } = useTranslation();
+  const selfSampleAtMs = useSyncExternalStore(selfSample.subscribe, isSelf ? selfSample.get : noSelfSample);
+  const age = locationFreshness(resolveSelfAwareLastUpdated({ isSelf, remoteLastUpdated, selfSampleAtMs }), now);
+  const label = hidden ? t('map.locationSharingStopped')
+    : age.unit === 'minutes' ? t('locationUpdate.minutes', { minutes: age.value })
+      : age.unit === 'hours' ? t('locationUpdate.hours', { hours: age.value }) : t(`locationUpdate.${age.unit}`);
+  return <Text style={styles.freshness} testID={`d6-member-updated-${memberId}`}>{label}</Text>;
 }
 
 function D6TeamHeader({ group, onOpenTeamSettings, action }: Pick<D6MembersPaneProps, 'group' | 'onOpenTeamSettings'> & {
@@ -452,7 +497,7 @@ function CoordinationVotes({
   mySubgroupId,
   isLeader,
 }: {
-  coordination: UseCoordinationRequestsResult;
+  coordination: TeamCoordination;
   groupId: string;
   mySubgroupId: string | undefined;
   isLeader: boolean;
@@ -497,12 +542,13 @@ function CoordinationVotes({
           </View>
         </View>
       ))}
-      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+      {error ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
     </View>
   );
 }
 
 const white = '#FFFFFF';
+const TRAILING_ACTION_INSET = 12;
 const muted = 'rgba(255,255,255,0.6)';
 const soft = 'rgba(255,255,255,0.1)';
 
@@ -525,7 +571,7 @@ const styles = StyleSheet.create({
   invitePrompt: { flex: 1, color: white, fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
   inviteActions: { flexDirection: 'row', gap: 6, marginLeft: 'auto' },
   inviteButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderRadius: 22, gap: 5, minHeight: 44, paddingHorizontal: 14, backgroundColor: soft },
-  teamInvite: { flexShrink: 0, paddingVertical: 8 },
+  teamInvite: { flexShrink: 0, paddingVertical: 8, marginEnd: TRAILING_ACTION_INSET },
   teamInviteLabel: { flexShrink: 1, textAlign: 'center' },
   inviteLabel: { color: white, fontSize: APP_TEXT_SIZE.caption, fontWeight: '700' },
   acceptButton: { backgroundColor: white },
@@ -543,6 +589,7 @@ const styles = StyleSheet.create({
   statusDot: { position: 'absolute', right: 0, bottom: 0, width: 11, height: 11, borderWidth: 2, borderRadius: 6, borderColor: '#26302E' },
   inboxBadge: { top: -4, right: -4 },
   stealthAvatar: { opacity: 0.4 },
+  trailingAction: { marginEnd: TRAILING_ACTION_INSET },
   statusPill: { minHeight: 32, paddingHorizontal: 13.5, paddingVertical: 6, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: soft, borderRadius: 16 },
   statusLabel: { color: white, fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
   check: { width: 26, height: 26, borderRadius: 13, borderColor: 'rgba(255,255,255,0.45)', borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

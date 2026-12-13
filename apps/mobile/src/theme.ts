@@ -1,7 +1,7 @@
 /**
- * Hither MVP v1 visual tokens.
+ * Hithera MVP v1 visual tokens.
  *
- * Night + lantern theme from the design baseline ("Hither MVP v1 design").
+ * Night + lantern theme from the design baseline ("Hithera MVP v1 design").
  * The palette is now selectable at runtime (Settings → 主題背景): the same set
  * of semantic tokens is provided by several named {@link Palette}s, and screens
  * read the active one via `useTheme()` (see state/PreferencesContext).

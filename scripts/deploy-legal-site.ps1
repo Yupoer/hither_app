@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-  [string]$ProjectName = 'hither-legal',
+  [string]$ProjectName = 'hithera-legal',
   [Parameter(Mandatory = $true)]
   [string]$WranglerRoot,
   [Parameter(Mandatory = $true)]

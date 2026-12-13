@@ -1,42 +1,51 @@
-/* Hither — Typography tokens */
+/* Hither type tokens. Sizes are iOS points; 1pt renders as 1 CSS px here.
+ * Body copy uses the platform system font (RN Text with no fontFamily). */
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap');
+
+/* The app bundles these two files; the kit loads the same files from the repo. */
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('../../../apps/mobile/assets/fonts/BricolageGrotesque.ttf') format('truetype');
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('../../../apps/mobile/targets/live-activity/BarlowCondensed-ExtraBoldItalic.ttf') format('truetype');
+  font-weight: 800;
+  font-style: italic;
+  font-display: swap;
+}
 
 :root {
-  --font-display: 'Fredoka', 'Trebuchet MS', system-ui, sans-serif;
-  --font-ui: 'Plus Jakarta Sans', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  /* Families */
+  --font-system: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang TC', system-ui, sans-serif;
+  --font-entry: 'Bricolage Grotesque', var(--font-system);  /* apps/mobile/App.tsx:86, apps/mobile/src/screens/LoginScreen.tsx:461 */
+  --font-numeral: 'Barlow Condensed', var(--font-system);   /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:55 */
+  --font-display: 'Fredoka', var(--font-system);            /* apps/mobile/App.tsx:86, apps/mobile/src/screens/MapScreen/styles.ts:10 */
+  --font-mono: Menlo, monospace;                            /* apps/mobile/src/screens/MapScreen/components/StorePane.tsx:1509 */
 
-  /* Weights */
-  --fw-regular: 400; /* @kind font */
-  --fw-medium: 500; /* @kind font */
-  --fw-semibold: 600; /* @kind font */
-  --fw-bold: 700; /* @kind font */
-  --fw-extrabold: 800; /* @kind font */
+  /* Size / line-height pairs */
+  --text-caption: 16px;   --lh-caption: 21px;   /* apps/mobile/src/theme/typeScale.ts:61, apps/mobile/src/theme/typeScale.ts:62 */
+  --text-body: 18px;      --lh-body: 24px;      /* apps/mobile/src/theme/typeScale.ts:61, apps/mobile/src/theme/typeScale.ts:62 */
+  --text-title: 22px;     --lh-title: 29px;     /* apps/mobile/src/theme/typeScale.ts:61, apps/mobile/src/theme/typeScale.ts:62 */
+  --text-heading: 28px;   --lh-heading: 37px;   /* apps/mobile/src/theme/typeScale.ts:61, apps/mobile/src/theme/typeScale.ts:62 */
+  --text-metric: 50px;    --lh-metric: 65px;    /* apps/mobile/src/theme/typeScale.ts:61, apps/mobile/src/theme/typeScale.ts:62 */
+  --text-metric-countdown: 62.5px;              /* derived: metric x REMAINING_TIME_SCALE apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:76 */
+  --text-metric-going: 70px;                    /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:836 */
 
-  /* Type scale — px values in comments, rem for scaling.
-   * Display = Fredoka; text = Plus Jakarta Sans. */
-  --text-display-xl: 44px;  /* onboarding hero */
-  --text-display-lg: 34px;  /* screen title */
-  --text-display-md: 26px;  /* card / section title */
-  --text-display-sm: 21px;  /* subsection */
-
-  --text-title: 19px;       /* list row title */
-  --text-body: 16px;        /* body */
-  --text-callout: 15px;
-  --text-footnote: 13px;    /* meta / captions */
-  --text-caption: 11px;     /* labels, overlines */
-
-  /* Big numeric readouts (distance / ETA) — Fredoka */
-  --text-metric-xl: 52px;
-  --text-metric-lg: 34px;
-
-  /* Line heights */
-  --lh-tight: 1.05; /* @kind font */
-  --lh-snug: 1.2; /* @kind font */
-  --lh-normal: 1.4; /* @kind font */
-  --lh-relaxed: 1.55; /* @kind font */
+  /* Weights the RN styles use */
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-heavy: 800;
 
   /* Tracking */
-  --tracking-tight: -0.02em; /* @kind font */
-  --tracking-normal: 0; /* @kind font */
-  --tracking-wide: 0.04em; /* @kind font */
-  --tracking-caps: 0.08em; /* @kind font */
+  --tracking-invite-code: 3px;                  /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:566 */
+  --tracking-settings-code: 4px;                /* apps/mobile/src/screens/MapScreen/components/HomeSettings.tsx:598 */
+  --tracking-entry-title: -0.51px;              /* apps/mobile/src/screens/LoginScreen.tsx:461 */
+  --tracking-entry-word: -0.88px;               /* apps/mobile/src/screens/MyTeamsScreen.tsx:265 */
+
+  /* Dynamic Type: system text scales up to this, then freezes */
+  --font-scale-cap: 1.25;                       /* apps/mobile/src/theme/typeScale.ts:32 */
 }

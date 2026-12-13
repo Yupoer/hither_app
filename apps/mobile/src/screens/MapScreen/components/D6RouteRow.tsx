@@ -6,14 +6,15 @@ import { AppText as Text } from '../../../components/AppText';
 import Pressable from '../../../components/MotionPressable';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import ReanimatedSwipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, { runOnJS, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming, type AnimatedRef, type DerivedValue, type SharedValue } from 'react-native-reanimated';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { destinationEmojiDisplay } from '../../../utils/destinationEmojiColor';
 import { lightTap } from '../../../utils/haptics';
 import type { D6RouteRow as RouteRow } from '../d6Itinerary';
 import { D6PaneInteractionContext } from './D6PaneInteraction';
+import { guardGesture } from './d6GestureGuard';
 import { claimD6Drag, releaseD6Drag, type D6DragOwner } from './d6DragOwnership';
-import type { D6DragGeometry, D6DragPresentation, D6Point } from './d6RouteDrag';
+import { d6ReorderShift, type D6DragGeometry, type D6DragPresentation, type D6Point, type D6ReorderPlan } from './d6RouteDrag';
 
 const SWIPE_ACTION_GAP = 6;
 const SWIPE_ACTION_INSET = 2;
@@ -22,11 +23,14 @@ const DELETE_ACTION_WIDTH = 62;
 const POOL_ACTION_WIDTH = 80;
 const SWIPE_ACTIONS_WIDTH = POOL_ACTION_WIDTH + DELETE_ACTION_WIDTH + SWIPE_ACTION_GAP + 2 * SWIPE_ACTION_INSET;
 const DRAG_HANDLE_WIDTH = 44;
+const MAKE_ROOM_TIMING = { duration: 170, easing: Easing.out(Easing.cubic) };
 
 export type D6RouteDrag = {
   owner: SharedValue<D6DragOwner>;
   point: SharedValue<D6Point>;
   presentation: SharedValue<D6DragPresentation | null>;
+  /** Set to the released drag before the presentation clears, so the rows hold their landed places. */
+  landing: SharedValue<{ presentation: D6DragPresentation; point: D6Point } | null>;
   sequence: SharedValue<number>;
   geometry: () => D6DragGeometry | null;
   onStart: (token: number, point: D6Point, geometry: D6DragGeometry) => void;
@@ -44,6 +48,7 @@ export function D6RouteRow({
   connectBelow,
   selected,
   drag,
+  reorder,
   insertion,
   removing,
   flash,
@@ -64,6 +69,8 @@ export function D6RouteRow({
   connectBelow?: boolean;
   selected?: boolean;
   drag?: D6RouteDrag;
+  /** This row's place among the reorderable rows and the drag that may move it. */
+  reorder?: { index: number; plan: DerivedValue<D6ReorderPlan | null> };
   insertion?: 'above' | 'below';
   removing?: boolean;
   flash?: boolean;
@@ -91,6 +98,7 @@ export function D6RouteRow({
   const owner = drag?.owner;
   const dragPoint = drag?.point;
   const presentation = drag?.presentation;
+  const landing = drag?.landing;
   const sequence = drag?.sequence;
   const sourceId = row.id;
   const geometryForDrag = drag?.geometry;
@@ -101,13 +109,33 @@ export function D6RouteRow({
     return () => measureRef?.(row.id, null);
   });
   const reorderGesture = useMemo(() => {
+    const finishReorder = (success: boolean, point: D6Point | null) => {
+      'worklet';
+      const token = acquired.get();
+      if (!owner || !presentation || token === null) return;
+      acquired.set(null);
+      const active = presentation.get();
+      if (active?.token === token) {
+        if (success && point && landing) landing.set({ presentation: active, point });
+        presentation.set(null);
+        releaseD6Drag(owner, 'reorder');
+      }
+      if (success && point) runOnJS(handlers.end)(token, point);
+      else runOnJS(handlers.cancel)(token);
+    };
+    const cancelReorder = () => {
+      'worklet';
+      finishReorder(false, null);
+    };
     const gesture = Gesture.Pan().enabled(!!owner && !hideHandle)
       .activateAfterLongPress(250)
       .maxPointers(1)
-      .onTouchesDown((_event, manager) => {
+      .onTouchesDown(guardGesture('reorder-down', (_event: unknown, manager: { fail: () => void }) => {
+        'worklet';
         if (owner && owner.get() !== 'idle') manager.fail();
-      })
-      .onStart(({ absoluteX, absoluteY }) => {
+      }, cancelReorder))
+      .onStart(guardGesture('reorder-start', ({ absoluteX, absoluteY }: { absoluteX: number; absoluteY: number }) => {
+        'worklet';
         if (!owner || !dragPoint || !presentation || !sequence || !geometryForDrag) return;
         const geometry = geometryForDrag();
         if (!geometry || !claimD6Drag(owner, 'reorder')) return;
@@ -119,42 +147,47 @@ export function D6RouteRow({
         presentation.set({ token, sourceId, geometry,
           offset: { x: point.x - geometry.source.x, y: point.y - geometry.source.y } });
         runOnJS(handlers.start)(token, point, geometry);
-      })
-      .onUpdate(({ absoluteX, absoluteY }) => {
+      }, cancelReorder))
+      .onUpdate(guardGesture('reorder-update', ({ absoluteX, absoluteY }: { absoluteX: number; absoluteY: number }) => {
+        'worklet';
         if (!owner || !dragPoint || !presentation || acquired.get() === null
           || presentation.get()?.token !== acquired.get() || owner.get() !== 'reorder') return;
-        const point = { x: absoluteX, y: absoluteY };
-        dragPoint.set(point);
-      })
-      .onEnd(({ absoluteX, absoluteY }, success) => {
-        const token = acquired.get();
-        if (!owner || !presentation || token === null) return;
-        acquired.set(null);
-        if (presentation.get()?.token === token) {
-          presentation.set(null);
-          releaseD6Drag(owner, 'reorder');
-        }
-        if (success) runOnJS(handlers.end)(token, { x: absoluteX, y: absoluteY });
-        else runOnJS(handlers.cancel)(token);
-      })
-      .onFinalize(() => {
-        const token = acquired.get();
-        if (!owner || !presentation || token === null) return;
-        acquired.set(null);
-        if (presentation.get()?.token === token) {
-          presentation.set(null);
-          releaseD6Drag(owner, 'reorder');
-        }
-        runOnJS(handlers.cancel)(token);
-      });
+        dragPoint.set({ x: absoluteX, y: absoluteY });
+      }, cancelReorder))
+      .onEnd(guardGesture('reorder-end', ({ absoluteX, absoluteY }: { absoluteX: number; absoluteY: number }, success: boolean) => {
+        'worklet';
+        finishReorder(success, { x: absoluteX, y: absoluteY });
+      }, cancelReorder))
+      .onFinalize(guardGesture('reorder-finalize', cancelReorder, cancelReorder));
     if (paneGesture && scrollGesture) gesture.blocksExternalGesture(paneGesture, scrollGesture);
     return gesture;
-  }, [owner, dragPoint, presentation, sequence, sourceId, geometryForDrag, paneGesture, scrollGesture, acquired, handlers, hideHandle]);
-  const sourceStyle = useAnimatedStyle(() => ({ opacity: presentation?.get()?.sourceId === sourceId ? 0.25 : 1 }));
+  }, [owner, dragPoint, presentation, landing, sequence, sourceId, geometryForDrag, paneGesture, scrollGesture, acquired, handlers, hideHandle]);
+  const reorderIndex = reorder?.index ?? -1;
+  const reorderPlan = reorder?.plan;
+  const shift = useSharedValue(0);
+  useAnimatedReaction(() => {
+    const plan = reorderPlan?.get();
+    if (!plan || reorderIndex < 0) return { offset: 0, live: false };
+    const live = presentation?.get() != null;
+    const lifted = live && plan.sourceIndex === reorderIndex;
+    return { offset: lifted ? 0 : d6ReorderShift(reorderIndex, plan) * plan.height, live };
+  }, (next, previous) => {
+    if (previous && next.offset === previous.offset) return;
+    shift.set(next.live ? withTiming(next.offset, MAKE_ROOM_TIMING) : next.offset);
+  });
+  const sourceStyle = useAnimatedStyle(() => ({
+    opacity: presentation?.get()?.sourceId === sourceId ? 0 : 1,
+  }));
+  const shiftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: shift.get() }] }));
   const swipe = useRef<SwipeableMethods | null>(null);
   const openOffset = useSharedValue(0);
   const dragOffset = useSharedValue(0);
   const closingBySwipe = useRef(false);
+  /** The swipe gestures read the committed callbacks, so a parent render with new closures keeps the attached gestures. */
+  const [swipeActions] = useState(createD6RouteSwipeCallbacks);
+  const bindSwipeActions = useCallback((view: View | null) => {
+    swipeActions.commit(view ? { onDelete, onSwipe } : undefined);
+  }, [onDelete, onSwipe, swipeActions]);
   const bindSwipe = useCallback((methods: SwipeableMethods | null) => {
     swipe.current = methods;
     if (!methods) {
@@ -165,8 +198,8 @@ export function D6RouteRow({
   const beginOpening = useCallback((direction: SwipeDirection) => {
     if (direction !== SwipeDirection.LEFT) return;
     setSwipePhase('dragging');
-    if (swipe.current) onSwipe?.(swipe.current);
-  }, [onSwipe]);
+    if (swipe.current) swipeActions.swipe(swipe.current);
+  }, [swipeActions]);
   const beginClosing = useCallback(() => {
     closingBySwipe.current = true;
     setSwipePhase('dragging');
@@ -185,15 +218,16 @@ export function D6RouteRow({
   const didOpen = useCallback(() => setSwipePhase('open'), []);
   const didClose = useCallback(() => setSwipePhase('idle'), []);
   const fullSwipe = useMemo(() => {
-    return Gesture.Pan()
+    const pan = Gesture.Pan()
       .activeOffsetX(-10)
       .failOffsetY([-10, 10])
       .maxPointers(1)
       .onStart(() => { dragOffset.set(openOffset.get()); })
       .onEnd(({ translationX }, success) => {
-        if (success && onDelete && translationX + dragOffset.get() < -230) runOnJS(onDelete)();
+        if (success && translationX + dragOffset.get() < -230) runOnJS(swipeActions.delete)();
       });
-  }, [dragOffset, onDelete, openOffset]);
+    return paneGesture ? pan.requireExternalGestureToFail(paneGesture) : pan;
+  }, [dragOffset, openOffset, paneGesture, swipeActions]);
   const { title, time, emoji } = routeRowDisplay(row);
   const collapse = useSharedValue(1);
   const height = useSharedValue(54);
@@ -232,7 +266,7 @@ export function D6RouteRow({
             selected !== undefined && [styles.selectionCircle, selected && styles.selectedCircle],
           ]}>
             {selected === undefined ? <Text style={styles.icon}>{emoji}</Text> : selected
-              ? <Ionicons name="checkmark" size={20} color="#151D1B" /> : null}
+              ? <Ionicons name="checkmark" size={15} color="#151D1B" /> : null}
           </View>
         </View>
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
@@ -242,16 +276,17 @@ export function D6RouteRow({
   const content = (
     <View style={[
       styles.row, completed && styles.completed,
+      selected !== undefined && styles.selectionRow,
       selected && { backgroundColor: `${accent}2E` },
     ]} onLayout={(event) => height.set(event.nativeEvent.layout.height)}>
-      {connectAbove || connectBelow ? <View pointerEvents="none" style={[
+      {selected === undefined && (connectAbove || connectBelow) ? <View pointerEvents="none" style={[
         styles.connector, { backgroundColor: color, top: connectAbove ? 0 : '50%', bottom: connectBelow ? 0 : '50%' },
       ]} /> : null}
       {flash ? <D6RowFlash accent={accent} /> : null}
       <View style={styles.swipeBody}>
         {onDelete && onPool ? (
           <GestureDetector gesture={fullSwipe}>
-            <View collapsable={false}>
+            <View ref={bindSwipeActions} collapsable={false}>
               <ReanimatedSwipeable
                 ref={bindSwipe}
                 friction={1.4}
@@ -259,6 +294,7 @@ export function D6RouteRow({
                 dragOffsetFromRightEdge={10}
                 rightThreshold={48}
                 simultaneousWithExternalGesture={fullSwipe}
+                requireExternalGestureToFail={paneGesture}
                 onSwipeableOpenStartDrag={beginOpening}
                 onSwipeableCloseStartDrag={beginClosing}
                 onSwipeableWillOpen={willOpen}
@@ -305,7 +341,7 @@ export function D6RouteRow({
   );
 
   return (
-    <Animated.View style={[styles.collapsingRow, collapseStyle]}>
+    <Animated.View style={[styles.collapsingRow, collapseStyle, shiftStyle]}>
       <D6RowCollapse key={removing ? 'collapse' : 'expand'} progress={collapse} removing={!!removing} />
       <Animated.View ref={measuredRef} collapsable={false} style={[styles.shell, selected !== undefined && styles.selectionSpacing, sourceStyle]} pointerEvents={removing ? 'none' : 'auto'}>
         {content}
@@ -328,6 +364,15 @@ function createD6RouteDragCallbacks() {
     start: (token: number, point: D6Point, geometry: D6DragGeometry) => committed?.onStart(token, point, geometry),
     end: (token: number, point: D6Point) => committed?.onEnd(token, point),
     cancel: (token: number) => committed?.onCancel(token),
+  };
+}
+
+function createD6RouteSwipeCallbacks() {
+  let committed: { onDelete?: () => void; onSwipe?: (methods: SwipeableMethods) => void } | undefined;
+  return {
+    commit: (next: typeof committed) => { committed = next; },
+    delete: () => committed?.onDelete?.(),
+    swipe: (methods: SwipeableMethods) => committed?.onSwipe?.(methods),
   };
 }
 
@@ -440,6 +485,8 @@ function SwipeAction({ rowTitle, label, onPress, style, width, distanceFromEdge,
   </Animated.View>;
 }
 
+const SELECTION_ROW_INSET = 10;
+
 const styles = StyleSheet.create({
   selectionSpacing: { marginVertical: 3 },
   collapsingRow: { overflow: 'hidden' },
@@ -458,9 +505,10 @@ const styles = StyleSheet.create({
   badgeRim: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: 'transparent' },
   badge: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   selectionRim: { borderWidth: 0 },
-  selectionCircle: { backgroundColor: '#26302E', borderColor: 'rgba(255,255,255,.52)', borderWidth: 2 },
+  selectionCircle: { width: 24, height: 24, borderRadius: 12, backgroundColor: 'transparent', borderColor: 'rgba(255,255,255,.52)', borderWidth: 1.5 },
   selectedCircle: { backgroundColor: '#fff', borderColor: '#fff' },
   connector: { position: 'absolute', width: 2, left: 19, opacity: 0.45 },
+  selectionRow: { paddingHorizontal: SELECTION_ROW_INSET },
   completed: { opacity: 0.45 },
   insertion: { position: 'absolute', left: 0, right: 0, height: 6, borderRadius: 3 },
   insertionTop: { top: 0 },

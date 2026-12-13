@@ -4,7 +4,7 @@ const { LEADER, PEER, GROUP_ID, DESTINATION } = require('../../test/headless/bac
 type Device = Awaited<ReturnType<InstanceType<typeof World>['device']>>;
 type Observation = {
   presentation: {
-    hosts: { testId?: string; text?: string; label?: string; checked?: boolean; disabled?: boolean }[];
+    hosts: { testId?: string; text?: string; label?: string; checked?: boolean; selected?: boolean; disabled?: boolean; acceptsInput?: boolean }[];
     preferences: { dayColors: Record<number, string> };
   };
   durable: {
@@ -79,6 +79,34 @@ describe('D6 itinerary on the actual iOS Map screen', () => {
     } finally { await world.close(); }
   });
 
+  it('MAP-ROUTE-03 adds and selects the day after the last one when the plus chip is tapped right after swiping to it', async () => {
+    const world = new World();
+    try {
+      world.backend.groups.get(GROUP_ID).trip_days = 2;
+      const device = await map(world, LEADER);
+      const before = await device.observe() as Observation;
+      expect(host(before, 'd6-route-day-1')?.selected).toBe(true);
+      expect(host(before, 'd6-route-day-3')).toBeUndefined();
+      const strip = (event: string, x: number) => device.host.call({
+        kind: 'nativeEvent', testId: 'd6-route-strip', value: { event, nativeEvent: { contentOffset: { x, y: 0 } } },
+      });
+      expect(await strip('onScrollBeginDrag', 0)).toEqual({ invoked: true });
+      expect(await strip('onMomentumScrollEnd', 2 * 52)).toEqual({ invoked: true });
+      await world.advance(1000);
+      expect(host(await device.observe() as Observation, 'd6-route-day-1')?.selected).toBe(true);
+      expect(await strip('onScrollBeginDrag', 2 * 52)).toEqual({ invoked: true });
+      expect(await strip('onMomentumScrollEnd', 52)).toEqual({ invoked: true });
+      await press(device, 'd6-route-add-day');
+      await world.waitFor(device, (value: Observation) => host(value, 'd6-route-day-3')?.selected === true, 'new third day selected');
+      await world.advance(1000);
+      const settled = await device.observe() as Observation;
+      expect(host(settled, 'd6-route-day-3')?.selected).toBe(true);
+      expect(host(settled, 'd6-route-day-2')?.selected).toBe(false);
+      expect(settled.durable.snapshot.group).toMatchObject({ tripDays: 3, departureDate: '2026-10-22' });
+      await world.waitFor(device, () => world.backend.groups.get(GROUP_ID).trip_days === 3, 'durable third day');
+    } finally { await world.close(); }
+  });
+
   it('MAP-ROUTE-08 MAP-ROUTE-12 deletes selected stops from the iOS island without a confirmation alert', async () => {
     const world = new World();
     try {
@@ -111,7 +139,7 @@ describe('D6 itinerary on the actual iOS Map screen', () => {
       expect(host(rendered, 'map-search-input')).toBeUndefined();
       await device.perform('map.pin.drop', { latitude: 25.05, longitude: 121.54 });
       const opened = await world.waitFor(device, (value: Observation) => !!host(value, 'map-search-input'), 'member place search');
-      expect(host(opened, 'home-journey-action')).toBeUndefined();
+      expect(host(opened, 'home-journey-action')?.acceptsInput).toBe(false);
       await world.waitFor(device, (value: Observation) => !!host(value, 'd6-place-rename'), 'member place confirmation');
       await press(device, 'd6-place-rename');
       expect(await device.host.call({ kind: 'changeText', testId: 'confirm-place-name', value: 'Garden' })).toEqual({ invoked: true });

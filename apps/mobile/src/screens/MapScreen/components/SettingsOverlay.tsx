@@ -697,7 +697,7 @@ const LegacySettingsOverlay = React.memo(function LegacySettingsOverlay({
           ) : null}
           <View style={styles.settingsTopRow}>
             <View style={styles.settingsTopCopy}>
-              <Text style={styles.settingsTopTitle}>{t('settings.aboutHither')}</Text>
+              <Text style={styles.settingsTopTitle}>{t('settings.aboutApp')}</Text>
               <Text style={styles.settingsTopDescription}>
                 {t('settings.version', { version: appVersion })}
               </Text>

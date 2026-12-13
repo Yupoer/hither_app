@@ -1,7 +1,6 @@
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Modal,
@@ -9,34 +8,36 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from 'react-native';
 import { AppText as Text } from '../../../components/AppText';
 import Pressable from '../../../components/MotionPressable';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { measure, useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue, type AnimatedRef, type DerivedValue, type SharedValue } from 'react-native-reanimated';
+import { Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
+import { MotionView, SkipInitialEntering } from '../../../components/MotionView';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
-import SheetPresentation from '../../../components/SheetPresentation';
-import { MAP_FLOATING_EDGE_INSET, MAP_SHEET_CORNER_RADIUS, MAP_SHEET_ACTION_HIT_SIZE, SHEET_CORNER_ACTION_INSET } from '../../../components/mapSheetChrome';
+import SheetPresentation, { PRESENTED_SHEET_CONTENT_TOP } from '../../../components/SheetPresentation';
+import { MAP_FLOATING_EDGE_INSET, MAP_SHEET_CORNER_RADIUS, MAP_SHEET_ACTION_HIT_SIZE, SHEET_CORNER_ACTION_INSET, sheetCornerHeaderInset } from '../../../components/mapSheetChrome';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useTranslation } from '../../../i18n';
 import type { DailyAccommodation, Destination } from '../../../types';
 import { destinationEmojiDisplay } from '../../../utils/destinationEmojiColor';
-import { lightTap } from '../../../utils/haptics';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../../../utils/adaptiveLayout';
+import { lightTap, selectionTick } from '../../../utils/haptics';
 import { localDayKey, openDestinationsForReorder, parseDateOnlyLocal } from '../../../utils/tripDay';
-import { d6DayRows, d6Reorder, d6TripDays, type D6RouteRow as RouteRow } from '../d6Itinerary';
+import { d6DayRows, d6Reorder, d6TallestDayReserve, d6TripDays, type D6RouteRow as RouteRow } from '../d6Itinerary';
 import type { ReorderUpdate } from '../itineraryReorder';
 import { D6RouteDates } from './D6RouteDates';
+import { D6RouteDayStrip, type D6DayBounds } from './D6RouteDayStrip';
 import D6RouteMenu, { type D6RouteMenuItem } from './D6RouteMenu';
-import { D6RouteRow, D6RouteRowPreview, D6RowFlash } from './D6RouteRow';
+import { D6RouteRow, D6RouteRowPreview, D6RowFlash, type D6RouteDrag } from './D6RouteRow';
 import { D6PaneScrollView } from './D6PaneScrollView';
 import { D6PaneInteractionContext, D6PaneOverlay } from './D6PaneInteraction';
 import { releaseD6Drag, type D6DragOwner } from './d6DragOwnership';
-import { d6DragTarget, d6DropDestination, type D6DragBounds, type D6DragGeometry, type D6DragPresentation, type D6DragSession, type D6DragTarget, type D6Point } from './d6RouteDrag';
+import { measureAttached } from './d6GestureGuard';
+import { d6DragTarget, d6DropDestination, type D6DragGeometry, type D6DragPresentation, type D6DragSession, type D6DragTarget, type D6Point, type D6ReorderPlan } from './d6RouteDrag';
 
 type Suggestion = { id: string; title: string; avatar?: string; avatarColor?: string };
 export type D6RouteSelection = {
@@ -84,10 +85,42 @@ type RoutePopup = { page: RoutePopupPage; phase: 'open' | 'closing' };
 
 const DATE_POPUP_DETENT = { fraction: 0.72 };
 
-const WEEKDAYS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
-const WEEKDAYS_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+/**
+ * Each row hosts up to three gesture detectors, and RNGH reconfigures every native handler of a detector on each of its
+ * renders. Rows therefore render only when their own data changes, and reach the pane through committed actions.
+ */
+const MemoRouteRow = memo(D6RouteRow);
 
-export function D6RoutePane({
+type RouteActions = {
+  open: (row: RouteRow) => void;
+  select: (row: RouteRow) => void;
+  remove: (row: RouteRow, action: 'delete' | 'pool') => void;
+  startDrag: (row: RouteRow, token: number, point: D6Point, geometry: D6DragGeometry) => void;
+  endDrag: (token: number, point?: D6Point) => void;
+  step: (row: RouteRow, step: -1 | 1) => void;
+  changeDay: (day: number) => void;
+  addDay: () => void;
+};
+
+/** Stable entry points that call the actions of the pane's latest commit, and nothing once the pane is gone. */
+function createRouteActions() {
+  let committed: RouteActions | undefined;
+  return {
+    commit: (next: RouteActions | undefined) => { committed = next; },
+    open: (row: RouteRow) => committed?.open(row),
+    select: (row: RouteRow) => committed?.select(row),
+    remove: (row: RouteRow, action: 'delete' | 'pool') => committed?.remove(row, action),
+    startDrag: (row: RouteRow, token: number, point: D6Point, geometry: D6DragGeometry) =>
+      committed?.startDrag(row, token, point, geometry),
+    endDrag: (token: number, point?: D6Point) => committed?.endDrag(token, point),
+    step: (row: RouteRow, step: -1 | 1) => committed?.step(row, step),
+    changeDay: (day: number) => committed?.changeDay(day),
+    addDay: () => committed?.addDay(),
+  };
+}
+
+/** Memoized: MapScreen renders on every location sample, and the pane only needs to follow its own props. */
+export const D6RoutePane = memo(function D6RoutePane({
   accent, displayFont, destinations, dailyAccommodations, departureDate, tripDays, selectedDay,
   onSelectDay, activeDestinationId, canEdit, canEditDates = canEdit, dayColors, onDayColor,
   suggestions, onSuggestion, onOpenStop, onAdd, onCompleteEarly, onManageArrivals, onImport, onReorder, onDelete, onTripDetails,
@@ -97,15 +130,22 @@ export function D6RoutePane({
   const panel = useContext(D6PaneInteractionContext);
   const localOwner = useSharedValue<D6DragOwner>('idle');
   const owner = panel?.owner ?? localOwner;
+  const paneGesture = panel?.paneGesture;
+  /** The day strip shares touches with the pane drag, so a vertical swipe across it still resizes the pane. */
+  const stripGesture = useMemo(() => {
+    const native = Gesture.Native();
+    return paneGesture ? native.simultaneousWithExternalGesture(paneGesture) : native;
+  }, [paneGesture]);
   const dragPoint = useSharedValue<D6Point>({ x: 0, y: 0 });
   const dragPresentation = useSharedValue<D6DragPresentation | null>(null);
   const dragSequence = useSharedValue(0);
+  /** The released drag, held so rows keep their new places until the reordered list arrives. */
+  const dragLanding = useSharedValue<{ presentation: D6DragPresentation; point: D6Point } | null>(null);
   const dragTarget = useDerivedValue(() => {
     const presentation = dragPresentation.get();
-    return presentation ? d6DragTarget(presentation.geometry, dragPoint.get()) : null;
+    return presentation ? d6DragTarget(presentation.geometry, dragPoint.get(), presentation.offset) : null;
   });
   const chinese = language === 'zh';
-  const weekdays = chinese ? WEEKDAYS_ZH : WEEKDAYS_EN;
   const [today] = useState(() => new Date());
   const departure = useMemo(() => parseDateOnlyLocal(departureDate) ?? today, [departureDate, today]);
   const outgoing = localDayKey(departure);
@@ -113,6 +153,8 @@ export function D6RoutePane({
   const days = useMemo(() => d6TripDays(departure, count, dayColors), [count, dayColors, departure]);
   const day = days[Math.max(0, Math.min(count - 1, selectedDay - 1))];
   const rows = useMemo(() => d6DayRows(destinations, day, dailyAccommodations), [dailyAccommodations, day, destinations]);
+  const listReserve = useMemo(() => d6TallestDayReserve(destinations, days, day, dailyAccommodations),
+    [dailyAccommodations, day, days, destinations]);
   const selectableRows = useMemo(() => rows.filter((row) => row.kind === 'destination' || canEditDates), [canEditDates, rows]);
   const pool = useMemo(() => openDestinationsForReorder(destinations).filter((destination) => destination.day == null), [destinations]);
   const completed = useMemo(() => destinations.filter((item) => item.closedAt && item.day === day.number)
@@ -145,11 +187,6 @@ export function D6RoutePane({
   const writing = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [transparencyReduced, setTransparencyReduced] = useState(false);
-  const [stripMore, setStripMore] = useState(false);
-  const [stripBefore, setStripBefore] = useState(false);
-  const stripScroll = useRef<ScrollView | null>(null);
-  const revealNewDay = useRef(false);
-  const stripMetrics = useRef({ offset: 0, width: 0, content: 0 });
   const dragSession = useRef<{ token: number; scope: string; session: D6DragSession } | null>(null);
   const lastDragToken = useRef(0);
   const rootRef = useAnimatedRef<View>();
@@ -163,9 +200,7 @@ export function D6RoutePane({
       return next;
     });
   }, []);
-  const dayViews = useRef(new Map<number, View>());
-  const dayBounds = useSharedValue<{ version: number; days: { day: number; bounds: D6DragBounds }[] }>({ version: 0, days: [] });
-  const dayMeasurementVersion = useRef(0);
+  const dayBounds = useSharedValue<D6DayBounds>({ version: 0, days: [] });
   const openSwipe = useRef<SwipeableMethods | null>(null);
   const insets = useSafeAreaInsets();
 
@@ -188,40 +223,6 @@ export function D6RoutePane({
       if (dayTimeout.current) clearTimeout(dayTimeout.current);
     };
   });
-
-  const updateStrip = useCallback((event?: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (event) {
-      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-      stripMetrics.current = { offset: contentOffset.x, width: layoutMeasurement.width, content: contentSize.width };
-    }
-    const { offset, width, content } = stripMetrics.current;
-    setStripMore(width > 0 && content - width - offset > 4);
-    setStripBefore(offset > 4);
-    const version = ++dayMeasurementVersion.current;
-    dayBounds.set({ version, days: [] });
-    for (const [dayNumber, view] of dayViews.current) {
-      view.measureInWindow((x, y, dayWidth, dayHeight) => {
-        if (dayWidth <= 0 || dayHeight <= 0) return;
-        dayBounds.modify(current => {
-          'worklet';
-          return current.version === version ? { version, days: [
-            ...current.days.filter(entry => entry.day !== dayNumber),
-            { day: dayNumber, bounds: { x, y, width: dayWidth, height: dayHeight } },
-          ] } : current;
-        });
-      });
-    }
-  }, [dayBounds]);
-
-  function scrollToDay() {
-    if (day.number > 1) {
-      const { width, offset } = stripMetrics.current;
-      const position = (day.number - 1) * 52;
-      if (width > 0 && (position < offset || position + 52 > offset + width)) {
-        stripScroll.current?.scrollTo({ x: Math.max(0, position - width / 2 + 26), animated: true });
-      }
-    }
-  }
 
   const write = useCallback(async (action: () => Promise<boolean>) => {
     if (writing.current) return false;
@@ -286,8 +287,9 @@ export function D6RoutePane({
   const clearDrag = useCallback(() => {
     dragSession.current = null;
     dragPresentation.set(null);
+    dragLanding.set(null);
     releaseD6Drag(owner, 'reorder');
-  }, [dragPresentation, owner]);
+  }, [dragLanding, dragPresentation, owner]);
   const bindDragScope = useCallback((view: View | null) => {
     rootRef(view);
     if (!view) {
@@ -336,8 +338,8 @@ export function D6RoutePane({
     onSelectDay(next);
   }
 
-  function move(row: RouteRow, target: D6DragTarget) {
-    if (target.kind === 'row' && target.id === row.id) return;
+  function move(row: RouteRow, target: D6DragTarget): Promise<boolean> | null {
+    if (target.kind === 'row' && target.id === row.id) return null;
     const ordinary = rows.filter((item) => item.id !== row.id && item.kind === 'destination' && !item.isLegacyStay);
     const beforeId = target.kind === 'row'
       ? target.edge === 'above' ? target.id : ordinary[ordinary.findIndex((item) => item.id === target.id) + 1]?.id
@@ -349,7 +351,7 @@ export function D6RoutePane({
       setFlashedDay(target.day);
       dayTimeout.current = setTimeout(() => setFlashedDay(null), 650);
     }
-    if (updates.length > 0) void write(() => onReorder(updates));
+    return updates.length > 0 ? write(() => onReorder(updates)) : null;
   }
 
   function startDrag(row: RouteRow, token: number, point: D6Point, geometry: D6DragGeometry, scope: string) {
@@ -371,16 +373,18 @@ export function D6RoutePane({
   function endDrag(token: number, point?: D6Point) {
     lastDragToken.current = Math.max(lastDragToken.current, token);
     const active = dragSession.current;
-    if (!active || active.token !== token) return;
+    if (!active || active.token !== token) return void dragLanding.set(null);
     dragSession.current = null;
     if (dragPresentation.get()?.token === token) {
       dragPresentation.set(null);
       releaseD6Drag(owner, 'reorder');
     }
-    if (active.scope !== committedDragScope.current?.scope) return;
+    if (active.scope !== committedDragScope.current?.scope) return void dragLanding.set(null);
     const session = active.session;
     const target = d6DropDestination(session, point, rows.map(row => row.id));
-    if (session && target) move(session.row, target);
+    const saving = session && target ? move(session.row, target) : null;
+    if (!saving || target?.kind !== 'row') return void dragLanding.set(null);
+    void saving.then(saved => { if (!saved) dragLanding.set(null); });
   }
 
   function changeRange(nextCount: number, nextDeparture: string) {
@@ -392,6 +396,28 @@ export function D6RoutePane({
   }
 
   const ordinaryRows = useMemo(() => rows.filter(row => row.kind === 'destination' && !row.isLegacyStay), [rows]);
+  const ordinaryIds = useMemo(() => ordinaryRows.map(row => row.id), [ordinaryRows]);
+  /** The pane frame republishes the overlay whenever these children change identity, so they change only with the rows. */
+  const dragPreviews = useMemo(() => ordinaryRows.map(row => <D6DragPreview key={row.id} row={row}
+    presentation={dragPresentation} point={dragPoint} color={day.color} />), [day.color, dragPoint, dragPresentation, ordinaryRows]);
+  const reorderPlan = useDerivedValue((): D6ReorderPlan | null => {
+    const live = dragPresentation.get();
+    const landing = live ? null : dragLanding.get();
+    const presentation = live ?? landing?.presentation;
+    if (!presentation) return null;
+    const sourceIndex = ordinaryIds.indexOf(presentation.sourceId);
+    if (sourceIndex < 0) return null;
+    const target = live ? dragTarget.get() : d6DragTarget(presentation.geometry, landing!.point, presentation.offset);
+    return { sourceIndex, slot: target?.kind === 'row' ? target.slot : sourceIndex, height: presentation.geometry.source.height };
+  });
+  const dragFeedbackKey = useDerivedValue(() => {
+    const target = dragPresentation.get() ? dragTarget.get() : undefined;
+    if (target === undefined) return null;
+    return target === null ? 'none' : target.kind === 'day' ? `day:${target.day}` : `row:${target.slot}`;
+  });
+  useAnimatedReaction(() => dragFeedbackKey.get(), (key, previous) => {
+    if (key !== null && key !== previous) runOnJS(selectionTick)();
+  });
   const accommodationRows = rows.filter(row => row.kind === 'accommodation' || row.isLegacyStay);
   const selectedAll = selectableRows.length > 0 && selectionCount === selectableRows.length;
   const hasStay = rows.some((row) => row.kind === 'accommodation' || row.isLegacyStay);
@@ -407,16 +433,16 @@ export function D6RoutePane({
     const viewport = panel?.viewport;
     return new Map(ordinaryRows.map(({ id: sourceId }) => [sourceId, (): D6DragGeometry | null => {
       'worklet';
-      const root = measure(rootRef);
-      const strip = measure(stripRef);
-      const overlay = measure(overlayRef);
-      const clip = viewport ? measure(viewport.ref) : null;
+      const root = measureAttached(rootRef);
+      const strip = measureAttached(stripRef);
+      const overlay = measureAttached(overlayRef);
+      const clip = viewport ? measureAttached(viewport.ref) : null;
       if (!root || !strip || !overlay || (viewport && !clip)) return null;
       const bottom = viewport && clip
         ? clip.pageY + Math.max(0, viewport.height.get() - viewport.closed)
         : root.pageY + root.height;
       const measuredRows = refs.flatMap(entry => {
-        const bounds = measure(entry.ref);
+        const bounds = measureAttached(entry.ref);
         return bounds ? [{ id: entry.id, bounds: {
           x: bounds.pageX, y: bounds.pageY, width: bounds.width, height: bounds.height,
         } }] : [];
@@ -434,53 +460,79 @@ export function D6RoutePane({
     }]));
   }, [ordinaryRows, rowRefs, panel?.overlayRef, panel?.viewport, rootRef, stripRef, dayBounds]);
 
-  const renderRouteRow = (row: RouteRow, index: number) => {
+  const [actions] = useState(createRouteActions);
+  const latestActions: RouteActions = {
+    open: openRow,
+    select: (row) => {
+      lightTap();
+      openSwipe.current?.close();
+      setSelection(new Set([row.id]));
+    },
+    remove: (row, action) => { void removeRows([row.id], action); },
+    startDrag: (row, token, point, geometry) => startDrag(row, token, point, geometry, dragScope),
+    endDrag,
+    step: (row, step) => {
+      const index = ordinaryRows.findIndex(item => item.id === row.id);
+      const other = index < 0 ? undefined : ordinaryRows[index + step];
+      if (other?.kind === 'destination' && !other.isLegacyStay) {
+        void move(row, { kind: 'row', id: other.id, edge: step < 0 ? 'above' : 'below', slot: index + step });
+      }
+    },
+    changeDay,
+    addDay: () => { void changeRange(count + 1, outgoing).then((saved) => { if (saved) onSelectDay(count + 1); }); },
+  };
+  const commitActions = (view: View | null) => actions.commit(view ? latestActions : undefined);
+  const rowCallbacks = useMemo(() => new Map(rows.map(row => [row.id, {
+    open: () => actions.open(row),
+    select: () => actions.select(row),
+    pool: () => actions.remove(row, 'pool'),
+    remove: () => actions.remove(row, 'delete'),
+    startDrag: (token: number, point: D6Point, geometry: D6DragGeometry) => actions.startDrag(row, token, point, geometry),
+    step: (step: -1 | 1) => actions.step(row, step),
+  }] as const)), [actions, rows]);
+  const trackSwipe = useCallback((methods: SwipeableMethods) => {
+    if (openSwipe.current && openSwipe.current !== methods) openSwipe.current.close();
+    openSwipe.current = methods;
+  }, []);
+  const rowDrags = useMemo(() => new Map(ordinaryRows.flatMap(row => {
     const geometry = dragGeometries.get(row.id);
-    const canDrag = canEdit && !selectionMode && !busy && row.kind === 'destination' && !row.isLegacyStay;
+    const callbacks = rowCallbacks.get(row.id);
+    if (!geometry || !callbacks) return [];
+    const drag: D6RouteDrag = {
+      owner, point: dragPoint, presentation: dragPresentation, sequence: dragSequence, geometry, landing: dragLanding,
+      onStart: callbacks.startDrag, onEnd: actions.endDrag, onCancel: actions.endDrag, onStep: callbacks.step,
+    };
+    return [[row.id, drag] as const];
+  })), [actions, dragGeometries, dragLanding, dragPoint, dragPresentation, dragSequence, ordinaryRows, owner, rowCallbacks]);
+  const reorderSlots = useMemo(() => ordinaryRows.map((_, index) => ({ index, plan: reorderPlan })), [ordinaryRows, reorderPlan]);
+
+  const renderRouteRow = (row: RouteRow, index: number) => {
+    const callbacks = rowCallbacks.get(row.id);
+    const ordinary = row.kind === 'destination' && !row.isLegacyStay;
+    const canDrag = canEdit && !selectionMode && !busy && ordinary;
     const editable = canEdit && (row.kind === 'destination' || canEditDates);
     const canSwipe = editable && !selectionMode && (!busy || removing.has(row.id));
-    return <D6RouteRow
+    return <MemoRouteRow
       key={row.id}
       row={row}
       color={day.color}
       accent={accent}
       active={!!activeDestinationId && row.destination?.id === activeDestinationId}
-      connectAbove={row.kind === 'destination' && !row.isLegacyStay && index > 0}
-      connectBelow={row.kind === 'destination' && !row.isLegacyStay && index < ordinaryRows.length - 1}
+      connectAbove={ordinary && index > 0}
+      connectBelow={ordinary && index < ordinaryRows.length - 1}
       selected={selectionMode && editable ? selectedIds.includes(row.id) : undefined}
       removing={removing.has(row.id)}
       flash={flashId === row.id || flashed === row.id || (!!row.destination && flashId === row.destination.id)
         || (row.kind === 'accommodation' && flashId === `stay-date:${row.accommodation.stayDate}`)}
       chinese={chinese}
-      onOpen={!selectionMode || editable ? () => openRow(row) : undefined}
-      onSelect={editable && !selectionMode && !busy ? () => {
-        lightTap();
-        openSwipe.current?.close();
-        setSelection(new Set([row.id]));
-      } : undefined}
-      onPool={canSwipe ? () => { void removeRows([row.id], 'pool'); } : undefined}
-      onDelete={canSwipe ? () => { void removeRows([row.id], 'delete'); } : undefined}
-      onSwipe={(methods) => {
-        if (openSwipe.current && openSwipe.current !== methods) openSwipe.current.close();
-        openSwipe.current = methods;
-      }}
+      onOpen={!selectionMode || editable ? callbacks?.open : undefined}
+      onSelect={editable && !selectionMode && !busy ? callbacks?.select : undefined}
+      onPool={canSwipe ? callbacks?.pool : undefined}
+      onDelete={canSwipe ? callbacks?.remove : undefined}
+      onSwipe={trackSwipe}
       measureRef={registerRow}
-      drag={canDrag && geometry ? {
-        owner,
-        point: dragPoint,
-        presentation: dragPresentation,
-        sequence: dragSequence,
-        geometry,
-        onStart: (token, point, geometry) => startDrag(row, token, point, geometry, dragScope),
-        onEnd: endDrag,
-        onCancel: endDrag,
-        onStep: (step) => {
-          const other = ordinaryRows[index + step];
-          if (other?.kind === 'destination' && !other.isLegacyStay) {
-            move(row, { kind: 'row', id: other.id, edge: step < 0 ? 'above' : 'below' });
-          }
-        },
-      } : undefined}
+      drag={canDrag ? rowDrags.get(row.id) : undefined}
+      reorder={ordinary ? reorderSlots[index] : undefined}
     />;
   };
 
@@ -512,6 +564,8 @@ export function D6RoutePane({
           onPress={() => closePopup()} />
       </View>
       <ScrollView style={styles.popoverBody} keyboardShouldPersistTaps="handled">
+        <SkipInitialEntering>
+        <MotionView key={showingDates ? 'dates' : 'menu'} enter="fade" exit="fade">
         {showingDates ? <D6RouteDates
           days={days}
           accent={accent}
@@ -527,13 +581,14 @@ export function D6RoutePane({
             item.onPress();
           }} />)}
         </View>}
+        </MotionView>
+        </SkipInitialEntering>
       </ScrollView>
     </View>
   );
 
   return (
     <View ref={bindDragScope} collapsable={false} style={styles.root} testID="d6-route-pane">
-      <D6RouteDayScroll key={day.number} onScrollToDay={scrollToDay} />
       <D6SelectionFooter
         key={`${selectionMode}-${selectionCount}-${busy}`}
         active={selectionMode}
@@ -543,110 +598,54 @@ export function D6RoutePane({
         onCancel={() => setSelection(null)}
         onAction={(action) => { void removeRows(selectedIds, action); }}
       />
-      <View style={styles.strip}>
+      <View ref={commitActions} style={styles.strip}
+        onLayout={({ nativeEvent: { layout } }) => panel?.reportContent?.({ leading: layout.height + STRIP_GAP })}>
         <View style={styles.month} accessibilityElementsHidden>
-          <Text style={styles.monthText}>{days[0].date.getMonth() + 1}</Text>
-          <Text style={styles.monthText}>{chinese ? '月' : ''}</Text>
+          <Text maxFontSizeMultiplier={1} style={styles.monthText}>{day.date.getMonth() + 1}</Text>
+          <Text maxFontSizeMultiplier={1} style={styles.monthText}>{chinese ? '月' : ''}</Text>
         </View>
-        <View ref={stripRef} collapsable={false} style={styles.stripInner}>
-          <ScrollView
-            ref={stripScroll}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            scrollEventThrottle={32}
-            onScroll={updateStrip}
-            onLayout={({ nativeEvent: { layout } }) => { stripMetrics.current.width = layout.width; updateStrip(); scrollToDay(); }}
-            onContentSizeChange={(width) => {
-              stripMetrics.current.content = width;
-              updateStrip();
-              if (revealNewDay.current) {
-                revealNewDay.current = false;
-                stripScroll.current?.scrollToEnd({ animated: true });
-              }
-            }}
-            contentContainerStyle={styles.dayList}
-          >
-            {days.map((item) => {
-              const selected = item.number === day.number;
-              const drop = flashedDay === item.number;
-              return (
-                <Pressable
-                  key={item.number}
-                  ref={(element) => { if (element) dayViews.current.set(item.number, element); else dayViews.current.delete(item.number); }}
-                  testID={`d6-route-day-${item.number}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={item.date.toLocaleDateString(chinese ? 'zh-TW' : 'en', { month: 'long', day: 'numeric', weekday: 'long' })}
-                  accessibilityState={{ selected, disabled: busy }}
-                  disabled={busy}
-                  onPress={() => changeDay(item.number)}
-                  style={[styles.day, selected && styles.daySelected, drop && styles.dropDay, drop && { borderColor: accent }]}
-                >
-                  <Text style={[styles.weekday, selected && styles.daySelectedText]}>{weekdays[item.date.getDay()]}</Text>
-                  <Text style={[
-                    styles.date, selected && styles.daySelectedText,
-                    displayFont ? { fontFamily: displayFont, fontWeight: 'normal', fontStyle: 'normal' } : null,
-                  ]}>{item.date.getDate()}</Text>
-                  <View style={[styles.color, { backgroundColor: item.color }]} />
-                  <D6DropDayHighlight day={item.number} target={dragTarget} accent={accent} />
-                </Pressable>
-              );
-            })}
-            {canEditDates && !selectionMode ? (
+        <D6RouteDayStrip days={days} day={day} busy={busy} canAddDay={canEditDates && !selectionMode} chinese={chinese}
+          accent={accent} displayFont={displayFont} flashedDay={flashedDay} dragTarget={dragTarget} gesture={stripGesture}
+          stripRef={stripRef} dayBounds={dayBounds} onChangeDay={actions.changeDay} onAddDay={actions.addDay} />
+        {selectionMode || menuItems.length > 0 ? <View collapsable={false}>
+          {selectionMode ? (
+            <MotionView key="select-all" enter="fade" exit="fade">
               <Pressable
+                style={styles.selectAll}
                 accessibilityRole="button"
-                accessibilityLabel={chinese ? '增加一天' : 'Add a day'}
-                disabled={busy}
-                testID="d6-route-add-day"
-                style={styles.addDay}
-                onPress={() => {
-                  revealNewDay.current = true;
-                  void changeRange(count + 1, outgoing).then((saved) => { if (!saved) revealNewDay.current = false; });
-                }}
+                testID="d6-route-select-all"
+                onPress={() => setSelection(new Set(selectedAll ? [] : selectableRows.map((row) => row.id)))}
               >
-                <Ionicons name="add" size={23} color="rgba(255,255,255,.65)" />
+                <View style={styles.selectAllPill}>
+                  <Text style={styles.selectAllText}>{chinese ? selectedAll ? '取消全選' : '全選' : selectedAll ? 'Deselect all' : 'Select all'}</Text>
+                </View>
               </Pressable>
-            ) : null}
-          </ScrollView>
-          {stripBefore ? <LinearGradient pointerEvents="none"
-            colors={['rgba(30,40,38,.38)', 'rgba(30,40,38,0)']}
-            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fade, styles.fadeLeft]} /> : null}
-          {stripMore ? <LinearGradient
-            pointerEvents="none"
-            colors={['rgba(30,40,38,0)', 'rgba(30,40,38,.38)']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.fade}
-          /> : null}
-        </View>
-        {selectionMode ? (
-          <Pressable
-            style={styles.selectAll}
-            accessibilityRole="button"
-            testID="d6-route-select-all"
-            onPress={() => setSelection(new Set(selectedAll ? [] : selectableRows.map((row) => row.id)))}
-          >
-            <Text style={styles.selectAllText}>{chinese ? selectedAll ? '取消全選' : '全選' : selectedAll ? 'Deselect all' : 'Select all'}</Text>
-          </Pressable>
-        ) : menuItems.length > 0 ? (
-          <D6RouteMenu label={chinese ? '更多' : 'More'} items={menuItems} onOpenFallback={() => openPopup('menu')} />
-        ) : null}
+            </MotionView>
+          ) : (
+            <MotionView key="menu" enter="fade" exit="fade" style={styles.menu}>
+              <D6RouteMenu label={chinese ? '更多' : 'More'} items={menuItems} onOpenFallback={() => openPopup('menu')} />
+            </MotionView>
+          )}
+        </View> : null}
       </View>
 
       <D6PaneScrollView
         testID="d6-route-scroll"
+        reserve={listReserve}
         style={styles.list}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
       >
+        <SkipInitialEntering>
         {canEdit && !selectionMode ? suggestions.map((suggestion) => (
-          <View key={suggestion.id} style={styles.suggestion}>
+          <MotionView key={suggestion.id} enter="fade" layout style={styles.suggestion}>
             <View style={[styles.suggestionAvatar, { backgroundColor: suggestion.avatarColor ?? '#CDE2F1' }]}>
               {suggestion.avatar ? <Text style={styles.glyph}>{suggestion.avatar}</Text> : <Ionicons name="person" size={16} color="#273D4B" />}
             </View>
             <Text style={styles.rowTitle} numberOfLines={1}>{suggestion.title}</Text>
             <RouteIcon label={chinese ? '略過建議' : 'Dismiss suggestion'} icon="close" onPress={() => onSuggestion(suggestion.id, false, day.number)} />
             <RouteIcon label={chinese ? '加入建議' : 'Add suggestion'} icon="add" primary onPress={() => onSuggestion(suggestion.id, true, day.number)} />
-          </View>
+          </MotionView>
         )) : null}
 
         {completed.length > 0 && !selectionMode ? <>
@@ -655,43 +654,43 @@ export function D6RoutePane({
             open={showCompleted}
             onPress={() => setShowCompleted(!showCompleted)}
           />
-          {showCompleted ? completed.map((destination) => <D6RouteRow
+          {showCompleted ? <MotionView enter="fade">{completed.map((destination) => <D6RouteRow
             key={destination.id}
             row={{ kind: 'destination', id: destination.id, destination }}
             accent={accent}
             color={day.color}
             completed
             chinese={chinese}
-          />) : null}
+          />)}</MotionView> : null}
         </> : null}
 
         {ordinaryRows.map(renderRouteRow)}
-        {accommodationRows.length > 0 || showStaySlot ? <View testID="d6-accommodation-section" style={styles.accommodationSection}>
-          {accommodationRows.length > 0 ? <Text accessibilityRole="header" style={styles.accommodationTitle}>{chinese ? '住宿' : 'Accommodation'}</Text> : null}
+        {accommodationRows.length > 0 ? <MotionView enter="fade" testID="d6-accommodation-section" style={styles.accommodationSection}>
+          <Text accessibilityRole="header" style={styles.accommodationTitle}>{chinese ? '住宿' : 'Accommodation'}</Text>
           {accommodationRows.map(renderRouteRow)}
-
-
-        {showStaySlot ? (
-          <Pressable accessibilityRole="button" style={styles.stay} onPress={() => onAdd(day.number, 'accommodation')} testID="d6-route-add-stay">
-            <View style={styles.dashed}><Text style={styles.glyph}>🛏</Text></View>
-            <Text style={styles.stayText}>{chinese ? '今晚住哪' : 'Where to stay tonight'}</Text>
-          </Pressable>
-        ) : null}
-        </View> : null}
+        </MotionView> : null}
 
         {!selectionMode ? <>
-          <Pressable accessibilityRole="button" onPress={() => onAdd(day.number, 'stop')} style={styles.add} testID="d6-route-add-place">
-            <Ionicons name="add" size={19} color="white" />
-            <Text style={styles.addText}>{chinese ? canEdit ? '地點' : '建議地點' : canEdit ? 'Place' : 'Suggest a place'}</Text>
-          </Pressable>
-          {pool.length > 0 ? <>
+          <View style={styles.addRow}>
+            <Pressable accessibilityRole="button" onPress={() => onAdd(day.number, 'stop')} hitSlop={4} style={styles.addPill} testID="d6-route-add-place">
+              <Ionicons name="add" size={17} color="white" />
+              <Text style={styles.addText}>{chinese ? canEdit ? '地點' : '建議地點' : canEdit ? 'Place' : 'Suggest a place'}</Text>
+            </Pressable>
+            {showStaySlot ? (
+              <Pressable accessibilityRole="button" onPress={() => onAdd(day.number, 'accommodation')} hitSlop={4} style={styles.addPill} testID="d6-route-add-stay">
+                <Ionicons name="bed-outline" size={16} color="white" />
+                <Text style={styles.addText}>{chinese ? '今晚住哪' : 'Where to stay'}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {pool.length > 0 ? <View collapsable={false}>
             <Fold
               title={chinese ? `待排 ${pool.length}` : `Unplanned ${pool.length}`}
               open={showPool}
               onPress={() => setPoolFold((current) => ({ ...current, open: !current.open, flash: null }))}
               testID="d6-route-pool"
             />
-            {showPool ? pool.map((destination) => (
+            {showPool ? <MotionView enter="fade" exit="fade">{pool.map((destination) => (
               <View key={destination.id} style={styles.poolRow}>
                 {poolFold.flash === destination.id ? <D6RowFlash key={poolFlashKey} accent={accent} /> : null}
                 <Pressable
@@ -720,16 +719,16 @@ export function D6RoutePane({
                   }}
                 /> : null}
               </View>
-            )) : null}
-          </> : null}
+            ))}</MotionView> : null}
+          </View> : null}
         </> : null}
 
-        {!popup && status ? <Text accessibilityRole="alert" style={styles.error}>{status}</Text> : null}
-        {showLegacy ? legacyContent : null}
+        {!popup && status ? <MotionView enter="rise" layout><Text accessibilityRole="alert" style={styles.error}>{status}</Text></MotionView> : null}
+        {showLegacy ? <MotionView layout>{legacyContent}</MotionView> : null}
+        </SkipInitialEntering>
       </D6PaneScrollView>
 
-      <D6PaneOverlay>{ordinaryRows.map(row => <D6DragPreview key={row.id} row={row}
-        presentation={dragPresentation} target={dragTarget} point={dragPoint} accent={accent} color={day.color} />)}</D6PaneOverlay>
+      <D6PaneOverlay>{dragPreviews}</D6PaneOverlay>
 
       {isIOS ? (
         <SheetPresentation
@@ -744,7 +743,7 @@ export function D6RoutePane({
           {popupContent}
         </SheetPresentation>
       ) : popup ? (
-        <Modal animationType="fade" transparent statusBarTranslucent visible onRequestClose={() => closePopup()}>
+        <Modal animationType="fade" transparent statusBarTranslucent visible supportedOrientations={[...MODAL_SUPPORTED_ORIENTATIONS]} onRequestClose={() => closePopup()}>
           <GestureHandlerRootView style={styles.root}>
             <View style={[styles.popoverRoot, { paddingBottom: Math.max(insets.bottom, 24), paddingTop: insets.top + 8 }]}>
               <Pressable
@@ -762,27 +761,12 @@ export function D6RoutePane({
       ) : null}
     </View>
   );
-}
+});
 
-function D6DropDayHighlight({ day, target, accent }: {
-  day: number;
-  target: DerivedValue<D6DragTarget | null>;
-  accent: string;
-}) {
-  const highlight = useAnimatedStyle(() => {
-    const destination = target.get();
-    return { opacity: destination?.kind === 'day' && destination.day === day ? 1 : 0 };
-  });
-  return <Animated.View pointerEvents="none" accessibilityElementsHidden
-    style={[styles.dayHighlight, { borderColor: accent, backgroundColor: `${accent}33` }, highlight]} />;
-}
-
-function D6DragPreview({ row, presentation, target, point, accent, color }: {
+function D6DragPreview({ row, presentation, point, color }: {
   row: RouteRow;
   presentation: SharedValue<D6DragPresentation | null>;
-  target: DerivedValue<D6DragTarget | null>;
   point: SharedValue<D6Point>;
-  accent: string;
   color: string;
 }) {
   const sourceId = row.id;
@@ -796,30 +780,10 @@ function D6DragPreview({ row, presentation, target, point, accent, color }: {
       left: point.get().x - active.offset.x - active.geometry.overlay.x,
     };
   });
-  const destinationPreview = useAnimatedStyle(() => {
-    const active = presentation.get();
-    const destination = target.get();
-    if (!active || active.sourceId !== sourceId || destination?.kind !== 'row') return { opacity: 0, width: 0 };
-    const bounds = active.geometry.rows.find(entry => entry.id === destination.id)?.bounds;
-    if (!bounds) return { opacity: 0, width: 0 };
-    return {
-      opacity: 0.28,
-      width: active.geometry.source.width,
-      top: bounds.y + (destination.edge === 'below' ? bounds.height : 0)
-        - active.geometry.source.height / 2 - active.geometry.overlay.y,
-      left: active.geometry.source.x - active.geometry.overlay.x,
-    };
-  });
-  return <>
-    <Animated.View testID={`d6-drop-preview-${sourceId}`} pointerEvents="none" accessibilityElementsHidden
-      style={[styles.dropPreview, { borderColor: accent, backgroundColor: accent }, destinationPreview]}>
-      <D6RouteRowPreview row={row} color={color} />
-    </Animated.View>
-    <Animated.View testID="d6-drag-preview" pointerEvents="none" accessibilityElementsHidden
-      style={[styles.dragged, position]}>
-      <D6RouteRowPreview row={row} color={color} />
-    </Animated.View>
-  </>;
+  return <Animated.View testID="d6-drag-preview" pointerEvents="none" accessibilityElementsHidden
+    style={[styles.dragged, position]}>
+    <D6RouteRowPreview row={row} color={color} />
+  </Animated.View>;
 }
 
 function D6SelectionFooter({ active, count, busy, onSelectionChange, onCancel, onAction }: {
@@ -844,14 +808,6 @@ function D6SelectionFooter({ active, count, busy, onSelectionChange, onCancel, o
     return () => onSelectionChange?.(null);
   });
   return active ? <View ref={bindAction} collapsable={false} style={styles.noHeight} /> : null;
-}
-
-function D6RouteDayScroll({ onScrollToDay }: { onScrollToDay: () => void }) {
-  useMountEffect(() => {
-    const id = requestAnimationFrame(onScrollToDay);
-    return () => cancelAnimationFrame(id);
-  });
-  return null;
 }
 
 function RouteIcon({ label, icon, onPress, primary, disabled, testID }: {
@@ -894,27 +850,21 @@ function MenuRow({ title, onPress, testID, last }: { title: string; onPress: () 
   </Pressable>;
 }
 
+const STRIP_GAP = 2;
+const STRIP_TRAILING_INSET = 4;
+const MENU_TRAILING_INSET = 12;
+
 const styles = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   noHeight: { height: 0 },
-  strip: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6 },
-  stripInner: { flex: 1, minWidth: 0, overflow: 'hidden', borderRadius: 16 },
+  strip: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: STRIP_GAP },
   month: { width: 28, alignItems: 'center', justifyContent: 'center' },
   monthText: { color: 'rgba(255,255,255,.5)', fontSize: APP_TEXT_SIZE.caption, fontWeight: '700', textAlign: 'center' },
-  dayList: { gap: 6, alignItems: 'center', paddingVertical: 3, paddingRight: 6 },
-  day: { minHeight: 56, width: 46, borderRadius: 16, borderWidth: 2, borderColor: 'transparent', gap: 1, backgroundColor: 'rgba(255,255,255,.07)', alignItems: 'center', justifyContent: 'center', paddingTop: 3, paddingBottom: 5 },
-  daySelected: { backgroundColor: 'white' },
-  dropDay: { transform: [{ scale: 1.08 }] },
-  dayHighlight: { ...StyleSheet.absoluteFill, borderWidth: 2, borderRadius: 14 },
-  weekday: { color: 'rgba(255,255,255,.65)', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
-  date: { color: 'white', fontSize: APP_TEXT_SIZE.heading, fontWeight: '800', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
-  daySelectedText: { color: '#111' },
-  color: { width: 14, height: 3, borderRadius: 2, marginTop: 1 },
-  addDay: { width: 46, minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,.3)' },
-  fade: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 18, borderRadius: 16 },
-  fadeLeft: { left: 0, right: undefined },
-  selectAll: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3 },
-  selectAllText: { color: 'white', fontWeight: '700', fontSize: APP_TEXT_SIZE.caption },
+  selectAll: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginLeft: 6, marginRight: STRIP_TRAILING_INSET },
+  selectAllPill: { minHeight: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,.2)' },
+  selectAllText: { color: '#fff', fontWeight: '800', fontSize: APP_TEXT_SIZE.caption, letterSpacing: 0.5 },
+  /** Keeps the menu clear of where the collapsed itinerary button sits, so a double tap cannot hit both. */
+  menu: { marginLeft: 6, marginRight: MENU_TRAILING_INSET },
   list: { flex: 1 },
   listContent: { paddingBottom: 8 },
   circle: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: 'rgba(255,255,255,.12)' },
@@ -925,23 +875,23 @@ const styles = StyleSheet.create({
   rowTitle: { flex: 1, minWidth: 0, color: 'white', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
   fold: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
   foldTitle: { color: 'rgba(255,255,255,.55)', fontSize: APP_TEXT_SIZE.caption, fontWeight: '700' },
-  stay: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingLeft: 4 },
-  stayText: { color: 'rgba(255,255,255,.70)', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
   dashed: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,.38)', backgroundColor: '#26302E', alignItems: 'center', justifyContent: 'center' },
-  add: { minHeight: 48, marginTop: 8, backgroundColor: 'rgba(255,255,255,.12)', borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  addRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  addPill: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: 'rgba(255,255,255,.12)', flexDirection: 'row', alignItems: 'center', gap: 5 },
   addText: { color: 'white', fontSize: APP_TEXT_SIZE.caption, fontWeight: '700' },
   poolRow: { flexDirection: 'row', alignItems: 'center', minHeight: 50, borderRadius: 14, overflow: 'hidden', paddingLeft: 4, gap: 8 },
   poolTitle: { flex: 1, minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12 },
   accommodationSection: { marginTop: 10, marginBottom: 6, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 16, backgroundColor: '#ffffff12', borderWidth: 1, borderColor: '#ffffff2a' },
   accommodationTitle: { fontSize: APP_TEXT_SIZE.caption, fontWeight: '600', color: '#fff', paddingBottom: 2 },
-  dropPreview: { position: 'absolute', borderRadius: 14, borderWidth: 1, opacity: 0.28 },
-  dragged: { position: 'absolute', zIndex: 4, borderRadius: 14, backgroundColor: '#34423E', boxShadow: '0 12px 26px rgba(0,0,0,.4)' },
+  dragged: { position: 'absolute', zIndex: 4, borderRadius: 14, backgroundColor: '#34423E', boxShadow: '0 12px 26px rgba(0,0,0,.4)',
+    transform: [{ scale: 1.03 }] },
   popoverRoot: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: MAP_FLOATING_EDGE_INSET },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,.4)' },
   popoverSurface: { borderRadius: MAP_SHEET_CORNER_RADIUS, overflow: 'hidden', flexShrink: 1 },
   popover: { padding: SHEET_CORNER_ACTION_INSET, flexShrink: 1, minHeight: 0, backgroundColor: 'rgba(25,36,34,.75)' },
   nativePopover: { flex: 1, backgroundColor: 'transparent' },
-  popoverHeader: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginBottom: 8 },
+  popoverHeader: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginBottom: 8,
+    ...sheetCornerHeaderInset(PRESENTED_SHEET_CONTENT_TOP + SHEET_CORNER_ACTION_INSET, SHEET_CORNER_ACTION_INSET) },
   popoverTitle: { flex: 1, minHeight: MAP_SHEET_ACTION_HIT_SIZE, paddingVertical: 13, color: '#fff', fontSize: APP_TEXT_SIZE.body, fontWeight: '700' },
   popoverBody: { flexGrow: 0, flexShrink: 1 },
   opaque: { backgroundColor: '#26302E' },

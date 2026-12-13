@@ -23,9 +23,21 @@ export const translations: Record<Language, Dict> = {
 /** Last language chosen by PreferencesProvider (for class components / non-hooks). */
 let activeLanguage: Language = 'zh';
 
+const languageListeners = new Set<(language: Language) => void>();
+
 /** Called from PreferencesProvider whenever language changes. */
 export function setActiveLanguage(language: Language): void {
+  if (language === activeLanguage) return;
   activeLanguage = language;
+  for (const listener of languageListeners) listener(language);
+}
+
+/** Notified when PreferencesProvider switches the app language. */
+export function onActiveLanguageChange(listener: (language: Language) => void): () => void {
+  languageListeners.add(listener);
+  return () => {
+    languageListeners.delete(listener);
+  };
 }
 
 export function getActiveLanguage(): Language {

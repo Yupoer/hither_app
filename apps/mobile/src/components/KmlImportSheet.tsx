@@ -6,8 +6,8 @@ import Pressable from './MotionPressable';
 import * as DocumentPicker from 'expo-document-picker';
 import SettingsChildSheet from '../screens/MapScreen/components/SettingsChildSheet';
 import { useTranslation, type TranslationKey } from '../i18n';
-import { useTheme } from '../state/PreferencesContext';
-import { glass, accentMix } from '../glass';
+import { glass } from '../glass';
+import { HITHER_ACCENT } from '../theme/brand';
 import { kmlIo } from '../native';
 import type { KmlPlacemark } from '../utils/kml';
 import {
@@ -18,6 +18,7 @@ import {
 import { kmlImportErrorI18nKey } from '../utils/kmlBatch';
 import { FREE_LIMITS, remainingDestinationSlots } from '../entitlements';
 import { diagnostics } from '../state/diagnostics';
+import { MotionFill, MotionView } from './MotionView';
 
 type Step =
   | { kind: 'intro' }
@@ -58,8 +59,8 @@ export default React.memo(function KmlImportSheet({
   onUpgrade: () => void;
 }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
-  const { accent, accentText } = colors;
+  const accent = HITHER_ACCENT;
+  const accentText = '#fff';
   const [step, setStep] = useState<Step>({ kind: 'intro' });
 
   const reset = useCallback(() => {
@@ -174,14 +175,15 @@ export default React.memo(function KmlImportSheet({
       stageTwoRatio={0.88}
       wrapContentInScrollView={false}
     >
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+        <MotionView key={step.kind} enter="fade" style={styles.body}>
         {step.kind === 'intro' && (
           <>
             <Text style={styles.stepText}>1. {t('kml.step1')}</Text>
             <Text style={styles.stepText}>2. {t('kml.step2')}</Text>
             <Text style={styles.stepText}>3. {t('kml.step3')}</Text>
             <Pressable
-              style={[styles.cta, { backgroundColor: accentMix(accent, 90), borderColor: accentMix(accent, 50) }]}
+              style={[styles.cta, { backgroundColor: accent, borderColor: accent }]}
               onPress={pickFile}
               testID="kml-pick-file"
               accessibilityRole="button"
@@ -195,7 +197,7 @@ export default React.memo(function KmlImportSheet({
           <>
             <Text style={styles.errorText}>{errorCopy(step.code)}</Text>
             <Pressable
-              style={[styles.cta, { backgroundColor: accentMix(accent, 90), borderColor: accentMix(accent, 50) }]}
+              style={[styles.cta, { backgroundColor: accent, borderColor: accent }]}
               onPress={reset}
               testID="kml-retry"
               accessibilityRole="button"
@@ -236,7 +238,7 @@ export default React.memo(function KmlImportSheet({
                 <Pressable
                   style={[
                     styles.cta,
-                    { backgroundColor: accentMix(accent, 90), borderColor: accentMix(accent, 50) },
+                    { backgroundColor: accent, borderColor: accent },
                     allowed === 0 && styles.ctaDisabled,
                   ]}
                   onPress={() => runImport(step.items.slice(0, allowed))}
@@ -254,18 +256,14 @@ export default React.memo(function KmlImportSheet({
           <>
             <Text style={styles.stepText}>{t('kml.importing', { done: step.done, total: step.total })}</Text>
             <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { backgroundColor: accent, width: `${(step.done / step.total) * 100}%` },
-                ]}
-              />
+              <MotionFill fraction={step.done / step.total} style={[styles.progressFill, { backgroundColor: accent }]} />
             </View>
             <ActivityIndicator accessibilityRole="progressbar" color={accent} />
           </>
         )}
 
         {step.kind === 'done' && <Text style={styles.stepText}>{t('kml.done')}</Text>}
+        </MotionView>
       </ScrollView>
     </SettingsChildSheet>
   );

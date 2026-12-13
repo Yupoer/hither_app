@@ -14,21 +14,7 @@ Go is reserved for JavaScript fallback smoke tests.
 
 ## Structure
 
-```
-apps/mobile/
-├── App.tsx                 Navigation container root
-├── index.ts                Expo entry point
-└── src/
-    ├── api/client.ts        Stub API (mock data) -> maps to hither_api endpoints
-    ├── navigation/RootNavigator.tsx
-    ├── screens/             Auth / Group / Map / Settings
-    ├── types/               Group, User, MemberLocation, Destination (+ Coordinates, GroupState)
-    └── __tests__/           Jest tests for the API client
-```
-
-Types mirror the Vapor API models in
-`hither_api/Sources/hither_api/Models` (`Group`, `PublicUser`, `Coordinates`,
-`ItineraryItem`, `Membership`, `GroupDetailResponse`).
+Source lives in `src/` (screens, state, services under `api/services`, native bridges under `native/`). Jest suites live in `src/__tests__/`; headless multi-device tests are described in [test/headless/README.md](./test/headless/README.md).
 
 ## Commands
 
@@ -70,6 +56,4 @@ npx expo start --go --clear
 
 See [docs/eas-update.md](./docs/eas-update.md). **First enablement needs a new EAS build**; then pure JS can ship with `eas update`.
 
-`npm test` deliberately covers only the pure-TypeScript logic so it passes on
-Windows without a native build. Screen/component tests can be added later with
-`jest-expo`.
+`npm test` runs the Node suites, including the headless App scenarios. Component tests run with `npm test -- --config jest.config.components.js`.

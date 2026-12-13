@@ -16,6 +16,7 @@ import { CommonActions } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { ReduceMotion, SlideInDown } from 'react-native-reanimated';
+import { MotionView } from '../components/MotionView';
 import type { RootStackParamList } from '../navigation/RootNavigator';
 import { createGroup, getCachedMyJoinedGroups, joinGroup, updateGroupAvatar } from '../api/services/GroupService';
 import { useSession } from '../state/SessionContext';
@@ -29,8 +30,8 @@ import { AVATAR_COLORS, HOME_AVATAR_COLORS, avatarColorForGroup, avatarForGroup,
 import type { Group } from '../types';
 import { useMountEffect } from '../hooks/useMountEffect';
 import SheetHeaderAction from '../components/SheetHeaderAction';
-import SheetPresentation from '../components/SheetPresentation';
-import { MAP_FLOATING_EDGE_INSET, MAP_SHEET_CORNER_RADIUS, SHEET_CORNER_ACTION_INSET } from '../components/mapSheetChrome';
+import SheetPresentation, { PRESENTED_SHEET_CONTENT_TOP } from '../components/SheetPresentation';
+import { MAP_FLOATING_EDGE_INSET, MAP_SHEET_CORNER_RADIUS, SHEET_CORNER_ACTION_INSET, SHEET_CORNER_BUTTON_INSET } from '../components/mapSheetChrome';
 import { ENTRY_ACCENT, EntryAvatar, EntryPrimaryButton } from './entry/EntryVisuals';
 import { formatInviteCode } from '../utils/inviteCode';
 
@@ -278,15 +279,25 @@ export default function AuthScreen({ navigation, route }: Props) {
             </View>
           </>
         )}
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        <EntryPrimaryButton
-          accent={ENTRY_ACCENT}
-          label={isLeader ? t('entry.createTeam') : t('teams.join')}
-          testID={isLeader ? 'auth-create-group' : 'auth-join-group'}
-          disabled={!canSubmit}
-          onPress={submitAuth}
-        />
-        {busy ? <ActivityIndicator accessibilityRole="progressbar" color="#fff" /> : null}
+        {error ? (
+          <MotionView enter="rise" exit="fade">
+            <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
+          </MotionView>
+        ) : null}
+        <MotionView layout>
+          <EntryPrimaryButton
+            accent={ENTRY_ACCENT}
+            label={isLeader ? t('entry.createTeam') : t('teams.join')}
+            testID={isLeader ? 'auth-create-group' : 'auth-join-group'}
+            disabled={!canSubmit}
+            onPress={submitAuth}
+          />
+        </MotionView>
+        {busy ? (
+          <MotionView enter="fade" exit="fade">
+            <ActivityIndicator accessibilityRole="progressbar" color="#fff" />
+          </MotionView>
+        ) : null}
       </ScrollView>
     </>
   );
@@ -327,7 +338,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF42' },
   nativeSheet: { flex: 1 },
   nativeScroll: { flex: 1 },
-  header: { paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: SHEET_CORNER_ACTION_INSET, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  header: { paddingLeft: SHEET_CORNER_ACTION_INSET, paddingRight: SHEET_CORNER_BUTTON_INSET, marginTop: SHEET_CORNER_BUTTON_INSET - PRESENTED_SHEET_CONTENT_TOP, flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { flex: 1, minWidth: 0, color: '#fff', fontWeight: '800', fontSize: APP_TEXT_SIZE.heading },
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { padding: SHEET_CORNER_ACTION_INSET, paddingTop: 12, gap: 12 },

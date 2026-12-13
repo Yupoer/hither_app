@@ -37,6 +37,7 @@ jest.mock('react-native-reanimated', () => ({
   useSharedValue: value => require('react').useRef(mockSharedValue(value)).current,
   useReducedMotion: () => true,
   useFrameCallback: () => require('react').useRef({ setActive: jest.fn() }).current,
+  LayoutAnimationConfig: ({ children }) => children,
 }));
 jest.mock('@shopify/react-native-skia', () => ({
   Canvas: require('react-native').View,

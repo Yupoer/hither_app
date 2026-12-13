@@ -21,4 +21,6 @@ const criticalGap = Array.from({ length: 100 }, (_, index) => index ? { ...famil
 const nearlyAll = evaluate(results([ios, android]), criticalGap);
 assert.equal(nearlyAll.percent, 99);
 assert.equal(nearlyAll.accepted, false);
-console.log('Scenario evidence requires both platforms, executed passes and every critical family.');
+const optionalGap = Array.from({ length: 100 }, (_, index) => index ? { ...family, id: String(index) } : { ...family, critical: false, gap: 'Renamed test' });
+assert.equal(evaluate(results([ios, android]), optionalGap).accepted, false);
+console.log('Scenario evidence requires both platforms and executed passes for every family.');

@@ -18,6 +18,7 @@ export interface MeetTimeEditorState {
 }
 
 export interface UseMeetTimeEditorInput {
+  groupId: string | null;
   /** Visible gathering points; the soonest future meet time gets local reminders. */
   destinations: Destination[];
   departureDate: string | null | undefined;
@@ -34,6 +35,7 @@ export interface UseMeetTimeEditorInput {
  * device-side reminders for the soonest upcoming meet time.
  */
 export function useMeetTimeEditor({
+  groupId,
   destinations,
   departureDate,
   canEditItinerary,
@@ -60,7 +62,9 @@ export function useMeetTimeEditor({
     );
   }, [destinations]);
 
-  const meetTimeRemindersLifecycle = createElement(MeetTimeReminders, { nextMeet, meetRedMin, t });
+  const meetTimeRemindersLifecycle = createElement(MeetTimeReminders, {
+    nextMeet, meetRedMin, t, groupId, category: canEditItinerary ? 'meet_warning_leader' : 'meet_warning_member',
+  });
 
   const persistMeetTime = useCallback(
     (destinationId: string, value: Date | null, redMin?: number) => {
@@ -146,23 +150,23 @@ export function useMeetTimeEditor({
     lifecycle: createElement(Fragment, { key: 'meet-time-editor-runtime' }, meetTimeRemindersLifecycle), meetTimeEditor, setMeetTimeEditor, persistMeetTime, openMeetTimePicker, openAndroidMeetDate };
 }
 
-function MeetTimeReminders({ nextMeet, meetRedMin, t }: {
+type MeetTimeRemindersProps = {
   nextMeet: Destination;
   meetRedMin: number;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
-}) {
-  const [meetTimeRemindersInputs, setMeetTimeRemindersInputs] = useState(() => ({ generation: 0, nextMeet_id: nextMeet?.id, nextMeet_meetAt: nextMeet?.meetAt, nextMeet_meetRedMinutes: nextMeet?.meetRedMinutes, nextMeet_title: nextMeet?.title, meetRedMin, t }));
-  if (!(Object.is(meetTimeRemindersInputs.nextMeet_id, nextMeet?.id) && Object.is(meetTimeRemindersInputs.nextMeet_meetAt, nextMeet?.meetAt) && Object.is(meetTimeRemindersInputs.nextMeet_meetRedMinutes, nextMeet?.meetRedMinutes) && Object.is(meetTimeRemindersInputs.nextMeet_title, nextMeet?.title) && Object.is(meetTimeRemindersInputs.meetRedMin, meetRedMin) && Object.is(meetTimeRemindersInputs.t, t))) {
-    setMeetTimeRemindersInputs({ generation: meetTimeRemindersInputs.generation + 1, nextMeet_id: nextMeet?.id, nextMeet_meetAt: nextMeet?.meetAt, nextMeet_meetRedMinutes: nextMeet?.meetRedMinutes, nextMeet_title: nextMeet?.title, meetRedMin, t });
+  groupId: string | null;
+  category: 'meet_warning_leader' | 'meet_warning_member';
+};
+
+function MeetTimeReminders({ nextMeet, meetRedMin, t, groupId, category }: MeetTimeRemindersProps) {
+  const [meetTimeRemindersInputs, setMeetTimeRemindersInputs] = useState(() => ({ generation: 0, nextMeet_id: nextMeet?.id, nextMeet_meetAt: nextMeet?.meetAt, nextMeet_meetRedMinutes: nextMeet?.meetRedMinutes, nextMeet_title: nextMeet?.title, meetRedMin, t, groupId, category }));
+  if (!(Object.is(meetTimeRemindersInputs.nextMeet_id, nextMeet?.id) && Object.is(meetTimeRemindersInputs.nextMeet_meetAt, nextMeet?.meetAt) && Object.is(meetTimeRemindersInputs.nextMeet_meetRedMinutes, nextMeet?.meetRedMinutes) && Object.is(meetTimeRemindersInputs.nextMeet_title, nextMeet?.title) && Object.is(meetTimeRemindersInputs.meetRedMin, meetRedMin) && Object.is(meetTimeRemindersInputs.t, t) && meetTimeRemindersInputs.groupId === groupId && meetTimeRemindersInputs.category === category)) {
+    setMeetTimeRemindersInputs({ generation: meetTimeRemindersInputs.generation + 1, nextMeet_id: nextMeet?.id, nextMeet_meetAt: nextMeet?.meetAt, nextMeet_meetRedMinutes: nextMeet?.meetRedMinutes, nextMeet_title: nextMeet?.title, meetRedMin, t, groupId, category });
   }
-  return createElement(MeetTimeRemindersCommit, { key: meetTimeRemindersInputs.generation, nextMeet, meetRedMin, t });
+  return createElement(MeetTimeRemindersCommit, { key: meetTimeRemindersInputs.generation, nextMeet, meetRedMin, t, groupId, category });
 }
 
-function MeetTimeRemindersCommit({ nextMeet, meetRedMin, t }: {
-  nextMeet: Destination;
-  meetRedMin: number;
-  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
-}) {
+function MeetTimeRemindersCommit({ nextMeet, meetRedMin, t, groupId, category }: MeetTimeRemindersProps) {
   useMountEffect(() => {
     if (!nextMeet?.meetAt) return;
     const meetAt = new Date(nextMeet.meetAt as string);
@@ -184,7 +188,8 @@ function MeetTimeRemindersCommit({ nextMeet, meetRedMin, t }: {
           {
             title: t('meetTime.warnTitle'),
             body: t('meetTime.warnBody', { title: nextMeet.title, minutes: redMin }),
-            data: { kind: 'meetTimeWarn', destinationId: nextMeet.id },
+            data: { kind: 'meetTimeWarn', groupId, destinationId: nextMeet.id },
+            categoryIdentifier: category,
           },
           warnAt,
         )

@@ -37,6 +37,7 @@ describe('useMeetTimeEditor', () => {
 
   function input(overrides: Partial<UseMeetTimeEditorInput> = {}): UseMeetTimeEditorInput {
     return {
+      groupId: 'g1',
       destinations: [],
       departureDate: null,
       canEditItinerary: true,
@@ -72,10 +73,11 @@ describe('useMeetTimeEditor', () => {
     await render(input({ destinations: [
       stop('later', { meetAt: later }), stop('past', { meetAt: past }), stop('soon', { meetAt: soon, meetRedMinutes: 20 }),
     ] }));
-    const scheduled = mockSchedule.mock.calls.map(([payload, at]) => [payload.data, at.getTime()]);
-    expect(scheduled).toEqual([
-      [{ kind: 'meetTimeWarn', destinationId: 'soon' }, Date.parse(soon) - 20 * 60_000],
-    ]);
+    const scheduled = mockSchedule.mock.calls.map(([payload, at]) => [payload, at.getTime()]);
+    expect(scheduled).toEqual([[
+      expect.objectContaining({ data: { kind: 'meetTimeWarn', groupId: 'g1', destinationId: 'soon' }, categoryIdentifier: 'meet_warning_leader' }),
+      Date.parse(soon) - 20 * 60_000,
+    ]]);
     await act(async () => renderer?.unmount());
     renderer = undefined;
     expect(mockCancel.mock.calls.map(([id]) => id)).toEqual(['n-meetTimeWarn']);

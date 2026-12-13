@@ -1,0 +1,42 @@
+/* Itinerary pane (D6RoutePane): day strip, route rows, add actions, swipe actions. */
+
+/* Day strip */
+.h-day-strip { display: flex; align-items: center; gap: 4px; } /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:859 */
+.h-day-strip__month { width: 28px; text-align: center; color: rgba(255,255,255,.5); font-size: var(--text-caption); font-weight: 700; } /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:861 */
+.h-day-strip__days { display: flex; gap: 6px; padding: 3px 0; overflow: hidden; } /* apps/mobile/src/screens/MapScreen/components/D6RouteDayStrip.tsx:295 */
+.h-day-chip { /* apps/mobile/src/screens/MapScreen/components/D6RouteDayStrip.tsx:307 */
+  width: 46px; height: 62px; flex: none; border-radius: 16px; border: 2px solid transparent; background: var(--fill-07);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 3px 0 5px;
+}
+.h-day-chip__weekday { color: rgba(255,255,255,.65); font-size: var(--text-caption); font-weight: 600; line-height: 1.1; } /* apps/mobile/src/screens/MapScreen/components/D6RouteDayStrip.tsx:311 */
+.h-day-chip__date { color: var(--text-primary); font-family: var(--font-numeral); font-style: italic; font-weight: 800; font-size: var(--text-heading); line-height: 1; font-variant-numeric: tabular-nums; } /* apps/mobile/src/screens/MapScreen/components/D6RouteDayStrip.tsx:312 */
+.h-day-chip__color { width: 14px; height: 3px; border-radius: 2px; margin-top: 1px; background: var(--day); } /* apps/mobile/src/screens/MapScreen/components/D6RouteDayStrip.tsx:314 */
+.h-day-chip.is-selected { background: white; } /* apps/mobile/src/screens/MapScreen/components/D6RouteDayStrip.tsx:308 */
+.h-day-chip.is-selected .h-day-chip__weekday, .h-day-chip.is-selected .h-day-chip__date { color: var(--text-on-white); } /* apps/mobile/src/screens/MapScreen/components/D6RouteDayStrip.tsx:313 */
+.h-day-chip.is-add { background: none; border: 1.5px dashed rgba(255,255,255,.3); color: var(--text-primary); font-size: 22px; } /* apps/mobile/src/screens/MapScreen/components/D6RouteDayStrip.tsx:315 */
+
+/* Route row: day-coloured badge, connector line, title, time, drag handle */
+.h-route-row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 5px 0; } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:496 */
+.h-route-row__connector { position: absolute; left: 19px; width: 2px; top: 0; bottom: 0; background: var(--day); opacity: .45; } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:510 */
+.h-route-row.is-first .h-route-row__connector { top: 50%; }
+.h-route-row.is-last .h-route-row__connector { bottom: 50%; }
+.h-route-row__rim { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; display: flex; align-items: center; justify-content: center; flex: none; } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:505 */
+.h-route-row.is-active .h-route-row__rim { border-color: var(--hither-accent); }
+.h-route-row__badge { width: 32px; height: 32px; border-radius: 50%; background: var(--day); display: flex; align-items: center; justify-content: center; font-size: var(--text-caption); } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:506 */
+.h-route-row__title { flex: 1; min-width: 0; color: var(--text-primary); font-size: var(--text-caption); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:498 */
+.h-route-row__time { color: var(--text-time); font-size: var(--text-caption); font-weight: 500; font-variant-numeric: tabular-nums; } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:500 */
+.h-route-row__handle { width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.42); font-size: 23px; } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:337 */
+.h-route-row.is-done { opacity: .45; } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:512 */
+
+/* Add actions under the list */
+.h-add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:878 */
+.h-add-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 0; background: rgba(255,255,255,.12); color: var(--text-primary); font: 700 var(--text-caption) var(--font-system); } /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:879 */
+.h-circle-button { min-width: 44px; min-height: 44px; border-radius: 22px; border: 0; background: rgba(255,255,255,.12); color: var(--text-primary); display: inline-flex; align-items: center; justify-content: center; font-size: 20px; } /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:869 */
+.h-circle-button.is-primary { background: white; color: var(--text-on-white); } /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:870 */
+.h-select-all { min-height: 34px; padding: 0 14px; border-radius: 17px; border: 0; background: var(--fill-20); color: var(--text-primary); font: 800 var(--text-caption) var(--font-system); letter-spacing: .5px; } /* apps/mobile/src/screens/MapScreen/components/D6RoutePane.tsx:863 */
+
+/* Swipe actions revealed behind a row */
+.h-swipe-actions { display: flex; align-items: center; gap: 6px; padding: 0 2px; } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:19 */
+.h-swipe-actions button { min-height: 44px; border-radius: 22px; border: 0; color: var(--text-primary); font: 700 var(--text-caption) var(--font-system); } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:517 */
+.h-swipe-actions .is-pool { width: 80px; background: var(--swipe-pool); } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:23 */
+.h-swipe-actions .is-remove { width: 62px; background: var(--swipe-remove); } /* apps/mobile/src/screens/MapScreen/components/D6RouteRow.tsx:22 */

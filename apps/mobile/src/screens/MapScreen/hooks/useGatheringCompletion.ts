@@ -40,6 +40,8 @@ export interface UseGatheringCompletionInput {
   loadHistory: () => Promise<void>;
   members: MemberLocation[];
   navTargetId: string | null;
+  /** Called after this device's leader closed a stop, not for a remote or repeated close. */
+  onStopCompleted?: (destination: Destination) => void;
 }
 
 export function useGatheringCompletion({
@@ -69,6 +71,7 @@ export function useGatheringCompletion({
   loadHistory,
   members,
   navTargetId,
+  onStopCompleted,
 }: UseGatheringCompletionInput) {
   const latestAuthorityRef = useRef({ groupId, userId: user?.id, canEditItinerary,
     arrivalContext, allScopedDestinations, resolveCurrentNavigationSessionId });
@@ -155,8 +158,10 @@ export function useGatheringCompletion({
     if (plan.refreshHistory) void Promise.all([
       navigationSessionState.refresh(), refresh(), loadGatheringWorkflow(), loadHistory(),
     ]).catch(() => undefined);
+    if (plan.callRpc) onStopCompleted?.({ ...destination, closedAt });
     return true;
   }, [
+    onStopCompleted,
     allScopedDestinations,
     activeDestinationArrivals,
     arrivalContext,

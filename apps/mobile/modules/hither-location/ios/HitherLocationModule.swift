@@ -73,11 +73,14 @@ public class HitherLocationModule: Module {
     }
     #endif
 
+    // Session and stream state is only touched on main; OnDestroy can run on the module's own queue.
     OnDestroy {
-      self.releaseSession()
-      #if os(iOS)
-      DispatchQueue.main.async { self.stopObservingMotionActivity() }
-      #endif
+      DispatchQueue.main.async {
+        self.releaseSession()
+        #if os(iOS)
+        self.stopObservingMotionActivity()
+        #endif
+      }
     }
 
     Function("supportsOrdinaryBackgroundLiveUpdates") { () -> Bool in

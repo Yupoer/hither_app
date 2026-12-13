@@ -1,16 +1,78 @@
-<!-- @dsCard group="Spacing" viewport="700x150" name="Spacing scale" subtitle="4px base grid · space-1 → space-8" -->
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../styles.css">
-<style>body{margin:0;background:var(--bg-app);color:var(--text-primary);font-family:var(--font-ui);padding:22px}
-.row{display:flex;align-items:flex-end;gap:16px}
-.c{display:flex;flex-direction:column;align-items:center;gap:8px}
-.bar{background:var(--accent);border-radius:4px;width:24px}
-.n{font-size:11px;color:var(--text-muted);font-weight:700}</style></head>
-<body><div class="row">
-<div class="c"><div class="bar" style="height:4px"></div><div class="n">1·4</div></div>
-<div class="c"><div class="bar" style="height:8px"></div><div class="n">2·8</div></div>
-<div class="c"><div class="bar" style="height:12px"></div><div class="n">3·12</div></div>
-<div class="c"><div class="bar" style="height:16px"></div><div class="n">4·16</div></div>
-<div class="c"><div class="bar" style="height:24px"></div><div class="n">6·24</div></div>
-<div class="c"><div class="bar" style="height:32px"></div><div class="n">7·32</div></div>
-<div class="c"><div class="bar" style="height:48px"></div><div class="n">9·48</div></div>
-</div></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hither spacing and geometry</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="../kit.css">
+<style>
+  .bar { height: 14px; background: var(--hither-accent); border-radius: 3px; }
+  .radius-box { width: 72px; height: 56px; background: var(--fill-12); border: 0.5px solid var(--d6-border); }
+  .geo { position: relative; width: 393px; height: 420px; border-radius: 22px; overflow: hidden; }
+  .geo .sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 300px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .geo .h-header-action { position: absolute; top: var(--sheet-corner-button-inset); right: var(--sheet-corner-button-inset); }
+  .geo .title { position: absolute; top: 26px; left: var(--sheet-corner-title-inset); font-size: var(--text-body); font-weight: 700; }
+  .geo .card { position: absolute; top: 18px; left: var(--floating-edge-inset); right: var(--floating-edge-inset); height: 72px; }
+  .dim { position: absolute; font: 600 11px var(--font-mono); color: #ffd36b; white-space: nowrap; }
+  .dim.h { border-top: 1px dashed #ffd36b; padding-top: 2px; }
+  .dim.v { border-left: 1px dashed #ffd36b; padding-left: 4px; }
+</style>
+</head>
+<body class="kit">
+<h1>Spacing and geometry</h1>
+<p>iOS points render 1:1 as CSS pixels. The base scale is <code>spacing</code> and <code>radius</code> in <code>src/theme.ts</code>; the map chrome geometry is in <code>src/components/mapSheetChrome.ts</code>.</p>
+
+<h2>Spacing</h2>
+<table class="kit-table">
+  <tr><th>Token</th><th>Value</th><th></th></tr>
+  <tr><td><code>--space-xs</code></td><td data-value="--space-xs"></td><td><div class="bar" style="width:var(--space-xs)"></div></td></tr>
+  <tr><td><code>--space-sm</code></td><td data-value="--space-sm"></td><td><div class="bar" style="width:var(--space-sm)"></div></td></tr>
+  <tr><td><code>--space-md</code></td><td data-value="--space-md"></td><td><div class="bar" style="width:var(--space-md)"></div></td></tr>
+  <tr><td><code>--space-lg</code></td><td data-value="--space-lg"></td><td><div class="bar" style="width:var(--space-lg)"></div></td></tr>
+  <tr><td><code>--space-xl</code></td><td data-value="--space-xl"></td><td><div class="bar" style="width:var(--space-xl)"></div></td></tr>
+</table>
+
+<h2>Radius</h2>
+<div class="kit-row">
+  <div class="kit-cell"><div class="radius-box" style="border-radius:var(--radius-sm)"></div><code>--radius-sm</code><span class="kit-label" data-value="--radius-sm"></span></div>
+  <div class="kit-cell"><div class="radius-box" style="border-radius:var(--radius-md)"></div><code>--radius-md</code><span class="kit-label" data-value="--radius-md"></span></div>
+  <div class="kit-cell"><div class="radius-box" style="border-radius:var(--radius-lg)"></div><code>--radius-lg</code><span class="kit-label" data-value="--radius-lg"></span></div>
+  <div class="kit-cell"><div class="radius-box" style="border-radius:var(--sheet-corner-radius)"></div><code>--sheet-corner-radius</code><span class="kit-label" data-value="--sheet-corner-radius"></span></div>
+  <div class="kit-cell"><div class="radius-box" style="border-radius:var(--island-radius);width:120px;height:94px"></div><code>--island-radius</code><span class="kit-label" data-value="--island-radius"></span></div>
+</div>
+
+<h2>Sheet and floating chrome</h2>
+<p>System sheets on iOS 26 have 26pt top corners. Their 44pt toolbar buttons sit 16pt from the top and side edges, and a leading title clears the corner at 20pt. Floating cards on the map inset 12pt from the screen edge.</p>
+<div class="geo h-map">
+  <div class="h-surface card"></div>
+  <span class="dim v" style="top:18px;left:4px;height:0">12</span>
+  <div class="h-surface is-thick sheet">
+    <span class="title">新增集合點</span>
+    <button class="h-header-action" aria-label="Close"><i class="i i-close"></i></button>
+    <span class="dim h" style="top:8px;right:16px;width:44px">44</span>
+    <span class="dim v" style="top:0;right:64px;height:16px">16</span>
+    <span class="dim h" style="top:70px;left:0;width:20px">20</span>
+    <span class="dim h" style="top:70px;right:0;width:16px">16</span>
+  </div>
+</div>
+
+<table class="kit-table" style="margin-top:16px">
+  <tr><th>Token</th><th>Value</th><th>Meaning</th></tr>
+  <tr><td><code>--sheet-action-size</code></td><td data-value="--sheet-action-size"></td><td>SheetHeaderAction circle and hit target</td></tr>
+  <tr><td><code>--sheet-action-icon</code></td><td data-value="--sheet-action-icon"></td><td>SF Symbol point size, semibold</td></tr>
+  <tr><td><code>--sheet-corner-button-inset</code></td><td data-value="--sheet-corner-button-inset"></td><td>Corner button from the sheet's top and side</td></tr>
+  <tr><td><code>--sheet-corner-title-inset</code></td><td data-value="--sheet-corner-title-inset"></td><td>Leading title from the sheet's side</td></tr>
+  <tr><td><code>--sheet-corner-radius</code></td><td data-value="--sheet-corner-radius"></td><td>Sheet top corners and the gathering card</td></tr>
+  <tr><td><code>--floating-edge-inset</code></td><td data-value="--floating-edge-inset"></td><td>Gathering card, island and controls from the screen edge</td></tr>
+  <tr><td><code>--island-action-height</code></td><td data-value="--island-action-height"></td><td>Avatar, journey button and commands button height</td></tr>
+  <tr><td><code>--island-radius</code></td><td data-value="--island-radius"></td><td>Bottom island corners</td></tr>
+  <tr><td><code>--island-grabber</code></td><td data-value="--island-grabber"></td><td>Island grabber band, also its bottom inset</td></tr>
+  <tr><td><code>--itinerary-button</code></td><td data-value="--itinerary-button"></td><td>Collapsed itinerary button</td></tr>
+  <tr><td><code>--settings-inset</code></td><td data-value="--settings-inset"></td><td>Settings sheet content inset</td></tr>
+  <tr><td><code>--pane-tabs-ios</code></td><td data-value="--pane-tabs-ios"></td><td>Pane tab bar height on iOS (Android 84)</td></tr>
+  <tr><td><code>--press-depth</code></td><td data-value="--press-depth"></td><td>Ledge depth under raised buttons</td></tr>
+  <tr><td><code>--avatar-sm / md / lg</code></td><td>32 / 40 / 48px</td><td>Fixed avatar shells that never scale with Dynamic Type</td></tr>
+</table>
+<script src="../kit.js"></script>
+</body>
+</html>

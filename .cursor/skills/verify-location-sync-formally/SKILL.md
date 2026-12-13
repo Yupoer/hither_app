@@ -17,6 +17,13 @@ New-Item -ItemType Directory -Force -Path $formalTools | Out-Null
 Invoke-WebRequest -Uri 'https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar' -OutFile "$formalTools/tla2tools.jar"
 ```
 
+On macOS or Linux:
+
+```sh
+mkdir -p .cursor/skills/verify-location-sync-formally/.tmp/tools/stable-v1.7.4
+curl --fail --location --output .cursor/skills/verify-location-sync-formally/.tmp/tools/stable-v1.7.4/tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+```
+
 You can instead set `TLA2TOOLS_JAR` to that artifact. SHA-256 must be `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`. The runner checks this digest and never downloads or accepts a different binary implicitly. Do not substitute the mutable rolling release.
 
 The promise is that a partial or lost mixed reply cannot discard unacknowledged core/GPS data in either reply mode, and switching accounts cannot publish the previous account's snapshot into the new account. Recovery replies publish their snapshot; receipt-only replies settle the same queues without publishing one. Breaking these properties loses offline edits/location delivery or exposes an invalid projection.

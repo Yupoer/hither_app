@@ -11,6 +11,7 @@ import { useSession } from '../state/SessionContext';
 import { useTheme } from '../state/PreferencesContext';
 import { useTranslation } from '../i18n';
 import { errorTap, mediumTap, selectionTick, successTap } from '../utils/haptics';
+import { MotionView } from '../components/MotionView';
 
 export default function PasswordRecoveryScreen() {
   const {
@@ -34,11 +35,11 @@ export default function PasswordRecoveryScreen() {
 
   if (passwordRecoverySuccess) {
     return (
-      <View style={styles.screen}>
+      <MotionView enter="fade" style={styles.screen}>
         <PasswordRecoveryDismissal key={recoveryIdentity.generation} clearPasswordRecovery={clearPasswordRecovery} />
         <CrookIcon size={64} color={colors.accent} glow />
         <Text style={styles.title}>{t('login.recoveryComplete')}</Text>
-      </View>
+      </MotionView>
     );
   }
   if (!isPasswordRecovery) return null;
@@ -104,7 +105,11 @@ export default function PasswordRecoveryScreen() {
           testID="recovery-confirm-password"
         />
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <MotionView enter="rise">
+          <Text style={styles.error}>{error}</Text>
+        </MotionView>
+      ) : null}
       <SafePressable
         actionId="login.complete_recovery"
         screen="PasswordRecovery"

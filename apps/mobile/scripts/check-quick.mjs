@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkPrMeta } from '../../../scripts/pr-meta.mjs';
 
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 
@@ -34,17 +35,20 @@ try {
     .filter(file => fs.statSync(path.join(appRoot, file), { throwIfNoEntry: false })?.isFile())
     .sort();
   const lintInputs = fullLint ? ['src', 'app', 'components'].filter(file => fs.existsSync(path.join(appRoot, file))) : lintFiles;
-  const run = (cli, args) => {
-    const result = spawnSync(process.execPath, [path.join(appRoot, 'node_modules', cli), ...args], {
+  const run = (script, args) => {
+    const result = spawnSync(process.execPath, [path.join(appRoot, script), ...args], {
       cwd: appRoot, stdio: 'inherit',
     });
     if (result.error) throw result.error;
     return result.status ?? 1;
   };
   console.log(`Quick check base ${baseSha}. ${fullLint ? 'Full lint' : `${lintFiles.length} changed lint file(s)`}.`);
-  const lintStatus = lintInputs.length ? run('eslint/bin/eslint.js', ['--ext', '.js,.jsx,.ts,.tsx', '--', ...lintInputs]) : 0;
-  const typeStatus = run('typescript/bin/tsc', ['--noEmit']);
-  process.exitCode = lintStatus || typeStatus;
+  const lintStatus = lintInputs.length ? run('node_modules/eslint/bin/eslint.js', ['--ext', '.js,.jsx,.ts,.tsx', '--', ...lintInputs]) : 0;
+  const typeStatus = run('node_modules/typescript/bin/tsc', ['--noEmit']);
+  const inventoryStatus = run('test/headless/source-inventory.cjs', ['--check']);
+  const prMeta = checkPrMeta(appRoot);
+  (prMeta.ok ? console.log : console.error)(prMeta.message);
+  process.exitCode = lintStatus || typeStatus || inventoryStatus || (prMeta.ok ? 0 : 1);
 } catch (error) {
   console.error(`Quick check failed: ${error.message}`);
   process.exitCode = 1;

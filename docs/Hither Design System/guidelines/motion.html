@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hither motion</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="../kit.css">
+<style>
+  .lane { position: relative; width: 320px; height: 76px; border-radius: 18px; background: var(--d6-solid); overflow: hidden; }
+  .lane .chip { position: absolute; left: 16px; top: 16px; padding: 10px 14px; border-radius: 16px; background: var(--fill-12); font-weight: 600; }
+  .play .rise { animation: rise var(--motion-enter) var(--ease-out) both; }
+  .play .slide { animation: slide var(--motion-swap) var(--ease-out) both; }
+  .play .pop { animation: pop var(--motion-pop) var(--ease-out) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(var(--motion-rise)); } }
+  @keyframes slide { from { opacity: 0; transform: translateX(var(--motion-slide)); } }
+  @keyframes pop { from { opacity: 0; transform: scale(var(--motion-pop-scale)); } }
+  .press { transition: transform var(--press-out) var(--press-spring), opacity var(--press-out); }
+  .press:active { transform: scale(var(--press-scale)); opacity: var(--press-opacity); transition-duration: var(--press-in); }
+</style>
+</head>
+<body class="kit">
+<h1>Motion</h1>
+<p>Motion is short and eases out. Presets live in <code>src/theme/motion.ts</code>. Every preset passes <code>ReduceMotion.System</code>, so the system Reduce Motion setting turns them off; kit pages do the same under <code>prefers-reduced-motion</code>.</p>
+
+<h2>Durations and easing</h2>
+<table class="kit-table">
+  <tr><th>Token</th><th>Value</th><th>Use</th></tr>
+  <tr><td><code>--motion-exit</code></td><td data-value="--motion-exit"></td><td>Elements leaving</td></tr>
+  <tr><td><code>--motion-enter</code></td><td data-value="--motion-enter"></td><td>Elements entering (rise 8pt, fade)</td></tr>
+  <tr><td><code>--motion-swap</code></td><td data-value="--motion-swap"></td><td>Content swaps and slides (16pt)</td></tr>
+  <tr><td><code>--motion-pop</code></td><td data-value="--motion-pop"></td><td>Badges popping in from 0.85</td></tr>
+  <tr><td><code>--ease-out</code></td><td data-value="--ease-out"></td><td>Default curve</td></tr>
+  <tr><td><code>--header-layout</code></td><td data-value="--header-layout"></td><td>Gathering header relayout (in-out cubic)</td></tr>
+  <tr><td><code>--header-enter / exit</code></td><td>320ms / 180ms</td><td>Header facts swapping between phases</td></tr>
+  <tr><td><code>--controls-fade</code></td><td data-value="--controls-fade"></td><td>Map controls fading in and out</td></tr>
+  <tr><td><code>--journey-hold</code></td><td data-value="--journey-hold"></td><td>Hold on the going journey button to end it; the fill sweeps over the hold</td></tr>
+  <tr><td><code>--segment-slide</code></td><td data-value="--segment-slide"></td><td>Segmented thumb slide (out cubic)</td></tr>
+  <tr><td><code>--press-in / out</code></td><td>100ms / 160ms</td><td>MotionPressable press feedback</td></tr>
+</table>
+
+<h2>Presets</h2>
+<p><button class="h-sheet-button" id="replay" style="flex:none;padding:0 20px">Replay</button></p>
+<div class="kit-row" id="presets">
+  <div class="kit-cell"><div class="lane"><span class="chip rise">rise</span></div><span class="kit-label">enter: 220ms, translateY 8 → 0</span></div>
+  <div class="kit-cell"><div class="lane"><span class="chip slide">slide</span></div><span class="kit-label">swap: 260ms, translateX 16 → 0</span></div>
+  <div class="kit-cell"><div class="lane"><span class="chip pop">pop</span></div><span class="kit-label">pop: 180ms, scale 0.85 → 1</span></div>
+</div>
+
+<h2>Press</h2>
+<p>Every tappable uses <code>MotionPressable</code>. The default press scales to 0.982 and dims to 0.92. Depth buttons drop 4pt onto their ledge instead, then spring back (stiffness 340, damping 18). The CSS curve only approximates that spring.</p>
+<div class="kit-row" style="align-items:center">
+  <button class="h-command-tile press" style="width:120px">集合</button>
+  <div style="width:240px"><button class="h-journey" style="width:100%"><span class="h-journey__face">出發</span></button></div>
+  <button class="h-invite-button"><i class="i i-add"></i>邀請</button>
+</div>
+<script src="../kit.js"></script>
+<script>
+  const presets = document.getElementById('presets');
+  const play = () => { presets.classList.remove('play'); void presets.offsetWidth; presets.classList.add('play'); };
+  document.getElementById('replay').addEventListener('click', play);
+  play();
+</script>
+</body>
+</html>

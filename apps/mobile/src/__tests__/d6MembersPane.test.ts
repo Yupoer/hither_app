@@ -2,7 +2,7 @@ import React from 'react';
 jest.mock('react-native-gesture-handler', () => ({ GestureDetector: 'GestureDetector' }));
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Pressable, ScrollView } from 'react-native';
-import { D6MembersPane, type D6MembersPaneProps } from '../screens/MapScreen/components/D6MembersPane';
+import { createSelfSampleSource, D6MembersPane, type D6MembersPaneProps } from '../screens/MapScreen/components/D6MembersPane';
 import type { CoordinationRequestView } from '../screens/MapScreen/hooks/useCoordinationRequests';
 import type { Group, PendingInvite } from '../types';
 
@@ -65,9 +65,16 @@ const poll: CoordinationRequestView = {
   myOptionId: 'keep',
 };
 
+function selfSampleAt(sampledAtMs: number | null) {
+  const source = createSelfSampleSource();
+  source.publish(sampledAtMs);
+  return source;
+}
+
 function buildProps(overrides: Partial<D6MembersPaneProps> = {}): D6MembersPaneProps {
   return {
     group,
+    selfSample: selfSampleAt(null),
     accent: '#4C6FFF',
     onAccent: '#FFFFFF',
     myUserId: 'me',
@@ -82,19 +89,7 @@ function buildProps(overrides: Partial<D6MembersPaneProps> = {}): D6MembersPaneP
     subgroups: [],
     pendingInvites: [],
     sentInvites: [],
-    coordination: {
-      lifecycle: React.createElement(React.Fragment),
-      requests: [],
-      loading: false,
-      refreshing: false,
-      busyRequestId: null,
-      error: null,
-      refresh: jest.fn(async () => undefined),
-      createRequest: jest.fn(async () => null),
-      respond: jest.fn(async () => true),
-      override: jest.fn(async () => true),
-      cancel: jest.fn(async () => true),
-    },
+    coordination: { requests: [], busyRequestId: null, error: null, respond: jest.fn(async () => true) },
     onOpenTeamSettings: jest.fn(),
     onInviteTeam: jest.fn(),
     onAcceptInvite: jest.fn(async () => undefined),
@@ -123,7 +118,7 @@ describe('D6 team panel', () => {
 
   it('shows the accepted self location time and remote age, with team settings and my status in the same scroll view', () => {
     const recovery = jest.fn();
-    const props = buildProps({ selfSampleAtMs: Date.now(), locationWarning: '尚未開始定位', onLocationRecovery: recovery,
+    const props = buildProps({ selfSample: selfSampleAt(Date.now()), locationWarning: '尚未開始定位', onLocationRecovery: recovery,
       flock: [
         { userId: 'me', name: 'Me', color: '#fff', dist: '', arrived: false, isLeader: false },
         { userId: 'other', name: 'Other', color: '#fff', dist: '100 m', arrived: false, isLeader: false, lastUpdated: new Date(Date.now() - 300_000).toISOString() },

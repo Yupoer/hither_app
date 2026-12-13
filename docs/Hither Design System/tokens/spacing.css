@@ -1,27 +1,51 @@
-/* Hither — Spacing & sizing tokens. 4px base grid. */
+/* Hither spacing, radius and size tokens (iOS points as CSS px). */
 
 :root {
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-7: 32px;
-  --space-8: 40px;
-  --space-9: 48px;
-  --space-10: 64px;
+  /* Spacing scale */
+  --space-xs: 4px;                    /* apps/mobile/src/theme.ts:102 */
+  --space-sm: 8px;                    /* apps/mobile/src/theme.ts:103 */
+  --space-md: 12px;                   /* apps/mobile/src/theme.ts:104 */
+  --space-lg: 16px;                   /* apps/mobile/src/theme.ts:105 */
+  --space-xl: 24px;                   /* apps/mobile/src/theme.ts:106 */
 
-  /* Gutters */
-  --gutter-screen: 20px;   /* default iOS screen side padding */
-  --gap-card: 12px;        /* gap between stacked cards */
+  /* Radius scale */
+  --radius-sm: 8px;                   /* apps/mobile/src/theme.ts:110 */
+  --radius-md: 12px;                  /* apps/mobile/src/theme.ts:111 */
+  --radius-lg: 20px;                  /* apps/mobile/src/theme.ts:112 */
+  --radius-pill: 999px;               /* apps/mobile/src/theme.ts:113 */
 
-  /* Hit targets */
-  --tap-min: 44px;         /* never smaller — iOS HIG */
-  --tap-comfortable: 52px;
+  /* Map sheet and floating chrome geometry */
+  --tap-min: 44px;                    /* apps/mobile/src/components/mapSheetChrome.ts:2 */
+  --sheet-action-size: 44px;          /* apps/mobile/src/components/mapSheetChrome.ts:3 */
+  --sheet-action-icon: 17px;          /* apps/mobile/src/components/mapSheetChrome.ts:4 */
+  --sheet-action-halo: 8px;           /* apps/mobile/src/components/mapSheetChrome.ts:1 */
+  --sheet-edge-inset: 16px;           /* apps/mobile/src/components/mapSheetChrome.ts:5 */
+  --sheet-corner-radius: 26px;        /* apps/mobile/src/components/mapSheetChrome.ts:6 */
+  --sheet-corner-button-inset: 16px;  /* apps/mobile/src/components/mapSheetChrome.ts:10 */
+  --sheet-corner-title-inset: 20px;   /* apps/mobile/src/components/mapSheetChrome.ts:13 */
+  --floating-edge-inset: 12px;        /* apps/mobile/src/components/mapSheetChrome.ts:8 */
+  --island-action-height: 50px;       /* apps/mobile/src/components/mapSheetChrome.ts:27 */
+  --island-radius: 42px;              /* apps/mobile/src/components/mapSheetChrome.ts:28 */
+  --island-grabber: 22px;             /* apps/mobile/src/components/mapSheetChrome.ts:31 */
+  --island-body-fade: 48px;           /* apps/mobile/src/components/mapSheetChrome.ts:29 */
+  --floating-grabber: 32px;           /* apps/mobile/src/components/mapSheetChrome.ts:30 */
+  --sheet-grabber: 14px;              /* apps/mobile/src/components/mapSheetChrome.ts:35 */
+  --sheet-grabber-compact: 9px;       /* apps/mobile/src/components/mapSheetChrome.ts:43 */
+  --overlay-grabber: 20px;            /* apps/mobile/src/components/mapSheetChrome.ts:47 */
+  --settings-inset: 24px;             /* apps/mobile/src/components/mapSheetChrome.ts:44 */
+  --settings-chevron: 17px;           /* apps/mobile/src/components/mapSheetChrome.ts:45 */
+  --pane-tabs-ios: 54px;              /* apps/mobile/src/components/mapSheetChrome.ts:48 */
+  --pane-tabs-android: 84px;          /* apps/mobile/src/components/mapSheetChrome.ts:48 */
 
-  /* Component heights */
-  --h-button: 54px;
-  --h-button-sm: 40px;
-  --h-input: 52px;
+  /* Home chrome sizes */
+  --itinerary-button: 52px;           /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:58 */
+  --top-grabber: 22px;                /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:67 */
+  --grabber-width: 36px;              /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:849 */
+  --grabber-height: 4px;              /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:849 */
+  --press-depth: 4px;                 /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:79 */
+
+  /* Fixed avatar shells: never scale with Dynamic Type */
+  --avatar-sm: 32px;                  /* apps/mobile/src/theme/typeScale.ts:78 */
+  --avatar-md: 40px;                  /* apps/mobile/src/theme/typeScale.ts:79 */
+  --avatar-lg: 48px;                  /* apps/mobile/src/theme/typeScale.ts:80 */
 }

@@ -16,7 +16,6 @@ export type SheetHeaderActionProps = {
   accessibilityLabel: string;
   testID?: string;
   disabled?: boolean;
-  useSystemStyle?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -28,6 +27,7 @@ const ICONS = {
   more: ['ellipsis-horizontal', '…'],
   favorite: ['heart-outline', '♡'],
   favorited: ['heart', '♥'],
+  maps: ['map-outline', '⌖'],
 } satisfies Record<SheetHeaderActionKind, readonly [string, string]>;
 
 type IconProps = { name: string; size: number; color: string };

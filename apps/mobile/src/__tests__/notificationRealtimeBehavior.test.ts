@@ -66,6 +66,8 @@ jest.mock('../api/client', () => ({ getNotificationPreferences: () => mockGetPre
 jest.mock('../native', () => ({ notifications: mockNotifications }));
 jest.mock('../state/SessionContext', () => ({ useSession: () => mockSession }));
 jest.mock('../i18n', () => ({ useTranslation: () => ({ t: mockT }) }));
+const mockLogError = jest.fn();
+jest.mock('../utils/activityLog', () => ({ logError: (...args: unknown[]) => mockLogError(...args) }));
 const { useGroupNotifications } = require('../state/useGroupNotifications') as typeof import('../state/useGroupNotifications');
 const { act, create } = require('react-test-renderer') as {
   act: (callback: () => void | Promise<void>) => Promise<void>;
@@ -105,6 +107,16 @@ describe('Realtime notification semantics', () => {
     mockSession.membership.role = 'leader';
     mockSession.user = { id: 'me' };
     mockSession.membership.group.id = 'group-1';
+  });
+
+  it('reports a command notification whose sender lookup throws instead of leaving the rejection unhandled', async () => {
+    const root = await mountNotifications();
+    const lookupFailure = new Error('fetch failed');
+    mockSupabase.from.mockImplementationOnce(() => { throw lookupFailure; });
+    await emit('commands', { new: { id: 'command-9', sender_id: 'sender-1', type: 'custom', message: 'meet' } });
+    expect(mockLogError).toHaveBeenCalledWith('group_notification_failed', lookupFailure, { source: 'commands' });
+    expect(mockSchedule).not.toHaveBeenCalled();
+    root.unmount();
   });
 
   it('uses nickname/title/message semantics for commands, gathering, and arrival', async () => {

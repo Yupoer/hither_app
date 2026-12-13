@@ -76,6 +76,8 @@ import {
   STAY_MARKER_EMOJI,
 } from '../utils/destinationMarkerChrome';
 import { mergeMapMarkers } from '../utils/mapMarkerMerge';
+import { useArrivalRadiusPreview, type ArrivalRadiusPreview } from './arrivalRadiusPreview';
+import { computeAdaptiveLayout } from '../utils/adaptiveLayout';
 
 export {
   DEFAULT_LATITUDE_DELTA,
@@ -195,6 +197,10 @@ export interface GroupMapProps {
   topOverlap?: number;
   /** Peek-only sheet height overlapping the map. Never a live detent. */
   bottomOverlap?: number;
+  /** Left chrome overlapping the map on wide layouts. */
+  leftOverlap?: number;
+  /** Right chrome overlapping the map on wide layouts. */
+  rightOverlap?: number;
   /** Settled sheet stage used to place/hide native compass chrome. */
   chromeStage?: MapChromeStage;
   /** Bottom offset of the floating recenter capsule for compass placement. */
@@ -217,7 +223,7 @@ export interface GroupMapProps {
   onRequestGoHome?: () => void;
   /**
    * MapKit / Google Maps user location. Off when sharing is disabled or the
-   * account has no memberships so Control Center does not list Hither.
+   * account has no memberships so Control Center does not list Hithera.
    */
   showsUserLocation?: boolean;
   homePresentation?: {
@@ -226,7 +232,7 @@ export interface GroupMapProps {
     subgroupColors: ReadonlyMap<string, string>;
     onStopPress: (destination: Destination) => void;
     onBlankPress: () => void;
-    arrivalArea?: { coordinates: Coordinates; radius: number; color: string };
+    arrivalArea?: ArrivalArea;
     command?: { coordinates: Coordinates; text: string };
   };
 }
@@ -392,6 +398,14 @@ function DestinationPulseAnimation({ canPulse, isActiveTarget, reduceMotion, sca
     };
   });
   return null;
+}
+
+type ArrivalArea = { coordinates: Coordinates; radius: number; color: string; radiusPreview: ArrivalRadiusPreview };
+
+function ArrivalAreaCircle({ coordinates, radius, radiusPreview }: ArrivalArea) {
+  const previewRadius = useArrivalRadiusPreview(radiusPreview);
+  return <Circle center={coordinates} radius={previewRadius ?? radius}
+    strokeColor="rgba(90,200,250,0.9)" strokeWidth={1.5} fillColor="rgba(90,200,250,0.22)" />;
 }
 
 function DestinationMarkerPulse(props: DestinationPulseProps) {
@@ -734,6 +748,8 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     completedDestinationIds = null,
     topOverlap = 0,
     bottomOverlap = 0,
+    leftOverlap,
+    rightOverlap,
     chromeStage = 'peek',
     chromeBottomOffset = 0,
     onUserLocationSample,
@@ -774,6 +790,15 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   const loadedTimeoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = insets;
+  const adaptiveLayout = useMemo(
+    () => computeAdaptiveLayout({
+      width: windowWidth,
+      height: windowHeight,
+      insets: { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft },
+    }),
+    [windowWidth, windowHeight, insetTop, insetRight, insetBottom, insetLeft],
+  );
   const { colors, themeName } = useTheme();
   const { dayColors } = usePreferences();
   const mergedMarkers = useMemo(
@@ -983,9 +1008,9 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
           mapRef.current?.fitToCoordinates(coordinates, {
             edgePadding: {
               top: Math.max(120, topOverlap + EDGE_BUFFER),
-              right: 60,
+              right: Math.max(60, rightOverlap ?? 0),
               bottom: Math.max(240, bottomOverlap + EDGE_BUFFER),
-              left: 60,
+              left: Math.max(60, leftOverlap ?? 0),
             },
             animated: true,
           });
@@ -999,16 +1024,16 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
           mapRef.current.fitToCoordinates(coords, {
             edgePadding: {
               top: Math.max(80, topOverlap + EDGE_BUFFER),
-              right: 60,
+              right: Math.max(60, rightOverlap ?? 0),
               bottom: Math.max(220, bottomOverlap + EDGE_BUFFER),
-              left: 60,
+              left: Math.max(60, leftOverlap ?? 0),
             },
             animated: true,
           });
         }
       },
     }),
-    [gathering, members, latOffset, topOverlap, bottomOverlap, windowHeight, windowWidth],
+    [gathering, members, latOffset, topOverlap, bottomOverlap, leftOverlap, rightOverlap, windowHeight, windowWidth],
   );
 
   const handleMapSubtreeError = useCallback(() => {
@@ -1089,7 +1114,11 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       showsUserLocation={showsUserLocation}
       showsMyLocationButton={false}
       showsCompass={!homePresentation && (mapChrome.compassVisible ?? true)}
-      appleLogoInsets={homePresentation ? { top: 0, left: 12, right: 0, bottom: Math.max(24, insets.bottom - 8) + MAP_ISLAND_HEIGHT + 4 } : mapViewProps.appleLogoInsets}
+      appleLogoInsets={homePresentation
+        ? (adaptiveLayout.wide || leftOverlap != null)
+          ? { top: 0, left: adaptiveLayout.leftEdge, right: 0, bottom: adaptiveLayout.bottomEdge }
+          : { top: 0, left: 12, right: 0, bottom: Math.max(24, insets.bottom - 8) + MAP_ISLAND_HEIGHT + 4 }
+        : mapViewProps.appleLogoInsets}
       mapPadding={homePresentation ? { top: 0, left: 12, bottom: Math.max(128, insets.bottom + 96), right: 0 } : undefined}
       onPress={homePresentation ? event => { if (event.nativeEvent.action !== 'marker-press') homePresentation.onBlankPress(); } : undefined}
       pitchEnabled
@@ -1129,8 +1158,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
         ));
       }}
     >
-      {homePresentation?.arrivalArea ? <Circle center={homePresentation.arrivalArea.coordinates} radius={homePresentation.arrivalArea.radius}
-        strokeColor="#ffffffc9" strokeWidth={2} lineDashPattern={[5, 4]} fillColor={homePresentation.arrivalArea.color + '38'} /> : null}
+      {homePresentation?.arrivalArea ? <ArrivalAreaCircle {...homePresentation.arrivalArea} /> : null}
       {displayRoute.length > 1 ? (
         <Polyline
           coordinates={displayRoute}

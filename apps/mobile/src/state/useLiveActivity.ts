@@ -44,7 +44,7 @@ export interface LiveActivitySessionContext {
 }
 
 /**
- * End every Hither Live Activity on device and drop matching DB sessions.
+ * End every Hithera Live Activity on device and drop matching DB sessions.
  * Call on leave / sign-out / MyTeams leave / cold start so lock-screen
  * orphans cannot stick after the in-memory activity handle is lost.
  */

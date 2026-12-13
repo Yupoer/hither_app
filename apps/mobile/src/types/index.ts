@@ -234,6 +234,8 @@ export interface MemberLocation {
   capturedAt?: string | null;
   /** ISO-8601 timestamp when the server accepted the position. */
   uploadedAt?: string | null;
+  /** Horizontal accuracy of the position in metres, when the device reported one. */
+  accuracyM?: number;
   /** Metadata of the server-accepted sample; never inferred from viewer state. */
   locationTrackingMode?: string | null;
   locationSource?: string | null;
@@ -559,6 +561,7 @@ export const FOLLOWER_COMMANDS = [
   'need_help',
   'found_something',
   'request_start',
+  'running_late',
 ] as const;
 
 /** Fixed follower shortcuts (custom slots are separate). */

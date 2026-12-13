@@ -211,7 +211,7 @@ test('failed shadow observation proposes all checks and cannot change actual Jes
 
 test('CI rejects zero passed assertions and preserves zero-function coverage', () => {
   assert.notEqual(run({ci:true,zeroPassed:true}).status,0);
-  assert.equal(run({ci:true,zeroFunctions:true,pct:'100'}).status,0);
+  assert.equal(run({ci:true,zeroFunctions:true,pct:"'Unknown'"}).status,0);
   assert.equal(run({ci:true,missingEligible:true}).status,0);
 });
 

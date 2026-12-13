@@ -1,0 +1,86 @@
+/* Map home chrome on iOS (D6). Class names mirror the RN component or style key. */
+
+/* D6Surface: blur + gradient + hairline rim behind every floating card */
+.h-surface { /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:97 */
+  position: relative; border-radius: var(--radius, var(--sheet-corner-radius)); overflow: hidden;
+  background: var(--d6-surface-thin); box-shadow: inset 0 0 0 0.5px var(--d6-border); /* RN draws the rim on an absolute-fill layer, so it takes no layout space */
+  -webkit-backdrop-filter: var(--d6-blur-thin); backdrop-filter: var(--d6-blur-thin);
+}
+.h-surface.is-thick { background: var(--d6-surface-thick); -webkit-backdrop-filter: var(--d6-blur-thick); backdrop-filter: var(--d6-blur-thick); }
+.h-surface.is-solid { background: var(--d6-solid); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; } /* Reduce Transparency */
+
+/* Grabber: 36x4 pill centred in a 104pt-wide target */
+.h-grabber { display: flex; justify-content: center; align-items: center; height: var(--island-grabber); } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:847 */
+.h-grabber::before { content: ''; width: var(--grabber-width); height: var(--grabber-height); border-radius: 2px; background: var(--grabber); } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:849 */
+
+/* SheetHeaderAction: 44pt Liquid Glass circle, 17pt semibold symbol, 16pt from sheet corner */
+.h-header-action { /* apps/mobile/src/components/SheetHeaderActionContent.ios.tsx:58 */
+  width: var(--sheet-action-size); height: var(--sheet-action-size); border-radius: 50%; border: 0;
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  color: var(--text-primary); font-size: var(--sheet-action-icon);
+  background: var(--glass-button-tint); box-shadow: inset 0 0.5px 0 rgba(255,255,255,0.35); /* rim highlight and blur: approximation of glassEffect regular */
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.h-header-action.is-fallback { background: var(--fill-10); box-shadow: none; } /* apps/mobile/src/components/ReactNativeSheetHeaderAction.tsx:101 */
+.h-header-action.is-favorited { color: var(--favorited); }
+
+/* MapRecenterControl: 50x96 glass capsule, fit-all over locate */
+.h-recenter { /* apps/mobile/src/components/MapRecenterControl.ios.tsx:44 */
+  width: 50px; height: 96px; border-radius: 25px; overflow: hidden; display: flex; flex-direction: column;
+  border: 0.5px solid var(--glass-hairline-soft); background: var(--glass-pill);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.h-recenter button { width: 50px; height: 47px; border: 0; background: none; color: var(--text-primary); font-size: 20px; display: flex; align-items: center; justify-content: center; }
+.h-recenter hr { margin: 0; border: 0; height: 0.5px; background: var(--glass-hairline-strong); }
+
+/* Gathering card header (top floating card) */
+.h-gathering { --radius: var(--sheet-corner-radius); } /* apps/mobile/src/components/mapSheetChrome.ts:26 */
+.h-gathering__head { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 20px 16px 4px; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:801, apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:804 */
+.h-gathering__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.h-gathering__title { color: var(--text-primary); font-size: var(--text-title); line-height: var(--lh-title); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:810 */
+.h-gathering__facts { display: flex; flex-wrap: wrap; column-gap: 14px; row-gap: 4px; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:813 */
+.h-fact { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; color: var(--text-fact); font-size: var(--text-body); line-height: var(--lh-body); font-weight: 600; font-variant-numeric: tabular-nums; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:817 */
+.h-fact .i { font-size: 18px; }
+.h-fact.is-travel .i { color: var(--fact-travel); }
+.h-fact.is-location .i { color: var(--fact-location); }
+.h-fact.is-people .i { color: var(--fact-people); }
+.h-gathering__trailing { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.h-metric { display: flex; align-items: baseline; gap: 4px; transform: translateY(5px); } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:824 */
+.h-metric__value { font-family: var(--font-numeral); font-style: italic; font-weight: 800; color: var(--text-primary); font-size: var(--text-metric); line-height: var(--lh-metric); letter-spacing: 0.25px; font-variant-numeric: tabular-nums; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:831 */
+.h-metric__unit { color: var(--text-unit); font-size: var(--text-body); font-weight: 700; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:833 */
+.h-metric.is-hot .h-metric__value { font-size: var(--text-metric-countdown); color: var(--hither-countdown); }
+.h-metric.is-hot .h-metric__unit { font-size: 22.5px; color: var(--hither-countdown); } /* derived: body x 1.25 apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:837 */
+/* Going phase: the header bottom-aligns and the ETA grows to 70pt */
+.h-gathering.is-going .h-gathering__head { align-items: flex-end; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:805 */
+.h-gathering.is-going .h-gathering__main { gap: 0; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:808 */
+.h-gathering.is-going .h-gathering__title { line-height: 22px; transform: translateY(-4px); } /* translateY is an approximation: iOS RN puts a short line box's overflow above the glyphs, CSS splits it; line-height apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:811 */
+.h-gathering.is-going .h-gathering__facts { margin-top: -6px; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:814 */
+.h-gathering.is-going .h-metric__value { font-size: var(--text-metric-going); line-height: 56px; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:836 */
+.h-calculating { display: inline-flex; align-items: center; gap: 5px; padding: 8px 10px; border-radius: 16px; background: var(--calculating-fill); color: var(--calculating-text); font-size: var(--text-caption); font-weight: 700; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:828 */
+.h-calculating .i { color: var(--fact-travel); font-size: 17px; }
+.h-day-label { color: var(--text-primary); font-size: var(--text-title); font-weight: 700; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:821 */
+
+/* Bottom island: profile avatar, journey button, quick commands */
+.h-island { --radius: var(--island-radius); padding: 0 var(--sheet-edge-inset) var(--island-grabber); } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:852, apps/mobile/src/components/mapSheetChrome.ts:32 */
+.h-island__row { display: flex; align-items: center; gap: 10px; min-height: var(--island-action-height); } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:854 */
+.h-island__avatar { width: var(--island-action-height); height: var(--island-action-height); border-radius: 50%; border: 3px solid var(--status-follow); display: flex; align-items: center; justify-content: center; font-size: 28px; flex: none; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:856 */
+.h-island__commands { position: relative; width: var(--island-action-height); height: var(--island-action-height); border-radius: 50%; border: 0; background: var(--fill-12); color: var(--text-primary); display: flex; align-items: center; justify-content: center; font-size: 27px; flex: none; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:859 */
+.h-island__commands .i-flash { position: absolute; top: 17.5px; left: 18.5px; font-size: 13px; } /* derived: top 6 / left 7 inside the centred 27pt bubble apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:861 */
+
+/* JourneyButton: accent face on a 4pt ledge; quiet and going states drop the accent */
+.h-journey { flex: 1; min-height: var(--island-action-height); border-radius: calc(var(--island-action-height) / 2); border: 0; padding: 0; background: none; box-shadow: var(--depth-accent); transition: transform var(--press-out) var(--press-spring), box-shadow var(--press-out); } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:863 */
+.h-journey__face { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--island-action-height); padding: 8px; border-radius: inherit; background: var(--hither-accent); color: var(--text-primary); font-size: var(--text-body); font-weight: 800; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:868 */
+.h-journey:active { transform: translateY(var(--press-depth)); box-shadow: none; }
+.h-journey.is-quiet { box-shadow: none; }
+.h-journey.is-quiet .h-journey__face, .h-journey.is-going .h-journey__face { background: var(--fill-12); } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:865 */
+.h-journey.is-going { box-shadow: var(--depth-going); }
+.h-journey.is-going .h-journey__face::before { content: ''; position: absolute; inset: 0; background: var(--hither-accent); transform-origin: left center; transform: scaleX(var(--progress, 0)); } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:873 */
+.h-journey.is-going .h-journey__face > * { position: relative; }
+
+/* Itinerary button: the collapsed gathering card when there is no stop */
+.h-itinerary-button { --radius: 26px; width: var(--itinerary-button); height: var(--itinerary-button); display: flex; align-items: center; justify-content: center; color: var(--text-primary); font-size: 23px; } /* apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx:843 */
+
+/* Segmented: the meeting-time sheet's warning options (MeetTimeSheet); iOS pane tabs use the native SegmentedControl */
+.h-segmented { position: relative; display: flex; background: var(--fill-07); border-radius: 13px; } /* apps/mobile/src/screens/MapScreen/components/Segmented.tsx:267 */
+.h-segmented button { flex: 1; border: 0; background: none; padding: 8px 4px; border-radius: 10px; color: var(--system-text-secondary); font: 700 16px var(--font-system); } /* apps/mobile/src/screens/MapScreen/components/Segmented.tsx:293 */
+.h-segmented button[aria-selected="true"] { background: var(--fill-16); color: var(--text-primary); } /* apps/mobile/src/screens/MapScreen/components/Segmented.tsx:213 */

@@ -193,13 +193,17 @@ exports.install = ({ jest, spec, strict, fatal, appState, alertQueue }) => {
     ReduceMotion: { System: 'system', Always: 'always', Never: 'never' },
     Extrapolation: { CLAMP: 'clamp' }, Easing: { linear: value => value, ease: value => value, quad: value => value, cubic: value => value,
       out: fn => fn, in: fn => fn, inOut: fn => fn, bezier: () => value => value },
-    LinearTransition: {
-      springify: () => ({ animation: 'LinearTransition' }),
-      duration: value => ({ easing: () => ({ animation: 'LinearTransition', duration: value }) }),
-    },
+    LayoutAnimationConfig: ({ children }) => children,
   });
-  for (const name of ['FadeIn', 'FadeInDown', 'FadeInRight', 'FadeOut', 'FadeOutUp', 'FadeOutRight', 'ZoomIn', 'ZoomOut']) animation[name] = { duration: value => ({ animation: name, duration: value }) };
-  animation.SlideInDown = { duration: value => ({ reduceMotion: motion => ({ animation: 'SlideInDown', duration: value, motion }) }) };
+  const builderMethods = new Set(['duration', 'delay', 'easing', 'reduceMotion', 'withInitialValues', 'withCallback',
+    'springify', 'damping', 'dampingRatio', 'stiffness', 'mass', 'overshootClamping']);
+  const layoutAnimation = (name, config = {}) => new Proxy({ animation: name, ...config }, {
+    has: (target, key) => builderMethods.has(key) || Reflect.has(target, key),
+    get: (target, key) => typeof key === 'string' && builderMethods.has(key)
+      ? value => layoutAnimation(name, { ...config, [key]: value }) : target[key],
+  });
+  for (const name of ['LinearTransition', 'FadeIn', 'FadeInDown', 'FadeInUp', 'FadeInLeft', 'FadeInRight', 'FadeOut', 'FadeOutUp',
+    'FadeOutRight', 'ZoomIn', 'ZoomOut', 'SlideInRight', 'SlideOutRight', 'SlideInDown']) animation[name] = layoutAnimation(name);
   jest.doMock('react-native-reanimated', () => animation);
   jest.doMock('react-native-gesture-handler/ReanimatedSwipeable', () => ({ __esModule: true, SwipeDirection: { LEFT: 'left', RIGHT: 'right' }, default: React.forwardRef(function ReanimatedSwipeable(props, ref) {
     const [open, setOpen] = React.useState(false);
@@ -237,24 +241,27 @@ exports.install = ({ jest, spec, strict, fatal, appState, alertQueue }) => {
     Skia: { RuntimeEffect: { Make: source => ({ source }) }, Path: { Make: () => ({ addCircle() {}, moveTo() {}, lineTo() {}, cubicTo() {}, close() {} }) } },
     vec: (x, y) => ({ x, y }),
   }));
-  const swiftNames = ['Host','Button','HStack','VStack','ZStack','Image','Text','Spacer','Switch','Toggle','Slider','Picker','TextField','Divider','Section','Form','Label','ProgressView','ContextMenu','RNHostView'];
+  const swiftNames = ['Host','Button','HStack','VStack','ZStack','Image','Text','Spacer','Switch','Toggle','Slider','Picker','TextField','Divider','Section','Form','Label','ProgressView','ContextMenu','RNHostView','ConcentricRectangle'];
   const SwiftSheetHost = make('SwiftUI.BottomSheet');
   const SwiftGroupHost = make('SwiftUI.Group');
   const SwiftMenuHost = make('SwiftUI.Menu');
   function SwiftSheet({ isPresented, onDismiss, onIsPresentedChange, ...props }) {
     const wasPresented = React.useRef(isPresented);
+    const dismissedNatively = React.useRef(false);
     const dismiss = React.useRef(onDismiss);
     dismiss.current = onDismiss;
     React.useEffect(() => {
       const previous = wasPresented.current;
       wasPresented.current = isPresented;
-      if (previous && !isPresented) dismiss.current?.();
+      if (isPresented) dismissedNatively.current = false;
+      else if (previous && !dismissedNatively.current) dismiss.current?.();
     }, [isPresented]);
     const detents = props.children?.props.modifiers?.find(modifier => modifier.modifier === 'presentationDetents')?.args;
     const changeDetent = detents?.[1]?.onSelectionChange;
     return isPresented ? React.createElement(SwiftSheetHost, {
       ...props,
       onIsPresentedChange: ({ isPresented: presented }) => onIsPresentedChange(presented),
+      onDismiss: () => { dismissedNatively.current = true; dismiss.current?.(); },
       onSelectionChange: changeDetent && (({ detent, detentIndex }) => changeDetent(detent ?? detents[0][detentIndex])),
     }) : null;
   }
@@ -280,13 +287,14 @@ exports.install = ({ jest, spec, strict, fatal, appState, alertQueue }) => {
     BottomSheet: SwiftSheet,
     Group: SwiftGroup,
     Menu: SwiftMenu,
+    EdgeCornerStyle: { fixed: radius => ({ type: 'fixed', radius }), concentric: minimumRadius => ({ type: 'concentric', minimumRadius }) },
   }));
   jest.doMock('@expo/ui', () => strict('expo-ui', { Host: make('ExpoUI.Host'), Switch: make('ExpoUI.Switch') }));
   jest.doMock('@expo/ui/community/segmented-control', () => ({ __esModule: true, default: make('SegmentedControl'), SegmentedControl: make('SegmentedControl') }));
   jest.doMock('@expo/ui/community/masked-view', () => ({ MaskedView: make('MaskedView') }));
   const modifierNames = ['accessibilityLabel','accessibilityHint','accessibilityValue','buttonStyle','buttonBorderShape','controlSize','font','disabled','frame','foregroundColor',
     'labelStyle','offset','padding','tint','background','cornerRadius','opacity','clipShape','shadow','glassEffect','fixedSize','lineLimit','multilineTextAlignment','environment','tag','rotationEffect','scaleEffect',
-    'dynamicTypeSize','minimumScaleFactor','presentationDetents','presentationDragIndicator','presentationCornerRadius','presentationBackgroundInteraction','interactiveDismissDisabled','onAppear','contentShape','menuStyle','menuIndicator','menuOrder','presentationBackground','labelsHidden','toggleStyle'];
+    'dynamicTypeSize','minimumScaleFactor','presentationDetents','presentationDragIndicator','presentationCornerRadius','presentationBackgroundInteraction','interactiveDismissDisabled','onAppear','contentShape','menuStyle','menuIndicator','menuOrder','presentationBackground','labelsHidden','toggleStyle','foregroundStyle','ignoreSafeArea'];
   jest.doMock('@expo/ui/swift-ui/modifiers', () => strict('swift-ui/modifiers', {
     ...Object.fromEntries(modifierNames.map(name => [name, (...args) => ({ modifier: name, args })])),
     shapes: { circle: () => ({ type: 'circle' }), capsule: () => ({ type: 'capsule' }) },
@@ -334,7 +342,7 @@ exports.install = ({ jest, spec, strict, fatal, appState, alertQueue }) => {
       if (kind === 'panResponder') assert(['onStartShouldSetPanResponder', 'onMoveShouldSetPanResponder',
         'onPanResponderGrant', 'onPanResponderMove', 'onPanResponderRelease', 'onPanResponderTerminate'].includes(phase), `Unknown PanResponder phase ${phase}`);
       const nativeEvents = ['onLongPress', 'onPress', 'onPressIn', 'onPressOut', 'onMapReady', 'onMapLoaded', 'onRegionChangeComplete', 'onUserLocationChange',
-        'onSelectionChange', 'onChange', 'onLayout', 'onSelect', 'onValueChange', 'onSlidingComplete', 'onScrollBeginDrag', 'onMomentumScrollEnd', 'onBlur', 'onSwipeableOpen', 'onAccessibilityAction', 'onIsPresentedChange', 'onDismiss'];
+        'onSelectionChange', 'onChange', 'onLayout', 'onSelect', 'onValueChange', 'onSlidingComplete', 'onScrollBeginDrag', 'onMomentumScrollEnd', 'onBlur', 'onFocus', 'onSwipeableOpen', 'onAccessibilityAction', 'onIsPresentedChange', 'onDismiss'];
       if (kind === 'nativeEvent') assert(nativeEvents.includes(value?.event), `Unknown native event ${value?.event}`);
       const property = kind === 'panResponder' ? phase : kind === 'nativeEvent' ? value.event : { press: 'onPress', changeText: 'onChangeText', toggle: 'onValueChange', submit: 'onSubmitEditing', selection: 'onSelectionChange' }[kind];
       assert(property, `Unknown host event ${kind}`);
@@ -373,6 +381,7 @@ exports.install = ({ jest, spec, strict, fatal, appState, alertQueue }) => {
         } : null,
         mapMembers: map ? structuredClone(map.props.members) : null,
         mapRoutePoints: map?.props.routePoints ? structuredClone(map.props.routePoints) : null,
+        mapPendingPlace: map?.props.pendingPlace ? { name: map.props.pendingPlace.name } : null,
         flockRows: flock.map(node => ({ userId: node.props.userId, name: node.props.name,
           lastUpdated: node.props.lastUpdated, serverTimeOffsetMs: node.props.serverTimeOffsetMs, solo: node.props.solo, sharingEnabled: node.props.sharingEnabled,
           text: node.findAll(child => child.type === 'host:Text').map(child =>

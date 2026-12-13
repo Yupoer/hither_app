@@ -11,7 +11,6 @@ const service = readFileSync(
   join(__dirname, '../api/services/CoordinationRequestService.ts'),
   'utf8',
 );
-const policy = readFileSync(join(__dirname, '../utils/coordinationPolicy.ts'), 'utf8');
 const types = readFileSync(join(__dirname, '../types/index.ts'), 'utf8');
 const navigationService = readFileSync(
   join(__dirname, '../api/services/NavigationService.ts'),
@@ -60,8 +59,6 @@ describe('OTA-09 coordination request lifecycle contracts', () => {
 
   it('keeps unanswered as absence of a row — never consent or rejection', () => {
     expect(migrations).toContain('unanswered remains absence of a row');
-    expect(policy).toContain('Unanswered members are never treated as consent or rejection');
-    expect(policy).toContain('export function isUnanswered');
     expect(service).toContain('silence is not stored as a vote');
   });
 
@@ -97,9 +94,6 @@ describe('OTA-09 deadline resolution and itinerary apply contracts', () => {
     expect(migrations).toContain('public.coordination_compute_outcome');
     expect(migrations).toContain('public.override_coordination_request');
     expect(migrations).toContain('public.resolve_coordination_request_deadline');
-    expect(policy).toContain("policy === 'unanimity'");
-    expect(policy).toContain("policy === 'majority'");
-    expect(policy).toContain("policy === 'timeout_default'");
     expect(client).toContain('overrideCoordinationRequest');
     expect(client).toContain('resolveCoordinationRequestDeadline');
   });

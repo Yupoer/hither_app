@@ -170,20 +170,6 @@ it('can resume the inlet while the previous batch is still draining', () => {
   expect(newBall.x + newBall.radius).toBe(0);
 });
 
-import { advanceStarfieldPhase, advanceStarfieldPosition } from '../utils/starfieldPhase';
-it('wraps particle positions and twinkle without an end frame and pauses without advancing', () => {
-  let position = 399.9;
-  let phase = 0.9999;
-  for (let index = 0; index < 100_000; index++) {
-    position = advanceStarfieldPosition(position, 100, 7.3, 400);
-    phase = advanceStarfieldPhase(phase, 100);
-    if (position < 0 || position >= 400 || phase < 0 || phase >= 1) throw new Error('unbounded particle state');
-  }
-  expect(advanceStarfieldPosition(position, 0, 7.3, 400)).toBe(position);
-  expect(advanceStarfieldPosition(position, 50, 7.3, 400)).not.toBe(position);
-  expect(advanceStarfieldPhase(phase, 0)).toBe(phase);
-});
-
  it('moves 1.25 times the previous speed and twinkles independently on a slow cycle', () => {
   const windows = [{ startedAt: 0 }];
   const birth = chargeBallsAt(0, 360, windows)[0];

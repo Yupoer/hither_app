@@ -13,10 +13,6 @@ REPOSITORY = "Yupoer/hither_app"
 WORKFLOW = "cd-ios-testflight.yml"
 MANIFEST = "release/ios-production-binary.json"
 ACTIONS_MODES = ("inspect-release", "preflight", "validate-release", "build-only", "submit")
-NON_PRODUCT_MOBILE_PREFIXES = (
-    "apps/mobile/src/__tests__/", "apps/mobile/__tests__/", "apps/mobile/test/",
-    "apps/mobile/docs/", "apps/mobile/scripts/",
-)
 
 
 def capture(*command, **kwargs):
@@ -61,14 +57,14 @@ def release_plan(source_sha):
                            "cannot_compare_binary_source", "invalid_app_configuration"}:
         raise ValueError(f"Unable to evaluate release source: {result['reason']}")
     if not result["eligible"]:
-        return {"sourceSha": source_sha, "route": "local", "reason": result["reason"],
-                "otaCompatibility": result}
-    changed = capture("git", "diff", "--name-only", "--no-renames", "-z",
-                      result["comparisonBaselineSha"], source_sha, "--", "apps/mobile").split("\0")
-    has_app_changes = any(path and not path.startswith(NON_PRODUCT_MOBILE_PREFIXES) for path in changed)
-    return {"sourceSha": source_sha, "route": "ota" if has_app_changes else "none",
-            "reason": "compatible" if has_app_changes else "no_mobile_product_changes",
-            "otaCompatibility": result}
+        route, reason = "local", result["reason"]
+    elif result["bundleChanged"]:
+        route, reason = "ota", "compatible"
+    elif result["nativeFixesNotDelivered"]:
+        route, reason = "local", "native_fixes_need_binary"
+    else:
+        route, reason = "none", "no_mobile_product_changes"
+    return {"sourceSha": source_sha, "route": route, "reason": reason, "otaCompatibility": result}
 
 
 def release_directory(directory):

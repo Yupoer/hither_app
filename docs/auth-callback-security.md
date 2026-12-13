@@ -1,18 +1,44 @@
 # HTTPS authentication and installation revocation
 
-The controlled origin is `https://hither-legal.pages.dev`, served by the existing
-Cloudflare Pages project `hither-legal`. Production deployment
-`7aa769ef-8d68-4f38-b06b-78b83489aaa1` on 2026-10-02 serves the associations and
-recovery pages from commit `db81bbce84db0de2daac0df5bd6925778a439ccd`.
-The existing privacy and terms content was preserved byte-for-byte.
+The controlled origin of the next binary is `https://hithera-legal.pages.dev`,
+served by the Cloudflare Pages project `hithera-legal`, which serves the
+associations and recovery pages. `https://hither-legal.pages.dev`, served by the
+project `hither-legal`, remains a controlled origin until no supported binary
+names it.
+
+## Moving the controlled origin to a renamed host
+
+Builds 88 and 92 carry `applinks:hither-legal.pages.dev` in their entitlement
+and the same origin inlined into their bundle, so an OTA update cannot move them
+to another host: the universal-link return would not be captured and email links
+would stop opening the app. Both origins therefore stay allowed, and the site
+URL moves only after a binary that claims both is live.
+
+1. Create the Pages project `hithera-legal` and deploy this site to it. Leave
+   `hither-legal` deployed and serving.
+2. Publish the associations at the new origin and confirm both well-known files
+   return `application/json` there.
+3. Add the new origin to Supabase Auth without moving the site URL:
+   `.\scripts\configure-auth-urls.ps1 -Origin https://hither-legal.pages.dev -AlsoAllowOrigin https://hithera-legal.pages.dev`.
+   The script preflights every allowed origin and keeps the unrelated HTTPS
+   redirects, so both hosts' callback and recovery paths end up on the allow
+   list while `site_url` still names the old host.
+4. Ship a binary whose entitlement claims both hosts and whose
+   `EXPO_PUBLIC_AUTH_CALLBACK_ORIGIN` is the new origin. Validate email signup,
+   password recovery and hosted Google login on a real device.
+5. Move the site URL once that binary is live:
+   `.\scripts\configure-auth-urls.ps1 -Origin https://hithera-legal.pages.dev -AlsoAllowOrigin https://hither-legal.pages.dev`.
+6. Only when no supported binary names the old host, rerun with the new origin
+   alone, drop the legacy `applinks` entry from the entitlement, and retire the
+   `hither-legal` Pages project.
 
 The HTTPS browser fallback preserves recovery for older binaries that lack
 associated domains. Both callback and recovery pages accept only an implicit
 recovery fragment marked `type=recovery`, clear the URL immediately, keep the
-access token only in memory, and update the password directly through Hither's
+access token only in memory, and update the password directly through Hithera's
 Supabase Auth endpoint using the project's public publishable key. No token is
 stored or forwarded to a custom scheme. Success asks the user to sign in again
-in Hither. Signup confirmation clears credentials and asks the user to return
+in Hithera. Signup confirmation clears credentials and asks the user to return
 to the app. The browser never exchanges PKCE codes without the originating
 device's verifier. Pages use no-store/no-referrer and a CSP allowing only local
 scripts/styles and the exact Supabase connection origin.
@@ -59,32 +85,14 @@ Before releasing a compatible binary:
    It checks source readback before PATCHing only Supabase Auth
    `site_url` and `uri_allow_list`; do not rerun the SMTP configuration script.
    Retain unrelated HTTPS redirects, remove `hither:`/`exp:` entries, and allow the two HTTPS
-   paths with the state query. The existing confirmation/recovery email templates
+   paths with the state query for every origin passed to it. The existing confirmation/recovery email templates
    use `.ConfirmationURL`, so they preserve the PKCE challenge and redirect.
-   The site URL is `https://hither-legal.pages.dev/auth/callback`; denied old
+   The site URL is the controlled origin's `/auth/callback`; denied old
    custom-scheme redirect requests safely fall back there for browser recovery.
 4. Build the binary with the native associated-domains entitlement and Android
    verified HTTPS intent filter. Validate email signup/recovery and Android hosted
    Google login/linking on real devices, including cold launch. This cannot be
    completed by an OTA update to a binary lacking those associations.
-
-Production readback on 2026-10-02 verified both association URLs as HTTP 200
-`application/json`, with exact source contents. The canonical callback/recovery
-pages and recovery module return HTTP 200 with the expected CSP, no-store and
-no-referrer headers. Bare callback/recovery paths return HTTP 308 to their
-canonical trailing-slash pages and preserve the state query.
-
-After those checks, Supabase Auth was changed to the HTTPS site URL above and
-the two HTTPS state-bearing redirects. All 241 unrelated Auth/SMTP/OAuth fields
-were compared and remained unchanged. Invalid-token verification requests
-confirmed that `hither://auth/recovery` and the former
-`exp://192.168.0.191:8081` redirect fall back to HTTPS, while an allowed HTTPS
-recovery redirect preserves its state. Supabase still accepts a loopback
-`exp://127.0.0.1:8081` redirect; this is not an assertion that every local URL is
-blocked. The mobile handler independently requires the exact HTTPS origin and
-pending state. No emails were sent. This proves
-hosting and server configuration; native link delivery still requires the
-compatible binary and real-device validation described above.
 
 `20261002061707_revoke_installation_capabilities.sql` adds installation IDs to
 normal push and per-activity tokens. Logout/account transitions wait for in-flight

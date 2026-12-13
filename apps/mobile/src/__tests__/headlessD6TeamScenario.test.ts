@@ -36,7 +36,7 @@ async function map(world: InstanceType<typeof World>, id: string, userId = LEADE
 
 async function openTeam(world: InstanceType<typeof World>, device: Device) {
   expect(await press(device, 'home-team-toggle')).toEqual({ invoked: true });
-  return world.waitFor(device, (value: Observation) => has(value, 'd6-members-pane') && has(value, 'map-presence'), 'D6 team pane');
+  return world.waitFor(device, (value: Observation) => field(value, 'd6-members-pane')?.acceptsInput && has(value, 'map-presence'), 'D6 team pane');
 }
 
 async function openCommands(world: InstanceType<typeof World>, device: Device) {
@@ -151,13 +151,14 @@ describe('D6 iOS team and commands through Map', () => {
       await press(device, 'map-invite-members');
       const invitation = await world.waitFor(device, (value: Observation) =>
         has(value, 'map-share-code') && has(value, 'map-copy-code'), 'existing invitation UI');
-      expect(text(invitation, 'TEST4-2ABCD-EFGHJ-KLMNP')).toBe(true);
+      const cells = invitation.presentation.hosts.flatMap((host: { text?: string }) => host.text && host.text.length === 1 ? [host.text] : []).join('');
+      expect(cells).toContain('TES-T42');
       await device.perform('map.group.copy-code');
       await device.perform('map.group.share-code');
       await device.input({ kind: 'animation', finished: true });
       expect((await device.observe()).presentation.receipts).toEqual(expect.arrayContaining([
-        expect.objectContaining({ host: 'Clipboard', method: 'setStringAsync', value: 'TEST42ABCDEFGHJKLMNP' }),
-        expect.objectContaining({ host: 'Share', method: 'share', value: { message: expect.stringContaining('TEST42ABCDEFGHJKLMNP') } }),
+        expect.objectContaining({ host: 'Clipboard', method: 'setStringAsync', value: 'TEST42' }),
+        expect.objectContaining({ host: 'Share', method: 'share', value: { message: expect.stringContaining('TEST42') } }),
       ]));
       expect(world.backend.memberships).toHaveLength(2);
     } finally { await world.close(); }

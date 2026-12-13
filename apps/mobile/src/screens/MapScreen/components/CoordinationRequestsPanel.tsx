@@ -7,6 +7,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from '../../../components/AppText';
 import Pressable from '../../../components/MotionPressable';
+import { MotionView, SkipInitialEntering } from '../../../components/MotionView';
 import { Ionicons } from '@expo/vector-icons';
 import { glass, accentMix } from '../../../glass';
 import { useTranslation, type TranslationKey } from '../../../i18n';
@@ -290,7 +291,7 @@ export const CoordinationRequestsPanel = React.memo(function CoordinationRequest
             </Text>
           )}
         </Pressable>
-        {error ? <Text style={local.error}>{error}</Text> : null}
+        {error ? <MotionView enter="rise" exit="fade"><Text style={local.error}>{error}</Text></MotionView> : null}
       </ScrollView>
     );
   }
@@ -429,7 +430,7 @@ export const CoordinationRequestsPanel = React.memo(function CoordinationRequest
           </>
         ) : null}
 
-        {error ? <Text style={local.error}>{error}</Text> : null}
+        {error ? <MotionView enter="rise" exit="fade"><Text style={local.error}>{error}</Text></MotionView> : null}
       </ScrollView>
     );
   }
@@ -465,20 +466,20 @@ export const CoordinationRequestsPanel = React.memo(function CoordinationRequest
         </Pressable>
       ) : null}
 
-      {loading && requests.length === 0 ? (
-        <View style={local.center}>
+      <SkipInitialEntering>
+      <View collapsable={false}>
+      {requests.length === 0 ? loading ? (
+        <MotionView key="loading" enter="fade" exit="fade" style={local.center}>
           <ActivityIndicator accessibilityRole="progressbar" color={accent} />
           <Text style={listStyles.overlayHint}>{t('coordination.loading')}</Text>
-        </View>
-      ) : null}
-
-      {!loading && requests.length === 0 ? (
-        <Text style={listStyles.overlayHint} testID="coordination-empty">
-          {t('coordination.empty')}
-        </Text>
-      ) : null}
-
-      {requests.map((req) => {
+        </MotionView>
+      ) : (
+        <MotionView key="empty" enter="fade" exit="fade">
+          <Text style={listStyles.overlayHint} testID="coordination-empty">
+            {t('coordination.empty')}
+          </Text>
+        </MotionView>
+      ) : <MotionView key="list" enter="fade" exit="fade">{requests.map((req) => {
         const outcomeLabel = optionLabelForRequest(req, req.resolvedOutcome);
         return (
           <Pressable
@@ -516,9 +517,11 @@ export const CoordinationRequestsPanel = React.memo(function CoordinationRequest
             </View>
           </Pressable>
         );
-      })}
+      })}</MotionView>}
+      </View>
+      </SkipInitialEntering>
 
-      {error ? <Text style={local.error}>{error}</Text> : null}
+      {error ? <MotionView enter="rise" exit="fade"><Text style={local.error}>{error}</Text></MotionView> : null}
     </ScrollView>
   );
 });

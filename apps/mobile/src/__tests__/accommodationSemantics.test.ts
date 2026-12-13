@@ -26,7 +26,6 @@ import {
   placeExactMatchKey,
   normalizeCoordinates,
 } from '../utils/placeIdentity';
-import { eligibleFavoriteDateOptions } from '../utils/favoriteDates';
 import { placeTourCard } from '../featureTour/overlayLayout';
 
 describe('shouldAutoAddAccommodationCards', () => {
@@ -641,37 +640,6 @@ describe('placeIdentity', () => {
     expect(a).toBe(b);
     expect(normalizeCoordinates({ latitude: 1.23456789, longitude: -9.87654321 }))
       .toEqual({ latitude: 1.234568, longitude: -9.876543 });
-  });
-});
-
-describe('eligibleFavoriteDateOptions', () => {
-  it('returns all days before trip', () => {
-    const opts = eligibleFavoriteDateOptions({
-      departureDate: '2030-01-10',
-      tripDays: 3,
-      now: new Date('2030-01-01T12:00:00'),
-    });
-    expect(opts.map((o) => o.day)).toEqual([1, 2, 3]);
-  });
-
-  it('returns today and future during trip', () => {
-    const opts = eligibleFavoriteDateOptions({
-      departureDate: '2030-01-10',
-      tripDays: 3,
-      now: new Date('2030-01-11T12:00:00'),
-    });
-    expect(opts.map((o) => o.day)).toEqual([2, 3]);
-  });
-
-  it('returns none after trip (cancel/ended path writes nothing)', () => {
-    const opts = eligibleFavoriteDateOptions({
-      departureDate: '2030-01-10',
-      tripDays: 3,
-      now: new Date('2030-01-20T12:00:00'),
-    });
-    // No eligible day ⇒ UI cannot confirm a write.
-    expect(opts).toEqual([]);
-    expect(opts.length).toBe(0);
   });
 });
 

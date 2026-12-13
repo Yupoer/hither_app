@@ -25,7 +25,6 @@ export interface UseMemberPresenceInput {
   travelMode: TravelMode;
   navTarget: Destination | undefined;
   activeDestinationArrivals: DestinationArrival[];
-  deviceCoordsAcceptedAtMs: number | null;
   myScopeId: string | undefined;
   sharingEnabled: boolean;
   handleSharingEnabledChange: (enabled: boolean) => Promise<boolean>;
@@ -42,7 +41,6 @@ export function useMemberPresence({
   travelMode,
   navTarget,
   activeDestinationArrivals,
-  deviceCoordsAcceptedAtMs,
   myScopeId,
   sharingEnabled,
   handleSharingEnabledChange,
@@ -155,7 +153,6 @@ export function useMemberPresence({
       soloOverride,
       memberRoutes,
       travelMode,
-      deviceCoordsAcceptedAtMs,
     ],
   );
 

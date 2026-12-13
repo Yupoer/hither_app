@@ -29,7 +29,7 @@
       ]
     },
     "apps/mobile/src/state/locationOutbox.ts": {
-      "sha256": "b2571f80003dc81b0ea80aae298c2e086477bed680ee9ada09993291fce7be64",
+      "sha256": "745b50c0005be8200db3bb6f11132256992d8ccb23ec0c9705d7f0f79d5ca476",
       "functions": [
         "createLocationOutbox.runFlush",
         "createLocationOutbox.exchange",
@@ -41,10 +41,10 @@
         "Settle(Gps)",
         "SwitchAccount"
       ],
-      "contract": "Actor/group selection, consent/access and post-upload actor fencing; accepted IDs settle together while omitted/lost results retain unexpired rows. Scoped count/nextDue use the same actor/group. Reviewed pre-auth TTL pruning and the queue-owned retry scheduling call do not change this settlement mapping. TTL pruning, retry timer execution, permanent rejects, denied consent, background refresh consumption and demo uploads remain outside this bounded target."
+      "contract": "Actor/group selection, consent/access and post-upload actor fencing; accepted IDs settle together while omitted/lost results retain unexpired rows. Scoped count/nextDue use the same actor/group. Reviewed pre-auth TTL pruning, the queue-owned retry scheduling call and getDue discarding rows whose stored payload is unreadable JSON (such rows never enter an envelope, so settlement is unchanged) do not change this settlement mapping. TTL pruning, retry timer execution, permanent rejects, denied consent, background refresh consumption and demo uploads remain outside this bounded target."
     },
     "apps/mobile/src/state/coreOperationOutbox.ts": {
-      "sha256": "d5af6c040dfd3f354ddcd78d4ad8c21a5a78f295970f3b566af8337e4efe4069",
+      "sha256": "88c64c144b00e6bfcc97025f1deb629e772c9605ce70e37697733d575c906c2d",
       "functions": [
         "createCoreOperationOutbox.flush",
         "createCoreOperationOutbox.handleSubmitResult"
@@ -54,7 +54,7 @@
         "SettleCore",
         "SwitchAccount"
       ],
-      "contract": "Ordered same-owner core prefix; missing result stops before mutation; each accepted result settles independently after actor guard. Terminal gathering rejection and undo of the matching local projection are covered by headlessJourneyEntriesScenario.test.ts, outside the bounded ACK replay."
+      "contract": "Ordered same-owner core prefix; missing result stops before mutation; each accepted result settles independently after actor guard. Reviewed reads that discard rows whose stored JSON is unreadable (such rows can never be submitted, and dependency checks only consider rows that exist) do not change flush or result settlement. Terminal gathering rejection and undo of the matching local projection are covered by headlessJourneyEntriesScenario.test.ts, outside the bounded ACK replay."
     }
   },
   "sourceHashEncoding": "UTF-8 with CRLF normalized to LF"

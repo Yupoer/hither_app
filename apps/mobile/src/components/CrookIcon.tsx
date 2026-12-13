@@ -2,8 +2,8 @@ import React from 'react';
 import { View, type ViewStyle } from 'react-native';
 
 /**
- * The Hither brand mark: a shepherd's crook (牧羊杖). Replaces the old lantern
- * emoji from v1 — the new design (Hither iOS Flow) uses this crook everywhere:
+ * The Hithera brand mark: a shepherd's crook (牧羊杖). Replaces the old lantern
+ * emoji from v1 — the new design (Hithera iOS Flow) uses this crook everywhere:
  * the role-select logo, gathering-point pins, the Dynamic Island and the
  * carousel cards.
  *

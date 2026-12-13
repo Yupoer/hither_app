@@ -1,65 +1,331 @@
-<!-- @dsCard group="Hither iOS" viewport="900x900" name="Hither iOS — interactive kit" subtitle="Onboarding → map → members sheet → set gather point → follower nav" -->
 <!doctype html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hither iOS — UI Kit</title>
+<title>Hither iOS UI kit</title>
 <link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../kit.css">
 <style>
-  html,body{margin:0;height:100%;background:#050608;font-family:var(--font-ui)}
-  .stage{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:40px 20px}
-  .picker{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-  .tab{padding:9px 16px;border-radius:var(--radius-pill);border:1px solid var(--border-subtle);
-    background:var(--surface-card);color:var(--text-secondary);font-family:var(--font-display);
-    font-weight:600;font-size:14px;cursor:pointer;transition:all .18s}
-  .tab[data-on="1"]{background:var(--accent);color:var(--on-accent);border-color:transparent;box-shadow:var(--glow-accent)}
+  .screens { display: flex; flex-wrap: wrap; gap: 36px; }
+  .screen-cell { display: flex; flex-direction: column; gap: 10px; }
+  /* Device frame: iPhone 16 Pro at 393x852pt. Not from app code. */
+  .phone { position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden; box-shadow: 0 0 0 10px #1a1c1f, 0 0 0 11px #3a3d42; flex: none; }
+  .status { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 52px; box-sizing: border-box; font: 600 17px var(--font-system); color: #fff; pointer-events: none; }
+  .status::after { content: ''; position: absolute; left: 50%; top: 11px; width: 126px; height: 37px; margin-left: -63px; border-radius: 19px; background: #000; }
+  .home-indicator { position: absolute; z-index: 5; bottom: 8px; left: 50%; width: 140px; height: 5px; margin-left: -70px; border-radius: 3px; background: rgba(255,255,255,0.7); }
+  .layer { position: absolute; }
+  /* Home chrome positions from D6HomeChrome.tsx for safe-area insets 59 / 34:
+     topEdge = max(56, 59 - 3) = 56; bottom = max(24, 34 - 8) = 26;
+     controls bottom = 26 + 94 (closed island) + 16 = 136. */
+  .top-card { top: 56px; left: 12px; right: 12px; }
+  .island-pos { left: 12px; right: 12px; bottom: 26px; }
+  .controls-pos { right: 12px; bottom: 136px; }
+  .pane-body { padding: 0 16px; }
+  .sheet-pos { left: 0; right: 0; bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 </style>
 </head>
-<body>
-  <div class="stage">
-    <div id="phone"></div>
-    <div class="picker" id="picker"></div>
+<body class="kit">
+<h1>Hither iOS UI kit</h1>
+<p>These are static screens put together from the kit's component classes at iPhone 16 Pro size (393 × 852pt). Home chrome positions use the formulas in <code>D6HomeChrome.tsx</code> (top edge 56, island bottom 26, controls bottom 136). The pane and sheet heights are illustrative, because in the app they follow content and drag. The device frame, status bar and basemap are not app code. See <code>README.md</code> in this folder.</p>
+
+<div class="screens">
+
+<!-- 1. Entry -->
+<div class="screen-cell">
+  <div class="phone h-entry">
+    <div class="status"><span>9:41</span><span></span></div>
+    <div class="layer" style="inset:54px 20px 34px;display:flex;flex-direction:column">
+      <div style="display:flex;justify-content:flex-end;align-items:center;min-height:44px"><span style="font-size:var(--text-caption);font-weight:600">登入</span></div>
+      <div style="display:flex;flex-direction:column;align-items:center;margin-top:12px">
+        <div class="h-herd">
+          <span style="--x:-57px;--y:2px;background:var(--herd-sheep)">🐑</span>
+          <span style="--x:57px;--y:2px;background:var(--herd-panda)">🐼</span>
+          <span style="--x:-110px;--y:29px;background:var(--herd-penguin)">🐧</span>
+          <span style="--x:110px;--y:29px;background:var(--herd-koala)">🐨</span>
+          <span style="--x:0px;--y:-21px;background:var(--herd-fox)">🦊</span>
+        </div>
+        <p class="h-entry-word">Hither</p>
+        <p class="h-entry-tagline">一起出發，一起到。</p>
+      </div>
+      <div style="flex:1"></div>
+      <div class="h-code-cells"><span class="is-active"></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="h-entry-divider">或</div>
+      <button class="h-glass-button is-fill">建立隊伍</button>
+      <div style="height:24px"></div>
+    </div>
+    <div class="home-indicator"></div>
   </div>
+  <span class="kit-label">1 · Entry (MyTeamsScreen, first run)</span>
+</div>
 
-  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
-  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
-  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
-  <script src="../../_ds_bundle.js"></script>
-  <script type="text/babel" src="frame.jsx"></script>
-  <script type="text/babel" src="Onboarding.jsx"></script>
-  <script type="text/babel" src="MapHome.jsx"></script>
-  <script type="text/babel" src="MembersSheet.jsx"></script>
-  <script type="text/babel" src="SetGatherPoint.jsx"></script>
-  <script type="text/babel" src="FollowerNav.jsx"></script>
-  <script type="text/babel">
-    const SCREENS = [
-      ['onboarding','導覽'], ['map','地圖'], ['members','成員'],
-      ['gather','設定集合點'], ['follower','隊員導航'],
-    ];
-    function App(){
-      const [screen,setScreen]=React.useState('onboarding');
-      const { PhoneFrame } = window;
-      let view=null;
-      if(screen==='onboarding') view=<window.Onboarding onDone={()=>setScreen('map')} />;
-      else if(screen==='map') view=<window.MapHome onOpenSheet={()=>setScreen('members')} onSetGather={()=>setScreen('gather')} />;
-      else if(screen==='members') view=<window.MembersSheet onClose={()=>setScreen('map')} onSetGather={()=>setScreen('gather')} />;
-      else if(screen==='gather') view=<window.SetGatherPoint onCancel={()=>setScreen('members')} onConfirm={()=>setScreen('follower')} />;
-      else if(screen==='follower') view=<window.FollowerNav onOpenSheet={()=>setScreen('members')} />;
+<!-- 2. Home, ready -->
+<div class="screen-cell">
+  <div class="phone h-map">
+    <div class="status"><span>9:41</span><span></span></div>
+    <div class="h-stop-marker is-current layer" style="left:200px;top:330px;--day:var(--day-1)"><span class="h-stop-marker__pin">⛩️</span></div>
+    <div class="h-stop-marker layer" style="left:290px;top:250px;--day:var(--day-1)"><span class="h-stop-marker__pin">🍜</span></div>
+    <div class="h-member-marker is-leader layer" style="left:96px;top:470px;background:var(--avatar-home-6)">🐑</div>
+    <div class="h-member-marker layer" style="left:150px;top:520px;background:var(--avatar-home-2)">🐼</div>
+    <div class="h-member-marker layer" style="left:60px;top:560px;background:var(--avatar-home-7)">🐧</div>
+    <div class="h-surface h-gathering layer top-card">
+      <div class="h-gathering__head">
+        <div class="h-gathering__main">
+          <div class="h-gathering__title">淺草寺 雷門</div>
+          <div class="h-gathering__facts">
+            <span class="h-fact is-travel"><i class="i i-walk-outline"></i>12 分</span>
+            <span class="h-fact is-location"><i class="i i-location-outline"></i>850 m</span>
+          </div>
+        </div>
+        <div class="h-gathering__trailing">
+          <div class="h-metric"><span class="h-metric__value">14:30</span></div>
+          <span class="h-day-label">第 1 天</span>
+        </div>
+      </div>
+      <div class="h-grabber" style="height:var(--top-grabber)"></div>
+    </div>
+    <div class="h-recenter layer controls-pos"><button aria-label="縮放到全隊"><i class="i i-expand-outline"></i></button><hr><button aria-label="回到我的位置"><i class="i i-navigate"></i></button></div>
+    <div class="h-surface h-island layer island-pos">
+      <div class="h-grabber"></div>
+      <div class="h-island__row">
+        <span class="h-island__avatar" style="background:var(--avatar-home-6)">🐑</span>
+        <button class="h-journey"><span class="h-journey__face">出發</span></button>
+        <button class="h-island__commands" aria-label="快捷指令"><i class="i i-chatbubble-outline"></i><i class="i i-flash"></i></button>
+      </div>
+    </div>
+    <div class="home-indicator"></div>
+  </div>
+  <span class="kit-label">2 · Home, ready (leader)</span>
+</div>
 
-      React.useEffect(()=>{
-        const p=document.getElementById('picker');
-        p.innerHTML='';
-        SCREENS.forEach(([id,label])=>{
-          const b=document.createElement('button');
-          b.className='tab'; b.textContent=label; b.dataset.on=screen===id?'1':'0';
-          b.onclick=()=>setScreen(id); p.appendChild(b);
-        });
-      },[screen]);
+<!-- 3. Home, going -->
+<div class="screen-cell">
+  <div class="phone h-map">
+    <div class="status"><span>9:41</span><span></span></div>
+    <div class="h-stop-marker is-current layer" style="left:200px;top:300px;--day:var(--day-1)"><span class="h-stop-marker__pin">⛩️</span></div>
+    <div class="h-member-marker is-leader layer" style="left:170px;top:420px;background:var(--avatar-home-6)">🐑</div>
+    <div class="h-member-marker layer" style="left:214px;top:338px;background:var(--avatar-home-2)">🐼</div>
+    <div class="h-member-marker layer" style="left:110px;top:500px;background:var(--avatar-home-7)">🐧</div>
+    <span class="h-command-bubble layer" style="left:150px;top:378px">集合</span>
+    <div class="h-surface h-gathering is-going layer top-card">
+      <div class="h-gathering__head">
+        <div class="h-gathering__main">
+          <div class="h-gathering__title">淺草寺 雷門</div>
+          <div class="h-gathering__facts">
+            <span class="h-fact is-location"><i class="i i-location-outline"></i>420 m</span>
+            <span class="h-fact is-people"><i class="i i-people-outline"></i>3/5 已到</span>
+          </div>
+        </div>
+        <div class="h-gathering__trailing">
+          <div class="h-metric is-hot"><span class="h-metric__value">8</span><span class="h-metric__unit">分</span></div>
+        </div>
+      </div>
+      <div class="h-grabber" style="height:var(--top-grabber)"></div>
+    </div>
+    <div class="h-recenter layer controls-pos"><button aria-label="縮放到全隊"><i class="i i-expand-outline"></i></button><hr><button aria-label="回到我的位置"><i class="i i-navigate"></i></button></div>
+    <div class="h-surface h-island layer island-pos">
+      <div class="h-grabber"></div>
+      <div class="h-island__row">
+        <span class="h-island__avatar" style="background:var(--avatar-home-6)">🐑</span>
+        <button class="h-journey is-going" style="--progress:.6"><span class="h-journey__face"><span>前往中</span></span></button>
+        <button class="h-island__commands" aria-label="快捷指令"><i class="i i-chatbubble-outline"></i><i class="i i-flash"></i></button>
+      </div>
+    </div>
+    <div class="home-indicator"></div>
+  </div>
+  <span class="kit-label">3 · Home, going (ETA in countdown blue, arrivals)</span>
+</div>
 
-      return <PhoneFrame>{view}</PhoneFrame>;
-    }
-    ReactDOM.createRoot(document.getElementById('phone')).render(<App/>);
-  </script>
+<!-- 4. Itinerary open -->
+<div class="screen-cell">
+  <div class="phone h-map">
+    <div class="status"><span>9:41</span><span></span></div>
+    <div class="h-surface h-gathering layer top-card" style="height:560px;display:flex;flex-direction:column">
+      <div class="h-gathering__head">
+        <div class="h-gathering__main">
+          <div class="h-gathering__title">淺草寺 雷門</div>
+          <div class="h-gathering__facts">
+            <span class="h-fact is-travel"><i class="i i-walk-outline"></i>12 分</span>
+            <span class="h-fact is-location"><i class="i i-location-outline"></i>850 m</span>
+          </div>
+        </div>
+        <div class="h-gathering__trailing">
+          <div class="h-metric"><span class="h-metric__value">14:30</span></div>
+          <span class="h-day-label">第 1 天</span>
+        </div>
+      </div>
+      <div class="pane-body" style="margin-top:14px;flex:1;display:flex;flex-direction:column;gap:10px">
+        <div class="h-day-strip">
+          <div class="h-day-strip__month">5<br>月</div>
+          <div class="h-day-strip__days">
+            <div class="h-day-chip is-selected" style="--day:var(--day-1)"><span class="h-day-chip__weekday">一</span><span class="h-day-chip__date">12</span><span class="h-day-chip__color"></span></div>
+            <div class="h-day-chip" style="--day:var(--day-2)"><span class="h-day-chip__weekday">二</span><span class="h-day-chip__date">13</span><span class="h-day-chip__color"></span></div>
+            <div class="h-day-chip" style="--day:var(--day-3)"><span class="h-day-chip__weekday">三</span><span class="h-day-chip__date">14</span><span class="h-day-chip__color"></span></div>
+            <div class="h-day-chip" style="--day:var(--day-4)"><span class="h-day-chip__weekday">四</span><span class="h-day-chip__date">15</span><span class="h-day-chip__color"></span></div>
+            <div class="h-day-chip is-add" aria-label="增加一天"><i class="i i-add"></i></div>
+          </div>
+        </div>
+        <div style="--day:var(--day-1)">
+          <div class="h-route-row is-first is-active"><span class="h-route-row__connector"></span><span class="h-route-row__rim"><span class="h-route-row__badge">⛩️</span></span><span class="h-route-row__title">淺草寺 雷門</span><span class="h-route-row__time">09:30</span><span class="h-route-row__handle"><i class="i i-reorder-three-outline"></i></span></div>
+          <div class="h-route-row"><span class="h-route-row__connector"></span><span class="h-route-row__rim"><span class="h-route-row__badge">🍜</span></span><span class="h-route-row__title">一蘭拉麵 淺草店</span><span class="h-route-row__time">12:00</span><span class="h-route-row__handle"><i class="i i-reorder-three-outline"></i></span></div>
+          <div class="h-route-row"><span class="h-route-row__connector"></span><span class="h-route-row__rim"><span class="h-route-row__badge">🛍️</span></span><span class="h-route-row__title">仲見世通</span><span class="h-route-row__time">13:30</span><span class="h-route-row__handle"><i class="i i-reorder-three-outline"></i></span></div>
+          <div class="h-route-row is-last"><span class="h-route-row__connector"></span><span class="h-route-row__rim"><span class="h-route-row__badge">🗼</span></span><span class="h-route-row__title">東京晴空塔</span><span class="h-route-row__time">15:00</span><span class="h-route-row__handle"><i class="i i-reorder-three-outline"></i></span></div>
+        </div>
+        <div class="h-add-row"><button class="h-add-pill"><i class="i i-add"></i>地點</button></div>
+      </div>
+      <div class="h-grabber" style="height:var(--top-grabber)"></div>
+    </div>
+    <div class="h-surface h-island layer island-pos">
+      <div class="h-grabber"></div>
+      <div class="h-island__row">
+        <span class="h-island__avatar" style="background:var(--avatar-home-6)">🐑</span>
+        <button class="h-journey"><span class="h-journey__face">出發</span></button>
+        <button class="h-island__commands" aria-label="快捷指令"><i class="i i-chatbubble-outline"></i><i class="i i-flash"></i></button>
+      </div>
+    </div>
+    <div class="home-indicator"></div>
+  </div>
+  <span class="kit-label">4 · Itinerary pane open</span>
+</div>
+
+<!-- 5. Team open -->
+<div class="screen-cell">
+  <div class="phone h-map">
+    <div class="status"><span>9:41</span><span></span></div>
+    <div class="h-surface h-gathering layer top-card">
+      <div class="h-gathering__head">
+        <div class="h-gathering__main">
+          <div class="h-gathering__title">淺草寺 雷門</div>
+          <div class="h-gathering__facts">
+            <span class="h-fact is-travel"><i class="i i-walk-outline"></i>12 分</span>
+            <span class="h-fact is-location"><i class="i i-location-outline"></i>850 m</span>
+          </div>
+        </div>
+        <div class="h-gathering__trailing">
+          <div class="h-metric"><span class="h-metric__value">14:30</span></div>
+          <span class="h-day-label">第 1 天</span>
+        </div>
+      </div>
+      <div class="h-grabber" style="height:var(--top-grabber)"></div>
+    </div>
+    <div class="h-surface h-island layer island-pos">
+      <div class="h-grabber"></div>
+      <div class="h-team-header">
+        <div class="h-team-header__identity">
+          <span class="h-team-header__avatar" style="background:var(--avatar-home-5)">🏕️</span>
+          <span class="h-team-header__name">東京五日遊</span>
+        </div>
+        <button class="h-invite-button"><i class="i i-share-outline"></i>邀請</button>
+      </div>
+      <div class="h-member-row">
+        <span class="h-member-row__avatar" style="background:var(--avatar-home-6)">🐑<span class="h-member-row__status" style="background:var(--status-follow)"></span></span>
+        <span class="h-member-row__identity"><span class="h-member-row__name">你</span><span class="h-member-row__meta">剛剛更新</span></span>
+        <span class="h-status-pill">跟隨<i class="i i-chevron-down"></i></span>
+      </div>
+      <div class="h-member-row">
+        <span class="h-member-row__avatar" style="background:var(--avatar-home-2)">🐼</span>
+        <span class="h-member-row__identity"><span class="h-member-row__name">小美</span><span class="h-member-row__meta">2 分鐘前更新</span></span>
+        <span class="h-member-row__trailing is-arrived">已到</span>
+      </div>
+      <div class="h-member-row">
+        <span class="h-member-row__avatar" style="background:var(--avatar-home-7)">🐧</span>
+        <span class="h-member-row__identity"><span class="h-member-row__name">阿哲</span><span class="h-member-row__meta">5 分鐘前更新</span></span>
+        <span class="h-member-row__trailing">320 m</span>
+      </div>
+      <div class="h-member-row">
+        <span class="h-member-row__avatar is-stealth" style="background:var(--avatar-home-4)">🐨</span>
+        <span class="h-member-row__identity"><span class="h-member-row__name">Ken</span><span class="h-member-row__meta">已停止分享位置</span></span>
+      </div>
+      <div class="h-split-row">
+        <button class="h-split-button"><i class="i i-add"></i>小隊</button>
+        <button class="h-split-button"><i class="i i-exit-outline"></i>暫時離隊</button>
+      </div>
+      <div class="h-island__row" style="margin-top:16px">
+        <span class="h-island__avatar" style="background:var(--avatar-home-6)">🐑</span>
+        <button class="h-journey"><span class="h-journey__face">出發</span></button>
+        <button class="h-island__commands" aria-label="快捷指令"><i class="i i-chatbubble-outline"></i><i class="i i-flash"></i></button>
+      </div>
+    </div>
+    <div class="home-indicator"></div>
+  </div>
+  <span class="kit-label">5 · Team pane open</span>
+</div>
+
+<!-- 6. Commands sheet -->
+<div class="screen-cell">
+  <div class="phone h-map">
+    <div class="status"><span>9:41</span><span></span></div>
+    <div class="h-stop-marker is-current layer" style="left:200px;top:330px;--day:var(--day-1)"><span class="h-stop-marker__pin">⛩️</span></div>
+    <div class="h-member-marker is-leader layer" style="left:96px;top:400px;background:var(--avatar-home-6)">🐑</div>
+    <div class="h-surface h-gathering layer top-card">
+      <div class="h-gathering__head">
+        <div class="h-gathering__main">
+          <div class="h-gathering__title">淺草寺 雷門</div>
+          <div class="h-gathering__facts">
+            <span class="h-fact is-travel"><i class="i i-walk-outline"></i>12 分</span>
+            <span class="h-fact is-location"><i class="i i-location-outline"></i>850 m</span>
+          </div>
+        </div>
+        <div class="h-gathering__trailing">
+          <div class="h-metric"><span class="h-metric__value">14:30</span></div>
+          <span class="h-day-label">第 1 天</span>
+        </div>
+      </div>
+      <div class="h-grabber" style="height:var(--top-grabber)"></div>
+    </div>
+    <div class="h-surface is-thick h-sheet layer sheet-pos" style="height:346px;box-sizing:border-box">
+      <div class="h-sheet__header"><span class="h-sheet__title">指令</span><button class="h-header-action" aria-label="關閉"><i class="i i-close"></i></button></div>
+      <div class="h-command-grid">
+        <button class="h-command-tile">集合</button><button class="h-command-tile">找集合點</button><button class="h-command-tile">出發</button>
+        <button class="h-command-tile">休息</button><button class="h-command-tile">小心</button><button class="h-command-tile">停下</button>
+        <button class="h-command-tile">快一點</button><button class="h-command-tile">往左</button><button class="h-command-tile">往右</button>
+        <button class="h-command-tile is-add" aria-label="新增自訂指令"><i class="i i-add"></i></button>
+      </div>
+    </div>
+    <div class="home-indicator"></div>
+  </div>
+  <span class="kit-label">6 · Quick commands sheet (346pt detent)</span>
+</div>
+
+<!-- 7. Settings sheet -->
+<div class="screen-cell">
+  <div class="phone h-map">
+    <div class="status"><span>9:41</span><span></span></div>
+    <div class="h-surface is-thick h-sheet layer sheet-pos" style="top:64px;padding:var(--settings-inset)">
+      <div class="h-sheet__header" style="justify-content:flex-end;margin:-8px -8px 0 0"><button class="h-header-action" aria-label="關閉"><i class="i i-close"></i></button></div>
+      <div class="h-profile-header">
+        <span class="h-profile-header__avatar" style="background:var(--avatar-home-6);border-color:var(--status-follow)">🐑</span>
+        <span class="h-profile-header__name">小安</span>
+        <i class="i i-chevron-forward" style="color:var(--text-secondary);font-size:var(--settings-chevron)"></i>
+      </div>
+      <div class="h-team-card">
+        <span class="h-team-card__avatar" style="background:var(--avatar-home-5)">🏕️</span>
+        <span class="h-team-card__name">東京五日遊</span>
+        <span class="h-team-card__count">5 人</span>
+        <i class="i i-chevron-forward" style="color:var(--text-secondary);font-size:var(--settings-chevron)"></i>
+      </div>
+      <div class="h-settings-box">
+        <div class="h-settings-row"><span class="h-settings-row__label">切換隊伍</span><i class="i i-chevron-forward"></i></div>
+        <div class="h-settings-row"><span class="h-settings-row__label">商店</span><i class="i i-chevron-forward"></i></div>
+        <div class="h-settings-row"><span class="h-settings-row__label">回到主畫面</span><i class="i i-chevron-forward"></i></div>
+      </div>
+      <div class="h-settings-box">
+        <div class="h-settings-row"><span class="h-settings-row__label">通知</span><i class="i i-chevron-forward"></i></div>
+        <div class="h-settings-row"><span class="h-settings-row__label">外觀</span><i class="i i-chevron-forward"></i></div>
+        <div class="h-settings-row"><span class="h-settings-row__label">語言</span><span class="h-settings-row__value">中文</span><i class="i i-chevron-forward"></i></div>
+        <div class="h-settings-row"><span class="h-settings-row__label">地圖與旅程</span><i class="i i-chevron-forward"></i></div>
+      </div>
+      <div class="h-settings-box">
+        <div class="h-settings-row"><span class="h-settings-row__label">帳號</span><span class="h-settings-row__value">Apple</span><i class="i i-chevron-forward"></i></div>
+        <div class="h-settings-row"><span class="h-settings-row__label">進階</span><i class="i i-chevron-forward"></i></div>
+        <div class="h-settings-row"><span class="h-settings-row__label">支援</span><i class="i i-chevron-forward"></i></div>
+      </div>
+    </div>
+    <div class="home-indicator"></div>
+  </div>
+  <span class="kit-label">7 · Settings sheet (root page)</span>
+</div>
+
+</div>
+<script src="../../kit.js"></script>
 </body>
 </html>

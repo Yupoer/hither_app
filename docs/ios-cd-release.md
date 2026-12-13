@@ -28,7 +28,7 @@ python3 -B scripts/ios-release.py --source-sha "$source_sha" \
 | Production OTA | `ios-release-ota.py --source-sha "$source_sha" --release-dir "$release_dir" --backend-verified` |
 | Mac production build and startup | `ios-release-local.py --source-sha "$source_sha" --release-dir "$release_dir"` with optional `--simulator "$udid"` |
 | Signed IPA only | `ios-release-local.py` with the same arguments and `--build-only` |
-| Mac build, startup review and submission | `ios-release-local.py --source-sha "$source_sha" --release-dir "$release_dir" --submit --backend-verified` |
+| Mac build, startup gate and submission | `ios-release-local.py --source-sha "$source_sha" --release-dir "$release_dir" --submit --backend-verified` |
 | Verify an existing IPA | `ios-release-upload.py --source-sha "$source_sha" --ipa "$ipa_path" --sha256 "$ipa_sha256" --release-dir "$release_dir" --verify-only` |
 | Inspect an existing submission | `ios-release-upload.py` with the same IPA identity arguments and `--submission-status` in place of `--verify-only` |
 | Explicit GitHub Actions mode | `ios-release-actions.py --source-sha "$source_sha" --release-dir "$release_dir" --mode <mode>` with `--backend-verified` for `submit` |
@@ -48,8 +48,7 @@ after reconciling any previous upload.
 
 The default submission transport is EAS. To use the Mac's `xcrun altool`, set
 `ASC_KEY_ID`, `ASC_ISSUER_ID` and an absolute `ASC_KEY_PATH` outside the checkout
-and add `--transport apple` to the local builder command. Check App Store
-Connect for the exact version and build before either transport is confirmed.
+and add `--transport apple` to the local builder command.
 For Actions routes the saved run ID and outcome allow another invocation to
 watch the existing run.
 
@@ -63,10 +62,10 @@ watch the existing run.
    missing prerequisite and wait for an explicit cloud request. Check for
    in-progress production builds or uploads first; GitHub's concurrency group
    does not cover the Mac.
-2. From the checkout root, use an interactive terminal on the Mac. With SSH,
-   allocate a terminal for the review prompt. After required production backend
-   changes have been verified, run the builder with a new private absolute
-   directory outside the checkout:
+2. From the checkout root on the Mac, after required production backend changes
+   have been verified, run the builder with a new private absolute directory
+   outside the checkout. It needs no terminal input, so it can run over SSH or
+   from an agent:
 
    ```sh
    python3 -B scripts/ios-release-local.py --source-sha "$source_sha" \
@@ -78,11 +77,14 @@ watch the existing run.
    archive and dSYMs for [crash investigation](crash-investigation.md#retain-signed-build-symbols).
    For a local build-only request, use `--build-only` in place of
    `--submit --backend-verified`.
-4. Keep the submission invocation running at the review prompt. Review both
-   [Release startup](ios-release-startup-validation.md) screenshots in `startup/`
-   and confirm the displayed build is absent in App Store Connect. Type `submit`
-   when both checks pass. The transport rechecks the pinned source and IPA
-   SHA-256 before uploading.
+4. The builder submits without a prompt once both
+   [Release startup](ios-release-startup-validation.md) cold starts in `startup/`
+   passed for this source and version, their screenshots still match the receipt,
+   and the production profile takes remote auto-incremented build numbers, so the
+   fresh build cannot reuse one App Store Connect already has. `local-build.json`
+   records `visualReview: automated`; look at the screenshots afterwards when a
+   change is visual. The transport rechecks the pinned source and IPA SHA-256
+   before uploading.
 5. Check Apple processing and device acceptance separately. If the invocation
    is interrupted or the upload status is unclear, preserve the release directory
    and use `--submission-status` or the private submission logs, then reconcile
@@ -154,7 +156,7 @@ requested.
 | --- | --- |
 | [CD workflow](../.github/workflows/cd-ios-testflight.yml) | Trust, modes, prerequisites, locks, fixed commands and artifact transport. |
 | [CI admission](../scripts/check-release-ci.mjs) | Exact source, repository, master-push run and current successful attempt. |
-| [Compatibility gate](../scripts/check-ios-ota-compatibility.py) | Conservative source/runtime/channel admission from binary provenance or exact reviewed compatibility blobs. It does not inspect an installed App. |
+| [Compatibility gate](../scripts/check-ios-ota-compatibility.py) | Per-path OTA admission against binary provenance or reviewed compatibility blobs, plus runtime and channel checks. It does not inspect an installed App. |
 | [OTA verifier](../scripts/verify-ios-ota-publication.py) | Published identity, exact-group readback and latest production-channel iOS identity. It does not observe client application. |
 | [Inventory reducer](../scripts/inspect-ios-release-inventory.py) | Sanitized independent EAS metadata, including blocked results. EAS candidates do not prove Apple processing or installation. |
 | [Simulator gate](../scripts/run-ios-release-launch.py) | Full source-equivalent Release build, two cold starts and sanitized diagnostics. It does not launch the signed device IPA. |
@@ -177,20 +179,37 @@ as the authoritative compatibility comparison baseline. This operator source
 attestation is distinct from observed binary provenance. Missing historical
 build 79 IPA bytes alone are not a mandatory blocker for that approved path.
 The guarded CD route can now represent that attestation through a version 2
-record. The [2026-11-03 review](ios-production-compatibility-20261103.md) records
-build 79 and runtime `0.1.13` against the working `017bf952` OTA baseline. It does
-not manufacture Build 79 source provenance. Real runtime compatibility,
+record. The current record, `release/ios-production-binary.json`, names its review in
+its `evidence` field. It does not manufacture binary source provenance. Real runtime compatibility,
 authentication and a publication receipt still need their own evidence.
 
-The gate compares every mobile change since the recorded binary source or
-comparison baseline with a conservative JavaScript, TypeScript and test
-allowlist. Native code, modules, targets, plugins, patches, app config, package
-changes, assets and unknown mobile paths stop OTA unless the version 2 record
-lists that exact path set and matches every baseline and reviewed blob SHA.
-There is no directory exemption. The gate checks the app and embedded iOS
-runtime and EAS production build channel. The publication verifier separately
-checks the active unconditional production branch. A missing, stale or
-incompatible record stops before publication.
+The gate judges every mobile path that changed since the recorded binary source
+or comparison baseline. The first matching row of `PATH_KINDS` in the gate
+decides the path. A path that matches no row needs a binary.
+
+| Kind | Paths | Verdict |
+| --- | --- | --- |
+| `bundle_irrelevant` | `__tests__/`, `test/`, `docs/`, `scripts/`, Markdown, ESLint, Jest and TypeScript configuration | Ignored. |
+| `js` | `App.tsx`, `index.ts`, and JavaScript, TypeScript and JSON under `src/` | OTA. A new runtime import of a package needs a binary when the package is neither a baseline `dependencies` entry nor a baseline `Podfile.lock` source. Type-only imports do not count. |
+| `package_manifest` | `package.json` | Ignored when only `scripts`, `devDependencies` or `engines` changed. Any other field change needs a binary. |
+| `package_lock` | `package-lock.json` | A changed package needs a binary when either `Podfile.lock` names it, or when its installed copy has `ios`, `android`, `cpp`, a podspec, `expo-module.config.json`, `react-native.config.js` or `app.plugin.js`. A changed package without an installed copy at the locked version also needs a binary. Other changes are OTA. |
+| `native_module_source` | Swift, Kotlin and Objective-C under `modules/*/ios` and `modules/*/android` | The gate compares the exported API of the module directory at both commits. The API is the Expo Modules DSL calls with their closure signatures, `RCT_*` macros, `@Field` and `EventDispatcher` declarations, and string dictionary keys. An unchanged API admits OTA. A changed API needs a binary. |
+| `native_config` | `ios/`, `targets/`, `plugins/`, `patches/`, other `modules/` files, `app.json`, `app.config.ts` and `eas.json` | Needs a binary. |
+
+`nonOtaMobilePaths` maps each path that needs a binary to its kind and reason.
+A version 2 record admits such a path when its reviewed blob SHA matches the
+source. A record entry whose baseline blob SHA differs from the baseline returns
+`reviewed_compatibility_blob_mismatch`. `nativeFixesNotDelivered` lists native
+paths with an unchanged API and every path that the record admits. Their
+changes reach users only with the next binary.
+`bundleChanged` reports whether an OTA would ship a changed bundle.
+
+The release plan selects `ota` when the source is eligible and `bundleChanged`
+is true. It selects `local` with `native_fixes_need_binary` when the only
+product changes are native fixes, and `none` when nothing ships. The gate
+checks the app and embedded iOS runtime and EAS production build channel. The
+publication verifier separately checks the active unconditional production
+branch. A missing, stale or incompatible record stops before publication.
 
 Set `backend_verified=true` for `ota` or `submit` only after required production
 backend changes are deployed and verified. This is an operator attestation;
