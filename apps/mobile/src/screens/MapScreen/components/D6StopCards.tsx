@@ -23,6 +23,7 @@ import { maps, type MapRegion, type PlaceResult } from '../../../native';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useVisibleUi } from '../../../state/foregroundUi';
 import SystemToggle from '../../../components/SystemToggle';
+import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
 import SheetPresentation, { PRESENTED_SHEET_CONTENT_TOP, type SheetDetent } from '../../../components/SheetPresentation';
 import {
@@ -478,7 +479,7 @@ export function D6AddPlace(props: AddCardProps) {
             : { top: Math.max(56, insets.top) },
         ]}>
           <View style={styles.searchBar}>
-            <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />
+            <SwiftUIGlassSurface shape="capsule" fallbackTintColor="#26302E99" style={StyleSheet.absoluteFill} />
             <View style={styles.searchIcon}><Ionicons name="search" size={20} color="#ffffffb0" /></View>
             <TextInput testID="map-search-input" accessibilityLabel={zh ? '搜尋地點' : 'Search places'}
               placeholder={session.stay ? (zh ? '搜尋住宿' : 'Search accommodation') : (zh ? '搜尋地點' : 'Search places')}
@@ -582,7 +583,7 @@ export function D6AddPlace(props: AddCardProps) {
               onClose={() => setSelector(null)}
               anchor="bottom"
               insetRight={SHEET_CORNER_ACTION_INSET}
-              offset={SHEET_CORNER_ACTION_INSET + 64}
+              offset={60}
             />
           ) : null}
         </View>
@@ -616,7 +617,7 @@ const styles = StyleSheet.create({
   centerAction: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET, right: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET,
     boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
   commitAction: { width: '66.67%', alignSelf: 'center' },
-  addPlaceBody: { justifyContent: 'flex-start' },
+  addPlaceBody: { justifyContent: 'flex-start', paddingBottom: 0 },
   addSwap: { flex: 1, minHeight: 0 },
   addSwapHint: { justifyContent: 'flex-end' },
   /** With no corner action, the place identity spans the header and clears the grabber by a fixed gap. */
@@ -652,7 +653,7 @@ const styles = StyleSheet.create({
   addLayer: { ...StyleSheet.absoluteFill, zIndex: 83 },
   crosshair: { position: 'absolute', left: '50%', top: '50%', marginLeft: -15, marginTop: -30 },
   search: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET, right: MAP_FLOATING_EDGE_INSET },
-  searchBar: { minHeight: 68, flexDirection: 'row', alignItems: 'center', borderRadius: MAP_SHEET_CORNER_RADIUS, gap: 6, padding: 12, backgroundColor: '#26302E99', boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
+  searchBar: { minHeight: 68, flexDirection: 'row', alignItems: 'center', borderRadius: 34, gap: 6, paddingVertical: 12, paddingLeft: 18, paddingRight: 12, backgroundColor: 'transparent', boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
   searchIcon: { height: MAP_SHEET_ACTION_HIT_SIZE, justifyContent: 'center' },
   searchInput: { flex: 1, minHeight: MAP_SHEET_ACTION_HIT_SIZE, fontSize: APP_TEXT_SIZE.body, color: '#fff' },
   resultsContent: { flexShrink: 1 },
@@ -664,7 +665,7 @@ const styles = StyleSheet.create({
   placeAddress: { color: '#ffffffa6', fontSize: APP_TEXT_SIZE.caption, marginTop: 3 },
   rename: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 23 },
   renameText: { color: '#BDCAFA', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
-  addFieldsScroll: { flex: 1, minHeight: 0, marginBottom: 12 },
+  addFieldsScroll: { flex: 1, minHeight: 0, marginBottom: 6 },
   addFields: { gap: 10 },
   choiceLabel: { color: '#fff', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600', flexShrink: 1 },
   optionDetail: { color: '#C1C8DA', fontSize: APP_TEXT_SIZE.caption, marginTop: 2 },
