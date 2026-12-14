@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Canvas, Group, Path, Skia, type SkPath } from '@shopify/react-native-skia';
-import { type DerivedValue, type SharedValue, useDerivedValue, useFrameCallback, useReducedMotion,
+import { Canvas, Group, notifyChange, Path, Skia } from '@shopify/react-native-skia';
+import { makeMutable, type SharedValue, useAnimatedReaction, useFrameCallback, useReducedMotion,
   useSharedValue, withTiming } from 'react-native-reanimated';
 import { useMountEffect } from '../hooks/useMountEffect';
 import { useForegroundUi } from '../state/foregroundUi';
+import { optionalVisualsAllowed } from '../state/runtimePowerState';
 import { energyObservability } from '../state/energyObservability';
 import {
   JOURNEY_FILL_MAX_FPS, JOURNEY_FILL_RISE_MS, JOURNEY_FILL_SHADES, journeyBubblesAt, liquidFillOutline,
@@ -26,7 +27,7 @@ function JourneyProgressFill({ fill, color, running, lowPowerMode, thermalState 
   const foreground = useForegroundUi();
   const reducedMotion = useReducedMotion();
   const moving = running && foreground && !reducedMotion
-    && lowPowerMode !== true && (thermalState == null || thermalState === 'nominal');
+    && optionalVisualsAllowed({ thermalState: thermalState ?? null, lowPowerMode: lowPowerMode ?? null });
   const [size, setSize] = useState({ width: 0, height: 0 });
   return (
     <View testID="journey-progress-fill" pointerEvents="none" accessibilityElementsHidden
@@ -66,43 +67,36 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
     const unmountWorkload = energyObservability.mountWorkload({ starfieldCanvasCount: 1, animatedCanvasCount: 1 });
     return () => { frame.setActive(false); unmountWorkload(); };
   });
-  const liquidBuffer = useMemo(() => Skia.Path.Make(), []);
-  const bubbleBuffers = useMemo(() => Array.from({ length: JOURNEY_FILL_SHADES.length * 2 }, () => Skia.Path.Make()), []);
-  const liquid = useDerivedValue(() => {
-    liquidBuffer.rewind();
-    const points = liquidFillOutline(clock.value, fill.value, width, height);
-    liquidBuffer.moveTo(points[0], points[1]);
-    for (let index = 2; index < points.length; index += 2) liquidBuffer.lineTo(points[index], points[index + 1]);
-    liquidBuffer.close();
-    return liquidBuffer.copy();
+  const liquid = useMemo(() => makeMutable(Skia.Path.Make()), []);
+  const layers = useMemo(() => Array.from({ length: JOURNEY_FILL_SHADES.length * 2 }, () => makeMutable(Skia.Path.Make())), []);
+  useAnimatedReaction(() => liquidFillOutline(clock.value, fill.value, width, height), points => {
+    liquid.value.rewind();
+    liquid.value.moveTo(points[0], points[1]);
+    for (let index = 2; index < points.length; index += 2) liquid.value.lineTo(points[index], points[index + 1]);
+    liquid.value.close();
+    // Reanimated ignores reassigning the same path, so the Canvas needs an explicit redraw signal.
+    notifyChange(liquid);
   });
-  const bubbles = useDerivedValue(() => {
+  useAnimatedReaction(() => moving ? journeyBubblesAt(clock.value, fill.value * width, height) : [], bubbles => {
     const count = JOURNEY_FILL_SHADES.length;
-    for (const path of bubbleBuffers) path.rewind();
-    if (moving) {
-      for (const bubble of journeyBubblesAt(clock.value, fill.value * width, height)) {
-        bubbleBuffers[bubble.shade].addCircle(bubble.x, bubble.y, bubble.radius * 1.65);
-        bubbleBuffers[bubble.shade + count].addCircle(bubble.x, bubble.y, bubble.radius);
-      }
+    for (const layer of layers) layer.value.rewind();
+    for (const { x, y, radius, shade } of bubbles) {
+      layers[shade].value.addCircle(x, y, radius * 1.65);
+      layers[shade + count].value.addCircle(x, y, radius);
     }
-    return bubbleBuffers.slice();
+    for (const layer of layers) notifyChange(layer);
   });
   return (
     <Canvas style={StyleSheet.absoluteFill}>
       <Path path={liquid} color={color} />
       <Group opacity={bubbleOpacity}>
-        {JOURNEY_FILL_SHADES.map((opacity, index) => <BubbleLayer key={index}
-          index={index} opacity={opacity * 0.18} paths={bubbles} />)}
-        {JOURNEY_FILL_SHADES.map((opacity, index) => <BubbleLayer key={index + JOURNEY_FILL_SHADES.length}
-          index={index + JOURNEY_FILL_SHADES.length} opacity={opacity} paths={bubbles} />)}
+        {JOURNEY_FILL_SHADES.map((opacity, index) => <Path key={index}
+          path={layers[index]} color="#fff" opacity={opacity * 0.18} />)}
+        {JOURNEY_FILL_SHADES.map((opacity, index) => <Path key={index + JOURNEY_FILL_SHADES.length}
+          path={layers[index + JOURNEY_FILL_SHADES.length]} color="#fff" opacity={opacity} />)}
       </Group>
     </Canvas>
   );
-}
-
-function BubbleLayer({ paths, index, opacity }: { paths: DerivedValue<SkPath[]>; index: number; opacity: number }) {
-  const path = useDerivedValue(() => paths.value[index].copy());
-  return <Path path={path} color="#fff" opacity={opacity} />;
 }
 
 const styles = StyleSheet.create({

@@ -180,7 +180,9 @@ import { D6HomeChrome } from '../screens/MapScreen/components/D6HomeChrome';
 // eslint-disable-next-line import/first
 import { cardMorphFrame } from '../screens/MapScreen/components/d6CardMorph';
 // eslint-disable-next-line import/first
-import { MAP_GATHERING_CORNER_RADIUS } from '../components/mapSheetChrome';
+import { D6_SURFACE_SOLID_COLOR, MAP_GATHERING_CORNER_RADIUS } from '../components/mapSheetChrome';
+// eslint-disable-next-line import/first
+import { updateRuntimePowerState } from '../state/runtimePowerState';
 // eslint-disable-next-line import/first
 import {
   ADAPTIVE_COMPACT_MAX_WIDTH,
@@ -315,6 +317,7 @@ function iconPropsOf(node: ReactTestInstance): Record<string, unknown> {
 describe('D6HomeChrome adaptive layout', () => {
   beforeEach(() => {
     mockPanGestures.length = 0;
+    updateRuntimePowerState({ thermalState: 'nominal', lowPowerMode: false });
   });
 
   it('keeps standard compact iPhone layout and reciprocally slides top card and bottom departure bar', async () => {
@@ -483,6 +486,31 @@ describe('D6HomeChrome adaptive layout', () => {
         left: layout.leftEdge,
         width: layout.panelWidth,
       });
+    } finally {
+      await act(async () => { tree.unmount(); });
+    }
+  });
+
+  it.each([
+    { name: 'serious thermal state', power: { thermalState: 'serious', lowPowerMode: false } },
+    { name: 'Low Power Mode', power: { thermalState: 'nominal', lowPowerMode: true } },
+  ])('swaps pane glass for the solid D6 surface under $name and restores it at nominal', async ({ power }) => {
+    setViewport(1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 });
+    const { tree } = await renderChrome({ pane: null });
+    const solidSurfaces = (pane: ReactTestInstance) => pane.findAll(node => (node.type as unknown) === 'View'
+      && flatStyle(node).backgroundColor === D6_SURFACE_SOLID_COLOR);
+    try {
+      const pane = () => findHost(tree.root, 'home-wide-itinerary-pane');
+      expect(pane().findAll(node => (node.type as unknown) === 'Glass').length).toBeGreaterThan(0);
+      expect(solidSurfaces(pane())).toHaveLength(0);
+      await act(async () => { updateRuntimePowerState(power); });
+      expect(pane().findAll(node => (node.type as unknown) === 'Glass')).toHaveLength(0);
+      expect(pane().findAll(node => (node.type as unknown) === 'NativeGradient')).toHaveLength(0);
+      expect(solidSurfaces(pane()).length).toBeGreaterThan(0);
+      expect(findAllHost(tree.root, 'd6-route-viewport')).toHaveLength(1);
+      await act(async () => { updateRuntimePowerState({ thermalState: 'nominal', lowPowerMode: false }); });
+      expect(pane().findAll(node => (node.type as unknown) === 'Glass').length).toBeGreaterThan(0);
+      expect(solidSurfaces(pane())).toHaveLength(0);
     } finally {
       await act(async () => { tree.unmount(); });
     }

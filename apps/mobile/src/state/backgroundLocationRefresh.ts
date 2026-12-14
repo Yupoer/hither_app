@@ -12,6 +12,7 @@ import { captureLocationAccess, isLocationAccessCurrent, isLocationAccessPending
 import { reconcileBackgroundNavigation } from './backgroundJourney';
 import { diagnostics } from './diagnostics';
 import { syncGroup, getAcceptedLocationReceipt } from './groupSync';
+import { repairSnapshotRequest } from './syncTiming';
 import { requireUserId } from '../api/services/_helpers';
 import {
   purgeLocationOutbox,
@@ -128,7 +129,7 @@ async function recoverPendingRefreshes(suppliedPending?: PendingLocationRefresh[
   if (AppState.currentState !== 'active') return;
   const access = await captureLocationAccess();
   if (!access) return;
-  const pending = (suppliedPending ?? await listMyPendingLocationRefreshes().catch(() => []))
+  const pending = (suppliedPending ?? await listMyPendingLocationRefreshes(repairSnapshotRequest(access.groupId)).catch(() => []))
     .filter(row => row.groupId === access.groupId);
   if (pending.length === 0) return;
   if (!isLocationAccessCurrent(access)) {

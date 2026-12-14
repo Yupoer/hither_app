@@ -57,6 +57,11 @@ function nearestForwardProjection(
   return best;
 }
 
+/** Index of the route segment nearest to `coord`, or -1 when the route has no segment. */
+export function nearestRouteSegmentIndex(points: readonly Coordinates[], coord: Coordinates): number {
+  return nearestForwardProjection(points, coord)?.index ?? -1;
+}
+
 function pushUnique(out: Coordinates[], point: Coordinates): void {
   const last = out[out.length - 1];
   if (last && distanceMeters(last, point) < SAME_POINT_M) return;

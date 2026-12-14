@@ -2,6 +2,7 @@ const mockQueuedGps: Array<{ id: string }> = [];
 const mockOriginalReceipt = jest.fn();
 const mockSyncRequest = jest.fn();
 jest.mock('../api/services/_helpers', () => ({ requireUserId: async () => 'actor-a' }));
+let mockRealtimeHealthy = false;
 jest.mock('../state/groupSync', () => ({
  getAcceptedLocationReceipt: (...args: unknown[]) => mockOriginalReceipt(...args),
  syncGroup: async ({ groupId, refresh, includeSnapshot }: Parameters<typeof import('../state/groupSync').syncGroup>[0]) => {
@@ -18,6 +19,7 @@ jest.mock('../state/groupSync', () => ({
   return { refreshAcknowledgements };
  },
 }));
+jest.mock('../state/syncTiming', () => ({ repairSnapshotRequest: () => mockRealtimeHealthy ? false : undefined }));
 jest.mock('../state/backgroundJourney', () => ({
   reconcileBackgroundNavigation: jest.fn(async () => {}),
 }));
@@ -125,6 +127,18 @@ describe('durable location refresh recovery', () => {
     expect(mockDiagnostics.write).not.toHaveBeenCalledWith(expect.objectContaining({ event: 'refresh_request_timeout' }));
   });
 
+  it('polls pending refreshes without a group recovery snapshot only while realtime streams the group', async () => {
+    mockRealtimeHealthy = true;
+    try {
+      await recoverPendingLocationRefreshes();
+      expect(mockListPending).toHaveBeenLastCalledWith(false);
+    } finally {
+      mockRealtimeHealthy = false;
+    }
+    await recoverPendingLocationRefreshes();
+    expect(mockListPending).toHaveBeenLastCalledWith(undefined);
+  });
+
   it('does not obtain a fix while sharing is disabled or when no pending rows exist', async () => {
     await recoverPendingLocationRefreshes();
     expect(mockLocation.getCurrentLocation).not.toHaveBeenCalled();
@@ -154,7 +168,7 @@ describe('durable location refresh recovery', () => {
   it('keeps GPS idle when the refresh lookup fails in foreground or behind the lock screen', async () => {
     mockListPending.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
     await recoverPendingLocationRefreshes();
-    expect(mockListPending).toHaveBeenNthCalledWith(1);
+    expect(mockListPending).toHaveBeenNthCalledWith(1, undefined);
     expect(mockLocation.getCurrentLocation).not.toHaveBeenCalled();
 
     mockAppState.currentState = 'background';

@@ -548,16 +548,14 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
               timestamp: latest.timestamp, coordinates: coords, accuracy: accuracyM,
             });
           }
-          await timeBackgroundStage(stages, 'diagnostics_write', () =>
-            diagnostics.write({
-              event: 'location_rejected_distance',
-              navigationSessionId: config.navigationSessionId,
-              trackingMode,
-              distanceM,
-              accuracyM,
-              sequence,
-            }),
-          );
+          void diagnostics.write({
+            event: 'location_rejected_distance',
+            navigationSessionId: config.navigationSessionId,
+            trackingMode,
+            distanceM,
+            accuracyM,
+            sequence,
+          }).catch(() => undefined);
           return;
         }
 
@@ -579,15 +577,13 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
             sequence,
           }),
         );
-        await timeBackgroundStage(stages, 'diagnostics_write', () =>
-          diagnostics.write({
-            event: 'location_outbox_enqueued',
-            navigationSessionId: config.navigationSessionId,
-            trackingMode,
-            source: 'background_task',
-            sequence,
-          }),
-        );
+        void diagnostics.write({
+          event: 'location_outbox_enqueued',
+          navigationSessionId: config.navigationSessionId,
+          trackingMode,
+          source: 'background_task',
+          sequence,
+        }).catch(() => undefined);
         uploadGate = { lastCoords: coords, lastAtMs: uploadAt };
         void (async () => {
         const upload = await timeBackgroundStage(stages, 'outbox_flush', () =>

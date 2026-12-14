@@ -636,7 +636,6 @@ export default function MapScreen({ route, navigation }: Props) {
       groupId={groupId}
       actorId={user?.id ?? null}
       navigationSessionState={navigationSessionState}
-      refresh={refresh}
     />
   );
 
@@ -858,7 +857,7 @@ export default function MapScreen({ route, navigation }: Props) {
   const homeDeparture = defaultD6Departure(routeDepartureDate);
   const homeSelectedDay = Math.max(1, Math.min(homeTripDays, homeDay ?? resolveAddDay(routeDepartureDate, routeTripDays)));
   const canEditHomeTrip = isLeader && !myScopeId;
-  const homeColor = (day: number | null) => d6DayColor(day, dayColors);
+  const homeColor = useCallback((day: number | null) => d6DayColor(day, dayColors), [dayColors]);
 
   const syncFromDatabase = useCallback(async () => {
     await reconcileRouteOnOpen(refreshLocalSnapshot, refresh);
@@ -4447,6 +4446,34 @@ export default function MapScreen({ route, navigation }: Props) {
     mapRef.current?.centerOn(stop.coordinates, { screenY: 0.18 });
   };
   const homeDetailLive = homeDetail ? allScopedDestinations.find(destination => destination.id === homeDetail.id) ?? homeDetail : null;
+  const homeMapActions = useRef({ showHomeStop, stageHomeDrop, blankPress: () => {} });
+  homeMapActions.current = {
+    showHomeStop,
+    stageHomeDrop,
+    blankPress: () => { if (!homeAdd && (homePane || homeDetail)) focusHomePane(null); },
+  };
+  const onHomeMapStopPress = useCallback((stop: Destination) => homeMapActions.current.showHomeStop(stop), []);
+  const onHomeMapBlankPress = useCallback(() => homeMapActions.current.blankPress(), []);
+  const onHomeMapLongPress = useCallback((coords: Coordinates) => homeMapActions.current.stageHomeDrop(coords), []);
+  const homeArrivalAreaStop = homeDetailLive && (homeStopEditor === 'radius' || homeDetailLive.id === homeStop?.id)
+    ? homeDetailLive : null;
+  const homeArrivalAreaRadius = homeArrivalAreaStop ? homeRadii[homeArrivalAreaStop.id] ?? 50 : 50;
+  const homeCommandCoordinates = homeCommand && sharingEnabled ? deviceCoords : null;
+  const homeMapPresentation = useMemo(() => d6Enabled ? {
+    currentStopId: homeStop?.id,
+    dayColor: homeColor,
+    subgroupColors: homeSubgroupColors,
+    onStopPress: onHomeMapStopPress,
+    onBlankPress: onHomeMapBlankPress,
+    arrivalArea: homeArrivalAreaStop ? {
+      coordinates: homeArrivalAreaStop.coordinates,
+      radius: homeArrivalAreaRadius,
+      radiusPreview: arrivalRadiusPreview,
+      color: homeColor(homeArrivalAreaStop.day),
+    } : undefined,
+    command: homeCommand && homeCommandCoordinates ? { coordinates: homeCommandCoordinates, text: homeCommand } : undefined,
+  } : undefined, [d6Enabled, homeStop?.id, homeColor, homeSubgroupColors, onHomeMapStopPress, onHomeMapBlankPress,
+    homeArrivalAreaStop, homeArrivalAreaRadius, arrivalRadiusPreview, homeCommand, homeCommandCoordinates]);
   const homeDaily = homeDetailLive ? dailyAccommodations.find(stay =>
     stay.id === homeDetailLive.id || stay.sourceDestinationId === homeDetailLive.id) : undefined;
   const onHomeStopRadius = (meters?: number) => {
@@ -4970,21 +4997,8 @@ export default function MapScreen({ route, navigation }: Props) {
           rightOverlap={d6Enabled && adaptiveLayout.wide ? adaptiveLayout.mapSafePadding.right : undefined}
           chromeStage={chromeStage}
           chromeBottomOffset={chromeBottomOffset}
-          onLongPressCoordinate={d6Enabled ? stageHomeDrop : handleLongPressCoordinate}
-          homePresentation={d6Enabled ? {
-            currentStopId: homeStop?.id,
-            dayColor: homeColor,
-            subgroupColors: homeSubgroupColors,
-            onStopPress: showHomeStop,
-            onBlankPress: () => { if (!homeAdd && (homePane || homeDetail)) focusHomePane(null); },
-            arrivalArea: homeDetailLive && (homeStopEditor === 'radius' || homeDetailLive.id === homeStop?.id) ? {
-              coordinates: homeDetailLive.coordinates,
-              radius: homeRadii[homeDetailLive.id] ?? 50,
-              radiusPreview: arrivalRadiusPreview,
-              color: homeColor(homeDetailLive.day),
-            } : undefined,
-            command: homeCommand && deviceCoords && sharingEnabled ? { coordinates: deviceCoords, text: homeCommand } : undefined,
-          } : undefined}
+          onLongPressCoordinate={d6Enabled ? onHomeMapLongPress : handleLongPressCoordinate}
+          homePresentation={homeMapPresentation}
           onRequestGoHome={goHomeCreateOrJoin}
         />
       ) : (

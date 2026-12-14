@@ -22,7 +22,7 @@ const { energyObservability: energy } = require('../src/state/energyObservabilit
 const { displayRoutePoints } = require('../src/utils/routeLod.ts');
 const { advanceRouteToCoordinate } = require('../src/utils/advanceRouteToCoordinate.ts');
 const { memberMotionDuration } = require('../src/utils/memberMotion.ts');
-const { gatheringParticlesAt } = require('../src/utils/gatheringCardParticles.ts');
+const { journeyBubblesAt } = require('../src/utils/journeyFill.ts');
 const route = Array.from({ length: 2000 }, (_, i) => ({
   latitude: 25 + i * 0.000003 + Math.sin(i / 13) * 0.0001,
   longitude: 121 + i * 0.000006,
@@ -36,7 +36,7 @@ const reconcile = () => {
   if (!isForegroundUi()) return;
   for (let i = 0; i < 12; i++) {
     releases.push(energy.mountWorkload({ starfieldCanvasCount: 1, animatedCanvasCount: 1 }));
-    positions.push(gatheringParticlesAt(5000, 390, 96));
+    positions.push(journeyBubblesAt(5000, 300, 50));
   }
 };
 const unsubscribe = subscribeForegroundUi(reconcile);
@@ -69,7 +69,7 @@ async function run() {
         { coordinates: route[member + 10], sampledAt: 6000 }, 6000, true,
       );
       for (let canvas = 0; canvas < positions.length; canvas++) {
-        positions[canvas] = gatheringParticlesAt(elapsed + 5000, 390, 96);
+        positions[canvas] = journeyBubblesAt(elapsed + 5000, 300, 50);
         maxParticlesPerCanvas = Math.max(maxParticlesPerCanvas, positions[canvas].length);
         checksum += positions[canvas].length;
       }

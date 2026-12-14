@@ -99,7 +99,9 @@ describe('CoordinateDestinationSheet wiring contract', () => {
     // Manual lat/lng entry remains available from search.
     expect(mapScreen).toContain('CoordinateDestinationSheet');
     expect(mapScreen).toContain('handleCoordinateDestination');
-    expect(mapScreen).toContain('onLongPressCoordinate={d6Enabled ? stageHomeDrop : handleLongPressCoordinate}');
+    expect(mapScreen).toContain('onLongPressCoordinate={d6Enabled ? onHomeMapLongPress : handleLongPressCoordinate}');
+    expect(mapScreen).toMatch(/homeMapActions\.current = \{[^}]*\bstageHomeDrop,/);
+    expect(mapScreen).toContain('const onHomeMapLongPress = useCallback((coords: Coordinates) => homeMapActions.current.stageHomeDrop(coords), []);');
     const d6DropStart = mapScreen.indexOf('const stageHomeDrop');
     const d6DropEnd = mapScreen.indexOf('const stageHomePlace', d6DropStart);
     expect(d6DropStart).toBeGreaterThanOrEqual(0);

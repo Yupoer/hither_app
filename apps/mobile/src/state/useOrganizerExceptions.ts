@@ -7,7 +7,8 @@
  * not mutate team phase or another member's personal state.
  */
 
-import { useForegroundReconcile } from './useForegroundReconcile';
+import { useForegroundReconcile, useRealtimeRepairInterval } from './useForegroundReconcile';
+import { replaceEqualDeep } from '../utils/structuralSharing';
 import { AppState } from 'react-native';
 import { createElement, Fragment, useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useMountEffect } from '../hooks/useMountEffect';
@@ -149,14 +150,15 @@ function useOrganizerExceptionsOwner(
       // Invalidate if gen advanced (session end/disable/swap) or session id changed.
       if (sessionGenRef.current !== gen) return;
       if (sessionAtStart !== navigationSessionId) return;
-      setNavStates(rows);
+      setNavStates(previous => replaceEqualDeep(previous, rows));
     } catch {
       // Soft-fail: exception center is derived; missing nav states just means
       // fewer technical items until the next refresh.
     }
   }, [enabled, navigationSessionId]);
 
-  const foregroundLifecycle = useForegroundReconcile(enabled && Boolean(navigationSessionId), refreshNavStates);
+  const [navRepairIntervalMs, onNavRealtimeStatus] = useRealtimeRepairInterval();
+  const foregroundLifecycle = useForegroundReconcile(enabled && Boolean(navigationSessionId), refreshNavStates, navRepairIntervalMs);
 
   // Seed historical need_help + subscribe to live inserts.
 
@@ -234,7 +236,7 @@ function useOrganizerExceptionsOwner(
   ]);
 
   return {
-    enabled, groupId, navigationSessionId, gatheringPoint, leaderUserId, nowMs, nowIso, stragglers, exceptions, handling, priorRef, stragglerSeenRef, sessionGenRef, refreshNavStates, setHandling, setNavStates, setHelpSignals, setNowTick, setStragglerSeenMap, foregroundLifecycle,
+    enabled, groupId, navigationSessionId, gatheringPoint, leaderUserId, nowMs, nowIso, stragglers, exceptions, handling, priorRef, stragglerSeenRef, sessionGenRef, refreshNavStates, setHandling, setNavStates, setHelpSignals, setNowTick, setStragglerSeenMap, foregroundLifecycle, onNavRealtimeStatus,
     snapshot: { exceptions },
   };
 }
@@ -258,8 +260,9 @@ function OrganizerSoftClock({ owner }: { owner: OrganizerOwner }) {
   useMountEffect(() => {
     if (nowMs != null) return;
     if (!enabled || !groupId) return;
-    const id = setInterval(() => setNowTick(Date.now()), 30_000);
-    return () => clearInterval(id);
+    const id = setInterval(() => { if (AppState.currentState === 'active') setNowTick(Date.now()); }, 30_000);
+    const resumed = AppState.addEventListener('change', state => { if (state === 'active') setNowTick(Date.now()); });
+    return () => { clearInterval(id); resumed.remove(); };
 
   });
   return null;
@@ -294,7 +297,7 @@ function OrganizerHandlingHydration({ owner }: { owner: OrganizerOwner }) {
 }
 
 function OrganizerNavigationStates({ owner }: { owner: OrganizerOwner }) {
-  const { enabled, navigationSessionId, sessionGenRef, refreshNavStates, setNavStates } = owner;
+  const { enabled, navigationSessionId, sessionGenRef, refreshNavStates, setNavStates, onNavRealtimeStatus } = owner;
   useMountEffect(() => {
     // Always bump generation on every dep change — including session→none /
     // disable — so in-flight listNavigationMemberStates cannot repopulate
@@ -321,6 +324,7 @@ function OrganizerNavigationStates({ owner }: { owner: OrganizerOwner }) {
       },
       {
         onReady: () => { if (!cancelled && sessionGenRef.current === gen) void refreshNavStates(); },
+        onStatus: (status) => { if (!cancelled && sessionGenRef.current === gen) onNavRealtimeStatus(status); },
         onRemove: (userId) => {
           if (cancelled || sessionGenRef.current !== gen) return;
           setNavStates((prev) => prev.filter((s) => s.userId !== userId));
@@ -347,6 +351,9 @@ function OrganizerNavigationStates({ owner }: { owner: OrganizerOwner }) {
 
 function OrganizerHelpSignals({ owner }: { owner: OrganizerOwner }) {
   const { enabled, groupId, leaderUserId, setHelpSignals } = owner;
+  const reloadHelpRef = useRef<() => unknown>(() => undefined);
+  const repairHelp = useCallback(() => reloadHelpRef.current(), []);
+  const [repairIntervalMs, onRealtimeStatus] = useRealtimeRepairInterval();
   useMountEffect(() => {
     // Always clear when deps change so a group switch cannot leak signals.
     setHelpSignals([]);
@@ -369,20 +376,17 @@ function OrganizerHelpSignals({ owner }: { owner: OrganizerOwner }) {
           .order('created_at', { ascending: false })
           .limit(50);
         if (cancelled || error) return;
-        setHelpSignals(previous =>
-          mapHelpRows(
-            data as Array<{ sender_id?: string; created_at?: string }> | null,
-            leaderUserId,
-            previous,
-          ),
-        );
+        setHelpSignals(previous => replaceEqualDeep(previous, mapHelpRows(
+          data as Array<{ sender_id?: string; created_at?: string }> | null,
+          leaderUserId,
+          previous,
+        )));
       } catch {
         // Soft-fail: live subscription still covers new help after mount.
       }
     };
+    reloadHelpRef.current = reloadHelp;
     void reloadHelp();
-    const timer = setInterval(() => { if (AppState.currentState === 'active') void reloadHelp(); }, 30_000);
-    const resumed = AppState.addEventListener('change', state => { if (state === 'active') void reloadHelp(); });
 
     const channel = supabase
       .channel(`exception-help:${groupId}`)
@@ -407,16 +411,19 @@ function OrganizerHelpSignals({ owner }: { owner: OrganizerOwner }) {
           setHelpSignals(prev => mapHelpRows([{ sender_id: row.sender_id, created_at: seenAt }], leaderUserId, prev));
         },
       )
-      .subscribe(status => { if (!cancelled && status === 'SUBSCRIBED') void reloadHelp(); });
+      .subscribe(status => {
+        if (cancelled) return;
+        onRealtimeStatus(status);
+        if (status === 'SUBSCRIBED') void reloadHelp();
+      });
     return () => {
       cancelled = true;
-      clearInterval(timer);
-      resumed.remove();
+      reloadHelpRef.current = () => undefined;
       void supabase.removeChannel(channel);
     };
 
   });
-  return null;
+  return useForegroundReconcile(Boolean(enabled && groupId && leaderUserId), repairHelp, repairIntervalMs);
 }
 
 function OrganizerStragglerObservation({ owner }: { owner: OrganizerOwner }) {

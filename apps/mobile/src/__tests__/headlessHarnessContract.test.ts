@@ -38,7 +38,8 @@ describe('headless harness contract', () => {
       const observed = await device.observe();
       expect(observed.now).toBe(world.now);
       expect(observed.group.serverTimeOffsetMs).toBe(0);
-      const snapshots = world.backend.trace.filter((call: { name: string }) => call.name === 'sync_group');
+      const snapshots = world.backend.trace.filter((call: { name: string; result: { data: { snapshot: unknown } } }) =>
+        call.name === 'sync_group' && call.result.data.snapshot !== null);
       expect(snapshots.length).toBeGreaterThan(1);
       expect(snapshots.at(-1).at).toBeLessThan(world.now);
       expect(Date.parse(snapshots.at(-1).result.data.snapshot.generated_at)).toBe(snapshots.at(-1).at);

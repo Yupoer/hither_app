@@ -195,6 +195,29 @@ describe('background journey native task wiring', () => {
     }, pending);
   });
 
+  it('finishes upload and rejected wakes without waiting on their diagnostics rows', async () => {
+    await stopBackgroundJourney();
+    await startBackgroundJourney({ ...baseConfig, permissionsPrepared: true });
+    const stalledEvents = new Set(['location_outbox_enqueued', 'location_rejected_distance']);
+    const write = mockDiagnostics.write as jest.Mock;
+    write.mockImplementation(async (input: { event: string }) => {
+      if (stalledEvents.has(input.event)) await new Promise(() => undefined);
+    });
+    try {
+      const startedAt = Date.now();
+      const sample = (offsetMs: number) => ({ ...locationSample, timestamp: startedAt + offsetMs,
+        coords: { ...locationSample.coords, latitude: 25.02 } });
+      await mockTaskCallback!({ data: { locations: [sample(0)] }, error: null });
+      expect(mockEnqueue).toHaveBeenCalledTimes(1);
+      await mockTaskCallback!({ data: { locations: [sample(1_000)] }, error: null });
+      expect(mockEnqueue).toHaveBeenCalledTimes(1);
+      expect(write.mock.calls.map(([input]) => input.event)).toEqual(
+        expect.arrayContaining(['location_outbox_enqueued', 'location_rejected_distance']));
+    } finally {
+      write.mockImplementation(async () => undefined);
+    }
+  });
+
   it('does not process background GPS callbacks while inactive system UI covers the map', async () => {
     await stopBackgroundJourney();
     await startBackgroundJourney({ ...baseConfig, permissionsPrepared: true });

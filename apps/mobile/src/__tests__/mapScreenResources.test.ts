@@ -214,30 +214,27 @@ describe('MapScreen named resources', () => {
   });
 
   it('replaces foreground subscriptions for callback identity and balances Strict replay', () => {
-    const refresh = jest.fn(async () => true);
-    const nextRefresh = jest.fn(async () => true);
     const sessionRefresh = jest.fn(async () => null);
-    const props = { groupId: 'a', actorId: 'alice', refresh, navigationSessionState: { refresh: sessionRefresh } };
+    const nextSessionRefresh = jest.fn(async () => null);
+    const props = { groupId: 'a', actorId: 'alice', navigationSessionState: { refresh: sessionRefresh } };
     act(() => { tree = create(React.createElement(React.StrictMode, null, React.createElement(MapForegroundNavigationResource, props))); });
     expect(mockAppSubscribe).toHaveBeenCalledTimes(2);
     expect(mockAppListeners.size).toBe(1);
     act(() => tree?.update(React.createElement(React.StrictMode, null, React.createElement(MapForegroundNavigationResource, { ...props, navigationSessionState: { refresh: sessionRefresh } }))));
     expect(mockAppSubscribe).toHaveBeenCalledTimes(2);
-    act(() => tree?.update(React.createElement(React.StrictMode, null, React.createElement(MapForegroundNavigationResource, { ...props, refresh: nextRefresh }))));
+    act(() => tree?.update(React.createElement(React.StrictMode, null, React.createElement(MapForegroundNavigationResource, { ...props, navigationSessionState: { refresh: nextSessionRefresh } }))));
     for (const listener of mockAppListeners) listener('active');
-    expect(refresh).not.toHaveBeenCalled();
-    expect(nextRefresh).toHaveBeenCalledTimes(1);
-    expect(sessionRefresh).toHaveBeenCalledTimes(1);
+    expect(sessionRefresh).not.toHaveBeenCalled();
+    expect(nextSessionRefresh).toHaveBeenCalledTimes(1);
     act(() => tree?.unmount());
     tree = undefined;
     expect(mockAppListeners.size).toBe(0);
   });
 
   it('consumes supplied refresh commands only for the mounted actor and group and releases the listener', () => {
-    const refresh = jest.fn(async () => true);
     const sessionRefresh = jest.fn(async () => null);
     const render = (actorId: string | null, groupId: string) => React.createElement(MapForegroundNavigationResource, {
-      actorId, groupId, refresh, navigationSessionState: { refresh: sessionRefresh },
+      actorId, groupId, navigationSessionState: { refresh: sessionRefresh },
     });
     const recovery = (groupId: string): Parameters<GroupSyncListener>[1] => ({
       state: {
@@ -314,15 +311,14 @@ describe('MapScreen named resources', () => {
 
   it('isolates two domain generations during the same A to B commit and disposes both old jobs', async () => {
     const publish = jest.fn();
-    const firstRefresh = jest.fn(async () => true);
-    const secondRefresh = jest.fn(async () => true);
-    const sessionRefresh = jest.fn(async () => null);
+    const firstRefresh = jest.fn(async () => null);
+    const secondRefresh = jest.fn(async () => null);
     function Owner({ group, refresh }: { group: string; refresh: typeof firstRefresh }) {
       return React.createElement(React.Fragment, null,
         React.createElement(React.Fragment, { key: 'map-owner-arrival-outbox' },
           React.createElement(MapArrivalOutboxResource, { groupId: group, user: { id: 'alice' }, setArrivalOperations: publish })),
         React.createElement(React.Fragment, { key: 'map-owner-foreground-navigation' },
-          React.createElement(MapForegroundNavigationResource, { groupId: group, actorId: 'alice', refresh, navigationSessionState: { refresh: sessionRefresh } })));
+          React.createElement(MapForegroundNavigationResource, { groupId: group, actorId: 'alice', navigationSessionState: { refresh } })));
     }
     act(() => { tree = create(React.createElement(Owner, { group: 'a', refresh: firstRefresh })); });
     act(() => tree?.update(React.createElement(Owner, { group: 'b', refresh: secondRefresh })));

@@ -302,7 +302,8 @@ it.each([false, true])('rejected active delete restores only its own gathering c
     navigationRequestId: 'new-session', flushImmediately: false });
   const groupBeforeReject = (await getCoreDataStore().readSnapshot('g'))!.group;
   rejectDelete!();
-  await flushCoreOperationOutbox();
+  await expect(flushCoreOperationOutbox()).rejects.toThrow('offline');
+  expect(mockTransport).toHaveBeenCalledTimes(2);
   const restored = (await getCoreDataStore().readSnapshot('g'))!;
   expect(restored.destinations.some(destination => destination.id === 'd')).toBe(true);
   expect(restored.activeGathering.activeDestinationId).toBe(laterStart ? 'd2' : 'd');
