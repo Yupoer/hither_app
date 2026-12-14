@@ -41,6 +41,8 @@ jest.mock('react-native-reanimated', () => {
     __esModule: true, default: { View: 'ReanimatedView' },
     Easing: { inOut: (value: unknown) => value, out: (value: unknown) => value, cubic: () => undefined },
     FadeIn: transition, FadeOut: transition, LinearTransition: transition,
+    LayoutAnimationConfig: ({ children }: { children: unknown }) => children,
+    cancelAnimation: () => undefined,
     runOnJS: (callback: () => void) => callback,
     useAnimatedStyle: (style: () => unknown) => style(),
     useDerivedValue: (compute: () => unknown) => ({ get: compute }),
@@ -49,6 +51,7 @@ jest.mock('react-native-reanimated', () => {
       return shared;
     })[0],
     withTiming: (value: number) => value,
+    withSequence: (...values: number[]) => values[values.length - 1],
     useAnimatedReaction: (prepare: () => boolean, reaction: (current: boolean, previous: boolean | null) => void) => {
       const callbacks = useRef({ prepare, reaction });
       callbacks.current = { prepare, reaction };
@@ -75,7 +78,7 @@ jest.mock('../../targets/live-activity/BarlowCondensed-ExtraBoldItalic.ttf', () 
 jest.mock('../components/AppText', () => ({ AppText: 'Text' }));
 jest.mock('../components/HitherText', () => ({ HitherText: 'Text' }));
 jest.mock('../components/SwiftUIGlassSurface', () => 'Glass');
-jest.mock('../components/GatheringCardParticles', () => 'Particles');
+jest.mock('../components/JourneyProgressFill', () => 'JourneyProgressFill');
 jest.mock('../components/OverflowMarquee', () => 'Marquee');
 jest.mock('../components/MapRecenterControl', () => 'RecenterControl');
 jest.mock('../state/foregroundUi', () => ({ useForegroundUi: () => true, useVisibleUi: () => true }));
@@ -237,15 +240,15 @@ it('shows only the trip day without a date or stop-count detail', async () => {
   await act(async () => { tree.unmount(); });
 });
 
-it('covers the visible expanded sheet with the completion cue and keeps navigation particles in its header', async () => {
+it('covers the visible expanded sheet with the completion cue and charges the 前往中 button, not the card', async () => {
   const { tree } = await render({ pane: 'itinerary', stop: gatheringStop, phase: 'going', celebration: sharedProgress(1) });
   const header = tree.root.find(node => String(node.type) === 'Pressable' && node.props.testID === 'home-itinerary-toggle');
-  const route = tree.root.findByProps({ testID: 'd6-route-viewport' });
-  const particles = tree.root.findAll(node => String(node.type) === 'Particles');
-  expect(particles).toHaveLength(1);
-  expect(particles[0].parent?.parent).toBe(header.parent);
-  expect(particles[0].props.running).toBe(true);
-  expect(route.findAll(node => String(node.type) === 'Particles')).toHaveLength(0);
+  const button = tree.root.find(node => String(node.type) === 'Pressable' && node.props.testID === 'home-journey-action');
+  const liquid = tree.root.findAll(node => String(node.type) === 'JourneyProgressFill');
+  expect(liquid).toHaveLength(1);
+  expect(button.findAll(node => String(node.type) === 'JourneyProgressFill')).toHaveLength(1);
+  expect(liquid[0].props.running).toBe(true);
+  expect(header.parent?.findAll(node => String(node.type) === 'JourneyProgressFill')).toHaveLength(0);
   const cue = tree.root.findByProps({ testID: 'home-gathering-celebration' });
   const itineraryFrame = tree.root.findByProps({ direction: 1 });
   expect(itineraryFrame.props.open).toBe(true);

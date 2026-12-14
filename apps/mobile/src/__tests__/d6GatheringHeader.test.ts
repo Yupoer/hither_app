@@ -1,5 +1,5 @@
 import { d6MeetingDisplay, d6TravelTime } from '../screens/MapScreen/d6GatheringHeader';
-import { gatheringParticlesAt } from '../utils/gatheringCardParticles';
+import { journeyBubblesAt, liquidFillOutline, liquidFrontX } from '../utils/journeyFill';
 import type { Destination } from '../types';
 
 const stop: Destination = { id: 'stop', title: '集合點', coordinates: { latitude: 25, longitude: 121 }, order: 0, day: 1 };
@@ -41,20 +41,35 @@ describe('D6 gathering header', () => {
   });
 });
 
-describe('gathering particle motion', () => {
-  it('moves existing particles to the left and keeps emission bounded throughout a long journey', () => {
-    const first = gatheringParticlesAt(500, 360, 100)[0];
-    const later = gatheringParticlesAt(600, 360, 100)[0];
-    expect(later.radius).toBe(first.radius);
-    expect(later.x).toBeLessThan(first.x);
+describe('journey button liquid', () => {
+  it('moves bubbles to the right inside the filled part and keeps emission bounded throughout a long journey', () => {
+    const first = journeyBubblesAt(500, 200, 50)[0];
+    const later = journeyBubblesAt(600, 200, 50).find(bubble => bubble.radius === first.radius);
+    expect(later!.x).toBeGreaterThan(first.x);
     for (const time of [1000, 60_000, 3_600_000]) {
-      const particles = gatheringParticlesAt(time, 360, 100);
-      expect(particles.length).toBeGreaterThan(0);
-      expect(particles.length).toBeLessThanOrEqual(18);
-      for (const particle of particles) {
-        expect(particle.y).toBeGreaterThanOrEqual(particle.radius);
-        expect(particle.y).toBeLessThanOrEqual(100 - particle.radius);
+      const bubbles = journeyBubblesAt(time, 200, 50);
+      expect(bubbles.length).toBeGreaterThan(0);
+      expect(bubbles.length).toBeLessThanOrEqual(40);
+      for (const bubble of bubbles) {
+        expect(bubble.x + bubble.radius).toBeLessThanOrEqual(200);
+        expect(bubble.y).toBeGreaterThanOrEqual(bubble.radius);
+        expect(bubble.y).toBeLessThanOrEqual(50 - bubble.radius);
       }
+    }
+    expect(journeyBubblesAt(5_000, 4, 50)).toEqual([]);
+  });
+
+  it('ends the fill in a moving wave that flattens when empty or full', () => {
+    const front = [0, 10, 20, 30, 40, 50].map(y => liquidFrontX(y, 0, 150, 300, 50));
+    expect(new Set(front.map(x => Math.round(x))).size).toBeGreaterThan(2);
+    expect(Math.max(...front.map(x => Math.abs(x - 150)))).toBeLessThanOrEqual(5);
+    expect(liquidFrontX(25, 400, 150, 300, 50)).not.toBeCloseTo(liquidFrontX(25, 0, 150, 300, 50), 1);
+    expect(liquidFrontX(25, 400, 300, 300, 50)).toBe(300);
+    expect(liquidFrontX(25, 400, 0, 300, 50)).toBe(0);
+    const outline = liquidFillOutline(400, 0.5, 300, 50);
+    for (let index = 0; index < outline.length; index += 2) {
+      expect(outline[index]).toBeGreaterThanOrEqual(0);
+      expect(outline[index]).toBeLessThanOrEqual(300);
     }
   });
 });

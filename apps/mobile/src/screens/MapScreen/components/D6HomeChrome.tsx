@@ -22,13 +22,13 @@ import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Reanimated, { cancelAnimation, Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useD6PaneDrag, type D6PaneContentPart } from './useD6PaneDrag';
 import { cardMorphFrame, cardMorphProgress, nextCardMorph, type CardMorph } from './d6CardMorph';
 import { D6PaneFrame } from './D6PaneFrame';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
-import GatheringCardParticles from '../../../components/GatheringCardParticles';
+import JourneyProgressFill from '../../../components/JourneyProgressFill';
 import OverflowMarquee from '../../../components/OverflowMarquee';
 import { HitherText } from '../../../components/HitherText';
 import { MAP_FLOATING_EDGE_INSET, MAP_FLOATING_GRABBER_HEIGHT, MAP_GATHERING_CORNER_RADIUS, MAP_ISLAND_ACTION_HEIGHT,
@@ -397,14 +397,18 @@ type CtaProps = {
   onStop: () => Promise<boolean>;
 };
 
-const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled, canLead, asked, busy, progress, reduceMotion, zh, onAction, onStop, interactive }: CtaProps & {
+const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled, canLead, asked, busy, progress, reduceMotion, zh, onAction, onStop, interactive,
+  suspended, lowPowerMode, thermalState }: CtaProps & {
   interactive: boolean;
   pressCancelled: SharedValue<boolean>;
+  suspended?: boolean;
+  lowPowerMode?: boolean | null;
+  thermalState?: string | null;
 }) {
   const { fontScale } = useWindowDimensions();
   const largeText = fontScale > 1.45;
   const base = Math.max(0, Math.min(1, progress ?? 0));
-  const [fill] = useState(() => new Animated.Value(base));
+  const fill = useSharedValue(base);
   const [buttonDepth] = useState(() => new Animated.Value(0));
   const stopHoldFeedback = useRef<(() => void) | null>(null);
   const visible = useForegroundUi();
@@ -424,17 +428,17 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
       mounted = false;
       subscription?.remove();
       clearHoldFeedback();
-      fill.stopAnimation();
+      cancelAnimation(fill);
       buttonDepth.stopAnimation();
     };
   });
-  const animate = (target: number, duration: number) => Animated.timing(fill, { toValue: target, duration, useNativeDriver: true });
+  const animate = (target: number, duration: number) => fill.set(withTiming(target, { duration }));
   const cancelHold = useCallback(() => {
     clearHoldFeedback();
     holding.current = false;
     stoppedTouch.current = true;
-    fill.stopAnimation();
-    fill.setValue(base);
+    cancelAnimation(fill);
+    fill.set(base);
     buttonDepth.stopAnimation();
     buttonDepth.setValue(0);
     setPressed(false);
@@ -480,8 +484,8 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         if (!holding.current || stoppedTouch.current || pressCancelled.get()) return;
         stoppedTouch.current = true;
         clearHoldFeedback();
-        fill.stopAnimation();
-        fill.setValue(1);
+        cancelAnimation(fill);
+        fill.set(1);
         void onStop();
       } : undefined}
       style={[styles.cta, shadowVisible && (going ? styles.ctaGoingShadow : styles.ctaShadow), busy && styles.busy]}
@@ -497,7 +501,7 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         holding.current = true;
         clearHoldFeedback();
         stopHoldFeedback.current = startJourneyHoldHaptics(END_HOLD_MS);
-        if (!reduceMotion) animate(1, END_HOLD_MS).start();
+        if (!reduceMotion) animate(1, END_HOLD_MS);
       }}
       onPressOut={() => {
         setPressed(false);
@@ -505,9 +509,9 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         clearHoldFeedback();
         if (!holding.current) return;
         holding.current = false;
-        fill.stopAnimation();
-        if (stoppedTouch.current || reduceMotion) fill.setValue(base);
-        else animate(base, 160).start();
+        cancelAnimation(fill);
+        if (stoppedTouch.current || reduceMotion) fill.set(base);
+        else animate(base, 160);
       }}
       onPress={event => {
         if (cancelledD6Touch(pressCancelled.get(), event)) return;
@@ -517,7 +521,7 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         }
         if (!going) return runAction();
         if (screenReader) return endWithConfirmation();
-        if (!reduceMotion) Animated.sequence([animate(Math.max(base, .62), 240), animate(base, 430)]).start();
+        if (!reduceMotion) fill.set(withSequence(withTiming(Math.max(base, .62), { duration: 240 }), withTiming(base, { duration: 430 })));
       }}
       onAccessibilityTap={() => {
         if (unavailable) return;
@@ -529,8 +533,8 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         clearHoldFeedback();
         if (!holding.current) return;
         holding.current = false;
-        fill.stopAnimation();
-        if (!stoppedTouch.current) fill.setValue(base);
+        cancelAnimation(fill);
+        if (!stoppedTouch.current) fill.set(base);
         setPressed(false);
       }} /> : null}
       <Animated.View pointerEvents="none" style={[
@@ -540,8 +544,9 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         elevated && { transform: [{ translateY: buttonDepth }] },
         largeText && styles.ctaFaceLarge,
       ]}>
-        {going ? <ProgressFill key={base} base={base} fill={fill} holding={holding} /> : null}
-        {going ? <Animated.View style={[styles.ctaFill, { transform: [{ scaleX: fill }] }]} /> : null}
+        {going ? <ProgressFill key={base} base={base} fill={fill} holding={holding} reduceMotion={reduceMotion} /> : null}
+        {going ? <JourneyProgressFill fill={fill} color={HITHER_ACCENT} running={!suspended}
+          lowPowerMode={lowPowerMode} thermalState={thermalState} /> : null}
         {asked && !canLead ? <MotionView enter="fade"><Ionicons name="checkmark" size={18} color="#fff" /></MotionView> : null}
         <HitherText allowFontScaling={!largeText} numberOfLines={2} style={[styles.ctaText, largeText && styles.ctaTextLarge]}>{label}</HitherText>
       </Animated.View>
@@ -554,9 +559,13 @@ function StopHoldCancellation({ cancel }: { cancel: () => void }) {
   return null;
 }
 
-function ProgressFill({ base, fill, holding }: { base: number; fill: Animated.Value; holding: React.RefObject<boolean> }) {
+const PROGRESS_GLIDE_MS = 900;
+
+function ProgressFill({ base, fill, holding, reduceMotion }: {
+  base: number; fill: SharedValue<number>; holding: React.RefObject<boolean>; reduceMotion: boolean;
+}) {
   useMountEffect(() => {
-    if (!holding.current) fill.setValue(base);
+    if (!holding.current) fill.set(reduceMotion ? base : withTiming(base, { duration: PROGRESS_GLIDE_MS }));
   });
   return null;
 }
@@ -617,7 +626,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
 function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const { pane, onPaneChange, itinerary, team, footer, floatingActions, selfEmoji, selfColor, statusColor,
     onProfile, onCommands, onFit, onLocate, suspended = false, commandsPresented, celebration, onTopHeight,
-    stop, canLead, zh, error, phase, lowPowerMode, thermalState, layout } = props;
+    stop, canLead, zh, error, phase, layout } = props;
   const [headerHeight, setHeaderHeight] = useState(82);
   const owner = useSharedValue<D6DragOwner>('idle');
   const openPane = useSharedValue<D6Pane | null>(pane);
@@ -710,9 +719,6 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const islandOffset = useSharedValue(islandHidden ? 1 : 0);
   const presence = useSharedValue(suspended ? 0 : 1);
   const presenceStyle = useAnimatedStyle(() => ({ opacity: presence.get() }));
-  const particleTone = useAnimatedStyle(() => ({
-    opacity: 1 - 0.45 * Math.min(1, Math.max(0, (topHeight.get() - topClosed) / 80)),
-  }));
   const cueFrame = useAnimatedStyle(() => {
     const opacity = celebration.get();
     return { opacity, height: opacity > 0 ? topHeight.get() : 0 };
@@ -840,10 +846,6 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           <D6PaneFrame panel={top} direction={1} cornerRadius={MAP_GATHERING_CORNER_RADIUS} grabberHeight={TOP_GRABBER_HEIGHT}
             style={topStyle} open={topOpen} surface={topSurface}
             header={stop ? <View>
-              <Reanimated.View style={[styles.particleField, particleTone]} pointerEvents="none">
-                <GatheringCardParticles running={phase === 'going' && !suspended}
-                  lowPowerMode={lowPowerMode} thermalState={thermalState} />
-              </Reanimated.View>
               <MotionPressable testID="home-itinerary-toggle" accessibilityRole="button" accessibilityHint={topLabel}
                 onPress={event => {
                   if (cancelledD6Touch(top.pressCancelled.get(), event)) return;
@@ -911,7 +913,8 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
                 <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
               </MotionPressable>
               <JourneyButton interactive={interactive} phase={phase} pressCancelled={island.pressCancelled} canLead={canLead} asked={props.asked} busy={props.busy}
-                progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop} />
+                progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop}
+                suspended={props.suspended} lowPowerMode={props.lowPowerMode} thermalState={props.thermalState} />
               <MotionPressable motion="depth" testID="home-commands" accessibilityRole="button" accessibilityLabel={zh ? '快捷指令' : 'Quick commands'} onPressIn={lightTap} onPress={event => { if (!cancelledD6Touch(island.pressCancelled.get(), event)) onCommands(); }} style={styles.commands}>
                 <View>
                   <Ionicons name="chatbubble-outline" size={27} color="#fff" />
@@ -970,7 +973,7 @@ type WideTransitionState = {
 function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const { pane, onPaneChange, itinerary, team, footer, floatingActions, selfEmoji, selfColor, statusColor,
     onProfile, onCommands, onFit, onLocate, suspended = false, commandsPresented, celebration, onTopHeight,
-    stop, canLead, zh, error, phase, lowPowerMode, thermalState, layout } = props;
+    stop, canLead, zh, error, phase, layout } = props;
   const [wideHeaderHeight, setWideHeaderHeight] = useState(WIDE_DEFAULT_HEADER_HEIGHT);
   const pressCancelled = useSharedValue(false);
   const compact = !stop;
@@ -1152,9 +1155,6 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
             marqueeEnabled={props.marqueeEnabled}
             marqueeSpeed={props.marqueeSpeed}
             zh={zh}
-            suspended={suspended}
-            lowPowerMode={lowPowerMode}
-            thermalState={thermalState}
             onOpenChange={changeItinerary}
             onHeaderHeight={handleWideHeaderHeight}
             itinerary={itinerary}
@@ -1186,9 +1186,6 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
             marqueeEnabled={props.marqueeEnabled}
             marqueeSpeed={props.marqueeSpeed}
             zh={zh}
-            suspended={suspended}
-            lowPowerMode={lowPowerMode}
-            thermalState={thermalState}
             onOpenChange={changeItinerary}
             onHeaderHeight={handleWideHeaderHeight}
             itinerary={itinerary}
@@ -1374,7 +1371,8 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
               <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
             </MotionPressable>
             <JourneyButton interactive={interactive} phase={phase} pressCancelled={pressCancelled} canLead={canLead} asked={props.asked} busy={props.busy}
-              progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop} />
+              progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop}
+                suspended={props.suspended} lowPowerMode={props.lowPowerMode} thermalState={props.thermalState} />
             <MotionPressable motion="depth" testID="home-commands" accessibilityRole="button" accessibilityLabel={zh ? '快捷指令' : 'Quick commands'} onPressIn={lightTap} onPress={onCommands} style={styles.commands}>
               <View>
                 <Ionicons name="chatbubble-outline" size={27} color="#fff" />
@@ -1718,9 +1716,6 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
   marqueeEnabled,
   marqueeSpeed,
   zh,
-  suspended,
-  lowPowerMode,
-  thermalState,
   onOpenChange,
   onHeaderHeight,
   itinerary,
@@ -1740,9 +1735,6 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
   collapseTransitionId: number;
   collapseButtonSize: number;
   onCollapseComplete?: () => void;
-  suspended: boolean;
-  lowPowerMode?: boolean | null;
-  thermalState?: string | null;
   onOpenChange: (open: boolean) => void;
   onHeaderHeight: (height: number) => void;
   itinerary: ReactNode;
@@ -1839,13 +1831,6 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
       <Reanimated.View style={[styles.widePaneInner, contentFadeStyle]}>
         {stop ? (
           <View>
-            <View style={[styles.particleField, styles.wideParticlesOpen]} pointerEvents="none">
-              <GatheringCardParticles
-                running={phase === 'going' && !suspended}
-                lowPowerMode={lowPowerMode}
-                thermalState={thermalState}
-              />
-            </View>
             <View
               style={styles.wideHeading}
               onLayout={({ nativeEvent: { layout: { height } } }) => onHeaderHeight(height)}
@@ -1928,9 +1913,6 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
   marqueeEnabled,
   marqueeSpeed,
   zh,
-  suspended,
-  lowPowerMode,
-  thermalState,
   onOpenChange,
   onHeaderHeight,
   itinerary,
@@ -1948,9 +1930,6 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
   onSwapReady?: () => void;
   onGlideComplete?: () => void;
   reduceMotion: boolean;
-  suspended: boolean;
-  lowPowerMode?: boolean | null;
-  thermalState?: string | null;
   onOpenChange: (open: boolean) => void;
   onHeaderHeight: (height: number) => void;
   itinerary: ReactNode;
@@ -2038,10 +2017,6 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
       { scale: incomingScale.get() },
     ],
   }));
-  const particleTone = useAnimatedStyle(() => {
-    const p = Math.min(1, Math.max(0, (sheetHeight.get() - collapsedHeight) / 80));
-    return { opacity: 1 - 0.45 * p };
-  });
   const bodyFadeStyle = useAnimatedStyle(() => {
     const span = Math.max(1, expandedHeight - collapsedHeight);
     const progress = Math.min(1, Math.max(0, (sheetHeight.get() - collapsedHeight) / span));
@@ -2077,13 +2052,6 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
       <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
       <GestureDetector gesture={headerPan}>
         <View collapsable={false}>
-          <Reanimated.View style={[styles.particleField, particleTone]} pointerEvents="none">
-            <GatheringCardParticles
-              running={phase === 'going' && !suspended}
-              lowPowerMode={lowPowerMode}
-              thermalState={thermalState}
-            />
-          </Reanimated.View>
           <MotionPressable
             testID="home-itinerary-toggle"
             accessibilityRole="button"
@@ -2283,7 +2251,6 @@ const styles = StyleSheet.create({
   wideDraggableSpacer: { flex: 1, minHeight: 0 },
   wideHeading: { flexShrink: 0, paddingHorizontal: 16, paddingVertical: 14 },
   wideDraggableHeading: { flexShrink: 0, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
-  wideParticlesOpen: { opacity: 0.55 },
   wideHeader: { gap: 8 },
   wideHeaderTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 24 },
   wideDayPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: '#ffffff1f' },
@@ -2304,8 +2271,6 @@ const styles = StyleSheet.create({
   wideDockLowHeight: { paddingVertical: 7 },
   wideDockRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: MAP_ISLAND_ACTION_HEIGHT },
   headingButton: { flexShrink: 0, paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: 20, paddingBottom: 4 },
-  particleField: { ...StyleSheet.absoluteFill, overflow: 'hidden',
-    borderTopLeftRadius: MAP_GATHERING_CORNER_RADIUS, borderTopRightRadius: MAP_GATHERING_CORNER_RADIUS },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
   headerRowGoing: { alignItems: 'flex-end' },
   headerRowStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
@@ -2373,7 +2338,6 @@ const styles = StyleSheet.create({
   ctaFaceLarge: { paddingVertical: 4 },
   ctaText: { color: '#fff', textAlign: 'center', fontSize: APP_TEXT_SIZE.body, fontWeight: '800' },
   ctaTextLarge: { fontSize: APP_TEXT_SIZE.heading },
-  ctaFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, transformOrigin: 'left center', backgroundColor: HITHER_ACCENT },
   busy: { opacity: 0.6 },
   error: { color: '#ffb5b5', paddingHorizontal: 12, paddingBottom: 4 },
 });

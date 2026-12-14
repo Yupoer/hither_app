@@ -87,7 +87,8 @@ function JourneyScenario({ mode, onDone }: { mode: Mode; onDone: () => void }) {
           setEta(30 * 60);
           setTimeout(() => setEta(26 * 60), 150);
         } },
-        { name: 'going-26min-marquee', at: 3600, probes: [100, 1500] },
+        { name: 'going-26min-marquee', at: 3600, probes: [100], still: true },
+        { name: 'liquid-wave', at: 4200, probes: [0, 250, 500, 750, 1000], run: () => setProgress(0.45) },
         { name: 'going-9min', at: 5600, probes: [200, 600], run: () => { setEta(9 * 60); setProgress(0.62); } },
         { name: 'going-1h05', at: 7000, probes: [200, 600], run: () => { setEta(65 * 60); setProgress(0.08); } },
       ];
