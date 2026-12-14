@@ -56,6 +56,8 @@ export const GROUP_POLL_INTERVAL_MS = 30_000;
  */
 export const GROUP_POLL_SUBSCRIBED_INTERVAL_MS = 120_000;
 
+/** How long a foreground return waits for the group channel before hydrating without it. */
+export const FOREGROUND_JOIN_WAIT_MS = 3_000;
 /** Recovery offsets closer than this to the current one are request-latency noise. */
 const SERVER_OFFSET_JITTER_MS = 500;
 /** An unchanged recovery still refreshes the SQLite snapshot's syncedAt this often. */
@@ -723,9 +725,13 @@ function GroupForegroundRealtime({ owner }: { owner: GroupStateOwner }) {
 
     activeRef.current = true;
 
-    // Soft refresh when returning from background so peer pins catch up.
-    void loadRef.current('poll_manual_refresh');
-    // load() drains only after session and remote state recovery have succeeded.
+    // Returning to the foreground hydrates once, after SUBSCRIBED below so no
+    // event between the read and the join is lost; the fallback covers a
+    // channel that cannot join.
+    let joinFallback: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+      joinFallback = undefined;
+      if (!stopped) void loadRef.current('poll_manual_refresh');
+    }, FOREGROUND_JOIN_WAIT_MS);
 
     const scheduleReload = (
       reason: GroupReloadReason,
@@ -869,6 +875,8 @@ function GroupForegroundRealtime({ owner }: { owner: GroupStateOwner }) {
       .subscribe((status) => {
         if (stopped || groupIdRef.current !== groupId) return;
         if (status === 'SUBSCRIBED') {
+          clearTimeout(joinFallback);
+          joinFallback = undefined;
           setRealtimeReady(true);
           // A new member can subscribe after the leader has already written
           // itinerary rows. Hydrate once after the channel is ready instead
@@ -885,6 +893,7 @@ function GroupForegroundRealtime({ owner }: { owner: GroupStateOwner }) {
 
     return () => {
       stopped = true;
+      clearTimeout(joinFallback);
       releaseRealtimeHealth?.();
       if (scheduleReloadRef.current === scheduleReload) {
         realtimeReadyRef.current = false;

@@ -7,7 +7,6 @@ import type { GroupMapHandle } from '../../components/GroupMap';
 import type { TravelMode } from '../../utils/geo';
 import type { useSession } from '../../state/SessionContext';
 import type { usePreferences } from '../../state/PreferencesContext';
-import type { useGroupState } from '../../state/useGroupState';
 import type { useNavigationSession } from '../../state/useNavigationSession';
 import type { useTranslation } from '../../i18n';
 import type { useDeviceLocation } from './hooks/useDeviceLocation';
@@ -63,28 +62,25 @@ type MapForegroundNavigationInput = {
   groupId: string | null;
   actorId: string | null;
   navigationSessionState: Pick<ReturnType<typeof useNavigationSession>, 'refresh'>;
-  refresh: ReturnType<typeof useGroupState>['refresh'];
 };
 
 export function MapForegroundNavigationResource(input: MapForegroundNavigationInput) {
   const [previous, setPrevious] = useState({ input, generation: 0 });
   if (!Object.is(previous.input.groupId, input.groupId)
     || !Object.is(previous.input.actorId, input.actorId)
-    || !Object.is(previous.input.navigationSessionState.refresh, input.navigationSessionState.refresh)
-    || !Object.is(previous.input.refresh, input.refresh)) {
+    || !Object.is(previous.input.navigationSessionState.refresh, input.navigationSessionState.refresh)) {
     setPrevious({ input, generation: previous.generation + 1 });
   }
   return <MapForegroundNavigationJob key={previous.generation} input={input} />;
 }
 
 function MapForegroundNavigationJob({ input }: { input: MapForegroundNavigationInput }) {
-  const { groupId, actorId, navigationSessionState, refresh } = input;
+  const { groupId, actorId, navigationSessionState } = input;
   useMountEffect(() => {
     let active = true;
     const onAppState = (next: string) => {
       if (next !== 'active' || !groupId) return;
       void navigationSessionState.refresh().catch(() => undefined);
-      void refresh().catch(() => undefined);
     };
     const sub = AppState.addEventListener('change', onAppState);
     const unsubscribeSnapshots = subscribeGroupSyncSnapshots((replyActorId, recovery, pendingRefreshes) => {

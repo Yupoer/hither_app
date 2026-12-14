@@ -74,6 +74,7 @@ const {
   useGroupState,
   GROUP_POLL_INTERVAL_MS,
   GROUP_POLL_SUBSCRIBED_INTERVAL_MS,
+  FOREGROUND_JOIN_WAIT_MS,
 } = require('../state/useGroupState') as typeof import('../state/useGroupState');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -234,6 +235,37 @@ describe('useGroupState realtime cadence', () => {
     await act(async () => harness.root.unmount());
   });
 
+  it('reads the group once per foreground return, after the channel joins or once the join wait expires', async () => {
+    const { AppState } = require('react-native') as { AppState: { addEventListener: jest.Mock } };
+    const harness = await mount();
+    await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
+    const setAppState = (next: string) => act(async () => {
+      for (const [, listener] of AppState.addEventListener.mock.calls) listener(next);
+      await flush();
+    });
+    const resume = async () => {
+      await setAppState('background');
+      await setAppState('active');
+    };
+
+    let calls = mockRecovery.mock.calls.length;
+    await resume();
+    await advance(FOREGROUND_JOIN_WAIT_MS - 1);
+    expect(mockRecovery.mock.calls.length).toBe(calls);
+    await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
+    expect(mockRecovery.mock.calls.length).toBe(calls + 1);
+    await advance(FOREGROUND_JOIN_WAIT_MS);
+    expect(mockRecovery.mock.calls.length).toBe(calls + 1);
+
+    calls = mockRecovery.mock.calls.length;
+    await resume();
+    await advance(FOREGROUND_JOIN_WAIT_MS);
+    expect(mockRecovery.mock.calls.length).toBe(calls + 1);
+    await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
+    expect(mockRecovery.mock.calls.length).toBe(calls + 2);
+    await act(async () => harness.root.unmount());
+  });
+
   it('keeps the 60 s fallback poll running while realtime fails to rejoin every 10 s', async () => {
     const { root } = await mount();
     await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
@@ -250,6 +282,7 @@ describe('useGroupState realtime cadence', () => {
 
   it('never starts a poll while the previous poll load is still in flight', async () => {
     const { root } = await mount();
+    await advance(FOREGROUND_JOIN_WAIT_MS);
     mockRecovery.mockImplementation(() => new Promise(() => undefined));
     const calls = mockRecovery.mock.calls.length;
     await advance(GROUP_POLL_INTERVAL_MS * 2);

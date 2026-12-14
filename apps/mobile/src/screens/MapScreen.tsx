@@ -628,7 +628,6 @@ export default function MapScreen({ route, navigation }: Props) {
       groupId={groupId}
       actorId={user?.id ?? null}
       navigationSessionState={navigationSessionState}
-      refresh={refresh}
     />
   );
 
