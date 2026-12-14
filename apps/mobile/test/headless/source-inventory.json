@@ -2919,7 +2919,7 @@
     "file": "src/components/MetalforgeStarfield.tsx",
     "kind": "export",
     "name": "MetalforgeStarfield",
-    "hash": "856e66c5ea149693f42c652d4f7b4d2c8f9d1da8c94e2d3a371005b58d846798"
+    "hash": "be8ab7d78335c6aa2eb3967b7b8a1dd489f7546d2c0b29f9de3f5a483302e1a5"
   },
   {
     "file": "src/components/MetalforgeStarfield.tsx",
@@ -3681,7 +3681,7 @@
     "file": "src/components/SwiftUIGlassSurface.ios.tsx",
     "kind": "export",
     "name": "SwiftUIGlassSurface",
-    "hash": "fca5ba08a3893ccd064a8b1c8116069fd34e4f80011df4959ce4a8d406751cf0"
+    "hash": "c6cda435c2a8d4b46f8b94037b3e4820eae219118e95de018c50f73af8cd5920"
   },
   {
     "file": "src/components/SwiftUIGlassSurface.tsx",
@@ -13593,7 +13593,7 @@
     "file": "src/state/foregroundUi.ts",
     "kind": "export",
     "name": "useOptionalVisuals",
-    "hash": "df2ad832c6e097268f664e7640aaa73ba0195cfafa09b30310510fa78d61e8e6"
+    "hash": "37c4c66e981171d66a99d870399983b7dec179d661e8398583ef2b96ff6ecb81"
   },
   {
     "file": "src/state/foregroundUi.ts",
@@ -14164,6 +14164,12 @@
     "kind": "export",
     "name": "optionalVisualsAllowed",
     "hash": "9f50641c705a6861d2e9b3c851c3452afcf460d1c8ae8cb07374e96bac3d5001"
+  },
+  {
+    "file": "src/state/runtimePowerState.ts",
+    "kind": "export",
+    "name": "usePowerAllowsOptionalVisuals",
+    "hash": "6432007f6be037f36ff5d26c591c7a624a85ef9539c466b05ed864a1913b7412"
   },
   {
     "file": "src/state/syncTiming.ts",
