@@ -1,5 +1,6 @@
 import { useMountEffect } from '../hooks/useMountEffect';
 import { purgeLocationOutbox } from './locationOutbox';
+import { purgeFootprints } from './journeyFootprints';
 import { setLocationAccessContext } from './locationPrivacy';
 import React, {
   createContext,
@@ -302,6 +303,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setPasswordRecoverySuccess(false);
       setLocationAccessContext(null, false);
       void purgeLocationOutbox().catch(() => undefined);
+      void purgeFootprints();
       void stopBackgroundJourney().catch(() => undefined);
       void clearLiveActivities({ localOnly: true }).catch(() => undefined);
       void clearPremiumProjectionCache(previousId);
@@ -589,6 +591,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const previousId = premiumUserIdRef.current ?? user?.id ?? null;
     await stopBackgroundJourney().catch(() => undefined);
     await purgeLocationOutbox();
+    await purgeFootprints();
     await signOut();
     await clearLiveActivities();
     if (previousId) await clearPremiumProjectionCache(previousId);
@@ -603,6 +606,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const previousId = premiumUserIdRef.current ?? user?.id ?? null;
     setLocationAccessContext(null, false);
     await purgeLocationOutbox();
+    await purgeFootprints();
     await deleteAccount();
     await stopBackgroundJourney().catch(() => undefined);
     await clearLiveActivities();

@@ -92,6 +92,9 @@ import { D6CommandsSheet } from './MapScreen/components/D6CommandsSheet';
 import { D6_MEMBER_STATUS_COLORS, getD6MemberStatus, getD6SubgroupPresentation } from './MapScreen/d6TeamPresentation';
 import { useD6TravelMode } from './MapScreen/hooks/useD6TravelMode';
 import { recordMotionSample } from '../state/journeyMotion';
+import { liveFootprints, readFootprints, recordFootprint, subscribeFootprints, summarizeFootprints,
+  type FootprintPoint } from '../state/journeyFootprints';
+import { D6FootprintReview } from './MapScreen/components/D6FootprintReview';
 import type { SettingsPage } from './MapScreen/components/SettingsOverlay';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
@@ -317,6 +320,7 @@ type HomeActions = {
   commands: () => void;
   suggestion: D6RoutePaneProps['onSuggestion'];
   openStop: D6RoutePaneProps['onOpenStop'];
+  reviewStop: NonNullable<D6RoutePaneProps['onReviewStop']>;
   add: D6RoutePaneProps['onAdd'];
   completeEarly: () => void;
   manageArrivals: () => void;
@@ -356,6 +360,7 @@ function createHomeActions() {
     commands: () => committed?.commands(),
     suggestion: (id: string, approve: boolean, day: number) => committed?.suggestion(id, approve, day),
     openStop: (stop: Destination) => committed?.openStop(stop),
+    reviewStop: (stop: Destination) => committed?.reviewStop(stop),
     add: (day: number, kind: 'stop' | 'accommodation') => committed?.add(day, kind),
     completeEarly: () => committed?.completeEarly(),
     manageArrivals: () => committed?.manageArrivals(),
@@ -452,6 +457,8 @@ export default function MapScreen({ route, navigation }: Props) {
   const homeAddFlow = useHomeAddSession();
   const homeAdd = homeAddFlow.session;
   const [homeDetailSheet, setHomeDetailSheet] = useState<{ stop: Destination; dismissal?: StopDetailDismissal } | null>(null);
+  /** A completed stop whose own trail is on the map; points are null while loading. */
+  const [footprintReview, setFootprintReview] = useState<{ stop: Destination; points: FootprintPoint[] | null } | null>(null);
   const homeDetail = homeDetailSheet?.stop ?? null;
   const [homeStopEditor, setHomeStopEditor] = useState<D6StopEditor>(null);
   const [homeRadiusDraft, setHomeRadiusDraft] = useState<{ key: string; values: Readonly<Record<string, number>> } | null>(null);
@@ -1407,6 +1414,10 @@ export default function MapScreen({ route, navigation }: Props) {
 
   const localNavigationArrived = Boolean(navTarget && myCompletedDestinationIds.has(navTarget.id));
   const effectiveNavigationActive = Boolean(journeyActive && navTarget && !navigationStoppedLocally);
+  const footprintOwner = useMemo(() => effectiveNavigationActive && !localNavigationArrived && navTarget && groupId && user?.id
+    ? { userId: user.id, groupId, destinationId: navTarget.id } : null,
+  [effectiveNavigationActive, localNavigationArrived, navTarget, groupId, user?.id]);
+  const liveFootprintDots = useSyncExternalStore(subscribeFootprints, () => liveFootprints(footprintOwner));
   const routeFixKey = effectiveNavigationActive && !localNavigationArrived
     ? [navTarget?.id, navTarget?.coordinates.latitude, navTarget?.coordinates.longitude].join('|') : '';
   const foregroundLocation = foregroundLocationConfiguration({
@@ -1435,6 +1446,7 @@ export default function MapScreen({ route, navigation }: Props) {
     onIncomingSample: sample => {
       navigationStartSampleRef.current = sample;
       if (user?.id) recordMotionSample(user.id, sample);
+      if (footprintOwner) void recordFootprint(footprintOwner, sample).catch(() => undefined);
       incomingArrivalHandlerRef.current();
     },
   });
@@ -4493,6 +4505,23 @@ export default function MapScreen({ route, navigation }: Props) {
     return [homeStop, ...ordered.filter(stop => (stop.day ?? 0) > (homeStop.day ?? 0)
       || (stop.day === homeStop.day && stop.order > homeStop.order)).slice(0, 3)];
   }, [d6Enabled, homeStop, allScopedDestinations, mapDestinations]);
+  const reviewFootprints = (stop: Destination) => {
+    if (!user?.id || !groupId) return;
+    focusHomePane(null);
+    setFootprintReview({ stop, points: null });
+    void readFootprints({ userId: user.id, groupId, destinationId: stop.id }).then(points => {
+      setFootprintReview(current => current?.stop.id === stop.id ? { stop, points } : current);
+      if (points.length > 1) mapRef.current?.fitRoute(points);
+      else mapRef.current?.centerOn(stop.coordinates);
+    }, () => setFootprintReview(current => current?.stop.id === stop.id ? { stop, points: [] } : current));
+  };
+  const footprintReviewCard = footprintReview ? (
+    <D6FootprintReview stop={footprintReview.stop} zh={zh} loading={footprintReview.points == null}
+      summary={footprintReview.points
+        ? summarizeFootprints(footprintReview.points, footprintReview.stop.coordinates, localArrivalRadiusM, footprintReview.stop.closedAt)
+        : null}
+      onExit={() => setFootprintReview(null)} />
+  ) : undefined;
   const homeSelectionActions = homeSelection && homePane === 'itinerary' ? (
     <View style={d6MapStyles.selectionActions}>
       <Pressable accessibilityRole="button" accessibilityLabel={t('common.cancel')} testID="d6-route-selection-cancel"
@@ -4542,6 +4571,7 @@ export default function MapScreen({ route, navigation }: Props) {
     },
     suggestion: (id, approve) => void handleGatherPointRequest(id, approve),
     openStop: onHomeStop,
+    reviewStop: reviewFootprints,
     add: openHomeAdd,
     completeEarly: () => { if (homeStop) promptCompleteAfterArrival(homeStop); },
     manageArrivals: () => setOverlay('arrivalManage'),
@@ -4925,6 +4955,7 @@ export default function MapScreen({ route, navigation }: Props) {
           // broadcast or local follower plan). When paused, keep a light path
           // to the selected card so ETA still makes sense.
           routePoints={selfRoute?.points}
+          footprints={footprintReview ? footprintReview.points ?? undefined : footprintOwner ? liveFootprintDots : undefined}
           selfCoordinates={deviceCoords}
           routeColor={accent}
           // Settled detent only (not heightSV) so we don't re-render the map
@@ -5054,7 +5085,7 @@ export default function MapScreen({ route, navigation }: Props) {
             onTopHeight={setCarouselHeight}
             error={homeDetail || overlay ? null : homeError}
             footer={homeFooter}
-            floatingActions={homeSelectionActions}
+            floatingActions={homeSelectionActions ?? footprintReviewCard}
             itinerary={<D6RoutePane
               accent={accent}
               displayFont={d6DisplayFont}
@@ -5072,6 +5103,7 @@ export default function MapScreen({ route, navigation }: Props) {
               suggestions={canEditItinerary ? homeSuggestions : EMPTY_HOME_SUGGESTIONS}
               onSuggestion={homeActions.suggestion}
               onOpenStop={homeActions.openStop}
+              onReviewStop={homeActions.reviewStop}
               onAdd={homeActions.add}
               onCompleteEarly={canEditItinerary && homePhase === 'going' && homeStop ? homeActions.completeEarly : undefined}
               onManageArrivals={canEditItinerary && destinations.length > 0 ? homeActions.manageArrivals : undefined}

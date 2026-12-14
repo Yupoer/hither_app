@@ -19,6 +19,9 @@ import { D6HomeChrome, D6_ACCENT, useD6Numbers, type D6Pane } from '../../src/sc
 import { PreferencesProvider } from '../../src/state/PreferencesContext';
 import { useMountEffect } from '../../src/hooks/useMountEffect';
 import type { Destination, MemberLocation } from '../../src/types';
+import { D6FootprintReview } from '../../src/screens/MapScreen/components/D6FootprintReview';
+import { summarizeFootprints, type FootprintPoint } from '../../src/state/journeyFootprints';
+import { distanceMeters } from '../../src/utils/geo';
 
 Appearance.setColorScheme('dark');
 
@@ -39,8 +42,25 @@ const ME: MemberLocation = {
 };
 const ROUTE = [ORIGIN, { latitude: 25.0558, longitude: 121.5470 }, { latitude: 25.0556, longitude: 121.5302 }, STOP.coordinates];
 
-type Mode = 'going' | 'cold-going';
-const MODES: readonly Mode[] = ['going', 'cold-going'];
+type Mode = 'going' | 'cold-going' | 'trail';
+const MODES: readonly Mode[] = ['going', 'cold-going', 'trail'];
+
+/** A dot every ~25 m along the demo route, timed like a 22-minute ride. */
+const TRAIL: FootprintPoint[] = (() => {
+  const points: FootprintPoint[] = [];
+  const start = NOW - 30 * 60_000;
+  for (let leg = 1; leg < ROUTE.length; leg += 1) {
+    const from = ROUTE[leg - 1];
+    const to = ROUTE[leg];
+    const steps = Math.max(1, Math.round(distanceMeters(from, to) / 25));
+    for (let step = 0; step < steps; step += 1) {
+      points.push({ latitude: from.latitude + (to.latitude - from.latitude) * step / steps,
+        longitude: from.longitude + (to.longitude - from.longitude) * step / steps, t: 0 });
+    }
+  }
+  points.push({ ...STOP.coordinates, t: 0 });
+  return points.map((point, index) => ({ ...point, t: start + index * (22 * 60_000) / (points.length - 1) }));
+})();
 const requested = String(Settings.get('HitherJourneyMode') ?? 'going').split(',').filter((m): m is Mode => (MODES as readonly string[]).includes(m));
 const SEQUENCE: Mode[] = requested.length ? requested : ['going'];
 const FLASH_DELAY_MS = 900;
@@ -59,10 +79,12 @@ function JourneyScenario({ mode, onDone }: { mode: Mode; onDone: () => void }) {
   const displayFont = useD6Numbers(true);
   const celebration = useSharedValue(0);
   const [pane, setPane] = useState<D6Pane | null>(null);
-  const [phase, setPhase] = useState<'ready' | 'going'>(mode === 'cold-going' ? 'going' : 'ready');
+  const [phase, setPhase] = useState<'ready' | 'going'>(mode === 'going' ? 'ready' : 'going');
   const [eta, setEta] = useState<number | null>(26 * 60);
   const [progress, setProgress] = useState(0.18);
   const [flashOn, setFlashOn] = useState(false);
+  const [trailShown, setTrailShown] = useState(0);
+  const [review, setReview] = useState(false);
   const synced = useRef(false);
   const begin = useRef<() => void>(() => undefined);
   const members = useMemo(() => [ME], []);
@@ -72,7 +94,17 @@ function JourneyScenario({ mode, onDone }: { mode: Mode; onDone: () => void }) {
     const schedule = (ms: number, fn: () => void) => { timers.push(setTimeout(fn, ms)); };
     schedule(FLASH_DELAY_MS, () => setFlashOn(true));
     begin.current = () => {
-      const steps: Step[] = mode === 'cold-going' ? [
+      const steps: Step[] = mode === 'trail' ? [
+        { name: 'trail-start', at: 400, probes: [300], run: () => setTrailShown(0.3) },
+        { name: 'trail-grow', at: 1400, probes: [300], run: () => setTrailShown(0.75) },
+        { name: 'review-completed', at: 2600, probes: [200, 900], run: () => {
+          setPhase('ready');
+          setReview(true);
+          setTrailShown(1);
+          mapRef.current?.fitRoute(TRAIL);
+        } },
+        { name: 'review-exit', at: 4600, probes: [200, 600], run: () => { setReview(false); setTrailShown(0); } },
+      ] : mode === 'cold-going' ? [
         { name: 'mounted-going', at: 400, probes: [100], still: true },
         { name: 'mounted-going-2s', at: 2400, probes: [100], still: true },
         { name: 'flapping-eta', at: 3000, probes: [500, 1500, 2800], run: () => {
@@ -110,7 +142,8 @@ function JourneyScenario({ mode, onDone }: { mode: Mode; onDone: () => void }) {
     <View style={styles.root}>
       <StatusBar style="light" />
       <GroupMap ref={mapRef} members={members} gathering={STOP} destinations={[STOP]} currentUserId="demo-me"
-        initialCenter={ORIGIN} routePoints={ROUTE} selfCoordinates={ORIGIN} routeColor={D6_ACCENT}
+        initialCenter={ORIGIN} routePoints={review ? undefined : ROUTE} selfCoordinates={ORIGIN} routeColor={D6_ACCENT}
+        footprints={trailShown > 0 ? TRAIL.slice(0, Math.round(TRAIL.length * trailShown)) : undefined}
         topOverlap={150} bottomOverlap={130}
         homePresentation={{ currentStopId: STOP.id, dayColor: () => '#4C6FFF', subgroupColors: new Map(),
           onStopPress: () => undefined, onBlankPress: () => setPane(null) }} />
@@ -120,7 +153,9 @@ function JourneyScenario({ mode, onDone }: { mode: Mode; onDone: () => void }) {
         selfEmoji="🌙" selfColor="#8E6CFF" statusColor="#34C759" commandsPresented={false} celebration={celebration}
         onAction={() => undefined} onStop={async () => true} onProfile={() => undefined} onCommands={() => undefined}
         onFit={() => mapRef.current?.fitToMembers()} onLocate={() => mapRef.current?.centerOn(ORIGIN)}
-        onTopHeight={() => undefined} itinerary={null} team={null} />
+        onTopHeight={() => undefined} itinerary={null} team={null}
+        floatingActions={review ? <D6FootprintReview stop={{ ...STOP, closedAt: new Date(NOW - 8 * 60_000).toISOString() }} zh
+          loading={false} summary={summarizeFootprints(TRAIL, STOP.coordinates, 50)} onExit={() => setReview(false)} /> : undefined} />
       {flashOn ? <View pointerEvents="none" style={styles.flash} onLayout={() => {
         if (synced.current) return;
         synced.current = true;

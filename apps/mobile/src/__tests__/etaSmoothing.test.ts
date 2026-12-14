@@ -54,13 +54,17 @@ describe('smoothArrivalEstimate', () => {
     expect(arrivalCountdownSeconds(estimate, 120_000)).toBeCloseTo(480, 0);
   });
 
-  it('absorbs a red light without jumping, but follows a genuine change of vehicle quickly', () => {
+  it('absorbs a red light without jumping, but shows a change of vehicle at once', () => {
     let estimate = smoothArrivalEstimate(null, { etaSeconds: 900, nowMs: 0 });
     estimate = smoothArrivalEstimate(estimate, { etaSeconds: 1500, nowMs: 5_000 });
     expect(arrivalCountdownSeconds(estimate, 5_000)).toBeLessThan(1_100);
     estimate = smoothArrivalEstimate(estimate, { etaSeconds: 300, nowMs: 10_000, modeChanged: true });
-    estimate = smoothArrivalEstimate(estimate, { etaSeconds: 295, nowMs: 30_000, modeChanged: false });
-    expect(arrivalCountdownSeconds(estimate, 30_000)).toBeLessThan(420);
+    expect(arrivalCountdownSeconds(estimate, 10_000)).toBe(300);
+    estimate = smoothArrivalEstimate(estimate, { etaSeconds: 280, nowMs: 15_000 });
+    expect(arrivalCountdownSeconds(estimate, 15_000)).toBe(280);
+    // Once settled, a red light on the new vehicle is glided over again.
+    estimate = smoothArrivalEstimate(estimate, { etaSeconds: 330, nowMs: 60_000 });
+    expect(arrivalCountdownSeconds(estimate, 60_000)).toBeLessThan(310);
   });
 
   it('shows a calmer and no less accurate countdown than the raw estimate on a simulated walk-bike-rest-walk trip', () => {

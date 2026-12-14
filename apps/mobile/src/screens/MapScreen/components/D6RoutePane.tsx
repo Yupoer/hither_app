@@ -65,6 +65,8 @@ export interface D6RoutePaneProps {
   suggestions: readonly Suggestion[];
   onSuggestion: (id: string, approve: boolean, day: number) => void;
   onOpenStop: (destination: Destination) => void;
+  /** Shows a completed stop's trail and timing on the map. */
+  onReviewStop?: (destination: Destination) => void;
   onAdd: (day: number, kind: 'stop' | 'accommodation') => void;
   onCompleteEarly?: () => void;
   onManageArrivals?: () => void;
@@ -123,7 +125,7 @@ function createRouteActions() {
 export const D6RoutePane = memo(function D6RoutePane({
   accent, displayFont, destinations, dailyAccommodations, departureDate, tripDays, selectedDay,
   onSelectDay, activeDestinationId, canEdit, canEditDates = canEdit, dayColors, onDayColor,
-  suggestions, onSuggestion, onOpenStop, onAdd, onCompleteEarly, onManageArrivals, onImport, onReorder, onDelete, onTripDetails,
+  suggestions, onSuggestion, onOpenStop, onReviewStop, onAdd, onCompleteEarly, onManageArrivals, onImport, onReorder, onDelete, onTripDetails,
   onAccommodation, onSelectionChange, legacyContent, flashId, poolFlashKey, error,
 }: D6RoutePaneProps) {
   const { language, t } = useTranslation();
@@ -661,6 +663,7 @@ export const D6RoutePane = memo(function D6RoutePane({
             color={day.color}
             completed
             chinese={chinese}
+            onOpen={onReviewStop ? () => onReviewStop(destination) : undefined}
           />)}</MotionView> : null}
         </> : null}
 

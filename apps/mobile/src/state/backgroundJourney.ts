@@ -5,6 +5,7 @@ import { AppState, Platform } from 'react-native';
 import type { LocationAccess } from './locationPrivacy';
 import { captureLocationAccess, isLocationAccessCurrent, subscribeLocationAccessChanges, isLocationAccessEnabled, isLocationAccessPending, setLocationSharingConsent, LOCATION_SHARING_KEY } from './locationPrivacy';
 import { backgroundLocationAdapter, observeNativeJourneyLocation } from '../native/backgroundLocation';
+import { recordFootprint } from './journeyFootprints';
 import { enqueueAutomaticArrival, effectiveArrivalForOperation, personalArrivalEvent, projectPersonalArrivals, projectArrivals, serverTimestampMs, type EffectiveArrival } from './arrivalSync';
 import { enqueueJourneyCompletion } from './journeyCompletion';
 import { getCoreOperationOutbox, flushCoreOperationOutbox, readLocalJourneyProjection } from './coreDataSync';
@@ -234,6 +235,10 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           || (latestSample && latestSample.epoch === config.trackingEpoch
             && latest.timestamp <= latestSample.timestamp)) return;
         reportLocationSourceHealth({ kind: 'receiving', lastCapturedAt: latest.timestamp });
+        if (config.actorId) {
+          await recordFootprint({ userId: config.actorId, groupId: config.groupId, destinationId: config.destinationId },
+            { coordinates: coords, timestamp: latest.timestamp, accuracy: latest.coords.accuracy }).catch(() => undefined);
+        }
         const now = Date.now();
         const accuracyM = latest.coords.accuracy ?? undefined;
         const freshArrivalFix = canEvaluateSynchronizedArrival({ sampledAt: latest.timestamp,

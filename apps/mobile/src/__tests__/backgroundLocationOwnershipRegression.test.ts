@@ -159,7 +159,7 @@ it('captures one Balanced background refresh fix only with existing background a
   };
   mockOneShot.mockResolvedValueOnce(sample);
   await expect(getBackgroundRefreshLocation(mockAccess)).resolves.toEqual({
-    timestamp: sample.timestamp, coordinates: { latitude: 25, longitude: 121 }, accuracy: 5,
+    timestamp: sample.timestamp, coordinates: { latitude: 25, longitude: 121 }, accuracy: 5, speed: null,
   });
   expect(mockOneShot).toHaveBeenCalledTimes(1);
   expect(mockOneShot).toHaveBeenCalledWith({ accuracy: 3, mayShowUserSettingsDialog: false });
