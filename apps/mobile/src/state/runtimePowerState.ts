@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 /** Notification-driven system safety state; independent of diagnostic consent. */
 export interface RuntimePowerState {
   lowPowerMode: boolean | null;
@@ -22,4 +24,7 @@ export function updateRuntimePowerState(sample: RuntimePowerState | null): void 
 /** Unknown native state is static; stop optional work at the first thermal warning. */
 export function optionalVisualsAllowed(power: RuntimePowerState): boolean {
   return power.thermalState === 'nominal' && power.lowPowerMode === false;
+}
+export function usePowerAllowsOptionalVisuals(): boolean {
+  return optionalVisualsAllowed(useSyncExternalStore(subscribeRuntimePowerState, getRuntimePowerState, getRuntimePowerState));
 }
