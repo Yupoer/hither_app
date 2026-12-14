@@ -192,9 +192,7 @@ function StopCardContent(props: StopCardProps) {
   const [timeDraftKey, setTimeDraftKey] = useState(0);
   const [stayKey, setStayKey] = useState(0);
   const date = stop.day == null ? null : dateForTripDay(departureDate, stop.day);
-  const dateLabel = date && (zh
-    ? `${date.getMonth() + 1}/${date.getDate()} 週${'日一二三四五六'[date.getDay()]}`
-    : date.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', weekday: 'short' }));
+  const dateLabel = date && formatD6TripDate(date, zh);
   const time = stop.meetAt ? new Date(stop.meetAt) : null;
   const showReservedTime = time && Number.isFinite(time.getTime());
   const switchEdit = (editor: D6StopEditor) => {
@@ -390,8 +388,10 @@ export function D6AddPlace(props: AddCardProps) {
     onPick(item);
   };
   const dayName = (day: number) => zh ? `第 ${day} 天` : `Day ${day}`;
-  const dayDate = (day: number) => dateForTripDay(departureDate, day)?.toLocaleDateString(zh ? 'zh-TW' : 'en-US',
-    { month: 'numeric', day: 'numeric', weekday: 'short' });
+  const dayDate = (day: number) => {
+    const date = dateForTripDay(departureDate, day);
+    return date ? formatD6TripDate(date, zh) : undefined;
+  };
   const first = zh ? '第一站' : 'First stop';
   const last = zh ? '最後一站' : 'Last stop';
   const placement = session.placement;
@@ -589,6 +589,12 @@ export function D6AddPlace(props: AddCardProps) {
       </SheetPresentation>
     </View>
   );
+}
+
+export function formatD6TripDate(date: Date, zh: boolean) {
+  return zh
+    ? `${date.getMonth() + 1}/${date.getDate()} 週${'日一二三四五六'[date.getDay()]}`
+    : date.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', weekday: 'short' });
 }
 
 export function defaultD6Departure(departureDate?: string) {

@@ -8049,7 +8049,7 @@
     "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
     "kind": "export",
     "name": "AddPlaceChoiceMenu",
-    "hash": "afa03be675b6504377d57257d2238b14adee80f01e65cfff791ef4ccbc3eb00c"
+    "hash": "c0bd13c549ef360a9498d5f0624a22dae28e05b8e47bc23c1a4771cc0bf9fb70"
   },
   {
     "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
@@ -9501,7 +9501,7 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "export",
     "name": "D6AddPlace",
-    "hash": "f89d850d09386853a73d060661e555a0d87ec82cc6177c00907ef9b482b59d26"
+    "hash": "51374beeb3ff091a9254a85e70a8fd84e69bfefabf94a156e2614693fe4e49e5"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -9628,6 +9628,12 @@
     "kind": "callback",
     "name": "onClose",
     "hash": "f4b1860d177272f3b348b0f13af68f7d5510b5333241b992db4fa4e848e7551a"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "export",
+    "name": "formatD6TripDate",
+    "hash": "863ce256641e75961d6a541d7d523c2e967c2d2c3190b683b3ff97eb3fb7ccf0"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",

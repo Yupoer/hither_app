@@ -1,9 +1,12 @@
 import React from 'react';
-import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, View, processColor } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HitherText } from '../../../components/HitherText';
 import Pressable from '../../../components/MotionPressable';
 import { MotionView } from '../../../components/MotionView';
+import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
+import { D6_SURFACE_BORDER_COLOR, D6_SURFACE_COLORS, D6_SURFACE_SOLID_COLOR } from '../../../components/mapSheetChrome';
+import { NativeD6SurfaceView } from '../../../native/d6Pane';
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 
 export type PlaceChoiceOption = {
@@ -72,45 +75,67 @@ export function AddPlaceChoiceMenu({ testID, options, onClose, anchor, insetRigh
         onPress={onClose}
         style={StyleSheet.absoluteFill}
       />
-      <MotionView enter="fade" style={[styles.dropdownWrap, { right: insetRight }, position]}>
+      <View testID={testID + '-menu'} style={[styles.dropdownWrap, { right: insetRight }, position]}>
         <View style={styles.dropdownCard}>
-          <ScrollView
-            testID={testID + '-options'}
-            style={styles.options}
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-          >
-            {options.map((option, index) => (
-              <Pressable
-                key={option.testID}
-                testID={option.testID}
-                accessibilityRole="button"
-                accessibilityState={{ selected: option.selected }}
-                onPress={() => { Keyboard.dismiss(); option.onPress(); }}
-                style={[styles.option, index > 0 && styles.optionDivider, option.selected && styles.selected]}
-              >
-                <View style={styles.optionText}>
-                  <HitherText style={[styles.optionTitle, option.selected && styles.optionTitleSelected]} numberOfLines={1}>
-                    {option.label}
-                  </HitherText>
-                  {option.description ? (
-                    <HitherText style={styles.optionDetail} numberOfLines={1}>{option.description}</HitherText>
-                  ) : null}
-                </View>
-                <View style={styles.mark}>
-                  {option.selected ? <Ionicons name="checkmark" size={18} color="#B4C4FF" /> : null}
-                </View>
-              </Pressable>
-            ))}
-          </ScrollView>
+          {NativeD6SurfaceView ? (
+            <NativeD6SurfaceView
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+              colors={D6_SURFACE_COLORS.thick.map(processColor)}
+              cornerRadius={DROPDOWN_RADIUS}
+              borderWidth={StyleSheet.hairlineWidth}
+              borderColor={D6_SURFACE_BORDER_COLOR}
+              solidColor={D6_SURFACE_SOLID_COLOR}
+              blurIntensity={72}
+            />
+          ) : (
+            <SwiftUIGlassSurface
+              shape="roundedRectangle"
+              cornerRadius={DROPDOWN_RADIUS}
+              fallbackTintColor={D6_SURFACE_SOLID_COLOR}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+          <MotionView enter="fade">
+            <ScrollView
+              testID={testID + '-options'}
+              style={styles.options}
+              contentContainerStyle={styles.optionsContent}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+            >
+              {options.map((option) => (
+                <Pressable
+                  key={option.testID}
+                  testID={option.testID}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: option.selected }}
+                  onPress={() => { Keyboard.dismiss(); option.onPress(); }}
+                  style={[styles.option, option.selected && styles.selected]}
+                >
+                  <View style={styles.optionText}>
+                    <HitherText style={[styles.optionTitle, option.selected && styles.optionTitleSelected]} numberOfLines={1}>
+                      {option.label}
+                    </HitherText>
+                    {option.description ? (
+                      <HitherText style={styles.optionDetail} numberOfLines={1}>{option.description}</HitherText>
+                    ) : null}
+                  </View>
+                  <View style={styles.mark}>
+                    {option.selected ? <Ionicons name="checkmark" size={18} color="#B4C4FF" /> : null}
+                  </View>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </MotionView>
         </View>
-      </MotionView>
+      </View>
     </View>
   );
 }
 
 const CHOICE_ROW_HEIGHT = 56;
-const DROPDOWN_RADIUS = 16;
+const DROPDOWN_RADIUS = 18;
 
 const styles = StyleSheet.create({
   choice: {
@@ -133,14 +158,9 @@ const styles = StyleSheet.create({
     maxWidth: '78%',
     boxShadow: '0 10px 28px rgba(0,0,0,.45)',
   },
-  dropdownCard: {
-    borderRadius: DROPDOWN_RADIUS,
-    overflow: 'hidden',
-    backgroundColor: '#1E2532',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,.18)',
-  },
+  dropdownCard: { borderRadius: DROPDOWN_RADIUS, overflow: 'hidden' },
   options: { flexGrow: 0, maxHeight: 240 },
+  optionsContent: { paddingVertical: 6 },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -149,7 +169,6 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 14,
   },
-  optionDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,.12)' },
   selected: { backgroundColor: '#879DFF24' },
   optionText: { flex: 1, minWidth: 0 },
   optionTitle: { color: '#fff', fontSize: APP_TEXT_SIZE.caption, fontWeight: '500' },
