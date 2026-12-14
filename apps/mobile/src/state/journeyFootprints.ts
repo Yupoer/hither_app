@@ -64,6 +64,18 @@ function isPoint(value: unknown): value is FootprintPoint {
     && Number.isFinite(point.longitude) && Number.isFinite(point.t);
 }
 
+const ignore = () => undefined;
+
+/** Storage is best effort: a failed read is an empty trail and never blocks the journey. */
+async function readStored(key: string): Promise<unknown> {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    return raw == null ? undefined : parseStoredJson(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 const cache = new Map<string, FootprintPoint[]>();
 const pending = new Map<string, Promise<unknown>>();
 const listeners = new Set<() => void>();
@@ -71,8 +83,7 @@ const listeners = new Set<() => void>();
 async function load(key: string): Promise<FootprintPoint[]> {
   const cached = cache.get(key);
   if (cached) return cached;
-  const raw = await AsyncStorage.getItem(key).catch(() => null);
-  const parsed = raw == null ? [] : parseStoredJson(raw);
+  const parsed = await readStored(key);
   const points = Array.isArray(parsed) ? parsed.filter(isPoint) : [];
   if (cache.has(key)) return cache.get(key)!;
   cache.set(key, points);
@@ -83,20 +94,19 @@ async function load(key: string): Promise<FootprintPoint[]> {
 /** Serializes work per trail so foreground and background fixes never interleave writes. */
 function serial<T>(key: string, work: () => Promise<T>): Promise<T> {
   const next = (pending.get(key) ?? Promise.resolve()).then(work, work);
-  pending.set(key, next.catch(() => undefined));
+  pending.set(key, next.catch(ignore));
   return next;
 }
 
 async function rememberTrail(owner: FootprintOwner, key: string): Promise<void> {
   const indexKey = `${INDEX_KEY_PREFIX}${owner.userId}`;
-  const parsed = parseStoredJson(await AsyncStorage.getItem(indexKey).catch(() => null) ?? '[]');
-  const keys = (Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [])
-    .filter(item => item !== key);
+  const parsed = await readStored(indexKey);
+  const keys = (Array.isArray(parsed) ? parsed : []).filter((item): item is string => typeof item === 'string' && item !== key);
   keys.push(key);
   const evicted = keys.splice(0, Math.max(0, keys.length - MAX_STORED_TRAILS));
   for (const old of evicted) cache.delete(old);
-  await AsyncStorage.multiRemove(evicted).catch(() => undefined);
-  await AsyncStorage.setItem(indexKey, JSON.stringify(keys)).catch(() => undefined);
+  await AsyncStorage.multiRemove(evicted).catch(ignore);
+  await AsyncStorage.setItem(indexKey, JSON.stringify(keys)).catch(ignore);
 }
 
 /** Adds a fix to the trail when it lands far enough from the last dot. */
@@ -110,7 +120,7 @@ export function recordFootprint(owner: FootprintOwner, fix: FootprintFix): Promi
     cache.set(key, next);
     for (const listener of listeners) listener();
     if (points.length === 0) await rememberTrail(owner, key);
-    await AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => undefined);
+    await AsyncStorage.setItem(key, JSON.stringify(next)).catch(ignore);
   });
 }
 
@@ -132,9 +142,9 @@ export function subscribeFootprints(listener: () => void): () => void {
 /** Erases every stored trail on this device, e.g. when the account signs out. */
 export async function purgeFootprints(): Promise<void> {
   cache.clear();
-  const keys = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
+  const keys = await AsyncStorage.getAllKeys().catch((): readonly string[] => []);
   await AsyncStorage.multiRemove(keys.filter(key => key.startsWith(KEY_PREFIX) || key.startsWith(INDEX_KEY_PREFIX)))
-    .catch(() => undefined);
+    .catch(ignore);
   for (const listener of listeners) listener();
 }
 

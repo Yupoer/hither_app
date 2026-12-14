@@ -81,6 +81,37 @@ describe('footprint storage', () => {
   });
 });
 
+describe('footprint storage limits and failures', () => {
+  it('keeps the 80 most recent trails per account and evicts the oldest', async () => {
+    for (let index = 0; index < 82; index += 1) {
+      await recordFootprint({ ...owner, destinationId: `stop-${index}` }, at(0, 1_000 + index));
+    }
+    const stored = (await AsyncStorage.getAllKeys()).filter(key => key.startsWith('hither.footprint.v1:me:'));
+    expect(stored).toHaveLength(80);
+    expect(stored).not.toContain('hither.footprint.v1:me:team:stop-0');
+    expect(stored).not.toContain('hither.footprint.v1:me:team:stop-1');
+    expect(stored).toContain('hither.footprint.v1:me:team:stop-81');
+    expect(await readFootprints({ ...owner, destinationId: 'stop-0' })).toEqual([]);
+  });
+
+  it('keeps recording in memory when device storage fails, and purge still clears memory', async () => {
+    const failure = () => Promise.reject(new Error('disk full'));
+    const storage = AsyncStorage as unknown as Record<string, unknown>;
+    const methods = ['getItem', 'setItem', 'multiRemove', 'getAllKeys'];
+    const originals = methods.map(name => storage[name]);
+    for (const name of methods) storage[name] = failure;
+    try {
+      await expect(recordFootprint(owner, at(0, 1_000))).resolves.toBeUndefined();
+      await expect(recordFootprint(owner, at(30, 20_000))).resolves.toBeUndefined();
+      expect(liveFootprints(owner)).toHaveLength(2);
+      await expect(purgeFootprints()).resolves.toBeUndefined();
+      expect(liveFootprints(owner)).toHaveLength(0);
+    } finally {
+      methods.forEach((name, index) => { storage[name] = originals[index]; });
+    }
+  });
+});
+
 describe('footprint review summary', () => {
   const target = { latitude: 25 + 1_000 / METRES_PER_DEGREE, longitude: 121.5 };
   const trail = [0, 300, 600, 960, 990, 1_000].map((north, index) => ({

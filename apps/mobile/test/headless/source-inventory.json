@@ -13761,7 +13761,7 @@
     "file": "src/state/journeyFootprints.ts",
     "kind": "export",
     "name": "recordFootprint",
-    "hash": "f22381871eb1fb8c4736de943ddcfe08236f8bacdabec1e6f419c32305307030"
+    "hash": "19a6299a331cc49c3963266fe09359ea88403f1de0351dde511775b62bff97b0"
   },
   {
     "file": "src/state/journeyFootprints.ts",
@@ -13785,7 +13785,7 @@
     "file": "src/state/journeyFootprints.ts",
     "kind": "export",
     "name": "purgeFootprints",
-    "hash": "91a364c3190fc46e23ed3fd56cfdde7a5e7bc86594c0411ee818487c23cb6f7c"
+    "hash": "19dced6c817e2eb2e76f6cd32567947e9fb773d14eb6457daf6b09280baa32fd"
   },
   {
     "file": "src/state/journeyFootprints.ts",
