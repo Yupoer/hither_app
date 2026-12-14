@@ -22,7 +22,7 @@ import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Reanimated, { cancelAnimation, Easing, FadeIn, FadeOut, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useD6PaneDrag, type D6PaneContentPart } from './useD6PaneDrag';
 import { cardMorphFrame, cardMorphProgress, nextCardMorph, type CardMorph } from './d6CardMorph';
 import { D6PaneFrame } from './D6PaneFrame';
@@ -249,7 +249,7 @@ function HeaderMetric({ phase, time, metricFont, largeText, compactGoing, zh }: 
 }) {
   const unit = zh ? '分' : 'min';
   return (
-    <Reanimated.View key={`${phase}:${time.kind}`} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
+    <Reanimated.View key={`${phase}:${time.kind}`} entering={HEADER_ENTER} exiting={HEADER_EXIT}
       style={time.kind === 'status' ? styles.timeStatus : [styles.timeRow, compactGoing && styles.timeRowGoing]}>
       {time.kind === 'status' ? <>
         <Ionicons name="navigate-outline" size={17} color={FACT_TINT.travel} />
@@ -288,7 +288,9 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
   const titleMaxWidth = cardWidth / 2 + 64 - SHEET_CORNER_ACTION_INSET - 1;
   const metricFont = displayFont ? { fontFamily: displayFont, fontStyle: 'normal' as const, fontWeight: '400' as const } : undefined;
   const label = stop.title;
+  // A header mounted mid-journey shows its numbers at once; fades are for changes after mount.
   return (
+    <LayoutAnimationConfig skipEntering>
     <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerRow, going && styles.headerRowGoing, stacked && styles.headerRowStacked]}>
       {visible && stop.meetAt && phase === 'ready' ? <MeetingClock key={stop.meetAt} onTick={setNow} /> : null}
       <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerMain, compactGoing && styles.headerMainGoing,
@@ -309,6 +311,7 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
         <HeaderMetric phase={phase} time={time} metricFont={metricFont} largeText={largeText} compactGoing={compactGoing} zh={zh} />
       </View> : null}
     </Reanimated.View>
+    </LayoutAnimationConfig>
   );
 });
 
@@ -331,6 +334,7 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
   const metricFont = displayFont ? { fontFamily: displayFont, fontStyle: 'normal' as const, fontWeight: '400' as const } : undefined;
   const label = stop.title;
   return (
+    <LayoutAnimationConfig skipEntering>
     <View style={styles.wideHeader}>
       {visible && stop.meetAt && phase === 'ready' ? <MeetingClock key={stop.meetAt} onTick={setNow} /> : null}
       {itineraryDay != null ? (
@@ -357,6 +361,7 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
         </View> : null}
       </Reanimated.View>
     </View>
+    </LayoutAnimationConfig>
   );
 });
 
@@ -2319,7 +2324,7 @@ const styles = StyleSheet.create({
   headerTrailing: { marginLeft: 'auto', alignItems: 'flex-end', flexShrink: 0 },
   headerTrailingStacked: { alignSelf: 'flex-end' },
   timeRow: { flexShrink: 0, flexDirection: 'row', alignItems: 'baseline', gap: 4, marginRight: 2 },
-  timeRowGoing: { transform: [{ translateY: 5 }] },
+  timeRowGoing: { marginBottom: -5 },
   durationRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
   durationTime: { lineHeight: 56 },
   durationUnit: { fontSize: APP_TEXT_SIZE.caption * REMAINING_TIME_SCALE },
