@@ -11,7 +11,7 @@
   },
   "sources": {
     "apps/mobile/src/state/groupSync.ts": {
-      "sha256": "48963866c25030071f1b815ce2bfba33d4f80bf82e59f7dca7a0179b56e687b8",
+      "sha256": "f4ce070aa53643251b5159733b43b11606caa72bcf9452b201da3f6b732d76cd",
       "functions": [
         "syncGroup",
         "subscribeGroupSyncSnapshots"
@@ -23,13 +23,13 @@
         "Publish",
         "Finish"
       ],
-      "contract": "One actor/group mixed exchange in recovery or receipt-only mode. Both modes retain ACK-only settlement and final actor fencing. Recovery-kind replies synchronously publish their snapshot and pendingRefreshes exactly once per successful call; receipt-only replies publish nothing. Replay checks both modes across partial/lost replies, retries and account-switch boundaries, including recovery-guard mutation. Command execution, sample freshness, concurrent coalescing and cross-mode transitions remain outside this bound.",
+      "contract": "One actor/group mixed exchange in recovery or receipt-only mode. Both modes retain ACK-only settlement and final actor fencing. Recovery-kind replies synchronously publish their snapshot and pendingRefreshes exactly once per successful call; receipt-only replies publish nothing. Replay checks both modes across partial/lost replies, retries and account-switch boundaries, including recovery-guard mutation. Command execution, sample freshness, concurrent coalescing and cross-mode transitions remain outside this bound. Reviewed coalescing change: a caller joins only a flight that has not started its run (the key is released when the run begins), so a caller arriving mid-exchange queues one shared follow-up; the actor check, exchange, final actor fence and recovery-kind publication inside each run are unchanged.",
       "modelParameters": [
         "IncludeSnapshot"
       ]
     },
     "apps/mobile/src/state/locationOutbox.ts": {
-      "sha256": "745b50c0005be8200db3bb6f11132256992d8ccb23ec0c9705d7f0f79d5ca476",
+      "sha256": "5f6a0e970f21f46c3462d8a1b0157631d463dc5b19152cf2502df4693bf37f94",
       "functions": [
         "createLocationOutbox.runFlush",
         "createLocationOutbox.exchange",
@@ -41,7 +41,7 @@
         "Settle(Gps)",
         "SwitchAccount"
       ],
-      "contract": "Actor/group selection, consent/access and post-upload actor fencing; accepted IDs settle together while omitted/lost results retain unexpired rows. Scoped count/nextDue use the same actor/group. Reviewed pre-auth TTL pruning, the queue-owned retry scheduling call and getDue discarding rows whose stored payload is unreadable JSON (such rows never enter an envelope, so settlement is unchanged) do not change this settlement mapping. TTL pruning, retry timer execution, permanent rejects, denied consent, background refresh consumption and demo uploads remain outside this bounded target."
+      "contract": "Actor/group selection, consent/access and post-upload actor fencing; accepted IDs settle together while omitted/lost results retain unexpired rows. Scoped count/nextDue use the same actor/group. Reviewed pre-auth TTL pruning, the queue-owned retry scheduling call and getDue discarding rows whose stored payload is unreadable JSON (such rows never enter an envelope, so settlement is unchanged) do not change this settlement mapping. TTL pruning, retry timer execution, permanent rejects, denied consent, background refresh consumption and demo uploads remain outside this bounded target. Reviewed queue split: selection runs under the write queue, the upload runs outside it, and resolveBatch settles in its own write-queue step as one transaction; flushes and exchanges are serialized on a separate queue so a row is never in two uploads. The post-upload access/actor fence in exchangeLocationOutbox still throws before settlement, and purge waits for an in-flight upload; settlement of IDs purged meanwhile changes nothing."
     },
     "apps/mobile/src/state/coreOperationOutbox.ts": {
       "sha256": "88c64c144b00e6bfcc97025f1deb629e772c9605ce70e37697733d575c906c2d",
