@@ -91,6 +91,7 @@ import { createSelfSampleSource, D6MembersPane, type D6MembersPaneProps } from '
 import { D6CommandsSheet } from './MapScreen/components/D6CommandsSheet';
 import { D6_MEMBER_STATUS_COLORS, getD6MemberStatus, getD6SubgroupPresentation } from './MapScreen/d6TeamPresentation';
 import { useD6TravelMode } from './MapScreen/hooks/useD6TravelMode';
+import { recordMotionSample } from '../state/journeyMotion';
 import type { SettingsPage } from './MapScreen/components/SettingsOverlay';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
@@ -1433,6 +1434,7 @@ export default function MapScreen({ route, navigation }: Props) {
     hasMembership: members.some(m => m.userId === user?.id),
     onIncomingSample: sample => {
       navigationStartSampleRef.current = sample;
+      if (user?.id) recordMotionSample(user.id, sample);
       incomingArrivalHandlerRef.current();
     },
   });

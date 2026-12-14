@@ -245,12 +245,19 @@ describe('useMapKitRoutes + MapScreen progress surfaces (#145 Sol r4)', () => {
     expect(surfaces?.routeAnchor?.generation).toBe(2);
 
     expect(surfaces?.gatheringCard.distanceMeters).toBe(1000);
-    expect(surfaces?.gatheringCard.etaSeconds).toBe(684);
     expect(surfaces?.gatheringCard.progress).toBeCloseTo(1000 / 1950);
     expect(surfaces?.liveActivityPayload.distanceMeters).toBe(1000);
-    expect(surfaces?.liveActivityPayload.etaSeconds).toBe(684);
     expect(surfaces?.liveActivityPayload.progress).toBeCloseTo(1000 / 1950);
     expect(surfaces?.gatheringCard).toEqual(surfaces?.liveActivityPayload);
+
+    // The shown ETA glides to the fresh MapKit value instead of snapping to it.
+    expect(surfaces?.gatheringCard.etaSeconds!).toBeGreaterThan(684);
+    await act(async () => {
+      jest.advanceTimersByTime(240_000);
+      tree.update(React.createElement(Harness, { self: meFarther }));
+    });
+    expect(surfaces?.gatheringCard.etaSeconds!).toBeCloseTo(684, -1);
+    expect(surfaces?.liveActivityPayload.etaSeconds).toBe(surfaces?.gatheringCard.etaSeconds);
 
     await act(async () => {
       tree.unmount();

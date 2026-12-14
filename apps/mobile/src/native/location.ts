@@ -35,6 +35,8 @@ export interface LocationSample {
   accuracy?: number | null;
   /** Epoch milliseconds the fix was taken. */
   timestamp: number;
+  /** Doppler ground speed in m/s; negative or null when the platform has none. */
+  speed?: number | null;
 }
 
 export type NavigationStartLocation =
@@ -101,6 +103,7 @@ function toSample(p: Location.LocationObject): LocationSample {
     },
     accuracy: p.coords.accuracy,
     timestamp: p.timestamp,
+    speed: p.coords.speed,
   };
 }
 
