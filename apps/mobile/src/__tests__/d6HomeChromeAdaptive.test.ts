@@ -496,7 +496,7 @@ describe('D6HomeChrome adaptive layout', () => {
   ])('swaps pane glass for the solid D6 surface under $name and restores it at nominal', async ({ power }) => {
     setViewport(1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 });
     const { tree } = await renderChrome({ pane: null });
-    const solidSurfaces = (pane: ReactTestInstance) => pane.findAll(node => node.type === 'View'
+    const solidSurfaces = (pane: ReactTestInstance) => pane.findAll(node => (node.type as unknown) === 'View'
       && flatStyle(node).backgroundColor === D6_SURFACE_SOLID_COLOR);
     try {
       const pane = () => findHost(tree.root, 'home-wide-itinerary-pane');

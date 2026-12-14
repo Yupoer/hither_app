@@ -96,7 +96,7 @@ describe('SwiftUI glass surface under runtime power limits', () => {
     });
     return tree!;
   };
-  const solid = (root: ReactTestRenderer) => root.root.findAll(node => node.type === 'View'
+  const solid = (root: ReactTestRenderer) => root.root.findAll(node => (node.type as unknown) === 'View'
     && [node.props.style].flat().some((style: { backgroundColor?: string } | undefined) => style?.backgroundColor === D6_SURFACE_SOLID_COLOR));
   const radiusOf = (root: ReactTestRenderer) => Object.assign({}, ...[solid(root)[0].props.style].flat()).borderRadius;
 
