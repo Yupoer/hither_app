@@ -34,6 +34,7 @@ jest.mock('../i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null, setItem: async () => {} }));
 import { useOrganizerExceptions } from '../state/useOrganizerExceptions';
 import { useSubgroupInvites } from '../state/useSubgroupInvites';
+import { REPAIR_INTERVAL_MS, REPAIR_SUBSCRIBED_INTERVAL_MS, RESUME_REPAIR_STAGGER_MS } from '../state/useForegroundReconcile';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 beforeEach(() => { mockNavRows.mockReset(); mockNavRows.mockResolvedValue([]); mockSubscribe.mockClear(); jest.useFakeTimers(); jest.setSystemTime(new Date('2026-09-30T00:10:00Z')); jest.clearAllMocks(); mockChannels.length = 0; mockListeners.clear(); mockApp.currentState = 'active'; });
@@ -63,6 +64,7 @@ test('organizer recovery retains older unhandled help, follows navigation, resum
   await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
   expect(mockHelp).toHaveBeenCalledTimes(reads);
   await appState('active');
+  await act(async () => { await jest.advanceTimersByTimeAsync(RESUME_REPAIR_STAGGER_MS * 8); });
   expect(mockHelp.mock.calls.length).toBeGreaterThan(reads);
   await act(async () => { helpChannel.ready('SUBSCRIBED'); mockNavHandlers.onReady(); mockNavHandlers.onRemove('B'); });
   mockHelp.mockResolvedValue({ data: [], error: null });
@@ -199,5 +201,31 @@ test('organizer does not publish abandoned straggler observations', async () => 
   options = { ...options, stragglers, nowMs: startedAt + 60_000 };
   await act(async () => { root.update(tree()); });
   expect(api.exceptions[0].firstSeenAt).toBe(firstSeen);
+  await act(async () => root.unmount());
+});
+
+test('invite repair keeps the list identity for an unchanged read and polls every 120 s only while realtime is SUBSCRIBED', async () => {
+  mockSession.user = { id: 'me' }; mockSession.membership = { group: { id: 'g' } };
+  mockInvites.mockImplementation(async () => [{ id: 'pending', inviterName: 'Leader', subgroupName: 'Team' }]);
+  let api!: ReturnType<typeof useSubgroupInvites>;
+  function Harness() { api = useSubgroupInvites(); return api.lifecycle; }
+  let root!: ReactTestRenderer;
+  await act(async () => { root = create(React.createElement(Harness)); });
+  const painted = api.invites;
+  await act(async () => { await api.refresh(); });
+  expect(api.invites).toBe(painted);
+
+  await act(async () => { mockChannels[0].ready('SUBSCRIBED'); await jest.advanceTimersByTimeAsync(300); });
+  let reads = mockInvites.mock.calls.length;
+  await act(async () => { await jest.advanceTimersByTimeAsync(REPAIR_SUBSCRIBED_INTERVAL_MS - 1); });
+  expect(mockInvites).toHaveBeenCalledTimes(reads);
+  await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+  expect(mockInvites).toHaveBeenCalledTimes(reads + 1);
+
+  await act(async () => { mockChannels[0].ready('CHANNEL_ERROR'); });
+  reads = mockInvites.mock.calls.length;
+  await act(async () => { await jest.advanceTimersByTimeAsync(REPAIR_INTERVAL_MS); });
+  expect(mockInvites).toHaveBeenCalledTimes(reads + 1);
+  expect(api.invites).toBe(painted);
   await act(async () => root.unmount());
 });

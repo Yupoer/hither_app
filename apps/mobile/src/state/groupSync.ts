@@ -13,7 +13,8 @@ type GroupSyncInput = {
   groupId: string; refresh?: GroupRefreshExchange; maxCoreEntries?: number; maxLocationEntries?: number;
   includeSnapshot?: boolean;
 };
-const flights = new Map<string, Promise<GroupSyncResult>>();
+/** A caller joins only a flight that has not read the outboxes yet, so rows it enqueued first are in the batch. */
+const queuedFlights = new Map<string, Promise<GroupSyncResult>>();
 const serial = new Map<string, Promise<unknown>>();
 const listeners = new Set<(actorId: string, recovery: GroupRecoverySnapshot, pendingRefreshes: ExchangeReply['pendingRefreshes']) => void>();
 const receipts = new Map<string, AcceptedLocationReceipt>();
@@ -34,9 +35,10 @@ export async function syncGroup(input: GroupSyncInput): Promise<GroupSyncResult>
   const lane = JSON.stringify([actorId, input.groupId]);
   const includeSnapshot = input.includeSnapshot !== false;
   const key = JSON.stringify([lane, input.refresh ?? {}, input.maxCoreEntries ?? 20, input.maxLocationEntries ?? 50, includeSnapshot]);
-  const existing = flights.get(key);
-  if (existing) return existing;
+  const queued = queuedFlights.get(key);
+  if (queued) return queued;
   const run = async () => {
+    if (queuedFlights.get(key) === flight) queuedFlights.delete(key);
     if (await requireUserId() !== actorId) throw new Error('account_changed');
     let reply: ExchangeReply | undefined;
     let exchangeError: unknown;
@@ -77,9 +79,9 @@ export async function syncGroup(input: GroupSyncInput): Promise<GroupSyncResult>
   const previous = serial.get(lane) ?? Promise.resolve();
   const flight = previous.then(run, run);
   serial.set(lane, flight);
-  flights.set(key, flight);
+  queuedFlights.set(key, flight);
   try { return await flight; } finally {
-    if (flights.get(key) === flight) flights.delete(key);
+    if (queuedFlights.get(key) === flight) queuedFlights.delete(key);
     if (serial.get(lane) === flight) serial.delete(lane);
   }
 }

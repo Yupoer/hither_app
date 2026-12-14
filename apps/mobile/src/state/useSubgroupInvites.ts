@@ -1,4 +1,5 @@
-import { useForegroundReconcile } from './useForegroundReconcile';
+import { useForegroundReconcile, useRealtimeRepairInterval } from './useForegroundReconcile';
+import { replaceEqualDeep } from '../utils/structuralSharing';
 import { createElement, Fragment, useCallback, useRef, useState, type ReactElement, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { useMountEffect } from '../hooks/useMountEffect';
 import { supabase } from '../api/supabase';
@@ -92,13 +93,14 @@ export function useSubgroupInvites(): UseSubgroupInvitesResult {
       }
       seenIdsRef.current = new Set(next.map((i) => i.id));
       initializedRef.current = true;
-      setInvites(next);
+      setInvites(previous => replaceEqualDeep(previous, next));
     } catch {
       // best-effort; keep the last known invites on a transient fetch error
     }
   }, [groupId, myUserId]);
 
-  const foregroundLifecycle = useForegroundReconcile(Boolean(myUserId), load);
+  const [repairIntervalMs, onRealtimeStatus] = useRealtimeRepairInterval();
+  const foregroundLifecycle = useForegroundReconcile(Boolean(myUserId), load, repairIntervalMs);
 
   const [subscriptionIdentity, setSubscriptionIdentity] = useState({ groupId, myUserId, generation: 0 });
   if (!Object.is(subscriptionIdentity.groupId, groupId) || !Object.is(subscriptionIdentity.myUserId, myUserId)) {
@@ -133,13 +135,13 @@ export function useSubgroupInvites(): UseSubgroupInvitesResult {
     lifecycle: createElement(Fragment, null,
       createElement(Fragment, { key: 'invite-subscription' }, createElement(SubgroupInviteSubscription, {
         key: `subgroup-invites:${subscriptionIdentity.generation}`, groupId, myUserId, identityRef,
-        setInvites, initializedRef, seenIdsRef, load, debounceRef,
+        setInvites, initializedRef, seenIdsRef, load, debounceRef, onRealtimeStatus,
       })),
       createElement(Fragment, { key: 'invite-foreground' }, foregroundLifecycle)),
   };
 }
 
-function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites, initializedRef, seenIdsRef, load, debounceRef }: {
+function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites, initializedRef, seenIdsRef, load, debounceRef, onRealtimeStatus }: {
   groupId: string | null;
   myUserId: string | null;
   identityRef: RefObject<InviteIdentity | null>;
@@ -148,6 +150,7 @@ function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites
   seenIdsRef: RefObject<Set<string>>;
   load: () => Promise<void>;
   debounceRef: RefObject<ReturnType<typeof setTimeout> | null>;
+  onRealtimeStatus: (status: string) => void;
 }) {
   useMountEffect(() => {
     setInvites([]);
@@ -180,7 +183,10 @@ function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites
         },
         scheduleReload,
       )
-      .subscribe(status => { if (status === 'SUBSCRIBED') scheduleReload(); });
+      .subscribe(status => {
+        onRealtimeStatus(status);
+        if (status === 'SUBSCRIBED') scheduleReload();
+      });
 
     return () => {
       active = false;

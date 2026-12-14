@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Canvas, Group, Path, Skia, type SkPath } from '@shopify/react-native-skia';
-import { type DerivedValue, type SharedValue, useDerivedValue, useFrameCallback, useReducedMotion,
+import { Canvas, Group, notifyChange, Path, Skia } from '@shopify/react-native-skia';
+import { makeMutable, type SharedValue, useAnimatedReaction, useFrameCallback, useReducedMotion,
   useSharedValue, withTiming } from 'react-native-reanimated';
 import { useMountEffect } from '../hooks/useMountEffect';
 import { useForegroundUi } from '../state/foregroundUi';
+import { optionalVisualsAllowed } from '../state/runtimePowerState';
 import { energyObservability } from '../state/energyObservability';
 import {
   GATHERING_PARTICLE_MAX_FPS, GATHERING_PARTICLE_RISE_MS, GATHERING_PARTICLE_SETTLE_MS,
@@ -22,7 +23,7 @@ function GatheringCardParticles({
   const foreground = useForegroundUi();
   const reducedMotion = useReducedMotion();
   const allowsMotion = visible && foreground && !reducedMotion
-    && lowPowerMode !== true && (thermalState == null || thermalState === 'nominal');
+    && optionalVisualsAllowed({ thermalState: thermalState ?? null, lowPowerMode: lowPowerMode ?? null });
   const [settled, setSettled] = useState(true);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const moving = allowsMotion && running;
@@ -88,32 +89,27 @@ function ParticleCanvas({ width, height, frame, time, blend }: {
     const unmountWorkload = energyObservability.mountWorkload({ starfieldCanvasCount: 1, animatedCanvasCount: 1 });
     return () => { frame.setActive(false); unmountWorkload(); };
   });
-  const buffers = useMemo(() => Array.from({ length: GATHERING_PARTICLE_SHADES.length * 2 }, () => Skia.Path.Make()), []);
-  const paths = useDerivedValue(() => {
+  const layers = useMemo(() => Array.from({ length: GATHERING_PARTICLE_SHADES.length * 2 }, () => makeMutable(Skia.Path.Make())), []);
+  useAnimatedReaction(() => gatheringParticlesAt(time.value, width, height), particles => {
     const count = GATHERING_PARTICLE_SHADES.length;
-    for (const path of buffers) path.rewind();
-    for (const particle of gatheringParticlesAt(time.value, width, height)) {
-      const { x, y, radius, shade } = particle;
-      buffers[shade].addCircle(x, y, radius * 1.65);
-      buffers[shade + count].addCircle(x, y, radius);
+    for (const layer of layers) layer.value.rewind();
+    for (const { x, y, radius, shade } of particles) {
+      layers[shade].value.addCircle(x, y, radius * 1.65);
+      layers[shade + count].value.addCircle(x, y, radius);
     }
-    return buffers.slice();
+    // Reanimated ignores reassigning the same path, so the Canvas needs an explicit redraw signal.
+    for (const layer of layers) notifyChange(layer);
   });
   return (
     <Canvas style={StyleSheet.absoluteFill}>
       <Group opacity={blend}>
-        {GATHERING_PARTICLE_SHADES.map((opacity, index) => <ParticleLayer key={index}
-          index={index} opacity={opacity * 0.16} paths={paths} />)}
-        {GATHERING_PARTICLE_SHADES.map((opacity, index) => <ParticleLayer key={index + GATHERING_PARTICLE_SHADES.length}
-          index={index + GATHERING_PARTICLE_SHADES.length} opacity={opacity} paths={paths} />)}
+        {GATHERING_PARTICLE_SHADES.map((opacity, index) => <Path key={index}
+          path={layers[index]} color="#fff" opacity={opacity * 0.16} />)}
+        {GATHERING_PARTICLE_SHADES.map((opacity, index) => <Path key={index + GATHERING_PARTICLE_SHADES.length}
+          path={layers[index + GATHERING_PARTICLE_SHADES.length]} color="#fff" opacity={opacity} />)}
       </Group>
     </Canvas>
   );
-}
-
-function ParticleLayer({ paths, index, opacity }: { paths: DerivedValue<SkPath[]>; index: number; opacity: number }) {
-  const path = useDerivedValue(() => paths.value[index].copy());
-  return <Path path={path} color="#fff" opacity={opacity} />;
 }
 
 const styles = StyleSheet.create({

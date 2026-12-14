@@ -69,10 +69,12 @@ const { act, create } = require('react-test-renderer') as {
   act: (callback: () => void | Promise<void>) => Promise<void>;
   create: (element: React.ReactElement) => { unmount: () => void; update: (element: React.ReactElement) => void };
 };
+const { repairSnapshotRequest } = require('../state/syncTiming') as typeof import('../state/syncTiming');
 const {
   useGroupState,
   GROUP_POLL_INTERVAL_MS,
   GROUP_POLL_SUBSCRIBED_INTERVAL_MS,
+  FOREGROUND_JOIN_WAIT_MS,
 } = require('../state/useGroupState') as typeof import('../state/useGroupState');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -195,6 +197,75 @@ describe('useGroupState realtime cadence', () => {
     expect(mockRecovery.mock.calls.length).toBe(calls);
   });
 
+  it('lets foreground exchanges skip the recovery snapshot only while the group channel is SUBSCRIBED', async () => {
+    const { root } = await mount();
+    expect(repairSnapshotRequest('group-1')).toBeUndefined();
+    await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
+    expect(repairSnapshotRequest('group-1')).toBe(false);
+    await act(async () => { groupChannel().status?.('CHANNEL_ERROR'); await flush(); });
+    expect(repairSnapshotRequest('group-1')).toBeUndefined();
+    await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
+    await act(async () => root.unmount());
+    expect(repairSnapshotRequest('group-1')).toBeUndefined();
+  });
+
+  it('keeps the painted state and skips the SQLite rewrite when a poll returns an unchanged group', async () => {
+    const { hydrateCoreEntityVersions } = require('../state/coreDataSync') as { hydrateCoreEntityVersions: jest.Mock };
+    const harness = await mount();
+    const painted = harness.api.state!;
+    const writes = hydrateCoreEntityVersions.mock.calls.length;
+    const calls = mockRecovery.mock.calls.length;
+    await advance(GROUP_POLL_INTERVAL_MS * 2);
+    expect(mockRecovery.mock.calls.length).toBe(calls + 1);
+    expect(harness.api.state).toBe(painted);
+    expect(hydrateCoreEntityVersions.mock.calls.length).toBe(writes);
+
+    mockRecovery.mockImplementation(async () => {
+      const moved = recovery(['me', 'peer-b']);
+      moved.state.members[1] = { ...moved.state.members[1], coordinates: { latitude: 26, longitude: 121 } };
+      return moved;
+    });
+    await advance(GROUP_POLL_INTERVAL_MS * 2);
+    const next = harness.api.state!;
+    expect(next).not.toBe(painted);
+    expect(next.members[1].coordinates).toEqual({ latitude: 26, longitude: 121 });
+    expect(next.members[0]).toBe(painted.members[0]);
+    expect(next.group).toBe(painted.group);
+    expect(hydrateCoreEntityVersions.mock.calls.length).toBe(writes + 1);
+    await act(async () => harness.root.unmount());
+  });
+
+  it('reads the group once per foreground return, after the channel joins or once the join wait expires', async () => {
+    const { AppState } = require('react-native') as { AppState: { addEventListener: jest.Mock } };
+    const harness = await mount();
+    await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
+    const setAppState = (next: string) => act(async () => {
+      for (const [, listener] of AppState.addEventListener.mock.calls) listener(next);
+      await flush();
+    });
+    const resume = async () => {
+      await setAppState('background');
+      await setAppState('active');
+    };
+
+    let calls = mockRecovery.mock.calls.length;
+    await resume();
+    await advance(FOREGROUND_JOIN_WAIT_MS - 1);
+    expect(mockRecovery.mock.calls.length).toBe(calls);
+    await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
+    expect(mockRecovery.mock.calls.length).toBe(calls + 1);
+    await advance(FOREGROUND_JOIN_WAIT_MS);
+    expect(mockRecovery.mock.calls.length).toBe(calls + 1);
+
+    calls = mockRecovery.mock.calls.length;
+    await resume();
+    await advance(FOREGROUND_JOIN_WAIT_MS);
+    expect(mockRecovery.mock.calls.length).toBe(calls + 1);
+    await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
+    expect(mockRecovery.mock.calls.length).toBe(calls + 2);
+    await act(async () => harness.root.unmount());
+  });
+
   it('keeps the 60 s fallback poll running while realtime fails to rejoin every 10 s', async () => {
     const { root } = await mount();
     await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
@@ -211,6 +282,7 @@ describe('useGroupState realtime cadence', () => {
 
   it('never starts a poll while the previous poll load is still in flight', async () => {
     const { root } = await mount();
+    await advance(FOREGROUND_JOIN_WAIT_MS);
     mockRecovery.mockImplementation(() => new Promise(() => undefined));
     const calls = mockRecovery.mock.calls.length;
     await advance(GROUP_POLL_INTERVAL_MS * 2);

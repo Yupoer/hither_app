@@ -319,6 +319,54 @@ describe('bounded diagnostics', () => {
     expect(database.records.has('old')).toBe(false);
   });
 
+  it('prunes storage once per burst of writes instead of after every insert', async () => {
+    const database = new MemoryDiagnosticDatabase();
+    const cleanup = jest.spyOn(database, 'cleanup');
+    let id = 0;
+    const diagnostics = createDiagnostics(database, jest.fn(), () => 5_000, metadata, () => `event-${id++}`);
+    for (let index = 0; index < 50; index += 1) {
+      await diagnostics.write({ event: 'location_rejected_distance', distanceM: index });
+    }
+    expect(database.records.size).toBe(50);
+    expect(cleanup.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it('prunes expired events on a later write once the cleanup interval has passed', async () => {
+    let now = 1_000;
+    let id = 0;
+    const database = new MemoryDiagnosticDatabase();
+    const diagnostics = createDiagnostics(database, jest.fn(), () => now, metadata, () => `event-${id++}`);
+    await diagnostics.write({ event: 'diagnostic_error' });
+    now += 72 * 60 * 60 * 1_000 + 1;
+    await diagnostics.write({ event: 'diagnostic_error' });
+    expect([...database.records.keys()]).toEqual(['event-1']);
+  });
+
+  it('records new events while a flush upload is still on the network', async () => {
+    let id = 0;
+    let releaseUpload!: () => void;
+    const uploadGate = new Promise<void>((resolve) => { releaseUpload = resolve; });
+    const database = new MemoryDiagnosticDatabase();
+    const upload = jest.fn(async (records: DiagnosticRecord[]) => {
+      await uploadGate;
+      return { acceptedIds: records.map((record) => record.id), rejected: [] };
+    });
+    const diagnostics = createDiagnostics(database, upload, () => 5_000, metadata, () => `event-${id++}`);
+    await diagnostics.write({ event: 'diagnostic_error' });
+    const flushing = diagnostics.flush();
+    const secondFlush = diagnostics.flush();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(upload).toHaveBeenCalledTimes(1);
+
+    await diagnostics.write({ event: 'location_outbox_enqueued' });
+    expect(database.records.has('event-1')).toBe(true);
+
+    releaseUpload();
+    await expect(flushing).resolves.toEqual({ sent: 1, remaining: 1 });
+    await expect(secondFlush).resolves.toEqual({ sent: 1, remaining: 0 });
+    expect(upload.mock.calls.map((call) => call[0].map((record) => record.id))).toEqual([['event-0'], ['event-1']]);
+  });
+
   it('drops successful callback noise in minimal mode but preserves callback errors', async () => {
     let id = 0;
     const diagnostics = createDiagnostics(

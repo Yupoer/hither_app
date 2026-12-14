@@ -1,8 +1,8 @@
 import { useMountEffect } from '../hooks/useMountEffect';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Canvas, Path, Skia, type SkPath } from '@shopify/react-native-skia';
-import { type DerivedValue, useDerivedValue, useFrameCallback, useReducedMotion, useSharedValue } from 'react-native-reanimated';
+import { Canvas, notifyChange, Path, Skia } from '@shopify/react-native-skia';
+import { makeMutable, useAnimatedReaction, useFrameCallback, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { optionalVisualsAllowed } from '../state/runtimePowerState';
 import { useForegroundUi } from '../state/foregroundUi';
 import { energyObservability } from '../state/energyObservability';
@@ -47,13 +47,13 @@ export default function MetalforgeStarfield({ emitting = false, active = true, l
     now.value += Math.min(delta, 100);
   }, false);
 
-  const paths = useDerivedValue(() => {
-    const layers = Array.from({ length: CHARGE_BALL_OPACITY_LEVELS }, () => Skia.Path.Make());
-    for (const ball of chargeBallsAt(now.value, width, emissions.value)) {
-      layers[ball.shade].addCircle(ball.x, ball.y, ball.radius);
-    }
-    return layers;
-  }, [width]);
+  const layers = useMemo(() => Array.from({ length: CHARGE_BALL_OPACITY_LEVELS }, () => makeMutable(Skia.Path.Make())), []);
+  useAnimatedReaction(() => chargeBallsAt(now.value, width, emissions.value), balls => {
+    for (const layer of layers) layer.value.rewind();
+    for (const ball of balls) layers[ball.shade].value.addCircle(ball.x, ball.y, ball.radius);
+    // Reanimated ignores reassigning the same path, so the Canvas needs an explicit redraw signal.
+    for (const layer of layers) notifyChange(layer);
+  });
   const shades = useMemo(() => Array.from({ length: CHARGE_BALL_OPACITY_LEVELS }, (_, index) =>
     CHARGE_BALL_MIN_OPACITY + (CHARGE_BALL_MAX_OPACITY - CHARGE_BALL_MIN_OPACITY) * index / (CHARGE_BALL_OPACITY_LEVELS - 1)), []);
   return <View onLayout={({ nativeEvent }) => setWidth(current => current === nativeEvent.layout.width ? current : nativeEvent.layout.width)}
@@ -63,17 +63,11 @@ export default function MetalforgeStarfield({ emitting = false, active = true, l
     <ChargeFrameMotion shouldAnimate={policy.shouldAnimate} frame={frame} lastFrameAt={lastFrameAt} />
     <StarfieldWorkload key={`${visible}:${policy.shouldAnimate}`} visible={visible} shouldAnimate={policy.shouldAnimate} />
     {visible && <Canvas style={StyleSheet.absoluteFill}>
-      {shades.map((opacity, index) => <ChargeBallLayer key={index} paths={paths} index={index} opacity={opacity} color={color} />)}
+      {shades.map((opacity, index) => <Path key={index} path={layers[index]} color={color} opacity={opacity} />)}
     </Canvas>}
   </View>;
 }
 const styles = StyleSheet.create({ container: { overflow: 'hidden', zIndex: 0 } });
-function ChargeBallLayer({ paths, index, opacity, color }: {
-  paths: DerivedValue<SkPath[]>; index: number; opacity: number; color: string;
-}) {
-  const path = useDerivedValue(() => paths.value[index]);
-  return <Path path={path} color={color} opacity={opacity} />;
-}
 
 function ChargeEmissionIntent({ emitting, now, setWindows }: { emitting: boolean; now: ReturnType<typeof useSharedValue<number>>; setWindows: React.Dispatch<React.SetStateAction<ChargeEmission[]>> }) {
   useMountEffect(() => {

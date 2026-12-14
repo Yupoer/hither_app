@@ -1,5 +1,5 @@
 import { locationSourceHealth, subscribeLocationSourceHealth } from '../../../native/locationSourceHealth';
-import { setSyncTimingProfile } from '../../../state/syncTiming';
+import { repairSnapshotRequest, setSyncTimingProfile } from '../../../state/syncTiming';
 import * as Crypto from 'expo-crypto';
 import { createElement, useState, useCallback, useRef, type ReactElement, type RefObject, useSyncExternalStore } from 'react';
 import { useMountEffect } from '../../../hooks/useMountEffect';
@@ -50,6 +50,17 @@ interface UseDeviceLocationParams {
    * target state without making the map re-render at GPS callback rate.
    */
   onIncomingSample?: (sample: LocationSample, acceptedAtMs: number) => void;
+}
+
+async function flushForegroundLocations(groupId: string) {
+  const includeSnapshot = repairSnapshotRequest(groupId);
+  const result = await flushLocationOutbox(undefined, includeSnapshot);
+  if (includeSnapshot === false && result.pendingRefreshes?.length) {
+    const pending = result.pendingRefreshes;
+    void import('../../../state/backgroundLocationRefresh')
+      .then(({ recoverPendingLocationRefreshes }) => recoverPendingLocationRefreshes(pending)).catch(() => undefined);
+  }
+  return result;
 }
 
 function isUsableLocationSample(sample: LocationSample): boolean {
@@ -192,7 +203,7 @@ export function useDeviceLocation({
         lastCoords: sample.coordinates,
         lastAtMs: now,
       };
-      const result = await flushLocationOutbox();
+      const result = await flushForegroundLocations(gid);
       if (!result.acceptedIds?.includes(eventId)) throw new Error('location_upload_not_confirmed');
     },
     [],
@@ -464,10 +475,10 @@ function DeviceLocationProfile({ owner, resources, input }: {
       owner.forceSyncInFlightRef.current = true;
       void refreshDeviceLocation().catch(() => null).finally(() => { owner.forceSyncInFlightRef.current = false; });
     }
-    if (scopeChanged && foregroundAllowed) void flushLocationOutbox().catch(() => undefined);
-    if (bootstrapChanged && foregroundAllowed) {
+    if (scopeChanged && foregroundAllowed && groupId) void flushForegroundLocations(groupId).catch(() => undefined);
+    if (bootstrapChanged && foregroundAllowed && groupId) {
       resources.watchdog = setInterval(() => {
-        void flushLocationOutbox().catch(() => undefined);
+        void flushForegroundLocations(groupId).catch(() => undefined);
         const silenceLimit = Math.max(60_000 * syncTimingScale(highAccuracy, powerMode), owner.policyNow().timeInterval * 2);
         if (Date.now() - Math.max(owner.lastSampleAtRef.current, resources.sourceStartedAtMs) < silenceLimit || owner.forceSyncInFlightRef.current) return;
         owner.forceSyncInFlightRef.current = true;

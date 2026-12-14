@@ -8,7 +8,8 @@ import type { TranslationKey } from '../../../i18n';
 import { fetchArrivalCorrections } from '../../../api/services/GatheringWorkflowService';
 import { effectiveArrivalForOperation, serverTimestampMs, type EffectiveArrival } from '../../../state/arrivalSync';
 import { getCoreOperationOutbox } from '../../../state/coreDataSync';
-import { useForegroundReconcile } from '../../../state/useForegroundReconcile';
+import { useForegroundReconcile, useRealtimeRepairInterval } from '../../../state/useForegroundReconcile';
+import { replaceEqualDeep } from '../../../utils/structuralSharing';
 import type { Destination, DestinationArrival, GatherPointRequest } from '../../../types';
 import type { CoreOperation } from '../../../types/coreData';
 
@@ -101,12 +102,12 @@ export function useGatheringWorkflow({
         ]);
         if (!isCurrent()) return;
         workflowLastLoadAtRef.current = Date.now();
-        setDestinationArrivals(arrivals);
-        setRemoteArrivalCorrections(corrections);
+        setDestinationArrivals(previous => replaceEqualDeep(previous, arrivals));
+        setRemoteArrivalCorrections(previous => replaceEqualDeep(previous, corrections));
         const scopedRequests = isSubgroupLeaderRef.current
           ? requests.filter((request) => request.subgroupId === myScopeIdRef.current)
           : requests.filter((request) => request.subgroupId == null);
-        setGatherPointRequests(scopedRequests);
+        setGatherPointRequests(previous => replaceEqualDeep(previous, scopedRequests));
         workflowLastLoadAtRef.current = Date.now();
       })();
       const tracked = run.finally(() => {
@@ -117,7 +118,8 @@ export function useGatheringWorkflow({
     } while (isCurrent() && workflowPendingRef.current);
   }, [groupId, workflowContext]);
 
-  const foregroundLifecycle = useForegroundReconcile(Boolean(groupId), loadGatheringWorkflow);
+  const [repairIntervalMs, onRealtimeStatus] = useRealtimeRepairInterval();
+  const foregroundLifecycle = useForegroundReconcile(Boolean(groupId), loadGatheringWorkflow, repairIntervalMs);
 
   /** Optimistic arrival row so N/M progress updates before reload finishes. */
   const patchLocalArrival = useCallback((
@@ -162,7 +164,7 @@ export function useGatheringWorkflow({
     }, Math.max(300, WORKFLOW_MIN_INTERVAL_MS - (Date.now() - workflowLastLoadAtRef.current)));
   }, [loadGatheringWorkflow]);
 
-  const gatheringWorkflowChannelLifecycle = createElement(GatheringWorkflowChannel, { setDestinationArrivals, setGatherPointRequests, groupId, workflowLastLoadAtRef, loadGatheringWorkflow, workflowChannelSeqRef, scheduleWorkflowReload, isMainLeaderRef, isSubgroupLeaderRef, myScopeIdRef, isScopeLeaderRef, userIdRef, tRef, workflowReloadRef, workflowInFlightRef, workflowPendingRef, mountedRef });
+  const gatheringWorkflowChannelLifecycle = createElement(GatheringWorkflowChannel, { setDestinationArrivals, setGatherPointRequests, groupId, workflowLastLoadAtRef, loadGatheringWorkflow, workflowChannelSeqRef, scheduleWorkflowReload, isMainLeaderRef, isSubgroupLeaderRef, myScopeIdRef, isScopeLeaderRef, userIdRef, tRef, workflowReloadRef, workflowInFlightRef, workflowPendingRef, mountedRef, onRealtimeStatus });
 
   return {
     lifecycle: createElement(Fragment, { key: 'gathering-workflow-runtime' }, foregroundLifecycle, arrivalReceiptCompactionLifecycle, gatheringWorkflowChannelLifecycle),
@@ -299,7 +301,7 @@ function ArrivalReceiptCompactionCommit({ arrivalOperations, userId, arrivalSess
   return null;
 }
 
-function GatheringWorkflowChannel({ setDestinationArrivals, setGatherPointRequests, groupId, workflowLastLoadAtRef, loadGatheringWorkflow, workflowChannelSeqRef, scheduleWorkflowReload, isMainLeaderRef, isSubgroupLeaderRef, myScopeIdRef, isScopeLeaderRef, userIdRef, tRef, workflowReloadRef, workflowInFlightRef, workflowPendingRef, mountedRef }: {
+function GatheringWorkflowChannel({ setDestinationArrivals, setGatherPointRequests, groupId, workflowLastLoadAtRef, loadGatheringWorkflow, workflowChannelSeqRef, scheduleWorkflowReload, isMainLeaderRef, isSubgroupLeaderRef, myScopeIdRef, isScopeLeaderRef, userIdRef, tRef, workflowReloadRef, workflowInFlightRef, workflowPendingRef, mountedRef, onRealtimeStatus }: {
   setDestinationArrivals: import("react").Dispatch<import("react").SetStateAction<DestinationArrival[]>>;
   setGatherPointRequests: import("react").Dispatch<import("react").SetStateAction<GatherPointRequest[]>>;
   groupId: string | null;
@@ -317,15 +319,16 @@ function GatheringWorkflowChannel({ setDestinationArrivals, setGatherPointReques
   workflowInFlightRef: import("react").RefObject<Promise<void> | null>;
   workflowPendingRef: import("react").RefObject<boolean>;
   mountedRef: import("react").RefObject<boolean>;
+  onRealtimeStatus: (status: string) => void;
 }) {
   const [gatheringWorkflowChannelInputs, setGatheringWorkflowChannelInputs] = useState(() => ({ generation: 0, groupId, loadGatheringWorkflow, scheduleWorkflowReload }));
   if (!(Object.is(gatheringWorkflowChannelInputs.groupId, groupId) && Object.is(gatheringWorkflowChannelInputs.loadGatheringWorkflow, loadGatheringWorkflow) && Object.is(gatheringWorkflowChannelInputs.scheduleWorkflowReload, scheduleWorkflowReload))) {
     setGatheringWorkflowChannelInputs({ generation: gatheringWorkflowChannelInputs.generation + 1, groupId, loadGatheringWorkflow, scheduleWorkflowReload });
   }
-  return createElement(GatheringWorkflowChannelCommit, { key: gatheringWorkflowChannelInputs.generation, setDestinationArrivals, setGatherPointRequests, groupId, workflowLastLoadAtRef, loadGatheringWorkflow, workflowChannelSeqRef, scheduleWorkflowReload, isMainLeaderRef, isSubgroupLeaderRef, myScopeIdRef, isScopeLeaderRef, userIdRef, tRef, workflowReloadRef, workflowInFlightRef, workflowPendingRef, mountedRef });
+  return createElement(GatheringWorkflowChannelCommit, { key: gatheringWorkflowChannelInputs.generation, setDestinationArrivals, setGatherPointRequests, groupId, workflowLastLoadAtRef, loadGatheringWorkflow, workflowChannelSeqRef, scheduleWorkflowReload, isMainLeaderRef, isSubgroupLeaderRef, myScopeIdRef, isScopeLeaderRef, userIdRef, tRef, workflowReloadRef, workflowInFlightRef, workflowPendingRef, mountedRef, onRealtimeStatus });
 }
 
-function GatheringWorkflowChannelCommit({ setDestinationArrivals, setGatherPointRequests, groupId, workflowLastLoadAtRef, loadGatheringWorkflow, workflowChannelSeqRef, scheduleWorkflowReload, isMainLeaderRef, isSubgroupLeaderRef, myScopeIdRef, isScopeLeaderRef, userIdRef, tRef, workflowReloadRef, workflowInFlightRef, workflowPendingRef, mountedRef }: {
+function GatheringWorkflowChannelCommit({ setDestinationArrivals, setGatherPointRequests, groupId, workflowLastLoadAtRef, loadGatheringWorkflow, workflowChannelSeqRef, scheduleWorkflowReload, isMainLeaderRef, isSubgroupLeaderRef, myScopeIdRef, isScopeLeaderRef, userIdRef, tRef, workflowReloadRef, workflowInFlightRef, workflowPendingRef, mountedRef, onRealtimeStatus }: {
   setDestinationArrivals: import("react").Dispatch<import("react").SetStateAction<DestinationArrival[]>>;
   setGatherPointRequests: import("react").Dispatch<import("react").SetStateAction<GatherPointRequest[]>>;
   groupId: string | null;
@@ -343,6 +346,7 @@ function GatheringWorkflowChannelCommit({ setDestinationArrivals, setGatherPoint
   workflowInFlightRef: import("react").RefObject<Promise<void> | null>;
   workflowPendingRef: import("react").RefObject<boolean>;
   mountedRef: import("react").RefObject<boolean>;
+  onRealtimeStatus: (status: string) => void;
 }) {
   useMountEffect(() => {
     mountedRef.current = true;
@@ -383,7 +387,10 @@ function GatheringWorkflowChannelCommit({ setDestinationArrivals, setGatherPoint
           );
         }
       })
-      .subscribe(status => { if (status === 'SUBSCRIBED') scheduleWorkflowReload(); });
+      .subscribe(status => {
+        onRealtimeStatus(status);
+        if (status === 'SUBSCRIBED') scheduleWorkflowReload();
+      });
     return () => {
       if (workflowReloadRef.current) clearTimeout(workflowReloadRef.current);
       workflowReloadRef.current = null;

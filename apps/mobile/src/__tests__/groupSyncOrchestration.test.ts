@@ -1,4 +1,5 @@
 import { syncGroup, subscribeGroupSyncSnapshots } from '../state/groupSync';
+import { holdGroupRealtimeHealthy, repairSnapshotRequest } from '../state/syncTiming';
 import { enqueueLocationOutbox, SQLiteLocationOutboxDatabase } from '../state/locationOutbox';
 import { createCoreOperationOutbox, MemoryCoreOperationOutboxDatabase } from '../state/coreOperationOutbox';
 import { MemoryCoreDataDatabase } from '../state/coreDataStore';
@@ -78,4 +79,54 @@ it.each([
   } finally {
     unsubscribe();
   }
+});
+
+it('asks the server for a recovery snapshot only while no realtime channel holds the group healthy', async () => {
+  mockExchange.mockRejectedValue(new Error('offline'));
+  const requested = async () => {
+    await syncGroup({ groupId: 'group', includeSnapshot: repairSnapshotRequest('group') }).catch(() => undefined);
+    return mockExchange.mock.calls.at(-1)?.[0].includeSnapshot;
+  };
+  expect(await requested()).toBe(true);
+  const releaseMap = holdGroupRealtimeHealthy('group');
+  const releaseOther = holdGroupRealtimeHealthy('group');
+  expect(await requested()).toBe(false);
+  releaseMap();
+  releaseMap();
+  expect(await requested()).toBe(false);
+  releaseOther();
+  expect(await requested()).toBe(true);
+});
+
+it('shares an exchange that has not started but gives a caller arriving mid-upload its own exchange for rows it enqueued', async () => {
+  mockQueue = createCoreOperationOutbox(new MemoryCoreDataDatabase(), new MemoryCoreOperationOutboxDatabase(),
+    async () => { throw new Error('Unexpected individual core RPC'); }, Date.now, () => 'unused', async () => mockActor);
+  const uploads: { events: string[]; release: () => void }[] = [];
+  mockExchange.mockImplementation((input: { events: { id: string }[] }) => new Promise(resolve => {
+    const events = input.events.map(event => event.id);
+    uploads.push({ events, release: () => resolve({ kind: 'receipts', coreResults: [], locationReceipts: [],
+      locationResult: { acceptedIds: events, rejected: [] }, pendingRefreshes: [], refreshRequest: null,
+      acknowledgedIds: [], refreshAcknowledgements: [] }) });
+  }));
+  const until = async (predicate: () => boolean, description: string) => {
+    for (let turn = 0; !predicate(); turn += 1) {
+      if (turn > 200) throw new Error(`Did not observe ${description}`);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+  };
+  const accepted = (call: Promise<Awaited<ReturnType<typeof syncGroup>>>) => call.then(result => result.location.acceptedIds);
+
+  const first = [syncGroup({ groupId: 'group' }), syncGroup({ groupId: 'group' })].map(accepted);
+  await until(() => uploads.length === 1, 'shared first exchange');
+  await enqueueLocationOutbox({ id: 'gps-3', actorId: 'actor-a', groupId: 'group', capturedAt: Date.now() + 2,
+    navigationSessionId: null, coords: { latitude: 25, longitude: 121 }, trackingMode: 'foreground',
+    source: 'foreground', sequence: 3 });
+  const later = [syncGroup({ groupId: 'group' }), syncGroup({ groupId: 'group' })].map(accepted);
+  uploads[0].release();
+  await until(() => uploads.length === 2, 'follow-up exchange for the later rows');
+  uploads[1].release();
+
+  expect(await Promise.all(first)).toEqual([['gps-2', 'gps-1'], ['gps-2', 'gps-1']]);
+  expect(await Promise.all(later)).toEqual([['gps-3'], ['gps-3']]);
+  expect(uploads.map(upload => upload.events)).toEqual([['gps-2', 'gps-1'], ['gps-3']]);
 });

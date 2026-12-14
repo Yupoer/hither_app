@@ -1,5 +1,7 @@
 import React from 'react';
 import { useVisibleUi } from '../state/foregroundUi';
+import { usePowerAllowsGlass } from '../state/runtimePowerState';
+import { D6_SURFACE_SOLID_COLOR } from './mapSheetChrome';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Host, Spacer, VStack } from '@expo/ui/swift-ui';
 import { frame, glassEffect } from '@expo/ui/swift-ui/modifiers';
@@ -32,6 +34,18 @@ export default function SwiftUIGlassSurface({
   children,
 }: SwiftUIGlassSurfaceProps) {
   const foreground = useVisibleUi();
+  const powerAllowsGlass = usePowerAllowsGlass();
+  if (!powerAllowsGlass) {
+    return (
+      <View style={style} pointerEvents="box-none">
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+          borderRadius: shape === 'roundedRectangle' ? cornerRadius : 9999,
+          backgroundColor: D6_SURFACE_SOLID_COLOR,
+        }]} />
+        {children}
+      </View>
+    );
+  }
   if (!liquidGlass.isLiquidGlassAvailable()) {
     return (
       <liquidGlass.GlassView
