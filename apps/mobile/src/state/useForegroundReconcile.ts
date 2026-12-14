@@ -1,4 +1,4 @@
-import { createElement, Fragment, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { createElement, Fragment, useCallback, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { AppState } from 'react-native';
 import { useMountEffect } from '../hooks/useMountEffect';
 
@@ -71,7 +71,21 @@ function ForegroundReconcile({ enabled, reload, intervalMs }: ForegroundRepairIn
   );
 }
 
+export const REPAIR_INTERVAL_MS = 30_000;
+/** Repair cadence while the owner's realtime channel is SUBSCRIBED and already delivers changes. */
+export const REPAIR_SUBSCRIBED_INTERVAL_MS = 120_000;
+
+/** Repair interval for an owner with one realtime channel; feed it every channel status. */
+export function useRealtimeRepairInterval(): [number, (status: string) => void] {
+  const [subscribed, setSubscribed] = useState(false);
+  const onStatus = useCallback((status: string) => {
+    if (status === 'SUBSCRIBED') setSubscribed(true);
+    else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR' || status === 'CLOSED') setSubscribed(false);
+  }, []);
+  return [subscribed ? REPAIR_SUBSCRIBED_INTERVAL_MS : REPAIR_INTERVAL_MS, onStatus];
+}
+
 /** Missed-event repair. The consumer must render this lifecycle at its stable owner. */
-export function useForegroundReconcile(enabled: boolean, reload: RepairCallback, intervalMs = 30_000): ReactElement {
+export function useForegroundReconcile(enabled: boolean, reload: RepairCallback, intervalMs = REPAIR_INTERVAL_MS): ReactElement {
   return createElement(ForegroundReconcile, { enabled, reload, intervalMs });
 }
