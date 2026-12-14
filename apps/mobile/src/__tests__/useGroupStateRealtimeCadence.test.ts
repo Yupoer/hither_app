@@ -69,6 +69,7 @@ const { act, create } = require('react-test-renderer') as {
   act: (callback: () => void | Promise<void>) => Promise<void>;
   create: (element: React.ReactElement) => { unmount: () => void; update: (element: React.ReactElement) => void };
 };
+const { repairSnapshotRequest } = require('../state/syncTiming') as typeof import('../state/syncTiming');
 const {
   useGroupState,
   GROUP_POLL_INTERVAL_MS,
@@ -193,6 +194,18 @@ describe('useGroupState realtime cadence', () => {
     calls = mockRecovery.mock.calls.length;
     await advance(GROUP_POLL_SUBSCRIBED_INTERVAL_MS * 2);
     expect(mockRecovery.mock.calls.length).toBe(calls);
+  });
+
+  it('lets foreground exchanges skip the recovery snapshot only while the group channel is SUBSCRIBED', async () => {
+    const { root } = await mount();
+    expect(repairSnapshotRequest('group-1')).toBeUndefined();
+    await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
+    expect(repairSnapshotRequest('group-1')).toBe(false);
+    await act(async () => { groupChannel().status?.('CHANNEL_ERROR'); await flush(); });
+    expect(repairSnapshotRequest('group-1')).toBeUndefined();
+    await act(async () => { groupChannel().status?.('SUBSCRIBED'); await flush(); });
+    await act(async () => root.unmount());
+    expect(repairSnapshotRequest('group-1')).toBeUndefined();
   });
 
   it('keeps the 60 s fallback poll running while realtime fails to rejoin every 10 s', async () => {

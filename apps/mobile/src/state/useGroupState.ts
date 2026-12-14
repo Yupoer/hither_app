@@ -7,6 +7,7 @@ import { requestWithDeadline } from '../utils/requestDeadline';
 import { getGroupRecoverySnapshot } from '../api/client';
 import type { GroupRecoverySnapshot } from '../api/services/GroupService';
 import { subscribeGroupSyncSnapshots } from './groupSync';
+import { holdGroupRealtimeHealthy } from './syncTiming';
 import { energyObservability } from './energyObservability';
 import { syncLocationSharing } from './locationSharingSync';
 import { classifyOperationError, getOperationErrorMessage, type OperationErrorClassification } from '../utils/operationError';
@@ -779,10 +780,16 @@ function GroupForegroundRealtime({ owner }: { owner: GroupStateOwner }) {
         schedulePoll();
       }, delay);
     };
+    let releaseRealtimeHealth: (() => void) | null = null;
     // Rejoin failures repeat every few seconds while disconnected, so only a
     // readiness change may move the deadline; otherwise each error would push
     // the fallback poll out forever.
     const setRealtimeReady = (ready: boolean) => {
+      if (ready && !releaseRealtimeHealth) releaseRealtimeHealth = holdGroupRealtimeHealthy(groupId);
+      if (!ready && releaseRealtimeHealth) {
+        releaseRealtimeHealth();
+        releaseRealtimeHealth = null;
+      }
       if (realtimeReadyRef.current === ready) return;
       realtimeReadyRef.current = ready;
       if (ready || pollDueAt > Date.now() + groupPollIntervalMs(false, syncTimingScale(owner.highAccuracyRef.current, owner.stateRef.current?.group.journeyStatus === 'going' ? 'journey' : 'allDay'))) schedulePoll();
@@ -857,6 +864,7 @@ function GroupForegroundRealtime({ owner }: { owner: GroupStateOwner }) {
 
     return () => {
       stopped = true;
+      releaseRealtimeHealth?.();
       if (scheduleReloadRef.current === scheduleReload) {
         realtimeReadyRef.current = false;
         scheduleReloadRef.current = null;
