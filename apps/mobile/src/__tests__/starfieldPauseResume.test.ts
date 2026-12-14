@@ -8,10 +8,13 @@ const mockFrames: any[] = [];
 let mockReducedMotion = false;
 jest.mock('react-native', () => ({ AppState: mockApp, Platform: { OS: 'ios' },
   StyleSheet: { absoluteFill: {}, create: (value: unknown) => value }, View: 'View' }));
+const mockRedraws: unknown[] = [];
+const mockMappers = new Set<() => void>();
 jest.mock('@shopify/react-native-skia', () => ({ Canvas: 'Canvas', Path: 'Path',
+  notifyChange: (value: unknown) => mockRedraws.push(value),
   Skia: { Path: { Make: () => {
     const circles: number[][] = [];
-    return { circles, addCircle: (x: number, y: number, radius: number) => circles.push([x, y, radius]) };
+    return { circles, rewind: () => { circles.length = 0; }, addCircle: (x: number, y: number, radius: number) => circles.push([x, y, radius]) };
   } } } }));
 jest.mock('react-native-reanimated', () => ({
   useReducedMotion: () => mockReducedMotion,
@@ -20,7 +23,19 @@ jest.mock('react-native-reanimated', () => ({
     if (!ref.current) { ref.current = { value }; mockValues.push(ref.current); }
     return ref.current;
   },
-  useDerivedValue: (factory: () => unknown) => ({ get value() { return factory(); } }),
+  makeMutable: (value: unknown) => ({ value }),
+  useAnimatedReaction: (prepare: () => unknown, react: (value: unknown) => void) => {
+    const React = require('react');
+    const latest = React.useRef(null);
+    latest.current = () => react(prepare());
+    // eslint-disable-next-line hither/no-react-effects -- Mirror Reanimated's mapper registration for the component lifetime.
+    React.useEffect(() => {
+      const run = () => latest.current();
+      mockMappers.add(run);
+      run();
+      return () => { mockMappers.delete(run); };
+    }, []);
+  },
   useFrameCallback: (callback: (frame: { timestamp: number }) => void, autostart = true) => {
     const React = require('react');
     const ref = React.useRef(null);
@@ -28,7 +43,10 @@ jest.mock('react-native-reanimated', () => ({
       const frame = {
         isActive: autostart,
         registered: null as null | typeof callback,
-        callback: (info: { timestamp: number }) => { if (frame.isActive) frame.registered?.(info); },
+        callback: (info: { timestamp: number }) => {
+          if (frame.isActive) frame.registered?.(info);
+          mockMappers.forEach(run => run());
+        },
         setActive: jest.fn((active: boolean) => { frame.isActive = active; }),
       };
       ref.current = frame;
@@ -52,6 +70,7 @@ const mockTrees: any[] = [];
 
 beforeEach(() => {
   mockValues.length = 0;
+  mockRedraws.length = 0;
   mockFrames.length = 0;
   mockApp.currentState = 'active';
   mockReducedMotion = false;
@@ -113,6 +132,31 @@ it('freezes ball identity and phase through background time, and drains only whi
   expect(tree.root.findAllByType('Canvas')).toHaveLength(0);
   await act(async () => { tree.unmount(); });
   expect(jest.getTimerCount()).toBe(0);
+});
+
+it('redraws every ball layer each frame from the same reused paths', async () => {
+  let tree: any;
+  await act(async () => {
+    tree = create(React.createElement(MetalforgeStarfield, { emitting: true, active: true, lowPowerMode: false, thermalState: 'nominal' }));
+  });
+  mockTrees.push(tree);
+  await act(async () => { tree.root.findByType('View').props.onLayout({ nativeEvent: { layout: { width: 360 } } }); });
+  const frame = mockFrames[0];
+  frame.callback({ timestamp: 0 });
+  const paths = () => tree.root.findAllByType('Path').map((layer: any) => layer.props.path.value);
+  const reused = paths();
+  for (let timestamp = 1000; timestamp <= 3000; timestamp += 1000) {
+    mockRedraws.length = 0;
+    frame.callback({ timestamp });
+    const balls = chargeBallsAt(mockValues[1].value, 360, mockValues[0].value);
+    const layers = tree.root.findAllByType('Path').map((layer: any) => layer.props.path);
+    expect(new Set(mockRedraws)).toEqual(new Set(layers));
+    expect(paths()).toEqual(reused);
+    paths().forEach((path: any, index: number) => expect(path).toBe(reused[index]));
+    const circles = paths().flatMap((path: any) => path.circles);
+    expect(circles).toHaveLength(balls.length);
+    for (const ball of balls) expect(circles).toContainEqual([ball.x, ball.y, ball.radius]);
+  }
 });
 
 const motionLimits = [
