@@ -30,23 +30,23 @@ function CommittedForegroundReload({ reload, callback }: {
   return null;
 }
 
-function ForegroundRepairTimer({ enabled, intervalMs, reload, callback }: ForegroundRepairInput & {
+function ForegroundRepairTimer({ enabled, intervalMs, reload, callback, lastRunAt }: ForegroundRepairInput & {
   callback: RefObject<RepairCallback>;
+  lastRunAt: RefObject<number>;
 }) {
   useMountEffect(() => {
     // Setup can synchronously receive an AppState event before sibling publication.
     callback.current = reload;
     if (!enabled) return;
-    let lastRunAt = Date.now();
     let resumeTimer: ReturnType<typeof setTimeout> | undefined;
     const run = () => {
       if (AppState.currentState !== 'active') return;
-      lastRunAt = Date.now();
+      lastRunAt.current = Date.now();
       void Promise.resolve().then(() => callback.current()).catch(() => undefined);
     };
     const sub = AppState.addEventListener('change', state => {
       clearTimeout(resumeTimer);
-      if (state !== 'active' || Date.now() - lastRunAt < RESUME_REPAIR_SKIP_MS) return;
+      if (state !== 'active' || Date.now() - lastRunAt.current < RESUME_REPAIR_SKIP_MS) return;
       resumeTimer = setTimeout(run, claimResumeRepairDelay(Date.now()));
     });
     const timer = setInterval(run, intervalMs);
@@ -57,6 +57,7 @@ function ForegroundRepairTimer({ enabled, intervalMs, reload, callback }: Foregr
 
 function ForegroundReconcile({ enabled, reload, intervalMs }: ForegroundRepairInput) {
   const callback = useRef(reload);
+  const lastRunAt = useRef(Number.NEGATIVE_INFINITY);
   const [repairInput, setRepairInput] = useState({ enabled, intervalMs, generation: 0 });
   const [reloadInput, setReloadInput] = useState({ reload, generation: 0 });
   if (!Object.is(repairInput.enabled, enabled) || !Object.is(repairInput.intervalMs, intervalMs)) {
@@ -67,7 +68,7 @@ function ForegroundReconcile({ enabled, reload, intervalMs }: ForegroundRepairIn
   }
   return createElement(Fragment, null,
     createElement(CommittedForegroundReload, { key: 'reload:' + reloadInput.generation, reload, callback }),
-    createElement(ForegroundRepairTimer, { key: 'repair:' + repairInput.generation, enabled, intervalMs, reload, callback }),
+    createElement(ForegroundRepairTimer, { key: 'repair:' + repairInput.generation, enabled, intervalMs, reload, callback, lastRunAt }),
   );
 }
 

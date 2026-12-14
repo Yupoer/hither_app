@@ -57,18 +57,18 @@ test('a resume skips repairs that ran recently and staggers the rest instead of 
     for (const listener of mockListeners) listener('active');
   });
 
-  await act(async () => { jest.advanceTimersByTime(RESUME_REPAIR_SKIP_MS - 1); });
-  await resume();
-  await act(async () => { jest.advanceTimersByTime(RESUME_REPAIR_STAGGER_MS * 8); });
-  expect(reloads.map(reload => reload.mock.calls.length)).toEqual([0, 0, 0]);
-
-  await act(async () => { jest.advanceTimersByTime(RESUME_REPAIR_SKIP_MS); });
+  await act(async () => { jest.advanceTimersByTime(RESUME_REPAIR_SKIP_MS * 2); });
   await resume();
   await act(async () => { jest.advanceTimersByTime(0); });
   expect(reloads.map(reload => reload.mock.calls.length)).toEqual([1, 0, 0]);
   await act(async () => { jest.advanceTimersByTime(RESUME_REPAIR_STAGGER_MS); });
   expect(reloads.map(reload => reload.mock.calls.length)).toEqual([1, 1, 0]);
   await act(async () => { jest.advanceTimersByTime(RESUME_REPAIR_STAGGER_MS); });
+  expect(reloads.map(reload => reload.mock.calls.length)).toEqual([1, 1, 1]);
+
+  await act(async () => { jest.advanceTimersByTime(RESUME_REPAIR_SKIP_MS - RESUME_REPAIR_STAGGER_MS * 3); });
+  await resume();
+  await act(async () => { jest.advanceTimersByTime(RESUME_REPAIR_STAGGER_MS * 8); });
   expect(reloads.map(reload => reload.mock.calls.length)).toEqual([1, 1, 1]);
 
   await act(async () => { jest.advanceTimersByTime(RESUME_REPAIR_SKIP_MS); });
@@ -79,6 +79,22 @@ test('a resume skips repairs that ran recently and staggers the rest instead of 
     jest.advanceTimersByTime(RESUME_REPAIR_STAGGER_MS * 8);
   });
   expect(reloads.map(reload => reload.mock.calls.length)).toEqual([1, 1, 1]);
+});
+
+test('the first resume after mount repairs even when the repair job was just installed or replaced', async () => {
+  const reload = jest.fn();
+  await act(async () => { root = create(React.createElement(RepairProbe, { reload, intervalMs: 30_000 })); });
+  await act(async () => { for (const listener of mockListeners) listener('active'); jest.advanceTimersByTime(RESUME_REPAIR_STAGGER_MS * 8); });
+  expect(reload).toHaveBeenCalledTimes(1);
+
+  await act(async () => { jest.advanceTimersByTime(RESUME_REPAIR_SKIP_MS); });
+  await act(async () => { root.update(React.createElement(RepairProbe, { reload, intervalMs: 120_000 })); });
+  await act(async () => { for (const listener of mockListeners) listener('active'); jest.advanceTimersByTime(RESUME_REPAIR_STAGGER_MS * 8); });
+  expect(reload).toHaveBeenCalledTimes(2);
+
+  await act(async () => { root.update(React.createElement(RepairProbe, { reload, intervalMs: 30_000 })); });
+  await act(async () => { for (const listener of mockListeners) listener('active'); jest.advanceTimersByTime(RESUME_REPAIR_STAGGER_MS * 8); });
+  expect(reload).toHaveBeenCalledTimes(2);
 });
 
 test('replaces only enabled or interval repair jobs and releases both native listener and timer', async () => {
