@@ -1,0 +1,13 @@
+{
+  "udid": "B9069E6E-3E61-4DF9-B1A4-0D80AD6DB492",
+  "bundleId": "app.hither.mobile",
+  "appRoot": "../..",
+  "entry": "scripts/sim-verify/journey-entry.tsx",
+  "baseApp": "/Volumes/1T/MacData/Desktop/Hither/release-artifacts/sim-verify/base/Hither-demo-land.app",
+  "artifactDir": "/Volumes/1T/MacData/Desktop/Hither/release-artifacts/sim-verify",
+  "outDir": "~/Desktop/Hither/journey-verify",
+  "hashPaths": ["src", "assets", "scripts/sim-verify/journey-entry.tsx", "package.json", "babel.config.js", "metro.config.js", "app.config.ts"],
+  "launchArg": "-HitherJourneyMode",
+  "scenarios": ["going", "cold-going", "trail"],
+  "outputs": { "going": "01-going-header-button.mp4", "cold-going": "02-cold-going.mp4", "trail": "03-footprints-review.mp4" }
+}

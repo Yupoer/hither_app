@@ -137,6 +137,10 @@ export type CenterOnOptions = {
 };
 
 /** Imperative handle so the screen can drive the map camera. */
+const FOOTPRINT_COLOR = '#C9D6FFE6';
+/** Zero-length dashes with round caps render as dots spaced by the gap. */
+const FOOTPRINT_DOTS = [0, 12];
+
 export interface GroupMapHandle {
   /** Frame the next gathering point (used on first data load). */
   recenter: () => void;
@@ -188,6 +192,8 @@ export interface GroupMapProps {
   /** First available user location, used before a gathering point exists. */
   initialCenter?: Coordinates;
   routePoints?: Coordinates[];
+  /** This traveller's own trail, drawn as evenly spaced dots. */
+  footprints?: readonly Coordinates[];
   /** Latest self GPS sample used to trim the planned polyline locally. */
   selfCoordinates?: Coordinates | null;
   routeColor?: string;
@@ -749,6 +755,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     initialCenter,
     cameraState,
     routePoints,
+    footprints,
     selfCoordinates = null,
     routeColor,
     activeDestinationId = null,
@@ -1179,6 +1186,17 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       }}
     >
       {homePresentation?.arrivalArea ? <ArrivalAreaCircle {...homePresentation.arrivalArea} /> : null}
+      {footprints && footprints.length > 1 ? (
+        <Polyline
+          testID="group-map-footprints"
+          coordinates={footprints as Coordinates[]}
+          strokeColor={FOOTPRINT_COLOR}
+          strokeWidth={6}
+          lineCap="round"
+          lineJoin="round"
+          lineDashPattern={FOOTPRINT_DOTS}
+        />
+      ) : null}
       {displayRoute.length > 1 ? (
         <Polyline
           coordinates={displayRoute}

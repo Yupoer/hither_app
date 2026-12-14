@@ -127,7 +127,7 @@ jest.mock('../../targets/live-activity/BarlowCondensed-ExtraBoldItalic.ttf', () 
 jest.mock('../components/AppText', () => ({ AppText: 'Text' }));
 jest.mock('../components/HitherText', () => ({ HitherText: 'Text' }));
 jest.mock('../components/SwiftUIGlassSurface', () => ({ __esModule: true, default: 'Glass' }));
-jest.mock('../components/GatheringCardParticles', () => 'Particles');
+jest.mock('../components/JourneyProgressFill', () => 'JourneyProgressFill');
 jest.mock('../components/OverflowMarquee', () => 'Marquee');
 jest.mock('../components/MapRecenterControl', () => 'RecenterControl');
 jest.mock('../components/SheetPresentation', () => ({ __esModule: true, default: 'NativeSheet', PRESENTED_SHEET_CONTENT_TOP: 0 }));

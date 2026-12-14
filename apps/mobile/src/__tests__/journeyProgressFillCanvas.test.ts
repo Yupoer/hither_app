@@ -12,7 +12,11 @@ jest.mock('@shopify/react-native-skia', () => ({ Canvas: 'Canvas', Group: 'Group
   notifyChange: (value: unknown) => mockRedraws.push(value),
   Skia: { Path: { Make: () => {
     const circles: number[][] = [];
-    return { circles, rewind: () => { circles.length = 0; }, addCircle: (x: number, y: number, radius: number) => circles.push([x, y, radius]) };
+    const outline: number[][] = [];
+    return { circles, outline, rewind: () => { circles.length = 0; outline.length = 0; },
+      addCircle: (x: number, y: number, radius: number) => circles.push([x, y, radius]),
+      moveTo: (x: number, y: number) => outline.push([x, y]), lineTo: (x: number, y: number) => outline.push([x, y]),
+      close: () => undefined };
   } } } }));
 jest.mock('react-native-reanimated', () => ({
   makeMutable: (value: unknown) => ({ value }),
@@ -54,13 +58,14 @@ jest.mock('react-native-reanimated', () => ({
     return ref.current;
   },
 }));
-import GatheringCardParticles from '../components/GatheringCardParticles';
-import { gatheringParticlesAt, GATHERING_PARTICLE_SHADES } from '../utils/gatheringCardParticles';
+import JourneyProgressFill from '../components/JourneyProgressFill';
+import { journeyBubblesAt, liquidFillOutline, JOURNEY_FILL_SHADES } from '../utils/journeyFill';
 const { act, create } = require('react-test-renderer');
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 const WIDTH = 300;
-const HEIGHT = 80;
+const HEIGHT = 50;
+const FILL = { value: 0.6, set(next: number) { this.value = next; } };
 let tree: any;
 
 beforeEach(() => {
@@ -72,20 +77,25 @@ afterEach(async () => {
   tree = undefined;
 });
 
+const element = (props: Record<string, unknown>) =>
+  React.createElement(JourneyProgressFill, { fill: FILL as never, color: '#4C6FFF', running: true, ...props });
+
 async function render(props: Record<string, unknown>) {
-  await act(async () => { tree = create(React.createElement(GatheringCardParticles, { running: true, ...props })); });
+  await act(async () => { tree = create(element(props)); });
   await act(async () => {
-    tree.root.findByProps({ testID: 'gathering-card-particles' }).props.onLayout({ nativeEvent: { layout: { width: WIDTH, height: HEIGHT } } });
+    tree.root.findByProps({ testID: 'journey-progress-fill' }).props.onLayout({ nativeEvent: { layout: { width: WIDTH, height: HEIGHT } } });
   });
 }
 
-it('redraws every particle layer each frame from the same reused paths', async () => {
+const paths = () => tree.root.findAllByType('Path').map((layer: any) => layer.props.path.value);
+
+it('redraws the liquid and every bubble layer each frame from the same reused paths', async () => {
   await render({ lowPowerMode: false, thermalState: 'nominal' });
   const frame = mockFrames[0];
+  expect(frame.isActive).toBe(true);
   frame.callback({ timeSincePreviousFrame: null });
-  const paths = () => tree.root.findAllByType('Path').map((layer: any) => layer.props.path.value);
   const reused = paths();
-  expect(reused).toHaveLength(GATHERING_PARTICLE_SHADES.length * 2);
+  expect(reused).toHaveLength(1 + JOURNEY_FILL_SHADES.length * 2);
   let time = 0;
   for (let step = 0; step < 40; step++) {
     mockRedraws.length = 0;
@@ -94,18 +104,19 @@ it('redraws every particle layer each frame from the same reused paths', async (
     const layers = tree.root.findAllByType('Path').map((layer: any) => layer.props.path);
     expect(new Set(mockRedraws)).toEqual(new Set(layers));
     paths().forEach((path: any, index: number) => expect(path).toBe(reused[index]));
-    const glow = paths().slice(0, GATHERING_PARTICLE_SHADES.length).flatMap((path: any) => path.circles);
-    const core = paths().slice(GATHERING_PARTICLE_SHADES.length).flatMap((path: any) => path.circles);
-    const particles = gatheringParticlesAt(time, WIDTH, HEIGHT);
-    expect(core).toHaveLength(particles.length);
-    expect(glow).toHaveLength(particles.length);
-    for (const { x, y, radius, shade } of particles) {
-      expect(paths()[shade + GATHERING_PARTICLE_SHADES.length].circles).toContainEqual([x, y, radius]);
-      expect(paths()[shade].circles).toContainEqual([x, y, radius * 1.65]);
+    const [liquid, ...bubbleLayers] = paths();
+    expect(liquid.outline.flat()).toEqual(liquidFillOutline(time, FILL.value, WIDTH, HEIGHT));
+    const glow = bubbleLayers.slice(0, JOURNEY_FILL_SHADES.length).flatMap((path: any) => path.circles);
+    const core = bubbleLayers.slice(JOURNEY_FILL_SHADES.length).flatMap((path: any) => path.circles);
+    const bubbles = journeyBubblesAt(time, FILL.value * WIDTH, HEIGHT);
+    expect(core).toHaveLength(bubbles.length);
+    expect(glow).toHaveLength(bubbles.length);
+    for (const { x, y, radius, shade } of bubbles) {
+      expect(bubbleLayers[shade + JOURNEY_FILL_SHADES.length].circles).toContainEqual([x, y, radius]);
+      expect(bubbleLayers[shade].circles).toContainEqual([x, y, radius * 1.65]);
     }
   }
-  expect(time).toBe(2000);
-  expect(gatheringParticlesAt(time, WIDTH, HEIGHT).length).toBeGreaterThan(0);
+  expect(journeyBubblesAt(time, FILL.value * WIDTH, HEIGHT).length).toBeGreaterThan(0);
 });
 
 it.each([
@@ -115,16 +126,19 @@ it.each([
   { name: 'fair thermal state', lowPowerMode: false, thermalState: 'fair' },
   { name: 'serious thermal state', lowPowerMode: false, thermalState: 'serious' },
   { name: 'low power mode', lowPowerMode: true, thermalState: 'nominal' },
-])('stays static without a canvas for $name', async power => {
+])('keeps a still liquid without bubbles or frame work for $name', async power => {
   await render({ lowPowerMode: power.lowPowerMode, thermalState: power.thermalState });
-  expect(tree.root.findAllByType('Canvas')).toHaveLength(0);
+  expect(tree.root.findAllByType('Canvas')).toHaveLength(1);
+  expect(mockFrames[0].isActive).toBe(false);
+  const [liquid, ...bubbleLayers] = paths();
+  expect(liquid.outline.flat()).toEqual(liquidFillOutline(0, FILL.value, WIDTH, HEIGHT));
+  expect(bubbleLayers.flatMap((path: any) => path.circles)).toEqual([]);
 });
 
 it('animates under nominal power and stops when the shared power gate closes', async () => {
   await render({ lowPowerMode: false, thermalState: 'nominal' });
-  expect(tree.root.findAllByType('Canvas')).toHaveLength(1);
-  await act(async () => { tree.update(React.createElement(GatheringCardParticles, { running: true, lowPowerMode: false, thermalState: 'fair' })); });
-  expect(tree.root.findAllByType('Canvas')).toHaveLength(0);
-  await act(async () => { tree.update(React.createElement(GatheringCardParticles, { running: true })); });
-  expect(tree.root.findAllByType('Canvas')).toHaveLength(0);
+  expect(mockFrames.at(-1).isActive).toBe(true);
+  await act(async () => { tree.update(element({ lowPowerMode: false, thermalState: 'fair' })); });
+  expect(mockFrames.at(-1).isActive).toBe(false);
+  expect(mockFrames.filter((frame: any) => frame.isActive)).toHaveLength(0);
 });

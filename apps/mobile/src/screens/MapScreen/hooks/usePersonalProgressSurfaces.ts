@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { arrivalCountdownSeconds, smoothArrivalEstimate, type ArrivalEstimate } from '../../../utils/etaSmoothing';
 import { resolveEtaSnapshot, type EtaSnapshot } from '../../../utils/liveActivityEta';
 import {
   derivePersonalProgress,
@@ -62,11 +63,13 @@ export function usePersonalProgressSurfaces(
   const modeChanged = travelModeRef.current !== input.travelMode;
   travelModeRef.current = input.travelMode;
   const etaSnapshotRef = useRef<EtaSnapshot | null>(null);
+  const arrivalRef = useRef<ArrivalEstimate | null>(null);
   const resetChanged = resetKeyRef.current !== input.resetKey;
   if (resetChanged) {
     resetKeyRef.current = input.resetKey;
     anchorRef.current = null;
     etaSnapshotRef.current = null;
+    arrivalRef.current = null;
   }
 
   // Keep distance/progress anchors when changing transport; only ETA loses ownership.
@@ -103,18 +106,22 @@ export function usePersonalProgressSurfaces(
     routeResultGeneration: routeGeneration,
     routeAnchorGeneration: anchor?.generation,
   });
+  const rawEtaSeconds = personalProgress.etaSeconds ?? input.fallbackEtaSeconds ?? null;
+  const nowMs = Date.now();
+  arrivalRef.current = input.resetKey == null ? null
+    : smoothArrivalEstimate(arrivalRef.current, { etaSeconds: rawEtaSeconds, nowMs, modeChanged });
   const sharedValues: PersonalProgressSurfaceValues = {
     distanceMeters:
       personalProgress.distanceMeters ?? input.fallbackDistanceM ?? null,
-    etaSeconds:
-      personalProgress.etaSeconds ?? input.fallbackEtaSeconds ?? null,
+    etaSeconds: rawEtaSeconds == null || personalProgress.arrived || arrivalRef.current == null
+      ? rawEtaSeconds : arrivalCountdownSeconds(arrivalRef.current, nowMs),
     progress: personalProgress.progress ?? input.fallbackProgress ?? null,
   };
   etaSnapshotRef.current = resolveEtaSnapshot(etaSnapshotRef.current, {
     key: JSON.stringify([input.resetKey, input.travelMode, routeGeneration, sharedValues.distanceMeters, sharedValues.etaSeconds, input.arrivalRadiusM]),
     etaSeconds: sharedValues.etaSeconds,
     sampledAtMs: isNewRouteResult || modeChanged ? undefined : input.sampledAtMs,
-    nowMs: Date.now(),
+    nowMs,
     fresh: modeChanged || personalProgress.arrived || personalProgress.freshness === 'live',
   });
   sharedValues.etaTargetAtMs = etaSnapshotRef.current?.etaTargetAtMs;
