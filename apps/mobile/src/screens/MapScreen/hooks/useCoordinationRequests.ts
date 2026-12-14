@@ -4,7 +4,8 @@
  * No fixed read/write cadence; deadline settlement is server-owned.
  * Does not gate navigation start.
  */
-import { useForegroundReconcile } from '../../../state/useForegroundReconcile';
+import { useForegroundReconcile, useRealtimeRepairInterval } from '../../../state/useForegroundReconcile';
+import { replaceEqualDeep } from '../../../utils/structuralSharing';
 import { createElement, Fragment, useCallback, useRef, useState } from 'react';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import {
@@ -114,7 +115,7 @@ export function useCoordinationRequests(
         try {
           const views = await loadViews(gid, userIdRef.current);
           if (groupIdRef.current !== gid) return;
-          setRequests(views);
+          setRequests(previous => replaceEqualDeep(previous, views));
           setError(null);
           lastLoadAtRef.current = Date.now();
         } catch (err) {
@@ -135,7 +136,8 @@ export function useCoordinationRequests(
     } while (pendingRef.current && groupIdRef.current === gid);
   }, [active]);
 
-  const foregroundLifecycle = useForegroundReconcile(active, () => load('silent'));
+  const [repairIntervalMs, onRealtimeStatus] = useRealtimeRepairInterval();
+  const foregroundLifecycle = useForegroundReconcile(active, () => load('silent'), repairIntervalMs);
 
   const scheduleReload = useCallback(() => {
     if (reloadTimerRef.current) return;
@@ -150,7 +152,7 @@ export function useCoordinationRequests(
     await load('refresh');
   }, [load]);
 
-  const coordinationRequestsChannelLifecycle = createElement(CoordinationRequestsChannel, { setRequests, active, groupId, setLoading, setError, lastLoadAtRef, load, channelSeqRef, scheduleReload, reloadTimerRef });
+  const coordinationRequestsChannelLifecycle = createElement(CoordinationRequestsChannel, { setRequests, active, groupId, setLoading, setError, lastLoadAtRef, load, channelSeqRef, scheduleReload, reloadTimerRef, onRealtimeStatus });
 
   // No fixed read/write cadence. Deadline settlement is server-owned; client
   // receives updates via Realtime plus explicit load after local mutations.
@@ -242,7 +244,7 @@ export function useCoordinationRequests(
   };
 }
 
-function CoordinationRequestsChannel({ setRequests, active, groupId, setLoading, setError, lastLoadAtRef, load, channelSeqRef, scheduleReload, reloadTimerRef }: {
+function CoordinationRequestsChannel({ setRequests, active, groupId, setLoading, setError, lastLoadAtRef, load, channelSeqRef, scheduleReload, reloadTimerRef, onRealtimeStatus }: {
   setRequests: import("react").Dispatch<import("react").SetStateAction<CoordinationRequestView[]>>;
   active: boolean;
   groupId: string | null;
@@ -253,15 +255,16 @@ function CoordinationRequestsChannel({ setRequests, active, groupId, setLoading,
   channelSeqRef: import("react").RefObject<number>;
   scheduleReload: () => void;
   reloadTimerRef: import("react").RefObject<NodeJS.Timeout | null>;
+  onRealtimeStatus: (status: string) => void;
 }) {
   const [coordinationRequestsChannelInputs, setCoordinationRequestsChannelInputs] = useState(() => ({ generation: 0, active, groupId, load, scheduleReload }));
   if (!(Object.is(coordinationRequestsChannelInputs.active, active) && Object.is(coordinationRequestsChannelInputs.groupId, groupId) && Object.is(coordinationRequestsChannelInputs.load, load) && Object.is(coordinationRequestsChannelInputs.scheduleReload, scheduleReload))) {
     setCoordinationRequestsChannelInputs({ generation: coordinationRequestsChannelInputs.generation + 1, active, groupId, load, scheduleReload });
   }
-  return createElement(CoordinationRequestsChannelCommit, { key: coordinationRequestsChannelInputs.generation, setRequests, active, groupId, setLoading, setError, lastLoadAtRef, load, channelSeqRef, scheduleReload, reloadTimerRef });
+  return createElement(CoordinationRequestsChannelCommit, { key: coordinationRequestsChannelInputs.generation, setRequests, active, groupId, setLoading, setError, lastLoadAtRef, load, channelSeqRef, scheduleReload, reloadTimerRef, onRealtimeStatus });
 }
 
-function CoordinationRequestsChannelCommit({ setRequests, active, groupId, setLoading, setError, lastLoadAtRef, load, channelSeqRef, scheduleReload, reloadTimerRef }: {
+function CoordinationRequestsChannelCommit({ setRequests, active, groupId, setLoading, setError, lastLoadAtRef, load, channelSeqRef, scheduleReload, reloadTimerRef, onRealtimeStatus }: {
   setRequests: import("react").Dispatch<import("react").SetStateAction<CoordinationRequestView[]>>;
   active: boolean;
   groupId: string | null;
@@ -272,6 +275,7 @@ function CoordinationRequestsChannelCommit({ setRequests, active, groupId, setLo
   channelSeqRef: import("react").RefObject<number>;
   scheduleReload: () => void;
   reloadTimerRef: import("react").RefObject<NodeJS.Timeout | null>;
+  onRealtimeStatus: (status: string) => void;
 }) {
   useMountEffect(() => {
     setRequests([]);
@@ -305,7 +309,10 @@ function CoordinationRequestsChannelCommit({ setRequests, active, groupId, setLo
         },
         scheduleReload,
       )
-      .subscribe(status => { if (status === 'SUBSCRIBED') scheduleReload(); });
+      .subscribe(status => {
+        onRealtimeStatus(status);
+        if (status === 'SUBSCRIBED') scheduleReload();
+      });
 
     return () => {
       if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);

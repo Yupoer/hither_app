@@ -48,7 +48,8 @@ jest.mock('../screens/MapScreen/hooks/useVisitHistory', () => ({ useVisitHistory
 jest.mock('../screens/MapScreen/hooks/useStragglerReporting', () => ({ useStragglerReporting: () => ({ lifecycle: null, stragglers: mockEmpty }) }));
 jest.mock('../screens/MapScreen/hooks/useCoordinationRequests', () => ({ useCoordinationRequests: () => ({ lifecycle: null, requests: mockEmpty }) }));
 jest.mock('../screens/MapScreen/hooks/useGatheringCompletion', () => ({ useGatheringCompletion: () => ({ lifecycle: null, promptCompleteAfterArrival: jest.fn() }) }));
-jest.mock('../screens/MapScreen/hooks/useGroupActions', () => ({ useGroupActions: () => ({ goHomeCreateOrJoin: jest.fn(), openProfile: jest.fn() }) }));
+const mockGroupActions = { goHomeCreateOrJoin: jest.fn(), openProfile: jest.fn() };
+jest.mock('../screens/MapScreen/hooks/useGroupActions', () => ({ useGroupActions: () => mockGroupActions }));
 jest.mock('../screens/MapScreen/hooks/useSubgroupActions', () => ({ useSubgroupActions: () => ({ lifecycle: null, subgroups: mockEmpty,
   pendingInvites: mockEmpty, sentInvites: mockEmpty }) }));
 jest.mock('../screens/MapScreen/hooks/useItineraryMutations', () => ({ useItineraryMutations: () => ({}) }));
@@ -166,7 +167,7 @@ jest.mock('../screens/MapScreen/hooks/useMemberInbox', () => ({ useMemberInbox: 
   lifecycle: null, requests: mockEmpty, seen: {}, markSeen: jest.fn(), removeRequest: jest.fn(),
 }) }));
 jest.mock('../state/useLiveActivity', () => ({ LiveActivityRuntime: () => null }));
-jest.mock('../state/useForegroundReconcile', () => ({ useForegroundReconcile: () => null }));
+jest.mock('../state/useForegroundReconcile', () => ({ useForegroundReconcile: () => null , useRealtimeRepairInterval: () => [30_000, () => undefined] }));
 jest.mock('../screens/MapScreen/hooks/useDeviceLocation', () => ({ useDeviceLocation: () => mockDevice }));
 jest.mock('../screens/MapScreen/styles', () => ({ makeStyles: () => ({}) }));
 jest.mock('../state/runtimePowerState', () => ({ subscribeRuntimePowerState: () => () => undefined, getRuntimePowerState: () => mockPower,
@@ -266,6 +267,12 @@ it('moves the map arrival circle with each radius slider tick without re-renderi
     expect(circleRadius()).toBe(50);
     expect(radiusLabel()).toContain('Automatic');
     expect(mockSetItem).toHaveBeenLastCalledWith('hither.home.arrivalRadius:actor:group', JSON.stringify({}));
+
+    const beforeRerender = { presentation: homePresentation(), screen: mockRenders.screen, mapCommits: mockRenders.mapCommits };
+    await act(async () => { tree!.update(React.createElement(MapScreen, props)); });
+    expect(mockRenders.screen).toBeGreaterThan(beforeRerender.screen);
+    expect(homePresentation()).toBe(beforeRerender.presentation);
+    expect(mockRenders.mapCommits).toBe(beforeRerender.mapCommits);
   } finally {
     act(() => tree?.unmount());
   }

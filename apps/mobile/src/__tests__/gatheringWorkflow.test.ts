@@ -41,7 +41,7 @@ jest.mock('../api/supabase', () => ({
 jest.mock('../state/coreDataSync', () => ({
   getCoreOperationOutbox: () => ({ removeArrival: mockRemoveArrival }),
 }));
-jest.mock('../state/useForegroundReconcile', () => ({ useForegroundReconcile: jest.fn(() => null) }));
+jest.mock('../state/useForegroundReconcile', () => ({ useForegroundReconcile: jest.fn(() => null) , useRealtimeRepairInterval: () => [30_000, () => undefined] }));
 
 import { useGatheringWorkflow, type UseGatheringWorkflowInput } from '../screens/MapScreen/hooks/useGatheringWorkflow';
 import { projectArrivals } from '../state/arrivalSync';

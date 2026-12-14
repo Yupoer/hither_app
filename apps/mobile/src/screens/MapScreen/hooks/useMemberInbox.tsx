@@ -4,7 +4,8 @@ import { fetchPendingStartRequests } from '../../../api/client';
 import type { PendingStartRequest } from '../../../api/services/NotificationService';
 import { supabase } from '../../../api/supabase';
 import { useMountEffect } from '../../../hooks/useMountEffect';
-import { useForegroundReconcile } from '../../../state/useForegroundReconcile';
+import { useForegroundReconcile, useRealtimeRepairInterval } from '../../../state/useForegroundReconcile';
+import { replaceEqualDeep } from '../../../utils/structuralSharing';
 import { logError } from '../../../utils/activityLog';
 
 type InboxSnapshot = {
@@ -25,6 +26,7 @@ function InboxSubscription({
   reload: () => Promise<void>;
   loadSeen: () => Promise<void>;
 }) {
+  const [repairIntervalMs, onRealtimeStatus] = useRealtimeRepairInterval();
   useMountEffect(() => {
     const detach = attach();
     void loadSeen();
@@ -34,6 +36,7 @@ function InboxSubscription({
         event: '*', schema: 'public', table: 'commands', filter: `target_user_id=eq.${userId}`,
       }, () => { void reload(); })
       .subscribe(status => {
+        onRealtimeStatus(status);
         if (status === 'SUBSCRIBED') void reload();
       });
     return () => {
@@ -41,7 +44,7 @@ function InboxSubscription({
       void supabase.removeChannel(channel);
     };
   });
-  return useForegroundReconcile(true, reload);
+  return useForegroundReconcile(true, reload, repairIntervalMs);
 }
 
 export function useMemberInbox(groupId: string | null, userId: string | undefined) {
@@ -62,7 +65,11 @@ export function useMemberInbox(groupId: string | null, userId: string | undefine
     try {
       const requests = await fetchPendingStartRequests(groupId, userId);
       if (readOwner.current === owner && owner.revision === revision) {
-        setSnapshot(prev => prev.key === key ? { ...prev, requests } : prev);
+        setSnapshot(prev => {
+          if (prev.key !== key) return prev;
+          const shared = replaceEqualDeep(prev.requests, requests);
+          return shared === prev.requests ? prev : { ...prev, requests: shared };
+        });
       }
     } catch (error) {
       logError('member_inbox_load_failed', error);

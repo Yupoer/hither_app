@@ -309,6 +309,8 @@ export interface SessionMemberStateHandlers {
   /** Called when a row is deleted (or UPDATE clears) so the leader list drops stale tech state. */
   onRemove?: (userId: string) => void;
   onReady?: () => void;
+  /** Every realtime channel status, for owners that relax their repair poll while SUBSCRIBED. */
+  onStatus?: (status: string) => void;
 }
 
 /**
@@ -347,7 +349,10 @@ export async function subscribeSessionMemberStates(
         }
       },
     )
-    .subscribe(status => { if (status === 'SUBSCRIBED') handlers.onReady?.(); });
+    .subscribe(status => {
+      handlers.onStatus?.(status);
+      if (status === 'SUBSCRIBED') handlers.onReady?.();
+    });
 
   return () => {
     void supabase.removeChannel(channel);

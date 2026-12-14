@@ -1,4 +1,5 @@
 import { syncGroup, subscribeGroupSyncSnapshots } from '../state/groupSync';
+import { holdGroupRealtimeHealthy, repairSnapshotRequest } from '../state/syncTiming';
 import { enqueueLocationOutbox, SQLiteLocationOutboxDatabase } from '../state/locationOutbox';
 import { createCoreOperationOutbox, MemoryCoreOperationOutboxDatabase } from '../state/coreOperationOutbox';
 import { MemoryCoreDataDatabase } from '../state/coreDataStore';
@@ -78,4 +79,21 @@ it.each([
   } finally {
     unsubscribe();
   }
+});
+
+it('asks the server for a recovery snapshot only while no realtime channel holds the group healthy', async () => {
+  mockExchange.mockRejectedValue(new Error('offline'));
+  const requested = async () => {
+    await syncGroup({ groupId: 'group', includeSnapshot: repairSnapshotRequest('group') }).catch(() => undefined);
+    return mockExchange.mock.calls.at(-1)?.[0].includeSnapshot;
+  };
+  expect(await requested()).toBe(true);
+  const releaseMap = holdGroupRealtimeHealthy('group');
+  const releaseOther = holdGroupRealtimeHealthy('group');
+  expect(await requested()).toBe(false);
+  releaseMap();
+  releaseMap();
+  expect(await requested()).toBe(false);
+  releaseOther();
+  expect(await requested()).toBe(true);
 });
