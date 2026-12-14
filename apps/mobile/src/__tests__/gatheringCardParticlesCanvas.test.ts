@@ -107,3 +107,24 @@ it('redraws every particle layer each frame from the same reused paths', async (
   expect(time).toBe(2000);
   expect(gatheringParticlesAt(time, WIDTH, HEIGHT).length).toBeGreaterThan(0);
 });
+
+it.each([
+  { name: 'unknown power state', lowPowerMode: null, thermalState: null },
+  { name: 'unknown low power mode', lowPowerMode: null, thermalState: 'nominal' },
+  { name: 'unknown thermal state', lowPowerMode: false, thermalState: null },
+  { name: 'fair thermal state', lowPowerMode: false, thermalState: 'fair' },
+  { name: 'serious thermal state', lowPowerMode: false, thermalState: 'serious' },
+  { name: 'low power mode', lowPowerMode: true, thermalState: 'nominal' },
+])('stays static without a canvas for $name', async power => {
+  await render({ lowPowerMode: power.lowPowerMode, thermalState: power.thermalState });
+  expect(tree.root.findAllByType('Canvas')).toHaveLength(0);
+});
+
+it('animates under nominal power and stops when the shared power gate closes', async () => {
+  await render({ lowPowerMode: false, thermalState: 'nominal' });
+  expect(tree.root.findAllByType('Canvas')).toHaveLength(1);
+  await act(async () => { tree.update(React.createElement(GatheringCardParticles, { running: true, lowPowerMode: false, thermalState: 'fair' })); });
+  expect(tree.root.findAllByType('Canvas')).toHaveLength(0);
+  await act(async () => { tree.update(React.createElement(GatheringCardParticles, { running: true })); });
+  expect(tree.root.findAllByType('Canvas')).toHaveLength(0);
+});

@@ -5,6 +5,7 @@ import { makeMutable, type SharedValue, useAnimatedReaction, useFrameCallback, u
   useSharedValue, withTiming } from 'react-native-reanimated';
 import { useMountEffect } from '../hooks/useMountEffect';
 import { useForegroundUi } from '../state/foregroundUi';
+import { optionalVisualsAllowed } from '../state/runtimePowerState';
 import { energyObservability } from '../state/energyObservability';
 import {
   GATHERING_PARTICLE_MAX_FPS, GATHERING_PARTICLE_RISE_MS, GATHERING_PARTICLE_SETTLE_MS,
@@ -22,7 +23,7 @@ function GatheringCardParticles({
   const foreground = useForegroundUi();
   const reducedMotion = useReducedMotion();
   const allowsMotion = visible && foreground && !reducedMotion
-    && lowPowerMode !== true && (thermalState == null || thermalState === 'nominal');
+    && optionalVisualsAllowed({ thermalState: thermalState ?? null, lowPowerMode: lowPowerMode ?? null });
   const [settled, setSettled] = useState(true);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const moving = allowsMotion && running;
