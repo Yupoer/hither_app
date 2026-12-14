@@ -52,10 +52,12 @@ import { useForegroundUi, useVisibleUi, isVisibleUi } from '../state/foregroundU
 import { energyObservability } from '../state/energyObservability';
 import {
   displayRoutePoints,
+  routeToleranceMeters,
   routeViewportFromRegion,
   type RouteViewport,
 } from '../utils/routeLod';
-import { advanceRouteToCoordinate } from '../utils/advanceRouteToCoordinate';
+import { advanceRouteToCoordinate, nearestRouteSegmentIndex } from '../utils/advanceRouteToCoordinate';
+import { distanceMeters } from '../utils/geo';
 import {
   gatherCardHorizontalInset,
   mapKitChromeLayout,
@@ -728,6 +730,11 @@ function GroupMapCameraFraming(props: GroupMapCameraProps) {
   return <GroupMapFirstCamera key={previous.generation} {...props} />;
 }
 
+function sameRouteHead(previous: Coordinates | null, next: Coordinates | null, toleranceM: number): boolean {
+  if (!previous || !next) return previous === next;
+  return distanceMeters(previous, next) < toleranceM;
+}
+
 const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   {
     active = true,
@@ -838,13 +845,26 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       widthPx: Math.max(1, windowWidth),
     }),
   );
+  // The route head follows the self position only once it moves past the
+  // route's own display tolerance or onto another segment; smaller moves stay
+  // inside the error the simplified polyline already accepts.
+  const routeSegment = useMemo(
+    () => appActive && routePoints && selfCoordinates ? nearestRouteSegmentIndex(routePoints, selfCoordinates) : -1,
+    [appActive, routePoints, selfCoordinates],
+  );
+  const [routeHead, setRouteHead] = useState({ coordinates: selfCoordinates, segment: routeSegment });
+  if (routeHead.segment !== routeSegment
+    || !sameRouteHead(routeHead.coordinates, selfCoordinates, routeToleranceMeters(settledRouteViewport))) {
+    setRouteHead({ coordinates: selfCoordinates, segment: routeSegment });
+  }
+  const routeHeadCoordinates = routeHead.coordinates;
   const displayRoute = useMemo(
     () => {
       if (!appActive) return [];
       const started = performance.now();
       const displayed = displayRoutePoints(
-      selfCoordinates
-        ? advanceRouteToCoordinate(routePoints ?? [], selfCoordinates)
+      routeHeadCoordinates
+        ? advanceRouteToCoordinate(routePoints ?? [], routeHeadCoordinates)
         : (routePoints ?? []),
       settledRouteViewport,
       );
@@ -852,7 +872,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       energyObservability.increment('route_projection_ms', performance.now() - started);
       return displayed;
     },
-    [appActive, routePoints, selfCoordinates, settledRouteViewport],
+    [appActive, routePoints, routeHeadCoordinates, settledRouteViewport],
   );
   const destinationById = useMemo(() => new Map((destinations ?? []).map(dest => [dest.id, dest])), [destinations]);
   const mapChrome = useMemo(
