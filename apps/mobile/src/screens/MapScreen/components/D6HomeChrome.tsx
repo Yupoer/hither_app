@@ -37,7 +37,7 @@ import { MAP_FLOATING_EDGE_INSET, MAP_FLOATING_GRABBER_HEIGHT, MAP_GATHERING_COR
 import MapRecenterControl from '../../../components/MapRecenterControl';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useForegroundUi, useVisibleUi } from '../../../state/foregroundUi';
-import { usePowerAllowsOptionalVisuals } from '../../../state/runtimePowerState';
+import { usePowerAllowsGlass } from '../../../state/runtimePowerState';
 import { liquidGlass } from '../../../native';
 import { NativeD6GradientView } from '../../../native/d6Pane';
 import { startJourneyHoldHaptics } from '../../../native/journeyHoldHaptics';
@@ -124,7 +124,7 @@ export function d6DayColor(day: number | null, colors: Readonly<Record<number, s
 
 export const D6Surface = React.memo(function D6Surface({ radius, thick = false }: { radius: number; thick?: boolean }) {
   const visible = useVisibleUi();
-  const powerAllowsGlass = usePowerAllowsOptionalVisuals();
+  const powerAllowsGlass = usePowerAllowsGlass();
   const [reduced, setReduced] = useState(false);
   useMountEffect(() => {
     let mounted = true;

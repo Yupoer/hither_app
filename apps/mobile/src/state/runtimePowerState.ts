@@ -25,6 +25,13 @@ export function updateRuntimePowerState(sample: RuntimePowerState | null): void 
 export function optionalVisualsAllowed(power: RuntimePowerState): boolean {
   return power.thermalState === 'nominal' && power.lowPowerMode === false;
 }
+/** Glass is the default chrome: unknown state keeps it, so launch never swaps glass for solid and back. */
+export function glassAllowed(power: RuntimePowerState): boolean {
+  return power.thermalState !== 'serious' && power.thermalState !== 'critical' && power.lowPowerMode !== true;
+}
+export function usePowerAllowsGlass(): boolean {
+  return glassAllowed(useSyncExternalStore(subscribeRuntimePowerState, getRuntimePowerState, getRuntimePowerState));
+}
 export function usePowerAllowsOptionalVisuals(): boolean {
   return optionalVisualsAllowed(useSyncExternalStore(subscribeRuntimePowerState, getRuntimePowerState, getRuntimePowerState));
 }

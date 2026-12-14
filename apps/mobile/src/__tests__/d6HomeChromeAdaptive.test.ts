@@ -491,7 +491,7 @@ describe('D6HomeChrome adaptive layout', () => {
   });
 
   it.each([
-    { name: 'fair thermal state', power: { thermalState: 'fair', lowPowerMode: false } },
+    { name: 'serious thermal state', power: { thermalState: 'serious', lowPowerMode: false } },
     { name: 'Low Power Mode', power: { thermalState: 'nominal', lowPowerMode: true } },
   ])('swaps pane glass for the solid D6 surface under $name and restores it at nominal', async ({ power }) => {
     setViewport(1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 });

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useVisibleUi } from '../state/foregroundUi';
-import { usePowerAllowsOptionalVisuals } from '../state/runtimePowerState';
+import { usePowerAllowsGlass } from '../state/runtimePowerState';
 import { D6_SURFACE_SOLID_COLOR } from './mapSheetChrome';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Host, Spacer, VStack } from '@expo/ui/swift-ui';
@@ -34,7 +34,7 @@ export default function SwiftUIGlassSurface({
   children,
 }: SwiftUIGlassSurfaceProps) {
   const foreground = useVisibleUi();
-  const powerAllowsGlass = usePowerAllowsOptionalVisuals();
+  const powerAllowsGlass = usePowerAllowsGlass();
   if (!powerAllowsGlass) {
     return (
       <View style={style} pointerEvents="box-none">

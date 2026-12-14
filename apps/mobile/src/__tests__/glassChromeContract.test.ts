@@ -120,9 +120,8 @@ describe('SwiftUI glass surface under runtime power limits', () => {
   });
 
   it.each([
-    { name: 'unknown thermal state', power: { thermalState: 'unknown', lowPowerMode: false } },
-    { name: 'fair thermal state', power: { thermalState: 'fair', lowPowerMode: false } },
     { name: 'serious thermal state', power: { thermalState: 'serious', lowPowerMode: false } },
+    { name: 'critical thermal state', power: { thermalState: 'critical', lowPowerMode: false } },
     { name: 'Low Power Mode', power: { thermalState: 'nominal', lowPowerMode: true } },
   ])('swaps the glass host for a solid shape under $name and keeps the foreground', async ({ power }) => {
     const root = await render({ cornerRadius: 18 });
@@ -136,8 +135,18 @@ describe('SwiftUI glass surface under runtime power limits', () => {
     expect(solid(root)).toHaveLength(0);
   });
 
+  it.each([
+    { name: 'unknown thermal state', power: { thermalState: 'unknown', lowPowerMode: false } },
+    { name: 'fair thermal state', power: { thermalState: 'fair', lowPowerMode: false } },
+  ])('keeps the glass host under $name', async ({ power }) => {
+    const root = await render({ cornerRadius: 18 });
+    await act(async () => { updateRuntimePowerState(power); });
+    expect(root.root.findAllByType('Host' as never)).toHaveLength(1);
+    expect(solid(root)).toHaveLength(0);
+  });
+
   it('keeps capsule and circle surfaces fully rounded when solid', async () => {
-    updateRuntimePowerState({ thermalState: 'fair', lowPowerMode: false });
+    updateRuntimePowerState({ thermalState: 'serious', lowPowerMode: false });
     for (const shape of ['capsule', 'circle'] as const) {
       const root = await render({ shape });
       expect(radiusOf(root)).toBeGreaterThanOrEqual(9999);
@@ -150,7 +159,7 @@ describe('SwiftUI glass surface under runtime power limits', () => {
     mockLiquidGlass = false;
     const root = await render({ cornerRadius: 18 });
     expect(root.root.findAllByType('GlassView' as never)).toHaveLength(1);
-    await act(async () => { updateRuntimePowerState({ thermalState: 'fair', lowPowerMode: false }); });
+    await act(async () => { updateRuntimePowerState({ thermalState: 'serious', lowPowerMode: false }); });
     expect(root.root.findAllByType('GlassView' as never)).toHaveLength(0);
     expect(solid(root)).toHaveLength(1);
   });
