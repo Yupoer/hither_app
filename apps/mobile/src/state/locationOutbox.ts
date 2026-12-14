@@ -309,11 +309,18 @@ export function createLocationOutbox(
   timingScale: () => number = () => 1,
 ) {
   let serial = Promise.resolve();
+  let flushes = Promise.resolve();
   let initialization: Promise<void> | null = null;
 
   const runSerial = <T>(operation: () => Promise<T>): Promise<T> => {
     const next = serial.then(operation, operation);
     serial = next.then(() => undefined, () => undefined);
+    return next;
+  };
+
+  const runFlushSerial = <T>(operation: () => Promise<T>): Promise<T> => {
+    const next = flushes.then(operation, operation);
+    flushes = next.then(() => undefined, () => undefined);
     return next;
   };
 
@@ -351,23 +358,30 @@ export function createLocationOutbox(
   };
 
   const runFlush = (maxEntries: number, uploader = upload, groupId?: string, actorId?: string): Promise<LocationFlushResult> =>
-    runSerial(async () => {
-      await initialize();
-      const current = now();
-      await database.removeExpired(current);
-      const candidates = await database.getDue(current, groupId ? Number.MAX_SAFE_INTEGER : Math.max(0, maxEntries));
-      const due = groupId ? candidates.filter(event => event.groupId === groupId && event.actorId === actorId)
-        .sort((a, b) => b.capturedAt - a.capturedAt || b.sequence - a.sequence)
-        .slice(0, Math.max(0, maxEntries)) : candidates;
-      if (due.length === 0 && !groupId) {
-        return {
-          sent: 0,
-          discarded: 0,
-          remaining: await database.count(),
-          retryScheduled: 0,
-          ...(database.nextDue ? { nextRetryAt: await database.nextDue() ?? undefined } : {}),
-        };
-      }
+    runFlushSerial(async () => {
+      const batch = await runSerial<{ idle: LocationFlushResult } | { current: number; due: LocationOutboxEntry[] }>(async () => {
+        await initialize();
+        const current = now();
+        await database.removeExpired(current);
+        const candidates = await database.getDue(current, groupId ? Number.MAX_SAFE_INTEGER : Math.max(0, maxEntries));
+        const due = groupId ? candidates.filter(event => event.groupId === groupId && event.actorId === actorId)
+          .sort((a, b) => b.capturedAt - a.capturedAt || b.sequence - a.sequence)
+          .slice(0, Math.max(0, maxEntries)) : candidates;
+        if (due.length === 0 && !groupId) {
+          return {
+            idle: {
+              sent: 0,
+              discarded: 0,
+              remaining: await database.count(),
+              retryScheduled: 0,
+              ...(database.nextDue ? { nextRetryAt: await database.nextDue() ?? undefined } : {}),
+            },
+          };
+        }
+        return { current, due };
+      });
+      if ('idle' in batch) return batch.idle;
+      const { current, due } = batch;
 
       let threw = false;
       let result: LocationBatchResult;
@@ -404,15 +418,18 @@ export function createLocationOutbox(
             nextAttemptAt: current + Math.min(MAX_BACKOFF_MS, 2 ** attempts * 1_000) * timingScale(),
           };
         });
-      await database.resolveBatch(resolvedIds, failed);
-      return {
-        sent: accepted.size,
-        acceptedIds: [...accepted],
-        ...(database.nextDue ? { nextRetryAt: await database.nextDue(groupId, actorId) ?? undefined } : {}),
-        discarded: discarded.size,
-        remaining: await database.count(groupId, actorId),
-        retryScheduled: failed.length,
-      };
+      // Rows purged or replaced during the upload no longer match these ids.
+      return runSerial(async () => {
+        await database.resolveBatch(resolvedIds, failed);
+        return {
+          sent: accepted.size,
+          acceptedIds: [...accepted],
+          ...(database.nextDue ? { nextRetryAt: await database.nextDue(groupId, actorId) ?? undefined } : {}),
+          discarded: discarded.size,
+          remaining: await database.count(groupId, actorId),
+          retryScheduled: failed.length,
+        };
+      });
     });
 
   /** Captured for the in-flight single-flight work item (product uses MAX_BATCH). */
@@ -457,11 +474,14 @@ export function createLocationOutbox(
       });
     },
 
-    purge(): Promise<void> {
-      return runSerial(async () => {
+    async purge(): Promise<void> {
+      const uploadsInFlight = flushes;
+      await runSerial(async () => {
         await initialize();
         await database.purge();
       });
+      // Callers send sharing-off or sign-out right after purging; no earlier upload may land after that.
+      await uploadsInFlight;
     },
   };
 }

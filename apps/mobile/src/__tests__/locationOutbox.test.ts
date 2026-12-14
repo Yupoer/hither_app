@@ -220,6 +220,75 @@ describe('SQLite location outbox', () => {
     expect(await database.count()).toBe(0);
   });
 
+  it('stores a new sample while an earlier batch is still uploading', async () => {
+    const database = new MemoryLocationOutboxDatabase();
+    let releaseUpload!: () => void;
+    const uploadGate = new Promise<void>((resolve) => { releaseUpload = resolve; });
+    const upload = jest.fn(async (events: LocationUploadEvent[]) => {
+      await uploadGate;
+      return { acceptedIds: events.map(item => item.id), rejected: [] };
+    });
+    const outbox = createLocationOutbox(database, upload, () => 10_000);
+    await outbox.enqueue(event({ id: 'first', actorId: 'a' }));
+    const flushing = outbox.exchange('g1', 'a', upload);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(upload).toHaveBeenCalledTimes(1);
+
+    await outbox.enqueue(event({ id: 'second', actorId: 'a', capturedAt: 2_000, sequence: 2 }));
+    expect(database.entries.has('second')).toBe(true);
+
+    releaseUpload();
+    await expect(flushing).resolves.toMatchObject({ sent: 1, remaining: 1 });
+    expect([...database.entries.keys()]).toEqual(['second']);
+  });
+
+  it('serializes overlapping exchanges so a row is never uploaded twice', async () => {
+    const database = new MemoryLocationOutboxDatabase();
+    let releaseUpload!: () => void;
+    const uploadGate = new Promise<void>((resolve) => { releaseUpload = resolve; });
+    const upload = jest.fn(async (events: LocationUploadEvent[]) => {
+      await uploadGate;
+      return { acceptedIds: events.map(item => item.id), rejected: [] };
+    });
+    const outbox = createLocationOutbox(database, upload, () => 10_000);
+    await outbox.enqueue(event({ id: 'only', actorId: 'a' }));
+    const first = outbox.exchange('g1', 'a', upload);
+    const second = outbox.exchange('g1', 'a', upload);
+    releaseUpload();
+    await Promise.all([first, second]);
+    expect(upload.mock.calls.map(call => call[0].map(item => item.id))).toEqual([['only'], []]);
+  });
+
+  it('purges at call time during an upload and resolves only after that upload settles', async () => {
+    const database = new MemoryLocationOutboxDatabase();
+    let releaseUpload!: () => void;
+    const uploadGate = new Promise<void>((resolve) => { releaseUpload = resolve; });
+    let uploadSettled = false;
+    const upload = jest.fn(async () => {
+      await uploadGate;
+      uploadSettled = true;
+      return { acceptedIds: [], rejected: [] };
+    });
+    const outbox = createLocationOutbox(database, upload, () => 10_000);
+    await outbox.enqueue(event({ id: 'shared' }));
+    const flushing = outbox.flush();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    let purged = false;
+    const purging = outbox.purge().then(() => { purged = true; });
+    const afterPurge = outbox.enqueue(event({ id: 'after-purge', capturedAt: 2_000, sequence: 2 }));
+    await afterPurge;
+    expect([...database.entries.keys()]).toEqual(['after-purge']);
+    expect(purged).toBe(false);
+
+    releaseUpload();
+    await purging;
+    expect(uploadSettled).toBe(true);
+    await expect(flushing).resolves.toMatchObject({ sent: 0, remaining: 1 });
+    expect(database.entries.get('after-purge')).toMatchObject({ attempts: 0 });
+    expect(database.entries.has('shared')).toBe(false);
+  });
+
   it('imports valid legacy entries once and removes the AsyncStorage key', async () => {
     const legacy = [{
       id: '00000000-0000-4000-8000-000000000099',
