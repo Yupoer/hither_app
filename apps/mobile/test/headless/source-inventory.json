@@ -3675,7 +3675,7 @@
     "file": "src/components/SwiftUIGlassSurface.ios.tsx",
     "kind": "export",
     "name": "SwiftUIGlassSurface",
-    "hash": "aa8840781e122f41636788dc84f8f6e518314aedc25cc59449ffcf43fd21303c"
+    "hash": "fca5ba08a3893ccd064a8b1c8116069fd34e4f80011df4959ce4a8d406751cf0"
   },
   {
     "file": "src/components/SwiftUIGlassSurface.tsx",
@@ -14254,18 +14254,6 @@
     "kind": "export",
     "name": "optionalVisualsAllowed",
     "hash": "9f50641c705a6861d2e9b3c851c3452afcf460d1c8ae8cb07374e96bac3d5001"
-  },
-  {
-    "file": "src/state/runtimePowerState.ts",
-    "kind": "export",
-    "name": "glassAllowed",
-    "hash": "346a5ccc126e9640db3079ad9351e9eb39a015a727542ae6a49d140cd774ddd1"
-  },
-  {
-    "file": "src/state/runtimePowerState.ts",
-    "kind": "export",
-    "name": "usePowerAllowsGlass",
-    "hash": "2a43e8f874fa8cd198863b5c316a15f935bbe2df9c664dca71c525bffe382127"
   },
   {
     "file": "src/state/runtimePowerState.ts",
