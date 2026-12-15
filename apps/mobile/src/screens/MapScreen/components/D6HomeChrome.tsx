@@ -37,7 +37,6 @@ import { MAP_FLOATING_EDGE_INSET, MAP_FLOATING_GRABBER_HEIGHT, MAP_GATHERING_COR
 import MapRecenterControl from '../../../components/MapRecenterControl';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useForegroundUi, useVisibleUi } from '../../../state/foregroundUi';
-import { usePowerAllowsGlass } from '../../../state/runtimePowerState';
 import { liquidGlass } from '../../../native';
 import { NativeD6GradientView } from '../../../native/d6Pane';
 import { startJourneyHoldHaptics } from '../../../native/journeyHoldHaptics';
@@ -124,7 +123,6 @@ export function d6DayColor(day: number | null, colors: Readonly<Record<number, s
 
 export const D6Surface = React.memo(function D6Surface({ radius, thick = false }: { radius: number; thick?: boolean }) {
   const visible = useVisibleUi();
-  const powerAllowsGlass = usePowerAllowsGlass();
   const [reduced, setReduced] = useState(false);
   useMountEffect(() => {
     let mounted = true;
@@ -135,7 +133,7 @@ export const D6Surface = React.memo(function D6Surface({ radius, thick = false }
     return () => { mounted = false; subscription?.remove(); };
   });
   if (!visible) return null;
-  if (reduced || !powerAllowsGlass) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: D6_SURFACE_SOLID_COLOR }]} />;
+  if (reduced) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: D6_SURFACE_SOLID_COLOR }]} />;
   const native = liquidGlass.isLiquidGlassAvailable();
   const colors = D6_SURFACE_COLORS[thick ? 'thick' : 'thin'];
   return (

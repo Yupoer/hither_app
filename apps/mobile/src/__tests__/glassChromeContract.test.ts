@@ -88,7 +88,7 @@ describe('glass chrome native material contract', () => {
   });
 });
 
-describe('SwiftUI glass surface under runtime power limits', () => {
+describe('SwiftUI glass surface under runtime power state', () => {
   let tree: ReactTestRenderer | undefined;
   const render = async (props: React.ComponentProps<typeof SwiftUIGlassSurface>) => {
     await act(async () => {
@@ -98,7 +98,6 @@ describe('SwiftUI glass surface under runtime power limits', () => {
   };
   const solid = (root: ReactTestRenderer) => root.root.findAll(node => (node.type as unknown) === 'View'
     && [node.props.style].flat().some((style: { backgroundColor?: string } | undefined) => style?.backgroundColor === D6_SURFACE_SOLID_COLOR));
-  const radiusOf = (root: ReactTestRenderer) => Object.assign({}, ...[solid(root)[0].props.style].flat()).borderRadius;
 
   beforeEach(() => {
     mockLiquidGlass = true;
@@ -120,47 +119,24 @@ describe('SwiftUI glass surface under runtime power limits', () => {
   });
 
   it.each([
+    { name: 'unknown thermal state', power: { thermalState: 'unknown', lowPowerMode: false } },
+    { name: 'fair thermal state', power: { thermalState: 'fair', lowPowerMode: false } },
     { name: 'serious thermal state', power: { thermalState: 'serious', lowPowerMode: false } },
     { name: 'critical thermal state', power: { thermalState: 'critical', lowPowerMode: false } },
     { name: 'Low Power Mode', power: { thermalState: 'nominal', lowPowerMode: true } },
-  ])('swaps the glass host for a solid shape under $name and keeps the foreground', async ({ power }) => {
+  ])('keeps the glass host and foreground under $name', async ({ power }) => {
     const root = await render({ cornerRadius: 18 });
     await act(async () => { updateRuntimePowerState(power); });
-    expect(root.root.findAllByType('Host' as never)).toHaveLength(0);
-    expect(solid(root)).toHaveLength(1);
-    expect(radiusOf(root)).toBe(18);
+    expect(root.root.findAllByType('Host' as never)).toHaveLength(1);
+    expect(solid(root)).toHaveLength(0);
     expect(root.root.findAllByProps({ testID: 'foreground' })).toHaveLength(1);
-    await act(async () => { updateRuntimePowerState({ thermalState: 'nominal', lowPowerMode: false }); });
-    expect(root.root.findAllByType('Host' as never)).toHaveLength(1);
-    expect(solid(root)).toHaveLength(0);
   });
 
-  it.each([
-    { name: 'unknown thermal state', power: { thermalState: 'unknown', lowPowerMode: false } },
-    { name: 'fair thermal state', power: { thermalState: 'fair', lowPowerMode: false } },
-  ])('keeps the glass host under $name', async ({ power }) => {
-    const root = await render({ cornerRadius: 18 });
-    await act(async () => { updateRuntimePowerState(power); });
-    expect(root.root.findAllByType('Host' as never)).toHaveLength(1);
-    expect(solid(root)).toHaveLength(0);
-  });
-
-  it('keeps capsule and circle surfaces fully rounded when solid', async () => {
-    updateRuntimePowerState({ thermalState: 'serious', lowPowerMode: false });
-    for (const shape of ['capsule', 'circle'] as const) {
-      const root = await render({ shape });
-      expect(radiusOf(root)).toBeGreaterThanOrEqual(9999);
-      await act(async () => { root.unmount(); });
-    }
-    tree = undefined;
-  });
-
-  it('also replaces the pre-Liquid-Glass fallback material under thermal pressure', async () => {
+  it('keeps the pre-Liquid-Glass fallback material under thermal pressure', async () => {
     mockLiquidGlass = false;
     const root = await render({ cornerRadius: 18 });
+    await act(async () => { updateRuntimePowerState({ thermalState: 'critical', lowPowerMode: true }); });
     expect(root.root.findAllByType('GlassView' as never)).toHaveLength(1);
-    await act(async () => { updateRuntimePowerState({ thermalState: 'serious', lowPowerMode: false }); });
-    expect(root.root.findAllByType('GlassView' as never)).toHaveLength(0);
-    expect(solid(root)).toHaveLength(1);
+    expect(solid(root)).toHaveLength(0);
   });
 });

@@ -493,24 +493,21 @@ describe('D6HomeChrome adaptive layout', () => {
 
   it.each([
     { name: 'serious thermal state', power: { thermalState: 'serious', lowPowerMode: false } },
+    { name: 'critical thermal state', power: { thermalState: 'critical', lowPowerMode: false } },
     { name: 'Low Power Mode', power: { thermalState: 'nominal', lowPowerMode: true } },
-  ])('swaps pane glass for the solid D6 surface under $name and restores it at nominal', async ({ power }) => {
+  ])('keeps pane liquid glass under $name', async ({ power }) => {
     setViewport(1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 });
     const { tree } = await renderChrome({ pane: null });
     const solidSurfaces = (pane: ReactTestInstance) => pane.findAll(node => (node.type as unknown) === 'View'
       && flatStyle(node).backgroundColor === D6_SURFACE_SOLID_COLOR);
     try {
       const pane = () => findHost(tree.root, 'home-wide-itinerary-pane');
-      expect(pane().findAll(node => (node.type as unknown) === 'Glass').length).toBeGreaterThan(0);
-      expect(solidSurfaces(pane())).toHaveLength(0);
+      const glassCount = pane().findAll(node => (node.type as unknown) === 'Glass').length;
+      expect(glassCount).toBeGreaterThan(0);
       await act(async () => { updateRuntimePowerState(power); });
-      expect(pane().findAll(node => (node.type as unknown) === 'Glass')).toHaveLength(0);
-      expect(pane().findAll(node => (node.type as unknown) === 'NativeGradient')).toHaveLength(0);
-      expect(solidSurfaces(pane()).length).toBeGreaterThan(0);
-      expect(findAllHost(tree.root, 'd6-route-viewport')).toHaveLength(1);
-      await act(async () => { updateRuntimePowerState({ thermalState: 'nominal', lowPowerMode: false }); });
-      expect(pane().findAll(node => (node.type as unknown) === 'Glass').length).toBeGreaterThan(0);
+      expect(pane().findAll(node => (node.type as unknown) === 'Glass')).toHaveLength(glassCount);
       expect(solidSurfaces(pane())).toHaveLength(0);
+      expect(findAllHost(tree.root, 'd6-route-viewport')).toHaveLength(1);
     } finally {
       await act(async () => { tree.unmount(); });
     }

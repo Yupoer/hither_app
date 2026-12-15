@@ -39,6 +39,7 @@
 - 前景、背景與開始行程的一次性取樣，App 要求的最高精度為一般定位 `High`，即 Expo accuracy 4。禁止 `Highest`、`BestForNavigation`、fitness 或 automotive navigation 定位模式。背景使用 `activityType: 1`，原生串流使用 `.default`。JS 端由 `apps/mobile/eslint.config.js` 的 Accuracy 規則、Swift 端由 `scripts/check-native-location-accuracy.mjs` 在 CI 強制。
 - 定位授權的前景／背景範圍與感測精度是不同設定。背景授權不代表導航級精度；地圖的原生藍點由 MapKit 管理，App 不另行要求導航級精度。
 - 這些設定變更須有使用者明確要求。粒子大小、數量與速度屬可調外觀參數，不改動上述定位與控制契約。
+- 2026-12-15 使用者確認：Liquid Glass 背景不因高溫（thermal `serious`／`critical`）或低電量模式改成實色。省電只能降低動畫、粒子等選用視覺效果，不得移除毛玻璃材質；「減少透明度」輔助設定仍使用實色。
 
 ### 資料與同步
 
