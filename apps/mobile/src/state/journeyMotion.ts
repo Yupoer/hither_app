@@ -28,6 +28,7 @@ export function recordMotionSample(userId: string, sample: LocationSample): void
 /** Medium/high-confidence Core Motion reading, or null when it has none. */
 export function recordMotionActivity(mode: MotionMode | null): void {
   activity = mode;
+  if (mode && ownerId) publish(classifier.noteActivity(Date.now(), mode));
 }
 
 export function detectedTravelMode(userId: string | null | undefined): MotionMode | null {

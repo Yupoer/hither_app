@@ -13803,7 +13803,7 @@
     "file": "src/state/journeyMotion.ts",
     "kind": "export",
     "name": "recordMotionActivity",
-    "hash": "195e4f5b57698669e2a5f51baf2ad139af3eac1910db41418e0736e9e0b30103"
+    "hash": "286d3dd0a4cfadbe64ac28e0600504e8f78b45c6e8c2b6631647e76b52026cf3"
   },
   {
     "file": "src/state/journeyMotion.ts",
@@ -17139,7 +17139,7 @@
     "file": "src/utils/travelModeClassifier.ts",
     "kind": "export",
     "name": "TravelModeClassifier",
-    "hash": "8506fc1aec4a5029351ebda790bf2126ed2aef6f997e31c65cb3866d5381f12e"
+    "hash": "41102b77bd72af75396ce1020fdc4f7d1b65c34e962a1d8f1934fff497621c34"
   },
   {
     "file": "src/utils/tripDay.ts",
