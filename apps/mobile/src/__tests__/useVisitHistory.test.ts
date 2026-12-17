@@ -2,7 +2,7 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 const mockAppStateListeners = new Set<(state: string) => void>();
-const mockChannelHandlers: Array<() => void> = [];
+const mockChannelHandlers: (() => void)[] = [];
 let mockSubscribeStatusCb: ((status: string) => void) | null = null;
 const mockRemoveChannel = jest.fn(async (_channel?: unknown) => 'ok');
 const mockChannelObj: {
@@ -22,7 +22,16 @@ const mockChannel = jest.fn((_name?: string) => mockChannelObj);
 const mockFetchVisitedWaypoints = jest.fn();
 
 jest.mock('../state/arrivalSync', () => ({
-  effectiveArrivalForOperation: () => null,
+  effectiveArrivalForOperation: (op: { entityId: string; payload: { userId?: string; sessionId?: string } }) => ({
+    destinationId: op.entityId,
+    userId: op.payload.userId ?? 'u-1',
+    sessionId: op.payload.sessionId ?? 'sess-1',
+    arrived: true,
+    arrivedAt: '2026-12-15T10:05:00.000Z',
+    updatedAt: '2026-12-15T10:05:30.000Z',
+    source: 'manual' as const,
+    markedBy: 'u-1',
+  }),
 }));
 
 jest.mock('react-native', () => ({
@@ -72,8 +81,24 @@ function makeInput(overrides: Partial<UseVisitHistoryInput> = {}): UseVisitHisto
         order: 0,
       },
     ],
-    arrivalOperations: [],
-    destinationArrivals: [],
+    arrivalOperations: [
+      {
+        id: 'op-1',
+        entityId: 'dest-1',
+        actorId: 'u-1',
+        status: 'pending',
+        payload: { actorId: 'u-1', userId: 'u-1', sessionId: 'sess-1' },
+      } as unknown as UseVisitHistoryInput['arrivalOperations'][number],
+    ],
+    destinationArrivals: [
+      {
+        destinationId: 'dest-1',
+        userId: 'u-1',
+        navigationSessionId: 'sess-1',
+        arrivedAt: '2026-12-15T10:00:00.000Z',
+        updatedAt: '2026-12-15T10:02:00.000Z',
+      } as unknown as UseVisitHistoryInput['destinationArrivals'][number],
+    ],
     group: { id: 'grp-1', name: 'Trip', inviteCode: 'ABC123' } as UseVisitHistoryInput['group'],
     groupId: 'grp-1',
     isLeader: true,
