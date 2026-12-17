@@ -15,7 +15,7 @@ import sys
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 PACKAGE_MANIFEST = "apps/mobile/package.json"
 PODFILE_LOCK = "apps/mobile/ios/Podfile.lock"
-NATIVE_SOURCE = re.compile(r"(apps/mobile/modules/[^/]+/(?:ios|android))/.+\.(?:swift|kt|m|mm)")
+NATIVE_SOURCE = re.compile(r"(apps/mobile/modules/[^/]+/ios)/.+\.(?:swift|m|mm|h)")
 POD_SOURCE = re.compile(r':path: "\.\./node_modules/((?:@[^/"]+/)?[^/"]+)')
 IMPORT = re.compile(
     r"""(?:^|[^\w$.])(?:import|export)\s+(?!type\b)[^;'"]*?\bfrom\s*["']([^"']+)["']"""
@@ -24,13 +24,15 @@ IMPORT = re.compile(
 API_CALL = re.compile(
     r"(?<![\w.])(?:Name|Function|AsyncFunction|StaticFunction|StaticAsyncFunction|Property|Prop|Events"
     r"|View|Constant|Constants|Class|Constructor|OnStartObserving|OnStopObserving|RCT_[A-Z_]+)\s*\(")
-SIGNATURE_END = {".swift": r"\bin\b", ".kt": r"->"}
+SIGNATURE_END = {".swift": r"\bin\b"}
 BRIDGE_KEY = re.compile(r'@?"(\w+)"\s*(?::|to\b)|\[\s*@?"(\w+)"\s*\]')
 DECLARED_API = re.compile(r"@Field\b[^\n]*|\b\w+\s*(?:=|by)\s*EventDispatcher\b")
 COMMENT = re.compile(r"/\*.*?\*/|(?<!:)//[^\n]*", re.S)
 TOOLING_PACKAGE_FIELDS = {"scripts", "devDependencies", "engines"}
+NON_IOS_APP_JSON_FIELDS = {"android", "web", "doctor"}
 NATIVE_PACKAGE_MARKERS = ("ios", "android", "cpp", "expo-module.config.json", "react-native.config.js",
                           "app.plugin.js")
+NATIVE_ASSET_NAME = re.compile(r"apps/mobile/assets/(?:icon|splash[^/]*|adaptive-icon|favicon)\.[^/]+\Z")
 
 
 def git(repo, *args):
@@ -93,6 +95,33 @@ def installed_code(directory, version):
     return "javascript"
 
 
+def normalize_mobile_asset(value):
+    if not isinstance(value, str) or not value:
+        return None
+    cleaned = posixpath.normpath(posixpath.join("apps/mobile", value))
+    return cleaned if cleaned.startswith("apps/mobile/") else None
+
+
+def native_asset_paths_from_app(app_json):
+    expo = app_json.get("expo") if isinstance(app_json, dict) else None
+    if not isinstance(expo, dict):
+        return set()
+    candidates = [expo.get("icon")]
+    splash = expo.get("splash")
+    if isinstance(splash, dict):
+        candidates.append(splash.get("image"))
+    ios = expo.get("ios")
+    if isinstance(ios, dict):
+        candidates.append(ios.get("icon"))
+        ios_splash = ios.get("splash")
+        if isinstance(ios_splash, dict):
+            candidates.extend((ios_splash.get("image"), ios_splash.get("tabletImage")))
+    notification = expo.get("notification")
+    if isinstance(notification, dict):
+        candidates.append(notification.get("icon"))
+    return {path for raw in candidates if (path := normalize_mobile_asset(raw))}
+
+
 class Sources:
     """Both sides of the comparison, read from Git objects rather than the working tree."""
 
@@ -129,6 +158,11 @@ class Sources:
     @cached_property
     def native_packages(self):
         return self.pods(self.baseline) | self.pods(self.head)
+
+    @cached_property
+    def native_assets(self):
+        return (native_asset_paths_from_app(self.json(self.baseline, "apps/mobile/app.json"))
+                | native_asset_paths_from_app(self.json(self.head, "apps/mobile/app.json")))
 
     def exported_api(self, revision, directory):
         if (revision, directory) not in self.apis:
@@ -198,17 +232,57 @@ def judge_native_source(sources, path):
     return "binary", "exported API changed: " + "; ".join(changes)
 
 
+def judge_eas_config(sources, path):
+    before, after = sources.json(sources.baseline, path), sources.json(sources.head, path)
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return "binary", "eas.json is missing or unreadable"
+    before_prod = before.get("build", {}).get("production")
+    after_prod = after.get("build", {}).get("production")
+    if not isinstance(before_prod, dict) or not isinstance(after_prod, dict):
+        return "binary", "production build profile is missing"
+    if before_prod.get("channel") != after_prod.get("channel"):
+        return "binary", "production channel changed"
+    if before_prod.get("env") != after_prod.get("env"):
+        return "ota", "production JS environment changed"
+    return "ignored", "non-runtime eas.json fields only"
+
+
+def judge_app_json(sources, path):
+    before, after = sources.json(sources.baseline, path), sources.json(sources.head, path)
+    before_expo = before.get("expo") if isinstance(before, dict) else None
+    after_expo = after.get("expo") if isinstance(after, dict) else None
+    if not isinstance(before_expo, dict) or not isinstance(after_expo, dict):
+        return "binary", "app.json expo config is missing or unreadable"
+    changed = sorted(field for field in before_expo.keys() | after_expo.keys()
+                     if field not in NON_IOS_APP_JSON_FIELDS and before_expo.get(field) != after_expo.get(field))
+    if changed:
+        return "binary", "iOS app.json fields changed: " + ", ".join(changed)
+    return "ignored", "non-iOS app.json fields only"
+
+
+def judge_asset(sources, path):
+    if path in sources.native_assets or NATIVE_ASSET_NAME.fullmatch(path):
+        return "binary", "native app icon or splash asset"
+    return "ota", "bundled asset"
+
+
 PATH_KINDS = (
     ("bundle_irrelevant", re.compile(
-        r"apps/mobile/(?:(?:src/(?:.+/)?)?__tests__/.*|test/.*|docs/.*|scripts/.*|.*\.md|eslint\.config\.js"
-        r"|jest\.(?:config|setup)(?:\.[\w-]+)?\.js|tsconfig\.json|\.env\.example|\.gitignore)"),
+        r"apps/mobile/(?:(?:src/(?:.+/)?)?__tests__/.*|src/.+\.(?:test|spec)\.[jt]sx?|src/.+\.d\.ts"
+        r"|test/.*|docs/.*|scripts/.*|.*\.md|eslint\.config\.(?:js|mjs|cjs)"
+        r"|jest\.(?:config|setup)(?:\.[\w-]+)?\.(?:js|cjs|mjs|ts)"
+        r"|tsconfig(?:\.[^/]+)?\.json|\.prettierrc(?:\.[^/]+)?|\.env\.example|\.gitignore)"),
      lambda sources, path: ("ignored", "not bundled")),
+    ("android_only", re.compile(r"apps/mobile/(?:android/.*|modules/[^/]+/android/.*)"),
+     lambda sources, path: ("ignored", "android-only, not bundled in iOS OTA")),
     ("js", re.compile(r"apps/mobile/(?:App\.tsx|index\.ts|src/.+\.(?:js|jsx|ts|tsx|json))"), judge_js),
+    ("asset", re.compile(r"apps/mobile/assets/.*"), judge_asset),
     ("package_manifest", re.compile(r"apps/mobile/package\.json"), judge_package_manifest),
     ("package_lock", re.compile(r"apps/mobile/package-lock\.json"), judge_package_lock),
+    ("app_config", re.compile(r"apps/mobile/app\.json"), judge_app_json),
+    ("eas_config", re.compile(r"apps/mobile/eas\.json"), judge_eas_config),
     ("native_module_source", NATIVE_SOURCE, judge_native_source),
-    ("native_config", re.compile(r"apps/mobile/(?:(?:ios|targets|plugins|patches|modules)/.*"
-                                 r"|app\.json|app\.config\.ts|eas\.json)"),
+    ("native_config", re.compile(r"apps/mobile/(?:(?:ios|targets|plugins|patches|modules)/.*|app\.config\.ts)"),
      lambda sources, path: ("binary", "native build input")),
 )
 UNCLASSIFIED = ("unclassified", None, lambda sources, path: ("binary", "no registry entry"))
@@ -220,7 +294,93 @@ def classify(sources, path):
     return outcome, f"{kind}: {reason}"
 
 
-def check(repo, source_sha, manifest_path):
+def is_ancestor(repo, ancestor, descendant):
+    try:
+        git(repo, "merge-base", "--is-ancestor", ancestor, descendant)
+        return True
+    except subprocess.CalledProcessError:
+        return False
+
+
+def discover_local_baseline(repo, source_sha, artifacts_dir, app_config):
+    """Find the newest uploaded local iOS production build matching current version/runtime."""
+    root = Path(artifacts_dir)
+    if not root.is_dir():
+        return None
+    app_version = app_config.get("version")
+    runtime_version = app_config.get("runtimeVersion")
+    candidates = []
+    for receipt_path in sorted(root.glob("*/local-build.json")):
+        try:
+            data = json.loads(receipt_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        if data.get("channel") != "production":
+            continue
+        if data.get("easUpload") != "uploaded" and data.get("appleUpload") != "uploaded":
+            continue
+        if data.get("appVersion") != app_version or data.get("runtimeVersion") != runtime_version:
+            continue
+        sha = data.get("sourceSha")
+        build = str(data.get("build", ""))
+        if not isinstance(sha, str) or not SHA.fullmatch(sha) or not build.isdigit():
+            continue
+        if not is_ancestor(repo, sha, source_sha):
+            continue
+        try:
+            mtime = receipt_path.stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        candidates.append((int(build), mtime, {
+            "sourceSha": sha,
+            "buildNumber": build,
+            "appVersion": app_version,
+            "runtimeVersion": runtime_version,
+            "receiptPath": str(receipt_path),
+        }))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    return candidates[-1][2]
+
+
+def read_app_configuration(repo):
+    app = json.loads((repo / "apps/mobile/app.json").read_text())["expo"]
+    eas = json.loads((repo / "apps/mobile/eas.json").read_text())
+    with (repo / "apps/mobile/ios/Hither/Supporting/Expo.plist").open("rb") as handle:
+        ios_updates = plistlib.load(handle)
+    return app, eas, ios_updates
+
+
+def app_runtime_aligned(app, eas, ios_updates, *, expected_runtime=None, expected_version=None):
+    runtime = expected_runtime if expected_runtime is not None else app.get("runtimeVersion")
+    version = expected_version if expected_version is not None else app.get("version")
+    return (isinstance(runtime, str) and bool(runtime)
+            and isinstance(version, str) and bool(version)
+            and app.get("runtimeVersion") == runtime
+            and app.get("version") == version
+            and ios_updates.get("EXUpdatesRuntimeVersion") == runtime
+            and ios_updates.get("EXUpdatesEnabled") is True
+            and ios_updates.get("EXUpdatesURL") == app.get("updates", {}).get("url")
+            and eas.get("build", {}).get("production", {}).get("channel") == "production")
+
+
+def load_manifest_summary(manifest_path):
+    try:
+        manifest = json.loads(manifest_path.read_text())
+    except (OSError, UnicodeError, ValueError):
+        return None
+    if not isinstance(manifest, dict):
+        return None
+    kind = manifest.get("kind", "binary_provenance")
+    sha = manifest.get("comparisonBaselineSha") if kind == "reviewed_compatibility" else manifest.get("sourceSha")
+    build = manifest.get("buildNumber")
+    return {"manifest": manifest, "sha": sha, "build": build}
+
+
+def check(repo, source_sha, manifest_path, *, baseline_sha=None, artifacts_dir=None):
     result = {"eligible": False, "reason": "unknown", "runtimeVersion": None,
               "binarySourceSha": None, "comparisonBaselineSha": None,
               "nonOtaMobilePaths": {}, "nativeFixesNotDelivered": [], "bundleChanged": False}
@@ -231,77 +391,140 @@ def check(repo, source_sha, manifest_path):
         if git(repo, "rev-parse", "HEAD").decode().strip() != source_sha:
             result["reason"] = "checkout_not_pinned_source"
             return result
-        manifest = json.loads(manifest_path.read_text())
-    except (OSError, UnicodeError, ValueError, subprocess.CalledProcessError):
-        result["reason"] = "missing_or_invalid_binary_record"
+    except (OSError, UnicodeError, subprocess.CalledProcessError):
+        result["reason"] = "checkout_not_pinned_source"
         return result
 
-    if not isinstance(manifest, dict):
-        result["reason"] = "invalid_binary_record"
-        return result
-    kind = manifest.get("kind", "binary_provenance")
     reviewed_paths = {}
-    if kind == "reviewed_compatibility":
-        comparison_sha = manifest.get("comparisonBaselineSha")
-        reviewed_paths = manifest.get("reviewedMobilePaths")
-        if (manifest.get("schemaVersion") != 2 or "sourceSha" in manifest
-                or "binarySourceSha" not in manifest or manifest["binarySourceSha"] is not None
-                or not isinstance(reviewed_paths, dict)
-                or any(not isinstance(pair, dict)
-                       or set(pair) != {"baselineBlobSha", "reviewedBlobSha"}
-                       or any(value is not None and
-                              (not isinstance(value, str) or not SHA.fullmatch(value))
-                              for value in pair.values())
-                       for pair in reviewed_paths.values())):
-            result["reason"] = "invalid_binary_record"
+    expected_runtime = None
+    expected_version = None
+    comparison_sha = None
+    kind = "binary_provenance"
+
+    if baseline_sha is not None:
+        if not isinstance(baseline_sha, str) or not SHA.fullmatch(baseline_sha):
+            result["reason"] = "invalid_baseline_sha"
             return result
-    elif kind == "binary_provenance":
-        comparison_sha = manifest.get("sourceSha")
+        if not is_ancestor(repo, baseline_sha, source_sha):
+            result["reason"] = "binary_source_not_ancestor"
+            return result
+        comparison_sha = baseline_sha
         result["binarySourceSha"] = comparison_sha
-        if (manifest.get("schemaVersion", 1) != 1
-                or any(key in manifest for key in
-                       ("binarySourceSha", "comparisonBaselineSha", "reviewedMobilePaths"))):
-            result["reason"] = "invalid_binary_record"
-            return result
+        result["comparisonBaselineSha"] = comparison_sha
+        result["baselineSource"] = "explicit"
     else:
-        result["reason"] = "invalid_binary_record"
-        return result
-    result["comparisonBaselineSha"] = comparison_sha
-    result["runtimeVersion"] = manifest.get("runtimeVersion")
-    if (not isinstance(comparison_sha, str) or not SHA.fullmatch(comparison_sha)
-            or manifest.get("platform") != "ios"
-            or manifest.get("channel") != "production"
-            or not isinstance(manifest.get("buildNumber"), str)
-            or not manifest["buildNumber"].isdigit()
-            or manifest.get("appleState") not in {"IN_BETA_TESTING", "READY_FOR_SALE"}):
-        result["reason"] = "invalid_binary_record"
-        return result
-    evidence = manifest.get("evidence")
-    if not isinstance(evidence, str) or not evidence:
-        result["reason"] = "missing_binary_evidence"
-        return result
-    try:
-        evidence_path = (repo / evidence).resolve(strict=True)
-        evidence_path.relative_to(repo.resolve())
-        evidence_text = evidence_path.read_text()
-        expected_evidence = (comparison_sha, manifest.get("runtimeVersion"),
-                             manifest.get("appVersion"), manifest["buildNumber"],
-                             manifest["channel"], manifest["appleState"])
-        if kind == "reviewed_compatibility":
-            expected_evidence += (kind,)
-        if any(not isinstance(value, str) or value not in evidence_text
-               for value in expected_evidence):
-            result["reason"] = "binary_evidence_mismatch"
-            return result
-    except (OSError, ValueError, UnicodeError):
-        result["reason"] = "missing_binary_evidence"
-        return result
-    try:
-        git(repo, "merge-base", "--is-ancestor", comparison_sha, source_sha)
-    except subprocess.CalledProcessError:
-        result["reason"] = ("comparison_baseline_not_ancestor" if kind == "reviewed_compatibility"
-                            else "binary_source_not_ancestor")
-        return result
+        local_baseline = None
+        if artifacts_dir is not None:
+            try:
+                app_cfg, _, _ = read_app_configuration(repo)
+                local_baseline = discover_local_baseline(repo, source_sha, artifacts_dir, app_cfg)
+            except (OSError, UnicodeError, ValueError, KeyError, plistlib.InvalidFileException):
+                local_baseline = None
+
+        manifest_summary = load_manifest_summary(manifest_path)
+        use_local = False
+        if local_baseline is not None:
+            if manifest_summary is None:
+                use_local = True
+            else:
+                manifest_sha = manifest_summary["sha"]
+                manifest_build = manifest_summary["build"]
+                if (isinstance(manifest_sha, str) and SHA.fullmatch(manifest_sha)
+                        and manifest_sha != local_baseline["sourceSha"]
+                        and is_ancestor(repo, manifest_sha, local_baseline["sourceSha"])):
+                    use_local = True
+                elif isinstance(manifest_build, str) and manifest_build.isdigit():
+                    if int(local_baseline["buildNumber"]) > int(manifest_build):
+                        use_local = True
+
+        if use_local:
+            comparison_sha = local_baseline["sourceSha"]
+            expected_runtime = local_baseline["runtimeVersion"]
+            expected_version = local_baseline["appVersion"]
+            result["binarySourceSha"] = comparison_sha
+            result["comparisonBaselineSha"] = comparison_sha
+            result["runtimeVersion"] = expected_runtime
+            result["baselineSource"] = "local_receipt"
+            result["baselineBuildNumber"] = local_baseline["buildNumber"]
+            result["baselineReceipt"] = local_baseline["receiptPath"]
+            if manifest_summary is not None:
+                result["manifestBaselineSha"] = manifest_summary["sha"]
+                result["manifestBuildNumber"] = manifest_summary["build"]
+                result["manifestStale"] = True
+        else:
+            try:
+                manifest = json.loads(manifest_path.read_text())
+            except (OSError, UnicodeError, ValueError):
+                result["reason"] = "missing_or_invalid_binary_record"
+                return result
+            if not isinstance(manifest, dict):
+                result["reason"] = "invalid_binary_record"
+                return result
+            kind = manifest.get("kind", "binary_provenance")
+            if kind == "reviewed_compatibility":
+                comparison_sha = manifest.get("comparisonBaselineSha")
+                reviewed_paths = manifest.get("reviewedMobilePaths")
+                if (manifest.get("schemaVersion") != 2 or "sourceSha" in manifest
+                        or "binarySourceSha" not in manifest or manifest["binarySourceSha"] is not None
+                        or not isinstance(reviewed_paths, dict)
+                        or any(not isinstance(pair, dict)
+                               or set(pair) != {"baselineBlobSha", "reviewedBlobSha"}
+                               or any(value is not None and
+                                      (not isinstance(value, str) or not SHA.fullmatch(value))
+                                      for value in pair.values())
+                               for pair in reviewed_paths.values())):
+                    result["reason"] = "invalid_binary_record"
+                    return result
+            elif kind == "binary_provenance":
+                comparison_sha = manifest.get("sourceSha")
+                result["binarySourceSha"] = comparison_sha
+                if (manifest.get("schemaVersion", 1) != 1
+                        or any(key in manifest for key in
+                               ("binarySourceSha", "comparisonBaselineSha", "reviewedMobilePaths"))):
+                    result["reason"] = "invalid_binary_record"
+                    return result
+            else:
+                result["reason"] = "invalid_binary_record"
+                return result
+            result["comparisonBaselineSha"] = comparison_sha
+            result["runtimeVersion"] = manifest.get("runtimeVersion")
+            expected_runtime = manifest.get("runtimeVersion")
+            expected_version = manifest.get("appVersion")
+            if (not isinstance(comparison_sha, str) or not SHA.fullmatch(comparison_sha)
+                    or manifest.get("platform") != "ios"
+                    or manifest.get("channel") != "production"
+                    or not isinstance(manifest.get("buildNumber"), str)
+                    or not manifest["buildNumber"].isdigit()
+                    or manifest.get("appleState") not in {"IN_BETA_TESTING", "READY_FOR_SALE"}):
+                result["reason"] = "invalid_binary_record"
+                return result
+            evidence = manifest.get("evidence")
+            if not isinstance(evidence, str) or not evidence:
+                result["reason"] = "missing_binary_evidence"
+                return result
+            try:
+                evidence_path = (repo / evidence).resolve(strict=True)
+                evidence_path.relative_to(repo.resolve())
+                evidence_text = evidence_path.read_text()
+                expected_evidence = (comparison_sha, manifest.get("runtimeVersion"),
+                                     manifest.get("appVersion"), manifest["buildNumber"],
+                                     manifest["channel"], manifest["appleState"])
+                if kind == "reviewed_compatibility":
+                    expected_evidence += (kind,)
+                if any(not isinstance(value, str) or value not in evidence_text
+                       for value in expected_evidence):
+                    result["reason"] = "binary_evidence_mismatch"
+                    return result
+            except (OSError, ValueError, UnicodeError):
+                result["reason"] = "missing_binary_evidence"
+                return result
+            if not is_ancestor(repo, comparison_sha, source_sha):
+                result["reason"] = ("comparison_baseline_not_ancestor" if kind == "reviewed_compatibility"
+                                    else "binary_source_not_ancestor")
+                return result
+            result["baselineSource"] = "manifest"
+            result["baselineBuildNumber"] = manifest["buildNumber"]
+
     try:
         changed = git(repo, "diff", "--no-renames", "--name-only", "-z",
                       comparison_sha, source_sha).decode().split("\0")
@@ -334,21 +557,15 @@ def check(repo, source_sha, manifest_path):
                                          if outcome == "native"]
     result["bundleChanged"] = any(outcome == "ota" for outcome, _ in verdicts.values())
     try:
-        app = json.loads((repo / "apps/mobile/app.json").read_text())["expo"]
-        eas = json.loads((repo / "apps/mobile/eas.json").read_text())
-        with (repo / "apps/mobile/ios/Hither/Supporting/Expo.plist").open("rb") as handle:
-            ios_updates = plistlib.load(handle)
+        app, eas, ios_updates = read_app_configuration(repo)
     except (OSError, UnicodeError, ValueError, KeyError, plistlib.InvalidFileException):
         result["reason"] = "invalid_app_configuration"
         return result
-    runtime = manifest.get("runtimeVersion")
-    if (not isinstance(runtime, str) or not runtime
-            or app.get("runtimeVersion") != runtime
-            or app.get("version") != manifest.get("appVersion")
-            or ios_updates.get("EXUpdatesRuntimeVersion") != runtime
-            or ios_updates.get("EXUpdatesEnabled") is not True
-            or ios_updates.get("EXUpdatesURL") != app.get("updates", {}).get("url")
-            or eas.get("build", {}).get("production", {}).get("channel") != "production"):
+    if result["runtimeVersion"] is None:
+        result["runtimeVersion"] = app.get("runtimeVersion")
+    if not app_runtime_aligned(app, eas, ios_updates,
+                               expected_runtime=expected_runtime,
+                               expected_version=expected_version):
         result["reason"] = "binary_runtime_or_channel_mismatch"
         return result
     if result["nonOtaMobilePaths"]:
@@ -363,11 +580,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--manifest", default="release/ios-production-binary.json")
+    parser.add_argument("--baseline-sha", help="Explicit 40-char shipped binary source commit to compare against.")
+    parser.add_argument("--artifacts-dir", type=Path,
+                        help="Optional release artifacts directory to auto-discover newer uploaded local builds.")
     args = parser.parse_args()
     repo = Path.cwd().resolve()
     try:
         repo = Path(git(repo, "rev-parse", "--show-toplevel").decode().strip())
-        result = check(repo, args.source_sha, repo / args.manifest)
+        result = check(repo, args.source_sha, repo / args.manifest,
+                       baseline_sha=args.baseline_sha, artifacts_dir=args.artifacts_dir)
     except (OSError, UnicodeError, subprocess.CalledProcessError):
         result = {"eligible": False, "reason": "not_a_git_checkout", "runtimeVersion": None,
                   "binarySourceSha": None, "comparisonBaselineSha": None,

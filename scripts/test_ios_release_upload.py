@@ -128,8 +128,8 @@ class UploadTests(unittest.TestCase):
     def test_dispatch_waits_for_exact_path_and_reuse_reads_receipt(self):
         def run(command, **kwargs):
             self.assertEqual(kwargs["cwd"], self.repo / "apps/mobile")
-            self.assertEqual(command[1:], ["--yes", "eas-cli@21.0.2", "submit", "--platform", "ios",
-                                           "--profile", "production", "--path", str(self.ipa), "--non-interactive", "--wait"])
+            self.assertEqual(command, ["/fake/eas", "submit", "--platform", "ios",
+                                       "--profile", "production", "--path", str(self.ipa), "--non-interactive", "--wait"])
             intent = self.output / "submission-intent.json"
             self.assertEqual(json.loads(intent.read_text()), self.identity)
             kwargs["stdout"].write(f"{SCHEDULED}\n{upload.UPLOAD_SUCCESS}\n".encode())
@@ -137,7 +137,7 @@ class UploadTests(unittest.TestCase):
 
         with patch.object(upload, "git", side_effect=[SOURCE.encode(), b""]), patch.object(
                 upload, "require_master_ci") as require_ci, patch.object(
-                upload.shutil, "which", return_value="/fake/npx"), patch.object(
+                upload, "eas_command", return_value=["/fake/eas"]), patch.object(
                 upload.subprocess, "run", side_effect=run) as dispatch:
             first = upload.submit_ipa(self.repo, self.output, self.verification, CONFIG)
             second = upload.submit_ipa(self.repo, self.output, self.verification, CONFIG)
