@@ -5,6 +5,7 @@ import { AppState, Platform } from 'react-native';
 import type { LocationAccess } from './locationPrivacy';
 import { captureLocationAccess, isLocationAccessCurrent, subscribeLocationAccessChanges, isLocationAccessEnabled, isLocationAccessPending, setLocationSharingConsent, LOCATION_SHARING_KEY } from './locationPrivacy';
 import { backgroundLocationAdapter, observeNativeJourneyLocation } from '../native/backgroundLocation';
+import { recordFootprint } from './journeyFootprints';
 import { enqueueAutomaticArrival, effectiveArrivalForOperation, personalArrivalEvent, projectPersonalArrivals, projectArrivals, serverTimestampMs, type EffectiveArrival } from './arrivalSync';
 import { enqueueJourneyCompletion } from './journeyCompletion';
 import { getCoreOperationOutbox, flushCoreOperationOutbox, readLocalJourneyProjection } from './coreDataSync';
@@ -234,6 +235,10 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           || (latestSample && latestSample.epoch === config.trackingEpoch
             && latest.timestamp <= latestSample.timestamp)) return;
         reportLocationSourceHealth({ kind: 'receiving', lastCapturedAt: latest.timestamp });
+        if (config.actorId) {
+          await recordFootprint({ userId: config.actorId, groupId: config.groupId, destinationId: config.destinationId },
+            { coordinates: coords, timestamp: latest.timestamp, accuracy: latest.coords.accuracy }).catch(() => undefined);
+        }
         const now = Date.now();
         const accuracyM = latest.coords.accuracy ?? undefined;
         const freshArrivalFix = canEvaluateSynchronizedArrival({ sampledAt: latest.timestamp,
@@ -543,16 +548,14 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
               timestamp: latest.timestamp, coordinates: coords, accuracy: accuracyM,
             });
           }
-          await timeBackgroundStage(stages, 'diagnostics_write', () =>
-            diagnostics.write({
-              event: 'location_rejected_distance',
-              navigationSessionId: config.navigationSessionId,
-              trackingMode,
-              distanceM,
-              accuracyM,
-              sequence,
-            }),
-          );
+          void diagnostics.write({
+            event: 'location_rejected_distance',
+            navigationSessionId: config.navigationSessionId,
+            trackingMode,
+            distanceM,
+            accuracyM,
+            sequence,
+          }).catch(() => undefined);
           return;
         }
 
@@ -574,15 +577,13 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
             sequence,
           }),
         );
-        await timeBackgroundStage(stages, 'diagnostics_write', () =>
-          diagnostics.write({
-            event: 'location_outbox_enqueued',
-            navigationSessionId: config.navigationSessionId,
-            trackingMode,
-            source: 'background_task',
-            sequence,
-          }),
-        );
+        void diagnostics.write({
+          event: 'location_outbox_enqueued',
+          navigationSessionId: config.navigationSessionId,
+          trackingMode,
+          source: 'background_task',
+          sequence,
+        }).catch(() => undefined);
         uploadGate = { lastCoords: coords, lastAtMs: uploadAt };
         void (async () => {
         const upload = await timeBackgroundStage(stages, 'outbox_flush', () =>

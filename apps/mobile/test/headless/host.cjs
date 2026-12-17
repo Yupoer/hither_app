@@ -237,9 +237,19 @@ exports.install = ({ jest, spec, strict, fatal, appState, alertQueue }) => {
     GestureDetector: make('GestureDetector'), Gesture: { Pan: gesture, Tap: gesture, LongPress: gesture, Native: gesture,
       Race: (...values) => values, Simultaneous: (...values) => values, Exclusive: (...values) => values }, ScrollView: hosts.ScrollView }));
   jest.doMock('@shopify/react-native-skia', () => strict('skia', {
-    ...Object.fromEntries(['Canvas','Fill','Shader','Path','Group','Circle','Rect','RoundedRect','Text','Image','LinearGradient','BlurMask','Line','DashPathEffect','Paint'].map(name => [name, make(`Skia.${name}`)])),
-    Skia: { RuntimeEffect: { Make: source => ({ source }) }, Path: { Make: () => ({ addCircle() {}, moveTo() {}, lineTo() {}, cubicTo() {}, close() {} }) } },
-    vec: (x, y) => ({ x, y }),
+    ...Object.fromEntries(['Canvas','Fill','Shader','Path','Picture','Group','Circle','Rect','RoundedRect','Text','Image','LinearGradient','BlurMask','Line','DashPathEffect','Paint'].map(name => [name, make(`Skia.${name}`)])),
+    Skia: {
+      RuntimeEffect: { Make: source => ({ source }) },
+      Color: value => value,
+      Paint: () => ({ setAntiAlias() {}, setColor() {}, setAlphaf() {}, dispose() {} }),
+      Path: { Make: () => ({ addCircle() {}, rewind() {}, moveTo() {}, lineTo() {}, cubicTo() {}, close() {}, dispose() {} }) },
+      PictureRecorder: () => ({
+        beginRecording: () => ({ drawCircle() {}, drawPath() {} }),
+        finishRecordingAsPicture: () => ({ dispose() {} }),
+        dispose() {},
+      }),
+    },
+    notifyChange() {}, vec: (x, y) => ({ x, y }),
   }));
   const swiftNames = ['Host','Button','HStack','VStack','ZStack','Image','Text','Spacer','Switch','Toggle','Slider','Picker','TextField','Divider','Section','Form','Label','ProgressView','ContextMenu','RNHostView','ConcentricRectangle'];
   const SwiftSheetHost = make('SwiftUI.BottomSheet');

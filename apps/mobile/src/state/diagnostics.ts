@@ -13,6 +13,8 @@ import { keepReadableRows, parseStoredJson } from '../utils/storedJson';
 const RETENTION_MS = 72 * 60 * 60 * 1_000;
 const MAX_RECORDS = 10_000;
 const MAX_UPLOAD_BATCH = 100;
+const CLEANUP_EVERY_WRITES = 200;
+const CLEANUP_INTERVAL_MS = 15 * 60 * 1_000;
 
 type DiagnosticValue = string | number | boolean;
 export type DiagnosticPayload = Record<string, DiagnosticValue>;
@@ -282,6 +284,15 @@ function sanitizeRecord(record: DiagnosticRecord): DiagnosticRecord {
   return { ...record, payload: sanitize({ ...record.payload, event: record.event }) };
 }
 
+function createSerialQueue() {
+  let tail = Promise.resolve();
+  return <T>(operation: () => Promise<T>): Promise<T> => {
+    const next = tail.then(operation, operation);
+    tail = next.then(() => undefined, () => undefined);
+    return next;
+  };
+}
+
 type DiagnosticUploader = (
   records: DiagnosticRecord[],
 ) => Promise<DiagnosticBatchResult>;
@@ -295,27 +306,60 @@ export function createDiagnostics(
   mode: DiagnosticMode = 'verbose',
 ) {
   let initialization: Promise<void> | null = null;
-  let serial = Promise.resolve();
+  let writesSinceCleanup = 0;
+  let lastCleanupAt: number | null = null;
 
   const initialize = (): Promise<void> => {
     if (!initialization) initialization = database.initialize();
     return initialization;
   };
 
-  const runSerial = <T>(operation: () => Promise<T>): Promise<T> => {
-    const next = serial.then(operation, operation);
-    serial = next.then(() => undefined, () => undefined);
-    return next;
-  };
+  const runSerial = createSerialQueue();
+  const runFlushSerial = createSerialQueue();
 
   const cleanup = async (): Promise<void> => {
-    await database.cleanup(now() - RETENTION_MS, MAX_RECORDS);
+    const current = now();
+    await database.cleanup(current - RETENTION_MS, MAX_RECORDS);
+    writesSinceCleanup = 0;
+    lastCleanupAt = current;
   };
+
+  const cleanupIsDue = (timestamp: number): boolean =>
+    lastCleanupAt === null
+    || writesSinceCleanup >= CLEANUP_EVERY_WRITES
+    || timestamp - lastCleanupAt >= CLEANUP_INTERVAL_MS;
 
   const list = async (limit = MAX_RECORDS): Promise<DiagnosticRecord[]> => {
     await initialize();
     await cleanup();
     return (await database.list(Math.min(MAX_RECORDS, Math.max(0, limit)))).map(sanitizeRecord);
+  };
+
+  const readConsentedBatch = (): Promise<DiagnosticRecord[] | null> => runSerial(async () => {
+    await initialize();
+    if (!(await getDiagnosticConsentEnabled())) {
+      await database.purgeUnuploaded();
+      return null;
+    }
+    const pending = (await database.getPending(MAX_UPLOAD_BATCH)).map(sanitizeRecord);
+    // Consent can change while SQLite reads are in flight.
+    if (pending.length > 0 && !(await getDiagnosticConsentEnabled())) {
+      await database.purgeUnuploaded();
+      return null;
+    }
+    return pending;
+  });
+
+  const uploadAcceptedIds = async (pending: DiagnosticRecord[]): Promise<string[]> => {
+    if (pending.length === 0) return [];
+    let result: DiagnosticBatchResult;
+    try {
+      result = await upload(pending);
+    } catch {
+      result = { acceptedIds: [], rejected: [] };
+    }
+    const pendingIds = new Set(pending.map((record) => record.id));
+    return result.acceptedIds.filter((id) => pendingIds.has(id));
   };
 
   return {
@@ -341,7 +385,8 @@ export function createDiagnostics(
           attempts: 0,
           uploadedAt: null,
         });
-        await database.cleanup(timestamp - RETENTION_MS, MAX_RECORDS);
+        writesSinceCleanup += 1;
+        if (cleanupIsDue(timestamp)) await cleanup();
         if (storeAd && (input.success === false || input.phase === 'terminal')) {
           notifyErrorRecorded();
         } else {
@@ -353,43 +398,24 @@ export function createDiagnostics(
     list,
 
     flush(): Promise<{ sent: number; remaining: number }> {
-      return runSerial(async () => {
-        await initialize();
-        if (!(await getDiagnosticConsentEnabled())) {
-          await database.purgeUnuploaded();
-          return { sent: 0, remaining: 0 };
-        }
-        const pending = (await database.getPending(MAX_UPLOAD_BATCH)).map(sanitizeRecord);
-        if (pending.length === 0) {
+      return runFlushSerial(async () => {
+        const pending = await readConsentedBatch();
+        if (pending === null) return { sent: 0, remaining: 0 };
+        const acceptedIds = await uploadAcceptedIds(pending);
+        return runSerial(async () => {
+          if (pending.length > 0) {
+            const accepted = new Set(acceptedIds);
+            const failedIds = pending
+              .filter((record) => !accepted.has(record.id))
+              .map((record) => record.id);
+            await database.resolveUpload(acceptedIds, failedIds, now());
+          }
           await cleanup();
           return {
-            sent: 0,
+            sent: acceptedIds.length,
             remaining: await database.pendingCount(),
           };
-        }
-        let result: DiagnosticBatchResult;
-        // Consent can change while SQLite reads are in flight.
-        if (!(await getDiagnosticConsentEnabled())) {
-          await database.purgeUnuploaded();
-          return { sent: 0, remaining: 0 };
-        }
-        try {
-          result = await upload(pending);
-        } catch {
-          result = { acceptedIds: [], rejected: [] };
-        }
-        const pendingIds = new Set(pending.map((record) => record.id));
-        const acceptedIds = result.acceptedIds.filter((id) => pendingIds.has(id));
-        const accepted = new Set(acceptedIds);
-        const failedIds = pending
-          .filter((record) => !accepted.has(record.id))
-          .map((record) => record.id);
-        await database.resolveUpload(acceptedIds, failedIds, now());
-        await cleanup();
-        return {
-          sent: acceptedIds.length,
-          remaining: await database.pendingCount(),
-        };
+        });
       });
     },
 

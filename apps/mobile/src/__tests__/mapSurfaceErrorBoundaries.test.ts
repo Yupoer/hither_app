@@ -181,7 +181,7 @@ jest.mock('../screens/MapScreen/hooks/useMemberInbox', () => ({ useMemberInbox: 
   lifecycle: null, requests: mockEmpty, seen: {}, markSeen: jest.fn(), removeRequest: jest.fn(),
 }) }));
 jest.mock('../state/useLiveActivity', () => ({ LiveActivityRuntime: () => null }));
-jest.mock('../state/useForegroundReconcile', () => ({ useForegroundReconcile: () => null }));
+jest.mock('../state/useForegroundReconcile', () => ({ useForegroundReconcile: () => null , useRealtimeRepairInterval: () => [30_000, () => undefined] }));
 jest.mock('../screens/MapScreen/hooks/useDeviceLocation', () => ({ useDeviceLocation: () => mockDevice }));
 jest.mock('../screens/MapScreen/styles', () => ({ makeStyles: () => ({}) }));
 jest.mock('../state/runtimePowerState', () => ({ subscribeRuntimePowerState: () => () => undefined, getRuntimePowerState: () => mockPower,

@@ -7,6 +7,8 @@ import { requestWithDeadline } from '../utils/requestDeadline';
 import { getGroupRecoverySnapshot } from '../api/client';
 import type { GroupRecoverySnapshot } from '../api/services/GroupService';
 import { subscribeGroupSyncSnapshots } from './groupSync';
+import { holdGroupRealtimeHealthy } from './syncTiming';
+import { replaceEqualDeep } from '../utils/structuralSharing';
 import { energyObservability } from './energyObservability';
 import { syncLocationSharing } from './locationSharingSync';
 import { classifyOperationError, getOperationErrorMessage, type OperationErrorClassification } from '../utils/operationError';
@@ -53,6 +55,13 @@ export const GROUP_POLL_INTERVAL_MS = 30_000;
  * this slower poll only repairs events the channel silently missed.
  */
 export const GROUP_POLL_SUBSCRIBED_INTERVAL_MS = 120_000;
+
+/** How long a foreground return waits for the group channel before hydrating without it. */
+export const FOREGROUND_JOIN_WAIT_MS = 3_000;
+/** Recovery offsets closer than this to the current one are request-latency noise. */
+const SERVER_OFFSET_JITTER_MS = 500;
+/** An unchanged recovery still refreshes the SQLite snapshot's syncedAt this often. */
+const UNCHANGED_PERSIST_INTERVAL_MS = 5 * 60_000;
 
 export function groupPollIntervalMs(realtimeSubscribed: boolean, scale = 1): number {
   return (realtimeSubscribed ? GROUP_POLL_SUBSCRIBED_INTERVAL_MS : GROUP_POLL_INTERVAL_MS) * scale;
@@ -141,6 +150,8 @@ function useGroupStateOwner(
   const [state, setState] = useState<GroupState | null>(null);
   /** Mirrors React state so recovery can merge + persist one authoritative snapshot. */
   const stateRef = useRef<GroupState | null>(null);
+  /** Last state this hook wrote to SQLite, so an unchanged recovery can skip the write. */
+  const persistedRef = useRef<{ state: GroupState; versionsKey: string; at: number } | null>(null);
   const [serverTimeOffsetMs, setServerTimeOffsetMs] = useState(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -219,8 +230,9 @@ function useGroupStateOwner(
         const own = ops.filter(op => Boolean(myUserIdRef.current)
           && (op.actorId ?? op.payload.actorId) === myUserIdRef.current);
         const previous = openOperationsRef.current;
-        openOperationsRef.current = own;
-        setOpenOperations(own);
+        const shared = replaceEqualDeep(previous, own);
+        openOperationsRef.current = shared;
+        if (shared !== previous) setOpenOperations(shared);
         // Accepted/conflicted intent must converge to authoritative data, not
         // wait for the fallback poll or retain a local draft.
         const remainingIds = new Set(own.filter(op => op.status !== 'conflict').map(op => op.id));
@@ -370,10 +382,14 @@ function useGroupStateOwner(
         // One authoritative merge for React state + SQLite. Do not persist the
         // raw empty remote when membership fence preserves local cards (#167).
         let persistSnapshot: GroupState | null = null;
+        const versionsKey = JSON.stringify(recovery.entityVersions);
         if (isCurrentGeneration && !staleResponse) {
           latestRevisionRef.current = recovery.revision;
           const serverTime = Date.parse(recovery.generatedAt ?? '');
-          if (Number.isFinite(serverTime)) setServerTimeOffsetMs(serverTime - Date.now());
+          if (Number.isFinite(serverTime)) {
+            const offset = serverTime - Date.now();
+            setServerTimeOffsetMs(current => Math.abs(current - offset) < SERVER_OFFSET_JITTER_MS ? current : offset);
+          }
           const durable = await readCoreSnapshot(groupId);
           if (!isCurrentRequest()) return false;
           const recoveryGatheringVersion = recovery.entityVersions[`active_gathering:${groupId}`];
@@ -436,9 +452,15 @@ function useGroupStateOwner(
             activeDestinationId: durableGroup.activeDestinationId,
             journeyStartedAt: durableGroup.journeyStartedAt,
           } } : remoteMerged;
-          stateRef.current = merged;
-          setState(merged);
-          persistSnapshot = merged;
+          const painted = stateRef.current;
+          const shared = replaceEqualDeep(painted, merged);
+          if (shared !== painted) {
+            stateRef.current = shared;
+            setState(shared);
+          }
+          const persisted = persistedRef.current;
+          if (!(persisted?.state === shared && persisted.versionsKey === versionsKey
+            && Date.now() - persisted.at < UNCHANGED_PERSIST_INTERVAL_MS)) persistSnapshot = shared;
           setError(null);
           setLoadError(null);
           setDataSource('remote');
@@ -449,14 +471,16 @@ function useGroupStateOwner(
           // Persist the same merged snapshot used for paint (never raw empty fenced next).
           if (!staleResponse && isCurrentGeneration && persistSnapshot) {
             await hydrateCoreEntityVersions(groupId, persistSnapshot, recovery.entityVersions);
+            persistedRef.current = { state: persistSnapshot, versionsKey, at: Date.now() };
           }
           if (!isCurrentRequest()) return false;
-          const snap = await readCoreSnapshot(groupId);
+          const snap = persistSnapshot || staleResponse ? await readCoreSnapshot(groupId) : null;
           if (
             isCurrentRequest()
             && snap
           ) {
-            setSnapshotFreshness(coreSnapshotFreshness(snap, Date.now()));
+            const freshness = coreSnapshotFreshness(snap, Date.now());
+            setSnapshotFreshness(current => replaceEqualDeep(current, freshness));
           }
         } catch {
           // Local cache write is best-effort; remote state still paints.
@@ -701,9 +725,13 @@ function GroupForegroundRealtime({ owner }: { owner: GroupStateOwner }) {
 
     activeRef.current = true;
 
-    // Soft refresh when returning from background so peer pins catch up.
-    void loadRef.current('poll_manual_refresh');
-    // load() drains only after session and remote state recovery have succeeded.
+    // Returning to the foreground hydrates once, after SUBSCRIBED below so no
+    // event between the read and the join is lost; the fallback covers a
+    // channel that cannot join.
+    let joinFallback: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+      joinFallback = undefined;
+      if (!stopped) void loadRef.current('poll_manual_refresh');
+    }, FOREGROUND_JOIN_WAIT_MS);
 
     const scheduleReload = (
       reason: GroupReloadReason,
@@ -779,10 +807,16 @@ function GroupForegroundRealtime({ owner }: { owner: GroupStateOwner }) {
         schedulePoll();
       }, delay);
     };
+    let releaseRealtimeHealth: (() => void) | null = null;
     // Rejoin failures repeat every few seconds while disconnected, so only a
     // readiness change may move the deadline; otherwise each error would push
     // the fallback poll out forever.
     const setRealtimeReady = (ready: boolean) => {
+      if (ready && !releaseRealtimeHealth) releaseRealtimeHealth = holdGroupRealtimeHealthy(groupId);
+      if (!ready && releaseRealtimeHealth) {
+        releaseRealtimeHealth();
+        releaseRealtimeHealth = null;
+      }
       if (realtimeReadyRef.current === ready) return;
       realtimeReadyRef.current = ready;
       if (ready || pollDueAt > Date.now() + groupPollIntervalMs(false, syncTimingScale(owner.highAccuracyRef.current, owner.stateRef.current?.group.journeyStatus === 'going' ? 'journey' : 'allDay'))) schedulePoll();
@@ -841,6 +875,8 @@ function GroupForegroundRealtime({ owner }: { owner: GroupStateOwner }) {
       .subscribe((status) => {
         if (stopped || groupIdRef.current !== groupId) return;
         if (status === 'SUBSCRIBED') {
+          clearTimeout(joinFallback);
+          joinFallback = undefined;
           setRealtimeReady(true);
           // A new member can subscribe after the leader has already written
           // itinerary rows. Hydrate once after the channel is ready instead
@@ -857,6 +893,8 @@ function GroupForegroundRealtime({ owner }: { owner: GroupStateOwner }) {
 
     return () => {
       stopped = true;
+      clearTimeout(joinFallback);
+      releaseRealtimeHealth?.();
       if (scheduleReloadRef.current === scheduleReload) {
         realtimeReadyRef.current = false;
         scheduleReloadRef.current = null;

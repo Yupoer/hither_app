@@ -1,12 +1,14 @@
-import { createElement, Fragment, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { createElement, Fragment, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { observeMotionTravelMode } from '../../../native/location';
 import { getTravelETA } from '../../../native/maps';
 import { isForegroundUi, subscribeForegroundUi } from '../../../state/foregroundUi';
+import { detectedTravelMode, recordMotionActivity, subscribeDetectedTravelMode } from '../../../state/journeyMotion';
+import { getLearnedWalkingSpeedMps, subscribeWalkingPace } from '../../../state/walkingPace';
+import { DEFAULT_WALKING_SPEED_MPS, scaleWalkRouteEta } from '../../../utils/walkingPace';
 import type { Coordinates, Destination } from '../../../types';
 import { distanceMeters, etaSecondsFor, type TravelMode } from '../../../utils/geo';
-import { majorityMotionMode, needsTransitETA, reconcileTravelOverride, resolveAutomaticTravelMode,
-  type MotionReport, type TravelOverride } from '../d6TravelMode';
+import { needsTransitETA, reconcileTravelOverride, resolveAutomaticTravelMode, type TravelOverride } from '../d6TravelMode';
 
 interface TravelModeInput {
   enabled: boolean;
@@ -63,7 +65,10 @@ export function useD6TravelMode({
   showModeEtas = false, serverTimeOffsetMs = 0,
 }: TravelModeInput): TravelModeState {
   const foregroundUi = useSyncExternalStore(subscribeForegroundUi, isForegroundUi, isForegroundUi);
-  const lane = enabled && journeyKey && selfUserId ? JSON.stringify([journeyKey, selfUserId]) : null;
+  const lane = useMemo(
+    () => (enabled && journeyKey && selfUserId ? JSON.stringify([journeyKey, selfUserId]) : null),
+    [enabled, journeyKey, selfUserId],
+  );
   const [override, setOverride] = useState<TravelOverride | null>(null);
   const appliedOverride = reconcileTravelOverride(override, { lane: canSetOverride ? lane : null, activeJourneyId });
   if (appliedOverride !== override) setOverride(appliedOverride);
@@ -78,15 +83,17 @@ export function useD6TravelMode({
   };
 
   const [now, setNow] = useState(Date.now);
-  const [motion, setMotion] = useState<MotionReport | null>(null);
   const [path, setPath] = useState<ETAPath | null>(null);
   const [results, setResults] = useState<Partial<Record<TravelMode, ETAResult>>>({});
   const [cache] = useState(() => new Map<string, ETAResult>());
 
   const canUseOrigin = Boolean(lane && sharingEnabled && memberCount > 0);
   const canRequest = canUseOrigin && foreground && foregroundUi;
-  const motionOwner = canUseOrigin && target && !appliedOverride && memberCount === 1 ? selfUserId : null;
-  const majority = motionOwner && motion?.userId === motionOwner ? majorityMotionMode(memberCount, [motion]) : null;
+  const motionOwner = canUseOrigin && target && !appliedOverride ? selfUserId : null;
+  const detectedMode = useSyncExternalStore(subscribeDetectedTravelMode,
+    () => detectedTravelMode(motionOwner), () => null);
+  const walkingSpeedMps = useSyncExternalStore(subscribeWalkingPace,
+    () => getLearnedWalkingSpeedMps(selfUserId), () => DEFAULT_WALKING_SPEED_MPS);
   let activePath: ETAPath | null = null;
   let distanceM: number | null = null;
   if (canUseOrigin && origin && target && coordinatesAreValid(origin) && coordinatesAreValid(target.coordinates)) {
@@ -108,47 +115,47 @@ export function useD6TravelMode({
   const remainingSeconds = Number.isFinite(meetAt) ? (meetAt - now - serverTimeOffsetMs) / 1_000 : undefined;
   const walkETA = readETA('walk')?.seconds;
   const transitETA = readETA('transit')?.seconds;
-  const probeTransit = !appliedOverride && !majority && distanceM != null && needsTransitETA({ distanceM, walkETA, remainingSeconds });
+  const probeTransit = !appliedOverride && !detectedMode && distanceM != null && needsTransitETA({ distanceM, walkETA, remainingSeconds });
   const travelMode = lane ? resolveAutomaticTravelMode({
-    override: appliedOverride?.mode ?? null, majority, distanceM, walkETA, remainingSeconds, transitAvailable: transitETA != null,
+    override: appliedOverride?.mode ?? null, detected: detectedMode, distanceM, walkETA, remainingSeconds, transitAvailable: transitETA != null,
   }) : fallbackMode;
 
   const etaByMode = { ...EMPTY_ETAS };
   const pendingTransitDecision = probeTransit && transitETA === undefined;
-  const probeWalk = !appliedOverride && !majority && remainingSeconds != null;
+  const probeWalk = !appliedOverride && !detectedMode && remainingSeconds != null;
   const requests = MODES.map(mode => {
     const requested = showModeEtas || (mode === 'transit' && probeTransit)
       || (mode === 'walk' && probeWalk) || (mode === travelMode && !pendingTransitDecision);
     if (!activePath || !requested || distanceM == null) return null;
     const eta = readETA(mode);
     if (distanceM < 10) {
-      etaByMode[mode] = etaSecondsFor(distanceM, mode);
+      etaByMode[mode] = etaSecondsFor(distanceM, mode, walkingSpeedMps);
       return null;
     }
-    if (eta) etaByMode[mode] = eta.seconds ?? etaSecondsFor(distanceM, mode);
+    if (eta) {
+      etaByMode[mode] = eta.seconds != null
+        ? (mode === 'walk' ? scaleWalkRouteEta(eta.seconds, walkingSpeedMps) : eta.seconds)
+        : etaSecondsFor(distanceM, mode, walkingSpeedMps);
+    }
     if (eta && eta.expiresAt > now) return null;
     if (!canRequest) return null;
     return createElement(TravelETAResource, { key: `${activePath.key}:${mode}`, mode, cache, path: activePath, setResults });
   });
 
   const lifecycle = createElement(Fragment, null,
-    canRequest && motionOwner && createElement(TravelMotionResource, { key: lane, userId: motionOwner, setMotion }),
+    canRequest && motionOwner && createElement(TravelMotionResource, { key: lane }),
     canRequest && activePath && createElement(TravelETAClock, { key: activePath.key, setNow }),
     ...requests,
   );
   return { travelMode, selectedMode, setTravelMode, etaByMode, etaSeconds: etaByMode[travelMode], lifecycle };
 }
 
-function TravelMotionResource({ userId, setMotion }: {
-  userId: string; setMotion: (report: MotionReport | null) => void;
-}) {
+function TravelMotionResource() {
   useMountEffect(() => {
-    const unsubscribe = observeMotionTravelMode(mode => {
-      setMotion(mode ? { mode, userId } : null);
-    });
+    const unsubscribe = observeMotionTravelMode(recordMotionActivity);
     return () => {
       unsubscribe();
-      setMotion(null);
+      recordMotionActivity(null);
     };
   });
   return null;

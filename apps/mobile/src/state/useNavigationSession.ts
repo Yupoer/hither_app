@@ -295,15 +295,17 @@ export function useNavigationSession(
     return response;
   }, [groupId, session]);
 
+  const identityMatches = eventIdentityRef.current === JSON.stringify([groupId, scopeSubgroupId, actorId]);
+
   return {
     lifecycle: createElement(NavigationSessionRuntime, {
       groupId, scopeSubgroupId, actorId, refresh, acceptSession,
       owner: { revision, activeSessionIdRef, sessionRef, lastEventRef, laneRef,
         setTerminalSession, setSession, setMemberState, setError },
     }),
-    terminalSession: eventIdentityRef.current === JSON.stringify([groupId, scopeSubgroupId, actorId]) ? terminalSession : null,
-    session: eventIdentityRef.current === JSON.stringify([groupId, scopeSubgroupId, actorId]) ? session : null,
-    memberState: eventIdentityRef.current === JSON.stringify([groupId, scopeSubgroupId, actorId]) ? memberState : null,
+    terminalSession: identityMatches ? terminalSession : null,
+    session: identityMatches ? session : null,
+    memberState: identityMatches ? memberState : null,
     loading,
     error,
     refresh,

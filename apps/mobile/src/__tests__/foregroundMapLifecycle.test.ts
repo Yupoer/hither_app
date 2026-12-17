@@ -129,3 +129,39 @@ it('keeps the same native blue-dot map visible through repeated iOS system cover
   }
   expect(mockListeners.size).toBe(0);
 });
+
+it('moves the drawn route head only when the self position leaves the display tolerance or changes segment', async () => {
+  transition('active');
+  const route = [
+    { latitude: 25, longitude: 121 },
+    { latitude: 25.01, longitude: 121 },
+    { latitude: 25.01, longitude: 121.01 },
+  ];
+  const northMeters = (meters: number) => ({ latitude: 25 + meters / 110_540, longitude: 121 });
+  const draw = (self: { latitude: number; longitude: number }) => React.createElement(GroupMap, {
+    members: [], routePoints: route, selfCoordinates: self, cameraState: { current: {} },
+  });
+  let root: any;
+  await act(async () => { root = create(draw(northMeters(100))); });
+  await act(async () => { root.root.findByType('NativeMap').props.onRegionChangeComplete(
+    { latitude: 25.005, longitude: 121.005, latitudeDelta: 0.01, longitudeDelta: 0.015 }); });
+  const polyline = () => root.root.findByType('Polyline').props.coordinates;
+  const settled = polyline();
+  const projections = (displayRoutePoints as jest.Mock).mock.calls.length;
+
+  await act(async () => { root.update(draw(northMeters(102))); });
+  expect(polyline()).toBe(settled);
+  expect((displayRoutePoints as jest.Mock).mock.calls.length).toBe(projections);
+
+  await act(async () => { root.update(draw(northMeters(140))); });
+  expect(polyline()).not.toBe(settled);
+  expect(polyline()[0].latitude).toBeCloseTo(northMeters(140).latitude, 7);
+
+  await act(async () => { root.update(draw({ latitude: 25.01 - 3 / 110_540, longitude: 121 })); });
+  const beforeCorner = (displayRoutePoints as jest.Mock).mock.calls.length;
+  const pastCorner = { latitude: 25.01, longitude: 121.00003 };
+  await act(async () => { root.update(draw(pastCorner)); });
+  expect((displayRoutePoints as jest.Mock).mock.calls.length).toBe(beforeCorner + 1);
+  expect(polyline()).toEqual([pastCorner, route[2]]);
+  await act(async () => { root.unmount(); });
+});

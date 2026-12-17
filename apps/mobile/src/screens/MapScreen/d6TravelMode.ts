@@ -1,22 +1,6 @@
 import type { LocationSample } from '../../native/location';
 import { walkingEtaSeconds, type TravelMode } from '../../utils/geo';
-
-type MotionMode = Exclude<TravelMode, 'transit'>;
-
-export interface MotionReport {
-  userId: string;
-  mode: MotionMode;
-}
-
-export function majorityMotionMode(memberCount: number, reports: readonly MotionReport[]): MotionMode | null {
-  const latestReports = new Map(reports.map(({ userId, mode }) => [userId, mode]));
-  const votes: Record<MotionMode, number> = { walk: 0, bicycle: 0, drive: 0 };
-  for (const mode of latestReports.values()) {
-    votes[mode] += 1;
-    if (memberCount > 0 && votes[mode] > memberCount / 2) return mode;
-  }
-  return null;
-}
+import type { MotionMode } from '../../utils/travelModeClassifier';
 
 export function needsTransitETA({ distanceM, walkETA, remainingSeconds }: {
   distanceM: number;
@@ -27,16 +11,17 @@ export function needsTransitETA({ distanceM, walkETA, remainingSeconds }: {
   return missesMeeting || (distanceM > 1_000 && distanceM <= 15_000);
 }
 
-export function resolveAutomaticTravelMode({ override, majority, distanceM, walkETA, remainingSeconds, transitAvailable }: {
+export function resolveAutomaticTravelMode({ override, detected, distanceM, walkETA, remainingSeconds, transitAvailable }: {
   override: TravelMode | null;
-  majority: MotionMode | null;
+  /** This traveller's own movement, from GPS speed and Core Motion. */
+  detected: MotionMode | null;
   distanceM: number | null;
   walkETA?: number | null;
   remainingSeconds?: number;
   transitAvailable: boolean;
 }): TravelMode {
   if (override) return override;
-  if (majority) return majority;
+  if (detected) return detected;
   if (distanceM == null) return 'walk';
   if (needsTransitETA({ distanceM, walkETA, remainingSeconds })) return transitAvailable ? 'transit' : 'drive';
   return distanceM <= 1_000 ? 'walk' : 'drive';

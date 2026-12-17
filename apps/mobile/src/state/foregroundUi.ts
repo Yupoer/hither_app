@@ -1,7 +1,7 @@
 import { createElement, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
 import { useMountEffect } from '../hooks/useMountEffect';
 import { AppState, Platform } from 'react-native';
-import { getRuntimePowerState, optionalVisualsAllowed, subscribeRuntimePowerState } from './runtimePowerState';
+import { usePowerAllowsOptionalVisuals } from './runtimePowerState';
 
 // UI only: background location, navigation and sync never subscribe here.
 const listeners = new Set<() => void>();
@@ -45,8 +45,8 @@ export function useVisibleUi(): boolean {
 }
 export function useOptionalVisuals(): boolean {
   const active = useForegroundUi();
-  const power = useSyncExternalStore(subscribeRuntimePowerState, getRuntimePowerState, getRuntimePowerState);
-  return active && optionalVisualsAllowed(power);
+  const powerAllows = usePowerAllowsOptionalVisuals();
+  return active && powerAllows;
 }
 /** Same display cadence while visible; resume reads wall time once, never replays ticks. */
 export function useForegroundClock(intervalMs: number, enabled = true) {

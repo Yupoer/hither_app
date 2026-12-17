@@ -13,6 +13,8 @@ export type D6RouteMenuProps = {
   onOpenFallback: () => void;
 };
 
-export default function D6RouteMenu({ label, onOpenFallback }: D6RouteMenuProps) {
+const D6RouteMenu = React.memo(function D6RouteMenu({ label, onOpenFallback }: D6RouteMenuProps) {
   return <SheetHeaderAction action="more" accessibilityLabel={label} testID="d6-route-options" onPress={onOpenFallback} />;
-}
+});
+
+export default D6RouteMenu;

@@ -65,6 +65,8 @@ export interface D6RoutePaneProps {
   suggestions: readonly Suggestion[];
   onSuggestion: (id: string, approve: boolean, day: number) => void;
   onOpenStop: (destination: Destination) => void;
+  /** Shows a completed stop's trail and timing on the map. */
+  onReviewStop?: (destination: Destination) => void;
   onAdd: (day: number, kind: 'stop' | 'accommodation') => void;
   onCompleteEarly?: () => void;
   onManageArrivals?: () => void;
@@ -84,6 +86,7 @@ type RoutePopupPage = 'menu' | 'dates';
 type RoutePopup = { page: RoutePopupPage; phase: 'open' | 'closing' };
 
 const DATE_POPUP_DETENT = { fraction: 0.72 };
+const EMPTY_DAY_COLORS: Readonly<Record<number, string>> = {};
 
 /**
  * Each row hosts up to three gesture detectors, and RNGH reconfigures every native handler of a detector on each of its
@@ -100,6 +103,10 @@ type RouteActions = {
   step: (row: RouteRow, step: -1 | 1) => void;
   changeDay: (day: number) => void;
   addDay: () => void;
+  add: (day: number, kind: 'stop' | 'accommodation') => void;
+  manageArrivals?: () => void;
+  completeEarly?: () => void;
+  importKml: () => void;
 };
 
 /** Stable entry points that call the actions of the pane's latest commit, and nothing once the pane is gone. */
@@ -116,6 +123,10 @@ function createRouteActions() {
     step: (row: RouteRow, step: -1 | 1) => committed?.step(row, step),
     changeDay: (day: number) => committed?.changeDay(day),
     addDay: () => committed?.addDay(),
+    add: (day: number, kind: 'stop' | 'accommodation') => committed?.add(day, kind),
+    manageArrivals: () => committed?.manageArrivals?.(),
+    completeEarly: () => committed?.completeEarly?.(),
+    importKml: () => committed?.importKml(),
   };
 }
 
@@ -123,7 +134,7 @@ function createRouteActions() {
 export const D6RoutePane = memo(function D6RoutePane({
   accent, displayFont, destinations, dailyAccommodations, departureDate, tripDays, selectedDay,
   onSelectDay, activeDestinationId, canEdit, canEditDates = canEdit, dayColors, onDayColor,
-  suggestions, onSuggestion, onOpenStop, onAdd, onCompleteEarly, onManageArrivals, onImport, onReorder, onDelete, onTripDetails,
+  suggestions, onSuggestion, onOpenStop, onReviewStop, onAdd, onCompleteEarly, onManageArrivals, onImport, onReorder, onDelete, onTripDetails,
   onAccommodation, onSelectionChange, legacyContent, flashId, poolFlashKey, error,
 }: D6RoutePaneProps) {
   const { language, t } = useTranslation();
@@ -150,7 +161,22 @@ export const D6RoutePane = memo(function D6RoutePane({
   const departure = useMemo(() => parseDateOnlyLocal(departureDate) ?? today, [departureDate, today]);
   const outgoing = localDayKey(departure);
   const count = Math.max(1, Math.floor(tripDays ?? Math.max(1, ...destinations.map((destination) => destination.day ?? 0))));
-  const days = useMemo(() => d6TripDays(departure, count, dayColors), [count, dayColors, departure]);
+  let dayColorsKey = '';
+  for (let number = 1; number <= count; number += 1) {
+    const color = dayColors[number];
+    if (color) dayColorsKey += `${number}:${color};`;
+  }
+  const stableDayColors = useMemo(() => {
+    if (!dayColorsKey) return EMPTY_DAY_COLORS;
+    const map: Record<number, string> = {};
+    for (const part of dayColorsKey.split(';')) {
+      if (!part) continue;
+      const sep = part.indexOf(':');
+      if (sep > 0) map[Number(part.slice(0, sep))] = part.slice(sep + 1);
+    }
+    return map;
+  }, [dayColorsKey]);
+  const days = useMemo(() => d6TripDays(departure, count, stableDayColors), [count, stableDayColors, departure]);
   const day = days[Math.max(0, Math.min(count - 1, selectedDay - 1))];
   const rows = useMemo(() => d6DayRows(destinations, day, dailyAccommodations), [dailyAccommodations, day, destinations]);
   const listReserve = useMemo(() => d6TallestDayReserve(destinations, days, day, dailyAccommodations),
@@ -164,13 +190,14 @@ export const D6RoutePane = memo(function D6RoutePane({
   const popupPage = popup?.page;
   const popupDetent = popupPage === 'dates' ? DATE_POPUP_DETENT : 'medium';
 
-  function openPopup(page: RoutePopupPage) {
+  const openPopup = useCallback((page: RoutePopupPage) => {
     setPopup(current => current?.phase === 'closing' ? current : { page, phase: 'open' });
-  }
+  }, []);
+  const openMenuPopup = useCallback(() => openPopup('menu'), [openPopup]);
 
-  function closePopup() {
+  const closePopup = useCallback(() => {
     setPopup(current => isIOS && current ? { page: current.page, phase: 'closing' } : null);
-  }
+  }, [isIOS]);
   const [showCompleted, setShowCompleted] = useState(false);
   const [poolFold, setPoolFold] = useState<{ key: number | undefined; open: boolean; flash: string | null }>(() =>
     ({ key: poolFlashKey, open: !!poolFlashKey, flash: poolFlashKey ? pool.at(-1)?.id ?? null : null }));
@@ -418,9 +445,12 @@ export const D6RoutePane = memo(function D6RoutePane({
   useAnimatedReaction(() => dragFeedbackKey.get(), (key, previous) => {
     if (key !== null && key !== previous) runOnJS(selectionTick)();
   });
-  const accommodationRows = rows.filter(row => row.kind === 'accommodation' || row.isLegacyStay);
+  const accommodationRows = useMemo(
+    () => rows.filter(row => row.kind === 'accommodation' || row.isLegacyStay),
+    [rows],
+  );
   const selectedAll = selectableRows.length > 0 && selectionCount === selectableRows.length;
-  const hasStay = rows.some((row) => row.kind === 'accommodation' || row.isLegacyStay);
+  const hasStay = accommodationRows.length > 0;
   const showStaySlot = canEdit && canEditDates && !selectionMode && day.number < count && !hasStay;
   const status = error ?? failure;
 
@@ -480,6 +510,10 @@ export const D6RoutePane = memo(function D6RoutePane({
     },
     changeDay,
     addDay: () => { void changeRange(count + 1, outgoing).then((saved) => { if (saved) onSelectDay(count + 1); }); },
+    add: onAdd,
+    manageArrivals: onManageArrivals,
+    completeEarly: onCompleteEarly,
+    importKml: onImport,
   };
   const commitActions = (view: View | null) => actions.commit(view ? latestActions : undefined);
   const rowCallbacks = useMemo(() => new Map(rows.map(row => [row.id, {
@@ -494,6 +528,10 @@ export const D6RoutePane = memo(function D6RoutePane({
     if (openSwipe.current && openSwipe.current !== methods) openSwipe.current.close();
     openSwipe.current = methods;
   }, []);
+  const cancelSelection = useCallback(() => setSelection(null), []);
+  const runSelectionAction = useCallback((action: 'delete' | 'pool') => {
+    void removeRows(selectedIds, action);
+  }, [removeRows, selectedIds]);
   const rowDrags = useMemo(() => new Map(ordinaryRows.flatMap(row => {
     const geometry = dragGeometries.get(row.id);
     const callbacks = rowCallbacks.get(row.id);
@@ -536,23 +574,29 @@ export const D6RoutePane = memo(function D6RoutePane({
     />;
   };
 
-  const menuItems: D6RouteMenuItem[] = [];
-  if (canEdit) menuItems.push({ testID: 'd6-route-menu-select', title: chinese ? '選取' : 'Select', onPress: () => setSelection(new Set()) });
-  if (canEditDates) menuItems.push({ testID: 'd6-route-menu-dates', title: chinese ? '日期' : 'Dates', onPress: () => {
-    setFailure(null);
-    openPopup('dates');
-  } });
-  if (onManageArrivals) menuItems.push({ testID: 'map-arrival-manage', title: t('arrival.manage'), onPress: onManageArrivals });
-  if (onCompleteEarly) menuItems.push({
-    testID: 'd6-route-complete-early', title: chinese ? '提前完成集合點' : 'Finish gathering early', onPress: onCompleteEarly,
-  });
-  if (legacyContent) menuItems.push({
-    testID: 'd6-route-menu-legacy', title: chinese ? '其他行程工具' : 'More itinerary tools', onPress: () => setShowLegacy(true),
-  });
-  if (canEdit) menuItems.push({ testID: 'd6-route-menu-kml', title: chinese ? '匯入 KML' : 'Import KML', onPress: onImport });
+  const hasManageArrivals = Boolean(onManageArrivals);
+  const hasCompleteEarly = Boolean(onCompleteEarly);
+  const hasLegacyContent = Boolean(legacyContent);
+  const menuItems = useMemo<D6RouteMenuItem[]>(() => {
+    const items: D6RouteMenuItem[] = [];
+    if (canEdit) items.push({ testID: 'd6-route-menu-select', title: chinese ? '選取' : 'Select', onPress: () => setSelection(new Set()) });
+    if (canEditDates) items.push({ testID: 'd6-route-menu-dates', title: chinese ? '日期' : 'Dates', onPress: () => {
+      setFailure(null);
+      openPopup('dates');
+    } });
+    if (hasManageArrivals) items.push({ testID: 'map-arrival-manage', title: t('arrival.manage'), onPress: () => actions.manageArrivals?.() });
+    if (hasCompleteEarly) items.push({
+      testID: 'd6-route-complete-early', title: chinese ? '提前完成集合點' : 'Finish gathering early', onPress: () => actions.completeEarly?.(),
+    });
+    if (hasLegacyContent) items.push({
+      testID: 'd6-route-menu-legacy', title: chinese ? '其他行程工具' : 'More itinerary tools', onPress: () => setShowLegacy(true),
+    });
+    if (canEdit) items.push({ testID: 'd6-route-menu-kml', title: chinese ? '匯入 KML' : 'Import KML', onPress: () => actions.importKml() });
+    return items;
+  }, [actions, canEdit, canEditDates, chinese, hasCompleteEarly, hasLegacyContent, hasManageArrivals, openPopup, t]);
 
   const showingDates = popupPage === 'dates';
-  const popupContent = (
+  const popupContent = popup ? (
     <View style={[styles.popover, isIOS ? styles.nativePopover : transparencyReduced && styles.opaque]}>
       <View style={styles.popoverHeader}>
         <Text accessibilityRole="header" style={styles.popoverTitle}>
@@ -561,7 +605,7 @@ export const D6RoutePane = memo(function D6RoutePane({
         <SheetHeaderAction action={showingDates ? 'commit' : 'close'} disabled={busy}
           accessibilityLabel={showingDates ? t('map.done') : t('common.close')}
           testID={showingDates ? 'd6-route-dates-done' : 'd6-route-close-options'}
-          onPress={() => closePopup()} />
+          onPress={closePopup} />
       </View>
       <ScrollView style={styles.popoverBody} keyboardShouldPersistTaps="handled">
         <SkipInitialEntering>
@@ -585,7 +629,7 @@ export const D6RoutePane = memo(function D6RoutePane({
         </SkipInitialEntering>
       </ScrollView>
     </View>
-  );
+  ) : null;
 
   return (
     <View ref={bindDragScope} collapsable={false} style={styles.root} testID="d6-route-pane">
@@ -595,8 +639,8 @@ export const D6RoutePane = memo(function D6RoutePane({
         count={selectionCount}
         busy={busy}
         onSelectionChange={onSelectionChange}
-        onCancel={() => setSelection(null)}
-        onAction={(action) => { void removeRows(selectedIds, action); }}
+        onCancel={cancelSelection}
+        onAction={runSelectionAction}
       />
       <View ref={commitActions} style={styles.strip}
         onLayout={({ nativeEvent: { layout } }) => panel?.reportContent?.({ leading: layout.height + STRIP_GAP })}>
@@ -623,7 +667,7 @@ export const D6RoutePane = memo(function D6RoutePane({
             </MotionView>
           ) : (
             <MotionView key="menu" enter="fade" exit="fade" style={styles.menu}>
-              <D6RouteMenu label={chinese ? '更多' : 'More'} items={menuItems} onOpenFallback={() => openPopup('menu')} />
+              <D6RouteMenu label={chinese ? '更多' : 'More'} items={menuItems} onOpenFallback={openMenuPopup} />
             </MotionView>
           )}
         </View> : null}
@@ -661,6 +705,7 @@ export const D6RoutePane = memo(function D6RoutePane({
             color={day.color}
             completed
             chinese={chinese}
+            onOpen={onReviewStop ? () => onReviewStop(destination) : undefined}
           />)}</MotionView> : null}
         </> : null}
 
@@ -671,18 +716,7 @@ export const D6RoutePane = memo(function D6RoutePane({
         </MotionView> : null}
 
         {!selectionMode ? <>
-          <View style={styles.addRow}>
-            <Pressable accessibilityRole="button" onPress={() => onAdd(day.number, 'stop')} hitSlop={4} style={styles.addPill} testID="d6-route-add-place">
-              <Ionicons name="add" size={17} color="white" />
-              <Text style={styles.addText}>{chinese ? canEdit ? '地點' : '建議地點' : canEdit ? 'Place' : 'Suggest a place'}</Text>
-            </Pressable>
-            {showStaySlot ? (
-              <Pressable accessibilityRole="button" onPress={() => onAdd(day.number, 'accommodation')} hitSlop={4} style={styles.addPill} testID="d6-route-add-stay">
-                <Ionicons name="bed-outline" size={16} color="white" />
-                <Text style={styles.addText}>{chinese ? '今晚住哪' : 'Where to stay'}</Text>
-              </Pressable>
-            ) : null}
-          </View>
+          <D6RouteAddRow dayNumber={day.number} chinese={chinese} canEdit={canEdit} showStaySlot={showStaySlot} onAdd={actions.add} />
           {pool.length > 0 ? <View collapsable={false}>
             <Fold
               title={chinese ? `待排 ${pool.length}` : `Unplanned ${pool.length}`}
@@ -763,6 +797,29 @@ export const D6RoutePane = memo(function D6RoutePane({
   );
 });
 
+const D6RouteAddRow = memo(function D6RouteAddRow({ dayNumber, chinese, canEdit, showStaySlot, onAdd }: {
+  dayNumber: number;
+  chinese: boolean;
+  canEdit: boolean;
+  showStaySlot: boolean;
+  onAdd: (day: number, kind: 'stop' | 'accommodation') => void;
+}) {
+  return (
+    <View style={styles.addRow}>
+      <Pressable accessibilityRole="button" onPress={() => onAdd(dayNumber, 'stop')} hitSlop={4} style={styles.addPill} testID="d6-route-add-place">
+        <Ionicons name="add" size={17} color="white" />
+        <Text style={styles.addText}>{chinese ? canEdit ? '地點' : '建議地點' : canEdit ? 'Place' : 'Suggest a place'}</Text>
+      </Pressable>
+      {showStaySlot ? (
+        <Pressable accessibilityRole="button" onPress={() => onAdd(dayNumber, 'accommodation')} hitSlop={4} style={styles.addPill} testID="d6-route-add-stay">
+          <Ionicons name="bed-outline" size={16} color="white" />
+          <Text style={styles.addText}>{chinese ? '今晚住哪' : 'Where to stay'}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+});
+
 function D6DragPreview({ row, presentation, point, color }: {
   row: RouteRow;
   presentation: SharedValue<D6DragPresentation | null>;
@@ -786,7 +843,7 @@ function D6DragPreview({ row, presentation, point, color }: {
   </Animated.View>;
 }
 
-function D6SelectionFooter({ active, count, busy, onSelectionChange, onCancel, onAction }: {
+const D6SelectionFooter = memo(function D6SelectionFooter({ active, count, busy, onSelectionChange, onCancel, onAction }: {
   active: boolean;
   count: number;
   busy: boolean;
@@ -808,7 +865,7 @@ function D6SelectionFooter({ active, count, busy, onSelectionChange, onCancel, o
     return () => onSelectionChange?.(null);
   });
   return active ? <View ref={bindAction} collapsable={false} style={styles.noHeight} /> : null;
-}
+});
 
 function RouteIcon({ label, icon, onPress, primary, disabled, testID }: {
   label: string;

@@ -91,6 +91,12 @@ import { createSelfSampleSource, D6MembersPane, type D6MembersPaneProps } from '
 import { D6CommandsSheet } from './MapScreen/components/D6CommandsSheet';
 import { D6_MEMBER_STATUS_COLORS, getD6MemberStatus, getD6SubgroupPresentation } from './MapScreen/d6TeamPresentation';
 import { useD6TravelMode } from './MapScreen/hooks/useD6TravelMode';
+import { recordMotionSample } from '../state/journeyMotion';
+import { getLearnedWalkingSpeedMps, subscribeWalkingPace } from '../state/walkingPace';
+import { DEFAULT_WALKING_SPEED_MPS } from '../utils/walkingPace';
+import { liveFootprints, readFootprints, recordFootprint, subscribeFootprints, summarizeFootprints,
+  type FootprintPoint } from '../state/journeyFootprints';
+import { D6FootprintReview } from './MapScreen/components/D6FootprintReview';
 import type { SettingsPage } from './MapScreen/components/SettingsOverlay';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
@@ -316,6 +322,7 @@ type HomeActions = {
   commands: () => void;
   suggestion: D6RoutePaneProps['onSuggestion'];
   openStop: D6RoutePaneProps['onOpenStop'];
+  reviewStop: NonNullable<D6RoutePaneProps['onReviewStop']>;
   add: D6RoutePaneProps['onAdd'];
   completeEarly: () => void;
   manageArrivals: () => void;
@@ -355,6 +362,7 @@ function createHomeActions() {
     commands: () => committed?.commands(),
     suggestion: (id: string, approve: boolean, day: number) => committed?.suggestion(id, approve, day),
     openStop: (stop: Destination) => committed?.openStop(stop),
+    reviewStop: (stop: Destination) => committed?.reviewStop(stop),
     add: (day: number, kind: 'stop' | 'accommodation') => committed?.add(day, kind),
     completeEarly: () => committed?.completeEarly(),
     manageArrivals: () => committed?.manageArrivals(),
@@ -451,6 +459,8 @@ export default function MapScreen({ route, navigation }: Props) {
   const homeAddFlow = useHomeAddSession();
   const homeAdd = homeAddFlow.session;
   const [homeDetailSheet, setHomeDetailSheet] = useState<{ stop: Destination; dismissal?: StopDetailDismissal } | null>(null);
+  /** A completed stop whose own trail is on the map; points are null while loading. */
+  const [footprintReview, setFootprintReview] = useState<{ stop: Destination; points: FootprintPoint[] | null } | null>(null);
   const homeDetail = homeDetailSheet?.stop ?? null;
   const [homeStopEditor, setHomeStopEditor] = useState<D6StopEditor>(null);
   const [homeRadiusDraft, setHomeRadiusDraft] = useState<{ key: string; values: Readonly<Record<string, number>> } | null>(null);
@@ -628,7 +638,6 @@ export default function MapScreen({ route, navigation }: Props) {
       groupId={groupId}
       actorId={user?.id ?? null}
       navigationSessionState={navigationSessionState}
-      refresh={refresh}
     />
   );
 
@@ -850,7 +859,7 @@ export default function MapScreen({ route, navigation }: Props) {
   const homeDeparture = defaultD6Departure(routeDepartureDate);
   const homeSelectedDay = Math.max(1, Math.min(homeTripDays, homeDay ?? resolveAddDay(routeDepartureDate, routeTripDays)));
   const canEditHomeTrip = isLeader && !myScopeId;
-  const homeColor = (day: number | null) => d6DayColor(day, dayColors);
+  const homeColor = useCallback((day: number | null) => d6DayColor(day, dayColors), [dayColors]);
 
   const syncFromDatabase = useCallback(async () => {
     await reconcileRouteOnOpen(refreshLocalSnapshot, refresh);
@@ -1406,6 +1415,10 @@ export default function MapScreen({ route, navigation }: Props) {
 
   const localNavigationArrived = Boolean(navTarget && myCompletedDestinationIds.has(navTarget.id));
   const effectiveNavigationActive = Boolean(journeyActive && navTarget && !navigationStoppedLocally);
+  const footprintOwner = useMemo(() => effectiveNavigationActive && !localNavigationArrived && navTarget && groupId && user?.id
+    ? { userId: user.id, groupId, destinationId: navTarget.id } : null,
+  [effectiveNavigationActive, localNavigationArrived, navTarget, groupId, user?.id]);
+  const liveFootprintDots = useSyncExternalStore(subscribeFootprints, () => liveFootprints(footprintOwner));
   const routeFixKey = effectiveNavigationActive && !localNavigationArrived
     ? [navTarget?.id, navTarget?.coordinates.latitude, navTarget?.coordinates.longitude].join('|') : '';
   const foregroundLocation = foregroundLocationConfiguration({
@@ -1433,6 +1446,8 @@ export default function MapScreen({ route, navigation }: Props) {
     hasMembership: members.some(m => m.userId === user?.id),
     onIncomingSample: sample => {
       navigationStartSampleRef.current = sample;
+      if (user?.id) recordMotionSample(user.id, sample);
+      if (footprintOwner) void recordFootprint(footprintOwner, sample).catch(() => undefined);
       incomingArrivalHandlerRef.current();
     },
   });
@@ -2346,6 +2361,11 @@ export default function MapScreen({ route, navigation }: Props) {
    * My Progress (passive), and Live Activity. Backend upload cadence is
    * independent and must not block these surfaces.
    */
+  const learnedWalkingSpeedMps = useSyncExternalStore(
+    subscribeWalkingPace,
+    () => getLearnedWalkingSpeedMps(user?.id),
+    () => DEFAULT_WALKING_SPEED_MPS,
+  );
   const progressSurfaces = usePersonalProgressSurfaces({
     resetKey: journeyActive && groupId && navTarget
       ? `${groupId}:${navTarget.id}:${navigationSessionState.session?.id ?? state?.group.journeyStartedAt ?? ''}`
@@ -2355,6 +2375,7 @@ export default function MapScreen({ route, navigation }: Props) {
     targetCoords: navTarget?.coordinates,
     initialDistanceM,
     startCoords: journeyStartCoords,
+    walkingSpeedMps: learnedWalkingSpeedMps,
     // Same-render sticky: gatedProgress.departed may flip before state commits.
     hasDepartedStart: progressDepartedStart || Boolean(gatedProgress?.departed),
     travelMode,
@@ -2384,7 +2405,7 @@ export default function MapScreen({ route, navigation }: Props) {
     fallbackDistanceM: liveDistance,
     fallbackEtaSeconds:
       selfRoute?.expectedTravelTimeSeconds
-      ?? (liveDistance != null ? etaSecondsFor(liveDistance, travelMode) : null),
+      ?? (liveDistance != null ? etaSecondsFor(liveDistance, travelMode, learnedWalkingSpeedMps) : null),
     fallbackProgress: liveProgress ?? null,
   });
   const { personalProgress } = progressSurfaces;
@@ -2518,13 +2539,28 @@ export default function MapScreen({ route, navigation }: Props) {
   const liveActivityBaselineM = initialDistanceM ?? liveDistance ?? numericDistance;
   // Preference (liveActivityEnabled) ≠ entitlement (store + Premium session).
   const liveActivityAllowed = liveActivityEnabled && (liveActivityEffective || isPro);
-  const liveActivityScope = JSON.stringify([groupId, navTargetId, currentArrivalNavigationSessionId]);
+  const liveActivityScope = useMemo(
+    () => JSON.stringify([groupId, navTargetId, currentArrivalNavigationSessionId]),
+    [groupId, navTargetId, currentArrivalNavigationSessionId],
+  );
   const liveActivityStartState = liveActivityAvailability?.scope === liveActivityScope ? liveActivityAvailability.state : 'inactive';
-  const homeEligible = sessionEligibleMembers.filter(member => !member.solo
-    && (member.subgroupId ?? null) === (navTarget?.subgroupId ?? myScopeId ?? null));
-  const homeEligibleIds = new Set(homeEligible.map(member => member.userId));
-  const homeArrived = new Set(activeDestinationArrivals.filter(arrival =>
-    arrival.destinationId === navTarget?.id && homeEligibleIds.has(arrival.userId)).map(arrival => arrival.userId)).size;
+  const navTargetSubgroup = navTarget?.subgroupId ?? myScopeId ?? null;
+  const { homeEligible, homeArrived } = useMemo(() => {
+    const eligible = sessionEligibleMembers.filter(member => !member.solo
+      && (member.subgroupId ?? null) === navTargetSubgroup);
+    if (!navTarget?.id || activeDestinationArrivals.length === 0) {
+      return { homeEligible: eligible, homeArrived: 0 };
+    }
+    const eligibleIds = new Set(eligible.map(member => member.userId));
+    const arrivedIds = new Set<string>();
+    for (let i = 0; i < activeDestinationArrivals.length; i += 1) {
+      const arrival = activeDestinationArrivals[i]!;
+      if (arrival.destinationId === navTarget.id && eligibleIds.has(arrival.userId)) {
+        arrivedIds.add(arrival.userId);
+      }
+    }
+    return { homeEligible: eligible, homeArrived: arrivedIds.size };
+  }, [sessionEligibleMembers, navTargetSubgroup, navTarget?.id, activeDestinationArrivals]);
   const homeAllArrived = Boolean(navTarget && homeEligible.length > 0 && homeArrived >= homeEligible.length);
   const homeStop = effectiveNavigationActive || homeAllArrived ? navTarget ?? homePreviewStop : homePreviewStop;
   const homePhase: D6Journey = !homeStop ? 'empty' : homeAllArrived ? 'arrived' : effectiveNavigationActive ? 'going' : 'ready';
@@ -4433,6 +4469,34 @@ export default function MapScreen({ route, navigation }: Props) {
     mapRef.current?.centerOn(stop.coordinates, { screenY: 0.18 });
   };
   const homeDetailLive = homeDetail ? allScopedDestinations.find(destination => destination.id === homeDetail.id) ?? homeDetail : null;
+  const homeMapActions = useRef({ showHomeStop, stageHomeDrop, blankPress: () => {} });
+  homeMapActions.current = {
+    showHomeStop,
+    stageHomeDrop,
+    blankPress: () => { if (!homeAdd && (homePane || homeDetail)) focusHomePane(null); },
+  };
+  const onHomeMapStopPress = useCallback((stop: Destination) => homeMapActions.current.showHomeStop(stop), []);
+  const onHomeMapBlankPress = useCallback(() => homeMapActions.current.blankPress(), []);
+  const onHomeMapLongPress = useCallback((coords: Coordinates) => homeMapActions.current.stageHomeDrop(coords), []);
+  const homeArrivalAreaStop = homeDetailLive && (homeStopEditor === 'radius' || homeDetailLive.id === homeStop?.id)
+    ? homeDetailLive : null;
+  const homeArrivalAreaRadius = homeArrivalAreaStop ? homeRadii[homeArrivalAreaStop.id] ?? 50 : 50;
+  const homeCommandCoordinates = homeCommand && sharingEnabled ? deviceCoords : null;
+  const homeMapPresentation = useMemo(() => d6Enabled ? {
+    currentStopId: homeStop?.id,
+    dayColor: homeColor,
+    subgroupColors: homeSubgroupColors,
+    onStopPress: onHomeMapStopPress,
+    onBlankPress: onHomeMapBlankPress,
+    arrivalArea: homeArrivalAreaStop ? {
+      coordinates: homeArrivalAreaStop.coordinates,
+      radius: homeArrivalAreaRadius,
+      radiusPreview: arrivalRadiusPreview,
+      color: homeColor(homeArrivalAreaStop.day),
+    } : undefined,
+    command: homeCommand && homeCommandCoordinates ? { coordinates: homeCommandCoordinates, text: homeCommand } : undefined,
+  } : undefined, [d6Enabled, homeStop?.id, homeColor, homeSubgroupColors, onHomeMapStopPress, onHomeMapBlankPress,
+    homeArrivalAreaStop, homeArrivalAreaRadius, arrivalRadiusPreview, homeCommand, homeCommandCoordinates]);
   const homeDaily = homeDetailLive ? dailyAccommodations.find(stay =>
     stay.id === homeDetailLive.id || stay.sourceDestinationId === homeDetailLive.id) : undefined;
   const onHomeStopRadius = (meters?: number) => {
@@ -4484,13 +4548,30 @@ export default function MapScreen({ route, navigation }: Props) {
     void startNavigation(homeStop, Math.max(0, destinations.indexOf(homeStop)));
   };
   const d6HomeDistance = homeStop && deviceCoords && sharingEnabled ? distanceMeters(deviceCoords, homeStop.coordinates) : null;
-  const d6HomeEta = homeTravel.etaSeconds ?? (d6HomeDistance != null ? etaSecondsFor(d6HomeDistance, travelMode) : null);
+  const d6HomeEta = homeTravel.etaSeconds ?? (d6HomeDistance != null ? etaSecondsFor(d6HomeDistance, travelMode, learnedWalkingSpeedMps) : null);
   const d6MapStops = useMemo(() => {
     if (!d6Enabled || !homeStop) return d6Enabled ? EMPTY_DESTINATIONS : mapDestinations;
     const ordered = openDestinationsForReorder(allScopedDestinations).filter(stop => stop.day != null && stop.id !== homeStop.id);
     return [homeStop, ...ordered.filter(stop => (stop.day ?? 0) > (homeStop.day ?? 0)
       || (stop.day === homeStop.day && stop.order > homeStop.order)).slice(0, 3)];
   }, [d6Enabled, homeStop, allScopedDestinations, mapDestinations]);
+  const reviewFootprints = (stop: Destination) => {
+    if (!user?.id || !groupId) return;
+    focusHomePane(null);
+    setFootprintReview({ stop, points: null });
+    void readFootprints({ userId: user.id, groupId, destinationId: stop.id }).then(points => {
+      setFootprintReview(current => current?.stop.id === stop.id ? { stop, points } : current);
+      if (points.length > 1) mapRef.current?.fitRoute(points);
+      else mapRef.current?.centerOn(stop.coordinates);
+    }, () => setFootprintReview(current => current?.stop.id === stop.id ? { stop, points: [] } : current));
+  };
+  const footprintReviewCard = footprintReview ? (
+    <D6FootprintReview stop={footprintReview.stop} zh={zh} displayFont={d6DisplayFont} loading={footprintReview.points == null}
+      summary={footprintReview.points
+        ? summarizeFootprints(footprintReview.points, footprintReview.stop.coordinates, localArrivalRadiusM, footprintReview.stop.closedAt)
+        : null}
+      onExit={() => setFootprintReview(null)} />
+  ) : undefined;
   const homeSelectionActions = homeSelection && homePane === 'itinerary' ? (
     <View style={d6MapStyles.selectionActions}>
       <Pressable accessibilityRole="button" accessibilityLabel={t('common.cancel')} testID="d6-route-selection-cancel"
@@ -4540,6 +4621,7 @@ export default function MapScreen({ route, navigation }: Props) {
     },
     suggestion: (id, approve) => void handleGatherPointRequest(id, approve),
     openStop: onHomeStop,
+    reviewStop: reviewFootprints,
     add: openHomeAdd,
     completeEarly: () => { if (homeStop) promptCompleteAfterArrival(homeStop); },
     manageArrivals: () => setOverlay('arrivalManage'),
@@ -4923,6 +5005,7 @@ export default function MapScreen({ route, navigation }: Props) {
           // broadcast or local follower plan). When paused, keep a light path
           // to the selected card so ETA still makes sense.
           routePoints={selfRoute?.points}
+          footprints={footprintReview ? footprintReview.points ?? undefined : footprintOwner ? liveFootprintDots : undefined}
           selfCoordinates={deviceCoords}
           routeColor={accent}
           // Settled detent only (not heightSV) so we don't re-render the map
@@ -4937,21 +5020,8 @@ export default function MapScreen({ route, navigation }: Props) {
           rightOverlap={d6Enabled && adaptiveLayout.wide ? adaptiveLayout.mapSafePadding.right : undefined}
           chromeStage={chromeStage}
           chromeBottomOffset={chromeBottomOffset}
-          onLongPressCoordinate={d6Enabled ? stageHomeDrop : handleLongPressCoordinate}
-          homePresentation={d6Enabled ? {
-            currentStopId: homeStop?.id,
-            dayColor: homeColor,
-            subgroupColors: homeSubgroupColors,
-            onStopPress: showHomeStop,
-            onBlankPress: () => { if (!homeAdd && (homePane || homeDetail)) focusHomePane(null); },
-            arrivalArea: homeDetailLive && (homeStopEditor === 'radius' || homeDetailLive.id === homeStop?.id) ? {
-              coordinates: homeDetailLive.coordinates,
-              radius: homeRadii[homeDetailLive.id] ?? 50,
-              radiusPreview: arrivalRadiusPreview,
-              color: homeColor(homeDetailLive.day),
-            } : undefined,
-            command: homeCommand && deviceCoords && sharingEnabled ? { coordinates: deviceCoords, text: homeCommand } : undefined,
-          } : undefined}
+          onLongPressCoordinate={d6Enabled ? onHomeMapLongPress : handleLongPressCoordinate}
+          homePresentation={homeMapPresentation}
           onRequestGoHome={goHomeCreateOrJoin}
         />
       ) : (
@@ -5053,6 +5123,7 @@ export default function MapScreen({ route, navigation }: Props) {
             error={homeDetail || overlay ? null : homeError}
             footer={homeFooter}
             floatingActions={homeSelectionActions}
+            headerOverride={footprintReviewCard}
             itinerary={<D6RoutePane
               accent={accent}
               displayFont={d6DisplayFont}
@@ -5070,6 +5141,7 @@ export default function MapScreen({ route, navigation }: Props) {
               suggestions={canEditItinerary ? homeSuggestions : EMPTY_HOME_SUGGESTIONS}
               onSuggestion={homeActions.suggestion}
               onOpenStop={homeActions.openStop}
+              onReviewStop={homeActions.reviewStop}
               onAdd={homeActions.add}
               onCompleteEarly={canEditItinerary && homePhase === 'going' && homeStop ? homeActions.completeEarly : undefined}
               onManageArrivals={canEditItinerary && destinations.length > 0 ? homeActions.manageArrivals : undefined}

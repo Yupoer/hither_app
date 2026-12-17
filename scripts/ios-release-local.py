@@ -23,7 +23,6 @@ import zipfile
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 MOBILE = REPO / 'apps/mobile'
-EAS = ['npx', '--yes', 'eas-cli@21.0.2']
 SHA = re.compile(r'[0-9a-f]{40}\Z')
 
 
@@ -199,11 +198,14 @@ def preflight_tools(env):
         raise ValueError('installed CocoaPods must match Podfile.lock')
 
 
+def eas_command():
+    return RELEASE.eas_command()
+
+
 def prepare_dependencies(source, output, env):
     marker = output / 'dependencies.json'
     node = run(['node', '--version'], env=env)
-    if not re.fullmatch(r'v22\.\d+\.\d+', node):
-        raise ValueError('Node 22 is required for local production builds')
+    RELEASE.require_node_version(node, MOBILE / 'package.json')
     expected = {'sourceSha': source, 'node': node, 'checkout': str(REPO)}
     if not marker.exists() or read_json(marker) != expected or not (MOBILE / 'node_modules').is_dir():
         run(['npm', 'ci', '--include=dev'], env=env, log=output / 'npm-ci.log', timeout=1800)
@@ -216,6 +218,7 @@ def build_ipa(source, output, config, env, *, fresh=False):
     if fresh and receipt is not None:
         raise ValueError('submission requires an IPA built in this invocation')
     ipa, archive = output / 'Hither.ipa', output / 'Hither.xcarchive'
+    eas_cmd = eas_command()
     if receipt is None:
         preflight_tools(env)
         prepare_dependencies(source, output, env)
@@ -229,18 +232,19 @@ def build_ipa(source, output, config, env, *, fresh=False):
         expo_plist = MOBILE / 'ios/Hither/Supporting/Expo.plist'
         original = expo_plist.read_bytes()
         try:
-            run([*EAS, 'build', '--platform', 'ios', '--profile', 'production', '--local',
+            run([*eas_cmd, 'build', '--platform', 'ios', '--profile', 'production', '--local',
                  '--non-interactive', '--output', str(ipa)], env=build_env,
                 log=output / 'eas-build.log', timeout=10800)
         finally:
-            # The pinned EAS CLI can strip the trailing newline while preparing its archive.
+            # EAS CLI can strip the trailing newline while preparing its archive.
             if original.endswith(b'\n') and expo_plist.read_bytes() == original[:-1]:
                 expo_plist.write_bytes(original)
     verification = verify_ipa(ipa, archive, output, source, config)
     metadata = {name: verification[name] for name in ('appVersion', 'runtimeVersion', 'channel', 'binaries', 'ipaSha256')}
+    cli_version = (receipt or {}).get('easCliVersion') or RELEASE.eas_cli_version(eas_cmd, cwd=MOBILE, env=env)
     receipt = {**(receipt or {}), **identity(source, output), **metadata,
                'easUpload': (receipt or {}).get('easUpload', 'not_attempted'),
-               'build': verification['buildNumber'], 'schemaVersion': 1, 'easCliVersion': '21.0.2',
+               'build': verification['buildNumber'], 'schemaVersion': 1, 'easCliVersion': cli_version,
                'deviceAcceptance': 'not_verified'}
     return receipt, verification
 
@@ -424,7 +428,7 @@ def main(argv=None):
                        '--release-dir', str(output), '--_simulator-stage']
             if args.simulator:
                 command.extend(['--simulator', args.simulator])
-            run([*EAS, 'env:exec', 'production', shlex.join(command), '--non-interactive'],
+            run([*eas_command(), 'env:exec', 'production', shlex.join(command), '--non-interactive'],
                 env=env, log=output / 'simulator-route.log', timeout=14400)
             receipt['startupEvidence'] = str(output / 'startup/launch-receipt.json')
             receipt['visualReview'] = 'pending'

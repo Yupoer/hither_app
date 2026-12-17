@@ -1,8 +1,9 @@
 import { d6TravelOrigin } from '../screens/MapScreen/d6TravelMode';
 import { createElement } from 'react';
 import { getTravelETA } from '../native/maps';
+import { recordMotionSample } from '../state/journeyMotion';
 import { useD6TravelMode } from '../screens/MapScreen/hooks/useD6TravelMode';
-import { majorityMotionMode, reconcileTravelOverride, resolveAutomaticTravelMode, type TravelOverride } from '../screens/MapScreen/d6TravelMode';
+import { reconcileTravelOverride, resolveAutomaticTravelMode, type TravelOverride } from '../screens/MapScreen/d6TravelMode';
 
 jest.mock('../native/location', () => ({ observeMotionTravelMode: () => () => undefined }));
 jest.mock('../native/maps', () => ({ getTravelETA: jest.fn(async () => null) }));
@@ -12,15 +13,11 @@ const { act, create } = require('react-test-renderer');
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const override: TravelOverride = { lane: 'team-scoped', sessionId: null, mode: 'bicycle' };
-const base = { distanceM: 900, override: null, majority: null, transitAvailable: false };
+const base = { distanceM: 900, override: null, detected: null, transitAvailable: false };
 
-it('uses the leader override, then a majority of distinct members who reported movement', () => {
-  const reports = [{ userId: 'a', mode: 'bicycle' }, { userId: 'b', mode: 'bicycle' }] satisfies Parameters<typeof majorityMotionMode>[1];
-  expect(majorityMotionMode(3, [reports[0], reports[0]])).toBeNull();
-  expect(majorityMotionMode(3, reports)).toBe('bicycle');
-  expect(majorityMotionMode(4, reports)).toBeNull();
-  expect(resolveAutomaticTravelMode({ ...base, majority: 'bicycle', override: 'walk' })).toBe('walk');
-  expect(resolveAutomaticTravelMode({ ...base, majority: 'bicycle', remainingSeconds: 60 })).toBe('bicycle');
+it('uses the leader override, then the traveller\'s own detected movement', () => {
+  expect(resolveAutomaticTravelMode({ ...base, detected: 'bicycle', override: 'walk' })).toBe('walk');
+  expect(resolveAutomaticTravelMode({ ...base, detected: 'bicycle', remainingSeconds: 60 })).toBe('bicycle');
 });
 
 it('uses the meeting deadline before distance and only selects transit when MapKit confirmed an ETA', () => {
@@ -112,4 +109,31 @@ it('uses a recent position for display ETA without requiring arrival precision o
   expect(d6TravelOrigin({ coordinates, timestamp: 90_000 }, 100_000)).toBe(coordinates);
   expect(d6TravelOrigin({ coordinates, timestamp: 30_000 }, 100_000)).toBeUndefined();
   expect(d6TravelOrigin(null, 100_000)).toBeUndefined();
+});
+
+it('follows the traveller\'s own detected vehicle in a team journey until the leader picks a mode', async () => {
+  jest.useRealTimers();
+  let state: ReturnType<typeof useD6TravelMode> | undefined;
+  const input: Parameters<typeof useD6TravelMode>[0] = {
+    enabled: true, fallbackMode: 'walk', setFallbackMode: jest.fn(), canSetOverride: true,
+    journeyKey: 'team-detected', activeJourneyId: 'session', foreground: false,
+    target: { id: 'far', coordinates: { latitude: 25.03, longitude: 121 } },
+    memberCount: 4, selfUserId: 'rider', sharingEnabled: true, origin: { latitude: 25, longitude: 121 },
+  };
+  function Harness(props: Parameters<typeof useD6TravelMode>[0]) {
+    state = useD6TravelMode(props);
+    return state.lifecycle;
+  }
+  await act(async () => { create(createElement(Harness, input)); });
+  await act(async () => {
+    for (let second = 0; second < 40; second += 1) {
+      recordMotionSample('rider', {
+        coordinates: { latitude: 25 + second * 4.5 / 111_320, longitude: 121 },
+        accuracy: 6, timestamp: 1_000_000 + second * 1000, speed: 4.5,
+      });
+    }
+  });
+  expect(state?.travelMode).toBe('bicycle');
+  await act(async () => { state?.setTravelMode('walk'); });
+  expect(state?.travelMode).toBe('walk');
 });

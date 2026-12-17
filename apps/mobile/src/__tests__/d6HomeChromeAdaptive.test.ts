@@ -64,6 +64,7 @@ jest.mock('react-native-reanimated', () => {
     Easing: { inOut: (value: unknown) => value, out: (value: unknown) => value, cubic: () => undefined, bezier: () => undefined },
     FadeIn: transition,
     FadeOut: transition,
+    LayoutAnimationConfig: ({ children }: { children: unknown }) => children,
     LinearTransition: transition,
     ReduceMotion: { System: 'system' },
     runOnJS: (callback: () => void) => callback,
@@ -159,7 +160,7 @@ jest.mock('../../targets/live-activity/BarlowCondensed-ExtraBoldItalic.ttf', () 
 jest.mock('../components/AppText', () => ({ AppText: 'Text' }));
 jest.mock('../components/HitherText', () => ({ HitherText: 'Text' }));
 jest.mock('../components/SwiftUIGlassSurface', () => ({ __esModule: true, default: 'Glass' }));
-jest.mock('../components/GatheringCardParticles', () => 'Particles');
+jest.mock('../components/JourneyProgressFill', () => 'JourneyProgressFill');
 jest.mock('../components/OverflowMarquee', () => 'Marquee');
 jest.mock('../components/MapRecenterControl', () => 'RecenterControl');
 jest.mock('../state/foregroundUi', () => ({ useForegroundUi: () => true, useVisibleUi: () => true }));
@@ -181,7 +182,9 @@ import { D6PaneInteractionContext } from '../screens/MapScreen/components/D6Pane
 // eslint-disable-next-line import/first
 import { cardMorphFrame } from '../screens/MapScreen/components/d6CardMorph';
 // eslint-disable-next-line import/first
-import { MAP_GATHERING_CORNER_RADIUS } from '../components/mapSheetChrome';
+import { D6_SURFACE_SOLID_COLOR, MAP_GATHERING_CORNER_RADIUS } from '../components/mapSheetChrome';
+// eslint-disable-next-line import/first
+import { updateRuntimePowerState } from '../state/runtimePowerState';
 // eslint-disable-next-line import/first
 import {
   ADAPTIVE_COMPACT_MAX_WIDTH,
@@ -316,6 +319,7 @@ function iconPropsOf(node: ReactTestInstance): Record<string, unknown> {
 describe('D6HomeChrome adaptive layout', () => {
   beforeEach(() => {
     mockPanGestures.length = 0;
+    updateRuntimePowerState({ thermalState: 'nominal', lowPowerMode: false });
   });
 
   it('keeps standard compact iPhone layout and reciprocally slides top card and bottom departure bar', async () => {
@@ -504,6 +508,28 @@ describe('D6HomeChrome adaptive layout', () => {
         left: layout.leftEdge,
         width: layout.panelWidth,
       });
+    } finally {
+      await act(async () => { tree.unmount(); });
+    }
+  });
+
+  it.each([
+    { name: 'serious thermal state', power: { thermalState: 'serious', lowPowerMode: false } },
+    { name: 'critical thermal state', power: { thermalState: 'critical', lowPowerMode: false } },
+    { name: 'Low Power Mode', power: { thermalState: 'nominal', lowPowerMode: true } },
+  ])('keeps pane liquid glass under $name', async ({ power }) => {
+    setViewport(1366, 1024, { top: 24, right: 0, bottom: 20, left: 0 });
+    const { tree } = await renderChrome({ pane: null });
+    const solidSurfaces = (pane: ReactTestInstance) => pane.findAll(node => (node.type as unknown) === 'View'
+      && flatStyle(node).backgroundColor === D6_SURFACE_SOLID_COLOR);
+    try {
+      const pane = () => findHost(tree.root, 'home-wide-itinerary-pane');
+      const glassCount = pane().findAll(node => (node.type as unknown) === 'Glass').length;
+      expect(glassCount).toBeGreaterThan(0);
+      await act(async () => { updateRuntimePowerState(power); });
+      expect(pane().findAll(node => (node.type as unknown) === 'Glass')).toHaveLength(glassCount);
+      expect(solidSurfaces(pane())).toHaveLength(0);
+      expect(findAllHost(tree.root, 'd6-route-viewport')).toHaveLength(1);
     } finally {
       await act(async () => { tree.unmount(); });
     }

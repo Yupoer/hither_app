@@ -8,7 +8,10 @@ jest.mock('../native', () => ({ location: { getCurrentLocation: jest.fn(async ()
 jest.mock('../state/energyObservability', () => ({ energyObservability: { increment: jest.fn(), event: jest.fn() } }));
 jest.mock('../native/debugLocation', () => ({ isDebugRouteActive: () => false, subscribeDebugLocation: () => () => {} }));
 jest.mock('../state/locationOutbox', () => ({ enqueueLocationOutbox: jest.fn(async () => {}), flushLocationOutbox: jest.fn(async () => {}) }));
+jest.mock('../state/backgroundLocationRefresh', () => ({ recoverPendingLocationRefreshes: jest.fn(async () => {}) }));
 import { useDeviceLocation } from '../screens/MapScreen/hooks/useDeviceLocation';
+import { holdGroupRealtimeHealthy } from '../state/syncTiming';
+import { recoverPendingLocationRefreshes } from '../state/backgroundLocationRefresh';
 import { enqueueLocationOutbox, flushLocationOutbox } from '../state/locationOutbox';
 import { location } from '../native';
 import { reportLocationSourceHealth } from '../native/locationSourceHealth';
@@ -87,4 +90,27 @@ it('manual refresh requires this event to be accepted and passes precision to fr
   await act(async () => { await expect(feed.refreshDeviceLocation({ requireUpload: true })).rejects.toThrow('no_new_location_sample'); });
   await act(async () => renderer.unmount());
   jest.useRealTimers();
+});
+
+it('uploads without a group recovery snapshot while realtime streams the group and hands returned refresh commands to recovery', async () => {
+  jest.clearAllMocks();
+  let feed!: ReturnType<typeof useDeviceLocation>;
+  function Probe() { feed = useDeviceLocation({ groupId: 'g', highAccuracy: true }); return feed.lifecycle; }
+  let renderer!: ReactTestRenderer;
+  await act(async () => { renderer = create(React.createElement(Probe)); });
+  const pending = [{ groupId: 'g', requestedBy: 'leader', requestedAt: '2026-12-14T00:00:00Z' }];
+  const upload = async (timestamp: number) => {
+    (location.getCurrentLocation as jest.Mock).mockResolvedValueOnce({ coordinates: { latitude: 25, longitude: 121 }, accuracy: 5, timestamp });
+    (flushLocationOutbox as jest.Mock).mockResolvedValueOnce({ acceptedIds: ['sample-id'], remaining: 0, pendingRefreshes: pending });
+    await act(async () => { await feed.refreshDeviceLocation({ requireUpload: true }); });
+  };
+  const release = holdGroupRealtimeHealthy('g');
+  await upload(Date.now() + 10);
+  expect(flushLocationOutbox).toHaveBeenLastCalledWith(undefined, false);
+  expect(recoverPendingLocationRefreshes).toHaveBeenCalledWith(pending);
+  release();
+  await upload(Date.now() + 20);
+  expect(flushLocationOutbox).toHaveBeenLastCalledWith(undefined, undefined);
+  expect(recoverPendingLocationRefreshes).toHaveBeenCalledTimes(1);
+  await act(async () => renderer.unmount());
 });

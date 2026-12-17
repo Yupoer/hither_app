@@ -1,6 +1,6 @@
 import { HITHER_ACCENT } from '../../../theme/brand';
 import { APP_TEXT_SIZE, APP_TEXT_LINE_HEIGHT } from '../../../theme/typeScale';
-import React, { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Alert,
@@ -22,13 +22,14 @@ import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Reanimated, { cancelAnimation, Easing, FadeIn, FadeOut, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useD6PaneDrag, type D6PaneContentPart } from './useD6PaneDrag';
 import { cardMorphFrame, cardMorphProgress, nextCardMorph, type CardMorph } from './d6CardMorph';
 import { D6PaneFrame } from './D6PaneFrame';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
-import GatheringCardParticles from '../../../components/GatheringCardParticles';
+import JourneyProgressFill from '../../../components/JourneyProgressFill';
+import { OdometerText } from '../../../components/OdometerText';
 import OverflowMarquee from '../../../components/OverflowMarquee';
 import { HitherText } from '../../../components/HitherText';
 import { MAP_FLOATING_EDGE_INSET, MAP_FLOATING_GRABBER_HEIGHT, MAP_GATHERING_CORNER_RADIUS, MAP_ISLAND_ACTION_HEIGHT,
@@ -217,6 +218,7 @@ type HeaderProps = {
   displayFont?: string;
   marqueeEnabled: boolean;
   marqueeSpeed: number;
+  reduceMotion?: boolean;
   zh: boolean;
 };
 
@@ -224,7 +226,9 @@ const HEADER_LAYOUT = LinearTransition.duration(420).easing(Easing.inOut(Easing.
 const HEADER_ENTER = FadeIn.duration(320);
 const HEADER_EXIT = FadeOut.duration(180);
 
-function HeaderFacts({ phase, travelMode, distance, eta, arrived, total, largeText, compactGoing, zh }: Pick<HeaderProps, 'phase' | 'travelMode' | 'distance' | 'eta' | 'arrived' | 'total' | 'zh'> & {
+const HeaderFacts = React.memo(function HeaderFacts({ phase, travelMode, travelText, distanceText, arrived, total, largeText, compactGoing, zh }: Pick<HeaderProps, 'phase' | 'travelMode' | 'arrived' | 'total' | 'zh'> & {
+  travelText: string;
+  distanceText: string;
   largeText: boolean;
   compactGoing: boolean;
 }) {
@@ -238,11 +242,11 @@ function HeaderFacts({ phase, travelMode, distance, eta, arrived, total, largeTe
         <>
           {phase === 'ready' ? <View style={styles.fact}>
             <FactIcon name={MODE_ICON[travelMode]} color={FACT_TINT.travel} />
-            <GatheringFact largeText={largeText}>{d6TravelTime(eta, zh)}</GatheringFact>
+            <GatheringFact largeText={largeText}>{travelText}</GatheringFact>
           </View> : null}
           <View style={styles.fact}>
             <FactIcon name="location-outline" color={FACT_TINT.location} />
-            <GatheringFact largeText={largeText}>{distance == null ? '—' : formatDistance(distance)}</GatheringFact>
+            <GatheringFact largeText={largeText}>{distanceText}</GatheringFact>
           </View>
           {phase === 'going' && total > 0 ? (
             <View style={styles.fact}>
@@ -254,44 +258,67 @@ function HeaderFacts({ phase, travelMode, distance, eta, arrived, total, largeTe
       )}
     </Reanimated.View>
   );
-}
+});
 
-function HeaderMetric({ phase, time, metricFont, largeText, compactGoing, zh }: {
+const HeaderMetric = React.memo(function HeaderMetric({
+  phase,
+  timeKind,
+  timeValue,
+  timeUnit,
+  timeHot,
+  timeHours,
+  timeMinutes,
+  displayFont,
+  largeText,
+  compactGoing,
+  reduceMotion,
+  zh,
+}: {
   phase: D6Journey;
-  time: Exclude<ReturnType<typeof d6MeetingDisplay>, { kind: 'none' }>;
-  metricFont?: { fontFamily: string; fontStyle: 'normal'; fontWeight: '400' };
+  timeKind: 'status' | 'duration' | 'time';
+  timeValue?: string;
+  timeUnit?: boolean;
+  timeHot?: boolean;
+  timeHours?: number;
+  timeMinutes?: number;
+  displayFont?: string;
   largeText: boolean;
   compactGoing: boolean;
+  reduceMotion?: boolean;
   zh: boolean;
 }) {
   const unit = zh ? '分' : 'min';
+  const metricFont = useMemo(
+    () => (displayFont ? { fontFamily: displayFont, fontStyle: 'normal' as const, fontWeight: '400' as const } : undefined),
+    [displayFont],
+  );
   return (
-    <Reanimated.View key={`${phase}:${time.kind}`} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
-      style={time.kind === 'status' ? styles.timeStatus : [styles.timeRow, compactGoing && styles.timeRowGoing]}>
-      {time.kind === 'status' ? <>
+    <Reanimated.View key={`${phase}:${timeKind}`} entering={HEADER_ENTER} exiting={HEADER_EXIT}
+      style={timeKind === 'status' ? styles.timeStatus : [styles.timeRow, compactGoing && styles.timeRowGoing]}>
+      {timeKind === 'status' ? <>
         <Ionicons name="navigate-outline" size={17} color={FACT_TINT.travel} />
         <HitherText testID="d6-home-meeting-time" style={styles.timeStatusText}>{zh ? '估算中' : 'Calculating'}</HitherText>
-      </> : time.kind === 'duration' ? (
-        <View accessible accessibilityLabel={zh ? `${time.hours} 小時 ${time.minutes} 分鐘` : `${time.hours} hours ${time.minutes} minutes`}
+      </> : timeKind === 'duration' ? (
+        <View accessible accessibilityLabel={zh ? `${timeHours} 小時 ${timeMinutes} 分鐘` : `${timeHours} hours ${timeMinutes} minutes`}
           testID="d6-home-meeting-time" style={styles.durationRow}>
-          <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{time.hours}</HitherText>
+          <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, styles.hot]} value={timeHours ?? 0} />
           <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '時' : 'h'}</HitherText>
-          <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{time.minutes}</HitherText>
+          <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, styles.hot]} value={timeMinutes ?? 0} />
           <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '分' : 'm'}</HitherText>
         </View>
       ) : <>
-        <HitherText typeRole="metric" allowFontScaling={!largeText} testID="d6-home-meeting-time" numberOfLines={1} style={[
-          styles.time, largeText && styles.timeLarge, time.unit && styles.remainingTime,
-          largeText && time.unit && styles.remainingTimeLarge, compactGoing && styles.goingTime, metricFont, time.hot && styles.hot,
-        ]}>{time.value}</HitherText>
-        {time.unit ? <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, time.hot && styles.hot]}>{unit}</HitherText> : null}
+        <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} testID="d6-home-meeting-time" style={[
+          styles.time, largeText && styles.timeLarge, timeUnit && styles.remainingTime,
+          largeText && timeUnit && styles.remainingTimeLarge, compactGoing && styles.goingTime, metricFont, timeHot && styles.hot,
+        ]} value={timeValue ?? ''} />
+        {timeUnit ? <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, timeHot && styles.hot]}>{unit}</HitherText> : null}
       </>}
     </Reanimated.View>
   );
-}
+});
 
 const Header = React.memo(function Header({ stop, phase, cardWidth,
-  travelMode, distance, eta, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, zh }: HeaderProps & { stop: Destination; cardWidth: number }) {
+  travelMode, distance, eta, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, reduceMotion, zh }: HeaderProps & { stop: Destination; cardWidth: number }) {
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
@@ -303,9 +330,12 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
   const hasTime = time.kind !== 'none';
   const itineraryDay = phase === 'ready' && stop.day != null && stop.day > 0 ? stop.day : null;
   const titleMaxWidth = cardWidth / 2 + 64 - SHEET_CORNER_ACTION_INSET - 1;
-  const metricFont = displayFont ? { fontFamily: displayFont, fontStyle: 'normal' as const, fontWeight: '400' as const } : undefined;
   const label = stop.title;
+  const distanceText = distance == null ? '—' : formatDistance(distance);
+  const travelText = phase === 'ready' ? d6TravelTime(eta, zh) : '';
+  // A header mounted mid-journey shows its numbers at once; fades are for changes after mount.
   return (
+    <LayoutAnimationConfig skipEntering>
     <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerRow, going && styles.headerRowGoing, stacked && styles.headerRowStacked]}>
       {visible && stop.meetAt && phase === 'ready' ? <MeetingClock key={stop.meetAt} onTick={setNow} /> : null}
       <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerMain, compactGoing && styles.headerMainGoing,
@@ -319,35 +349,53 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
           <OverflowMarquee text={label} style={styles.title} active={visible} pixelsPerSecond={marqueeSpeed} />
         ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
           numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
-        <HeaderFacts phase={phase} travelMode={travelMode} distance={distance} eta={eta} arrived={arrived} total={total}
+        <HeaderFacts phase={phase} travelMode={travelMode} travelText={travelText} distanceText={distanceText} arrived={arrived} total={total}
           largeText={largeText} compactGoing={compactGoing} zh={zh} />
       </Reanimated.View>
       {time.kind !== 'none' ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
-        <HeaderMetric phase={phase} time={time} metricFont={metricFont} largeText={largeText} compactGoing={compactGoing} zh={zh} />
+        <HeaderMetric
+          phase={phase}
+          timeKind={time.kind}
+          timeValue={time.kind === 'time' ? time.value : undefined}
+          timeUnit={time.kind === 'time' ? time.unit : undefined}
+          timeHot={time.kind === 'time' ? time.hot : undefined}
+          timeHours={time.kind === 'duration' ? time.hours : undefined}
+          timeMinutes={time.kind === 'duration' ? time.minutes : undefined}
+          displayFont={displayFont}
+          largeText={largeText}
+          compactGoing={compactGoing}
+          reduceMotion={reduceMotion}
+          zh={zh}
+        />
       </View> : null}
     </Reanimated.View>
+    </LayoutAnimationConfig>
   );
 });
 
 const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phase, cardWidth,
-  travelMode, distance, eta, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, zh }: HeaderProps & {
+  travelMode, distanceText, etaMinutes, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, reduceMotion, zh }: Omit<HeaderProps, 'distance' | 'eta'> & {
   stop: Destination;
   cardWidth: number;
+  distanceText: string;
+  etaMinutes: number | null;
 }) {
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
   const largeText = fontScale > 1.45;
-  const time = d6MeetingDisplay(stop, phase, eta, now, zh ? 'zh-TW' : 'en-GB');
+  const quantizedEta = etaMinutes == null ? null : etaMinutes * 60;
+  const time = d6MeetingDisplay(stop, phase, quantizedEta, now, zh ? 'zh-TW' : 'en-GB');
   const going = phase === 'going';
   const stacked = largeText || (going && cardWidth < 350 - MAP_FLOATING_EDGE_INSET * 2 && time.kind === 'duration');
   const compactGoing = going && !stacked;
   const hasTime = time.kind !== 'none';
   const itineraryDay = phase === 'ready' && stop.day != null && stop.day > 0 ? stop.day : null;
   const titleMaxWidth = cardWidth / 2 + 64 - SHEET_CORNER_ACTION_INSET - 1;
-  const metricFont = displayFont ? { fontFamily: displayFont, fontStyle: 'normal' as const, fontWeight: '400' as const } : undefined;
   const label = stop.title;
+  const travelText = phase === 'ready' ? d6TravelTime(quantizedEta, zh) : '';
   return (
+    <LayoutAnimationConfig skipEntering>
     <View style={styles.wideHeader}>
       {visible && stop.meetAt && phase === 'ready' ? <MeetingClock key={stop.meetAt} onTick={setNow} /> : null}
       {itineraryDay != null ? (
@@ -366,14 +414,28 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
             <OverflowMarquee text={label} style={styles.title} active={visible} pixelsPerSecond={marqueeSpeed} />
           ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
             numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
-          <HeaderFacts phase={phase} travelMode={travelMode} distance={distance} eta={eta} arrived={arrived} total={total}
+          <HeaderFacts phase={phase} travelMode={travelMode} travelText={travelText} distanceText={distanceText} arrived={arrived} total={total}
             largeText={largeText} compactGoing={compactGoing} zh={zh} />
         </Reanimated.View>
         {time.kind !== 'none' ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
-          <HeaderMetric phase={phase} time={time} metricFont={metricFont} largeText={largeText} compactGoing={compactGoing} zh={zh} />
+          <HeaderMetric
+            phase={phase}
+            timeKind={time.kind}
+            timeValue={time.kind === 'time' ? time.value : undefined}
+            timeUnit={time.kind === 'time' ? time.unit : undefined}
+            timeHot={time.kind === 'time' ? time.hot : undefined}
+            timeHours={time.kind === 'duration' ? time.hours : undefined}
+            timeMinutes={time.kind === 'duration' ? time.minutes : undefined}
+            displayFont={displayFont}
+            largeText={largeText}
+            compactGoing={compactGoing}
+            reduceMotion={reduceMotion}
+            zh={zh}
+          />
         </View> : null}
       </Reanimated.View>
     </View>
+    </LayoutAnimationConfig>
   );
 });
 
@@ -409,14 +471,18 @@ type CtaProps = {
   onStop: () => Promise<boolean>;
 };
 
-const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled, canLead, asked, busy, progress, reduceMotion, zh, onAction, onStop, interactive }: CtaProps & {
+const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled, canLead, asked, busy, progress, reduceMotion, zh, onAction, onStop, interactive,
+  suspended, lowPowerMode, thermalState }: CtaProps & {
   interactive: boolean;
   pressCancelled: SharedValue<boolean>;
+  suspended?: boolean;
+  lowPowerMode?: boolean | null;
+  thermalState?: string | null;
 }) {
   const { fontScale } = useWindowDimensions();
   const largeText = fontScale > 1.45;
   const base = Math.max(0, Math.min(1, progress ?? 0));
-  const [fill] = useState(() => new Animated.Value(base));
+  const fill = useSharedValue(base);
   const [buttonDepth] = useState(() => new Animated.Value(0));
   const stopHoldFeedback = useRef<(() => void) | null>(null);
   const visible = useForegroundUi();
@@ -436,17 +502,17 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
       mounted = false;
       subscription?.remove();
       clearHoldFeedback();
-      fill.stopAnimation();
+      cancelAnimation(fill);
       buttonDepth.stopAnimation();
     };
   });
-  const animate = (target: number, duration: number) => Animated.timing(fill, { toValue: target, duration, useNativeDriver: true });
+  const animate = (target: number, duration: number) => fill.set(withTiming(target, { duration }));
   const cancelHold = useCallback(() => {
     clearHoldFeedback();
     holding.current = false;
     stoppedTouch.current = true;
-    fill.stopAnimation();
-    fill.setValue(base);
+    cancelAnimation(fill);
+    fill.set(base);
     buttonDepth.stopAnimation();
     buttonDepth.setValue(0);
     setPressed(false);
@@ -492,8 +558,8 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         if (!holding.current || stoppedTouch.current || pressCancelled.get()) return;
         stoppedTouch.current = true;
         clearHoldFeedback();
-        fill.stopAnimation();
-        fill.setValue(1);
+        cancelAnimation(fill);
+        fill.set(1);
         void onStop();
       } : undefined}
       style={[styles.cta, shadowVisible && (going ? styles.ctaGoingShadow : styles.ctaShadow), busy && styles.busy]}
@@ -509,7 +575,7 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         holding.current = true;
         clearHoldFeedback();
         stopHoldFeedback.current = startJourneyHoldHaptics(END_HOLD_MS);
-        if (!reduceMotion) animate(1, END_HOLD_MS).start();
+        if (!reduceMotion) animate(1, END_HOLD_MS);
       }}
       onPressOut={() => {
         setPressed(false);
@@ -517,9 +583,9 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         clearHoldFeedback();
         if (!holding.current) return;
         holding.current = false;
-        fill.stopAnimation();
-        if (stoppedTouch.current || reduceMotion) fill.setValue(base);
-        else animate(base, 160).start();
+        cancelAnimation(fill);
+        if (stoppedTouch.current || reduceMotion) fill.set(base);
+        else animate(base, 160);
       }}
       onPress={event => {
         if (cancelledD6Touch(pressCancelled.get(), event)) return;
@@ -529,7 +595,7 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         }
         if (!going) return runAction();
         if (screenReader) return endWithConfirmation();
-        if (!reduceMotion) Animated.sequence([animate(Math.max(base, .62), 240), animate(base, 430)]).start();
+        if (!reduceMotion) fill.set(withSequence(withTiming(Math.max(base, .62), { duration: 240 }), withTiming(base, { duration: 430 })));
       }}
       onAccessibilityTap={() => {
         if (unavailable) return;
@@ -541,8 +607,8 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         clearHoldFeedback();
         if (!holding.current) return;
         holding.current = false;
-        fill.stopAnimation();
-        if (!stoppedTouch.current) fill.setValue(base);
+        cancelAnimation(fill);
+        if (!stoppedTouch.current) fill.set(base);
         setPressed(false);
       }} /> : null}
       <Animated.View pointerEvents="none" style={[
@@ -552,8 +618,9 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         elevated && { transform: [{ translateY: buttonDepth }] },
         largeText && styles.ctaFaceLarge,
       ]}>
-        {going ? <ProgressFill key={base} base={base} fill={fill} holding={holding} /> : null}
-        {going ? <Animated.View style={[styles.ctaFill, { transform: [{ scaleX: fill }] }]} /> : null}
+        {going ? <ProgressFill key={base} base={base} fill={fill} holding={holding} reduceMotion={reduceMotion} /> : null}
+        {going ? <JourneyProgressFill fill={fill} color={HITHER_ACCENT} running={!suspended}
+          lowPowerMode={lowPowerMode} thermalState={thermalState} /> : null}
         {asked && !canLead ? <MotionView enter="fade"><Ionicons name="checkmark" size={18} color="#fff" /></MotionView> : null}
         <HitherText allowFontScaling={!largeText} numberOfLines={2} style={[styles.ctaText, largeText && styles.ctaTextLarge]}>{label}</HitherText>
       </Animated.View>
@@ -566,9 +633,15 @@ function StopHoldCancellation({ cancel }: { cancel: () => void }) {
   return null;
 }
 
-function ProgressFill({ base, fill, holding }: { base: number; fill: Animated.Value; holding: React.RefObject<boolean> }) {
+const PROGRESS_GLIDE_MS = 1050;
+
+function ProgressFill({ base, fill, holding, reduceMotion }: {
+  base: number; fill: SharedValue<number>; holding: React.RefObject<boolean>; reduceMotion: boolean;
+}) {
   useMountEffect(() => {
-    if (!holding.current) fill.setValue(base);
+    if (!holding.current) {
+      fill.set(reduceMotion ? base : withTiming(base, { duration: PROGRESS_GLIDE_MS, easing: Easing.out(Easing.cubic) }));
+    }
   });
   return null;
 }
@@ -582,6 +655,8 @@ type HomeChromeProps = HeaderProps & CtaProps & {
   footer?: ReactNode;
   /** Actions that replace the island while the itinerary is in selection mode. */
   floatingActions?: ReactNode;
+  /** Content that replaces the top gathering card header (e.g., completed-stop footprint review). */
+  headerOverride?: ReactNode;
   selfEmoji: string;
   selfColor: string;
   statusColor: string;
@@ -629,7 +704,7 @@ export function D6HomeChrome(props: HomeChromeProps) {
 function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const { pane, onPaneChange, itinerary, team, footer, floatingActions, selfEmoji, selfColor, statusColor,
     onProfile, onCommands, onFit, onLocate, suspended = false, commandsPresented, celebration, onTopHeight,
-    stop, canLead, zh, error, phase, lowPowerMode, thermalState, layout } = props;
+    stop, canLead, zh, error, phase, layout } = props;
   const [headerHeight, setHeaderHeight] = useState(82);
   const owner = useSharedValue<D6DragOwner>('idle');
   const openPane = useSharedValue<D6Pane | null>(pane);
@@ -639,7 +714,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const [controlsHeight, setControlsHeight] = useState(0);
   const [controlsCovered, setControlsCovered] = useState(false);
   const [itinerarySurfaceShown, setItinerarySurfaceShown] = useState(Boolean(stop));
-  const compact = !stop;
+  const compact = !stop && !props.headerOverride;
   const topOpen = pane === 'itinerary';
   const teamOpen = pane === 'team';
   const islandHidden = commandsPresented || floatingActions != null;
@@ -722,9 +797,6 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const islandOffset = useSharedValue(islandHidden ? 1 : 0);
   const presence = useSharedValue(suspended ? 0 : 1);
   const presenceStyle = useAnimatedStyle(() => ({ opacity: presence.get() }));
-  const particleTone = useAnimatedStyle(() => ({
-    opacity: 1 - 0.45 * Math.min(1, Math.max(0, (topHeight.get() - topClosed) / 80)),
-  }));
   const cueFrame = useAnimatedStyle(() => {
     const opacity = celebration.get();
     return { opacity, height: opacity > 0 ? topHeight.get() : 0 };
@@ -855,11 +927,14 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           importantForAccessibility={itineraryCollapsed ? 'no-hide-descendants' : 'auto'}>
           <D6PaneFrame panel={top} direction={1} cornerRadius={MAP_GATHERING_CORNER_RADIUS} grabberHeight={TOP_GRABBER_HEIGHT}
             style={topStyle} open={topOpen} surface={topSurface}
-            header={stop ? <View>
-              <Reanimated.View style={[styles.particleField, particleTone]} pointerEvents="none">
-                <GatheringCardParticles running={phase === 'going' && !suspended}
-                  lowPowerMode={lowPowerMode} thermalState={thermalState} />
-              </Reanimated.View>
+            header={props.headerOverride ? (
+              <View style={styles.headingButton} onLayout={({ nativeEvent: { layout: { height } } }) => {
+                setHeaderHeight(height);
+                onTopHeight(height + TOP_GRABBER_HEIGHT);
+              }}>
+                {props.headerOverride}
+              </View>
+            ) : stop ? <View>
               <MotionPressable testID="home-itinerary-toggle" accessibilityRole="button" accessibilityHint={topLabel}
                 onPress={event => {
                   if (cancelledD6Touch(top.pressCancelled.get(), event)) return;
@@ -871,7 +946,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
                 }}>
                 <Header stop={stop} phase={phase} cardWidth={cardWidth} travelMode={props.travelMode}
                   distance={props.distance} eta={props.eta} arrived={props.arrived} total={props.total}
-                  displayFont={props.displayFont} marqueeEnabled={props.marqueeEnabled} marqueeSpeed={props.marqueeSpeed} zh={zh} />
+                  displayFont={props.displayFont} marqueeEnabled={props.marqueeEnabled} marqueeSpeed={props.marqueeSpeed} reduceMotion={props.reduceMotion} zh={zh} />
               </MotionPressable>
             </View> : undefined}
             body={<Reanimated.View collapsable={false} testID="d6-route-viewport" onLayout={top.contentDidLayout}
@@ -927,7 +1002,8 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
                 <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
               </MotionPressable>
               <JourneyButton interactive={interactive} phase={phase} pressCancelled={island.pressCancelled} canLead={canLead} asked={props.asked} busy={props.busy}
-                progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop} />
+                progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop}
+                suspended={props.suspended} lowPowerMode={props.lowPowerMode} thermalState={props.thermalState} />
               <MotionPressable motion="depth" testID="home-commands" accessibilityRole="button" accessibilityLabel={zh ? '快捷指令' : 'Quick commands'} onPressIn={lightTap} onPress={event => { if (!cancelledD6Touch(island.pressCancelled.get(), event)) onCommands(); }} style={styles.commands}>
                 <View>
                   <Ionicons name="chatbubble-outline" size={27} color="#fff" />
@@ -983,13 +1059,62 @@ type WideTransitionState = {
   lastTopOpen: boolean;
 };
 
+type WideSlotContent = { itinerary: ReactNode; team: ReactNode; footer?: ReactNode };
+const WideSlotContext = createContext<WideSlotContent>({ itinerary: null, team: null });
+
+function WideItinerarySlot() {
+  return useContext(WideSlotContext).itinerary;
+}
+
+function WideTeamSlot() {
+  return useContext(WideSlotContext).team;
+}
+
+function WideFooterSlot() {
+  const footer = useContext(WideSlotContext).footer;
+  return footer ? <View style={styles.wideTeamFooter}>{footer}</View> : null;
+}
+
+const WIDE_ITINERARY_BODY = <SectionErrorBoundary source="d6_itinerary_pane"><WideItinerarySlot /></SectionErrorBoundary>;
+const WIDE_TEAM_BODY = <SectionErrorBoundary source="d6_team_pane"><WideTeamSlot /></SectionErrorBoundary>;
+const WIDE_TEAM_FOOTER = <WideFooterSlot />;
+
+type WideChromeActions = {
+  onPaneChange: (pane: D6Pane | null) => void;
+  onAction: () => void;
+  onStop: () => Promise<boolean>;
+  onProfile: () => void;
+  onCommands: () => void;
+  onFit: () => void;
+  onLocate: () => void;
+  onTopHeight: (height: number) => void;
+};
+
+function createWideChromeActions() {
+  let committed: WideChromeActions | undefined;
+  return {
+    commit: (next: WideChromeActions | undefined) => { committed = next; },
+    onPaneChange: (pane: D6Pane | null) => committed?.onPaneChange(pane),
+    onAction: () => committed?.onAction(),
+    onStop: () => committed?.onStop() ?? Promise.resolve(false),
+    onProfile: () => committed?.onProfile(),
+    onCommands: () => committed?.onCommands(),
+    onFit: () => committed?.onFit(),
+    onLocate: () => committed?.onLocate(),
+    onTopHeight: (height: number) => committed?.onTopHeight(height),
+  };
+}
+
 function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const { pane, onPaneChange, itinerary, team, footer, floatingActions, selfEmoji, selfColor, statusColor,
     onProfile, onCommands, onFit, onLocate, suspended = false, commandsPresented, celebration, onTopHeight,
-    stop, canLead, zh, error, phase, lowPowerMode, thermalState, layout } = props;
+    stop, canLead, zh, error, phase, layout } = props;
+  const [wideActions] = useState(createWideChromeActions);
+  wideActions.commit({ onPaneChange, onAction: props.onAction, onStop: props.onStop, onProfile, onCommands, onFit, onLocate, onTopHeight });
+  useMountEffect(() => () => wideActions.commit(undefined));
   const [wideHeaderHeight, setWideHeaderHeight] = useState(WIDE_DEFAULT_HEADER_HEIGHT);
   const pressCancelled = useSharedValue(false);
-  const compact = !stop;
+  const compact = !stop && !props.headerOverride;
   const topOpen = pane === 'itinerary';
   const teamOpen = pane === 'team';
   const alwaysExpanded = layout.alwaysExpandedItinerary;
@@ -999,11 +1124,11 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const topEdge = layout.topEdge;
   const bottom = layout.bottomEdge;
 
-  const changeItinerary = useCallback((open: boolean) => onPaneChange(open ? 'itinerary' : null), [onPaneChange]);
+  const changeItinerary = useCallback((open: boolean) => wideActions.onPaneChange(open ? 'itinerary' : null), [wideActions]);
   const handleWideHeaderHeight = useCallback((height: number) => {
     setWideHeaderHeight(height);
-    onTopHeight(height);
-  }, [onTopHeight]);
+    wideActions.onTopHeight(height);
+  }, [wideActions]);
 
   const islandOffset = useSharedValue(islandHidden ? 1 : 0);
   const presence = useSharedValue(suspended ? 0 : 1);
@@ -1099,7 +1224,14 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   }, [transition.id]);
 
   const morphCollapsing = transition.kind === 'morph-collapse';
-  const showItineraryPane = currentLeftKind === 'itinerary' || morphCollapsing;
+  const itinerarySwapExiting = transition.kind === 'swap-to-team';
+  const showItineraryPane = currentLeftKind === 'itinerary' || morphCollapsing || itinerarySwapExiting;
+  const teamExitMode: 'none' | 'swap' | 'glide' = transition.kind === 'swap-to-itinerary'
+    ? 'swap'
+    : transition.kind === 'team-glide-out'
+      ? 'glide'
+      : 'none';
+  const showTeamPane = teamOpen || teamExitMode !== 'none';
   const itineraryActive = !teamOpen && (topOpen || (alwaysExpanded && !compact));
   const itineraryEnterMode: WideIncomingMode = transition.kind === 'swap-to-itinerary'
     ? 'swap'
@@ -1107,73 +1239,68 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
       ? 'glide'
       : 'none';
   const paneButtonSize = layout.widePaneButtonSize;
-  const paneButtonRadius = paneButtonSize / 2;
 
-  const handleItineraryButtonPress = () => {
-    if (teamOpen) onPaneChange('itinerary');
-    else if (compact || draggableItinerary) onPaneChange(topOpen ? null : 'itinerary');
-    else onPaneChange('itinerary');
-  };
-  const handleTeamButtonPress = () => {
-    onPaneChange(teamOpen ? null : 'team');
-  };
+  const handleItineraryButtonPress = useCallback(() => {
+    if (teamOpen) wideActions.onPaneChange('itinerary');
+    else if (compact || draggableItinerary) wideActions.onPaneChange(topOpen ? null : 'itinerary');
+    else wideActions.onPaneChange('itinerary');
+  }, [compact, draggableItinerary, teamOpen, topOpen, wideActions]);
+  const handleTeamButtonPress = useCallback(() => {
+    wideActions.onPaneChange(teamOpen ? null : 'team');
+  }, [teamOpen, wideActions]);
   const handleCurrentTransitionComplete = useCallback(
     () => completeTransition(transition.id),
     [completeTransition, transition.id],
   );
 
+  const slots = useMemo<WideSlotContent>(() => ({ itinerary, team, footer }), [itinerary, team, footer]);
+  const distanceText = props.distance == null ? '—' : formatDistance(props.distance);
+  const etaMinutes = props.eta == null || !Number.isFinite(props.eta) ? null : Math.max(0, Math.ceil(props.eta / 60));
+  const quantizedProgress = props.progress == null
+    ? null
+    : Math.round(Math.max(0, Math.min(1, props.progress)) * 200) / 200;
+
   return (
+    <WideSlotContext.Provider value={slots}>
     <Reanimated.View pointerEvents={interactive ? 'box-none' : 'none'}
       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
       style={[styles.layer, presenceStyle]}>
       <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
       <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
       {(swapActive || glideActive) && !swapArmed ? <SwapArmFallback key={`swap-arm:${transition.id}`} onArm={armCurrentSwap} /> : null}
-      {compact ? <CompactTopHeight report={onTopHeight} /> : null}
-      {transition.kind === 'team-glide-out' ? (
-        <D6WideTeamExitingPane
-          key={`glide-team:${transition.id}`}
-          left={layout.leftEdge}
-          top={topEdge}
-          width={layout.panelWidth}
-          height={transition.exitingHeight}
-          team={team}
-          footer={footer}
-          onComplete={handleCurrentTransitionComplete}
-        />
-      ) : null}
+      {compact ? <CompactTopHeight report={wideActions.onTopHeight} /> : null}
       {showItineraryPane ? (
         draggableItinerary && stop ? (
           <D6WideDraggableItineraryPane
-            open={topOpen}
+            open={itinerarySwapExiting ? transition.exitingOpen : topOpen}
             stop={stop}
             phase={phase}
             left={layout.leftEdge}
             top={topEdge}
             width={layout.panelWidth}
             maxHeight={layout.leftPanelMaxHeight}
-            enterMode={itineraryEnterMode}
+            enterMode={itinerarySwapExiting ? 'none' : itineraryEnterMode}
             enterTransitionId={transition.id}
+            swapExiting={itinerarySwapExiting}
             swapArmed={swapArmed}
             swapPhase={swapPhase}
-            onSwapReady={transition.kind === 'swap-to-itinerary' || transition.kind === 'itinerary-glide-in' ? armCurrentSwap : undefined}
+            onSwapReady={!itinerarySwapExiting && (transition.kind === 'swap-to-itinerary' || transition.kind === 'itinerary-glide-in') ? armCurrentSwap : undefined}
             onGlideComplete={itineraryEnterMode === 'glide' ? handleCurrentTransitionComplete : undefined}
+            onSwapPhase2={itinerarySwapExiting ? advanceCurrentSwapPhase2 : undefined}
+            onSwapExitComplete={itinerarySwapExiting ? handleCurrentTransitionComplete : undefined}
             reduceMotion={props.reduceMotion}
             travelMode={props.travelMode}
-            distance={props.distance}
-            eta={props.eta}
+            distanceText={distanceText}
+            etaMinutes={etaMinutes}
             arrived={props.arrived}
             total={props.total}
             displayFont={props.displayFont}
             marqueeEnabled={props.marqueeEnabled}
             marqueeSpeed={props.marqueeSpeed}
             zh={zh}
-            suspended={suspended}
-            lowPowerMode={lowPowerMode}
-            thermalState={thermalState}
             onOpenChange={changeItinerary}
             onHeaderHeight={handleWideHeaderHeight}
-            itinerary={itinerary}
+            headerOverride={props.headerOverride}
           />
         ) : (
           <D6WideItineraryPane
@@ -1183,31 +1310,32 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
             top={topEdge}
             width={layout.panelWidth}
             maxHeight={layout.leftPanelMaxHeight}
-            enterMode={itineraryEnterMode}
+            enterMode={itinerarySwapExiting ? 'none' : itineraryEnterMode}
             enterTransitionId={transition.id}
+            swapExiting={itinerarySwapExiting}
             swapArmed={swapArmed}
             swapPhase={swapPhase}
-            onSwapReady={transition.kind === 'swap-to-itinerary' || transition.kind === 'itinerary-glide-in' ? armCurrentSwap : undefined}
+            onSwapReady={!itinerarySwapExiting && (transition.kind === 'swap-to-itinerary' || transition.kind === 'itinerary-glide-in') ? armCurrentSwap : undefined}
             onGlideComplete={itineraryEnterMode === 'glide' ? handleCurrentTransitionComplete : undefined}
+            onSwapPhase2={itinerarySwapExiting ? advanceCurrentSwapPhase2 : undefined}
+            onSwapExitComplete={itinerarySwapExiting ? handleCurrentTransitionComplete : undefined}
             collapsing={morphCollapsing}
             collapseTransitionId={transition.id}
             collapseButtonSize={paneButtonSize}
             onCollapseComplete={morphCollapsing ? handleCurrentTransitionComplete : undefined}
             travelMode={props.travelMode}
-            distance={props.distance}
-            eta={props.eta}
+            distanceText={distanceText}
+            etaMinutes={etaMinutes}
             arrived={props.arrived}
             total={props.total}
             displayFont={props.displayFont}
             marqueeEnabled={props.marqueeEnabled}
             marqueeSpeed={props.marqueeSpeed}
+            reduceMotion={props.reduceMotion}
             zh={zh}
-            suspended={suspended}
-            lowPowerMode={lowPowerMode}
-            thermalState={thermalState}
             onOpenChange={changeItinerary}
             onHeaderHeight={handleWideHeaderHeight}
-            itinerary={itinerary}
+            headerOverride={props.headerOverride}
           />
         )
       ) : null}
@@ -1222,183 +1350,74 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           <Ionicons name="checkmark" size={24} color="#fff" />
         </Reanimated.View>
       </Reanimated.View>
-      {teamOpen ? (
+      {showTeamPane ? (
         <D6WideTeamPane
           left={layout.leftEdge}
           top={topEdge}
           width={layout.panelWidth}
-          height={layout.leftPanelMaxHeight}
-          enterMode={transition.kind === 'swap-to-team' ? 'swap' : transition.kind === 'team-glide-in' ? 'glide' : 'none'}
-          enterTransitionId={transition.id}
+          height={teamExitMode !== 'none' ? transition.exitingHeight : layout.leftPanelMaxHeight}
+          enterMode={teamExitMode !== 'none' ? 'none' : transition.kind === 'swap-to-team' ? 'swap' : transition.kind === 'team-glide-in' ? 'glide' : 'none'}
+          exitMode={teamExitMode}
+          transitionId={transition.id}
           swapArmed={swapArmed}
           swapPhase={swapPhase}
-          onSwapReady={transition.kind === 'swap-to-team' || transition.kind === 'team-glide-in' ? armCurrentSwap : undefined}
+          onSwapReady={teamExitMode === 'none' && (transition.kind === 'swap-to-team' || transition.kind === 'team-glide-in') ? armCurrentSwap : undefined}
           onGlideComplete={transition.kind === 'team-glide-in' ? handleCurrentTransitionComplete : undefined}
-          team={team}
-          footer={footer}
+          onSwapPhase2={teamExitMode === 'swap' ? advanceCurrentSwapPhase2 : undefined}
+          onExitComplete={teamExitMode !== 'none' ? handleCurrentTransitionComplete : undefined}
         />
       ) : null}
-      {transition.kind === 'swap-to-team' ? (
-        <D6WideSwapExitingPane
-          key={`exit-itinerary:${transition.id}`}
-          left={layout.leftEdge}
-          top={topEdge}
-          width={layout.panelWidth}
-          height={transition.exitingHeight}
-          armed={swapArmed}
-          phase={swapPhase}
-          onPhase2={advanceCurrentSwapPhase2}
-          onComplete={handleCurrentTransitionComplete}
-        >
-          <View style={styles.widePaneInner}>
-            {stop ? (
-              <View style={draggableItinerary ? styles.wideDraggableHeading : styles.wideHeading}>
-                <WideGatheringHeader
-                  stop={stop}
-                  phase={phase}
-                  cardWidth={layout.panelWidth}
-                  travelMode={props.travelMode}
-                  distance={props.distance}
-                  eta={props.eta}
-                  arrived={props.arrived}
-                  total={props.total}
-                  displayFont={props.displayFont}
-                  marqueeEnabled={props.marqueeEnabled}
-                  marqueeSpeed={props.marqueeSpeed}
-                  zh={zh}
-                />
-              </View>
-            ) : (
-              <View style={styles.wideEmptyHeader}>
-                <HitherText typeRole="title" style={styles.wideEmptyTitle}>
-                  {zh ? '行程' : 'Itinerary'}
-                </HitherText>
-                <View style={styles.wideCloseButton}>
-                  <Ionicons name="close" size={18} color="#fff" />
-                </View>
-              </View>
-            )}
-            {(!stop || !draggableItinerary || transition.exitingOpen) ? (
-              <>
-                <View style={styles.wideDivider} />
-                <View style={styles.wideItineraryBody}>
-                  <SectionErrorBoundary source="d6_itinerary_pane">{itinerary}</SectionErrorBoundary>
-                </View>
-              </>
-            ) : (
-              <>
-                <View style={styles.wideDraggableSpacer} />
-                <View style={[styles.grabArea, { height: TOP_GRABBER_HEIGHT }]}>
-                  <View style={styles.grab} />
-                </View>
-              </>
-            )}
-          </View>
-        </D6WideSwapExitingPane>
-      ) : null}
-      {transition.kind === 'swap-to-itinerary' ? (
-        <D6WideSwapExitingPane
-          key={`exit-team:${transition.id}`}
-          left={layout.leftEdge}
-          top={topEdge}
-          width={layout.panelWidth}
-          height={transition.exitingHeight}
-          armed={swapArmed}
-          phase={swapPhase}
-          onPhase2={advanceCurrentSwapPhase2}
-          onComplete={handleCurrentTransitionComplete}
-        >
-          <View style={styles.wideTeamBody}>
-            <View style={styles.wideTeamContent}>
-              <SectionErrorBoundary source="d6_team_pane">{team}</SectionErrorBoundary>
-            </View>
-            {footer ? <View style={styles.wideTeamFooter}>{footer}</View> : null}
-          </View>
-        </D6WideSwapExitingPane>
+      {!suspended && !islandHidden ? (
+        <WidePaneButtons
+          rightEdge={layout.rightEdge}
+          bottom={layout.widePaneButtonsBottom}
+          gap={layout.widePaneButtonGap}
+          buttonSize={paneButtonSize}
+          itineraryActive={itineraryActive}
+          teamOpen={teamOpen}
+          zh={zh}
+          onItineraryPress={handleItineraryButtonPress}
+          onTeamPress={handleTeamButtonPress}
+        />
       ) : null}
       {!suspended && !islandHidden ? (
-        <View
-          testID="home-wide-pane-buttons"
-          pointerEvents="box-none"
-          style={[
-            styles.widePaneButtons,
-            { right: layout.rightEdge, bottom: layout.widePaneButtonsBottom, gap: layout.widePaneButtonGap },
-          ]}
-        >
-          <MotionPressable
-            testID="home-itinerary-button"
-            accessibilityRole="button"
-            accessibilityLabel={itineraryActive ? (zh ? '收合行程' : 'Close itinerary') : (zh ? '查看行程' : 'View itinerary')}
-            accessibilityState={{ selected: itineraryActive }}
-            onPressIn={lightTap}
-            onPress={handleItineraryButtonPress}
-            style={[styles.widePaneButton, { width: paneButtonSize, height: paneButtonSize, borderRadius: paneButtonRadius }]}
-          >
-            <D6Surface radius={paneButtonRadius} />
-            {itineraryActive ? (
-              <View
-                pointerEvents="none"
-                testID="home-itinerary-button-active"
-                style={[styles.widePaneButtonActiveRing, { borderRadius: paneButtonRadius }]}
-              />
-            ) : null}
-            <Ionicons name={itineraryActive ? 'calendar' : 'calendar-outline'} size={21} color="#fff" />
-          </MotionPressable>
-          <MotionPressable
-            testID="home-team-toggle"
-            accessibilityRole="button"
-            accessibilityLabel={teamOpen ? (zh ? '收合隊伍' : 'Close team') : (zh ? '展開隊伍' : 'Open team')}
-            accessibilityState={{ selected: teamOpen }}
-            onPressIn={lightTap}
-            onPress={handleTeamButtonPress}
-            style={[styles.widePaneButton, { width: paneButtonSize, height: paneButtonSize, borderRadius: paneButtonRadius }]}
-          >
-            <D6Surface radius={paneButtonRadius} />
-            {teamOpen ? (
-              <View
-                pointerEvents="none"
-                testID="home-team-toggle-active"
-                style={[styles.widePaneButtonActiveRing, { borderRadius: paneButtonRadius }]}
-              />
-            ) : null}
-            <Ionicons name={teamOpen ? 'people' : 'people-outline'} size={21} color="#fff" />
-          </MotionPressable>
-        </View>
+        <WideMapControls
+          rightEdge={layout.rightEdge}
+          bottom={layout.controlsBottom}
+          zh={zh}
+          onFit={wideActions.onFit}
+          onLocate={wideActions.onLocate}
+        />
       ) : null}
-      {!suspended && !islandHidden ? <Reanimated.View entering={FadeIn.duration(CONTROLS_FADE_MS)} exiting={FadeOut.duration(CONTROLS_FADE_MS)}
-        pointerEvents="box-none" testID="home-map-controls"
-        accessibilityElementsHidden={false} importantForAccessibility="auto"
-        style={[styles.controls, { right: layout.rightEdge, bottom: layout.controlsBottom, opacity: 1, zIndex: 3 }]}>
-        <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
-          locateLabel={zh ? '回到我的位置' : 'Show my location'} />
-      </Reanimated.View> : null}
       <Reanimated.View pointerEvents={islandHidden ? 'none' : 'box-none'}
         accessibilityElementsHidden={islandHidden} importantForAccessibility={islandHidden ? 'no-hide-descendants' : 'auto'}
         style={[StyleSheet.absoluteFill, styles.wideDockLayer, islandShift]}>
-        <View
-          testID="home-wide-dock"
-          style={[
-            styles.wideDock,
-            layout.lowHeight && styles.wideDockLowHeight,
-            { right: layout.dockRight, bottom, width: layout.dockWidth },
-          ]}
-        >
-          {ISLAND_SURFACE}
-          {error && !topOpen ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
-          <View style={styles.wideDockRow}>
-            <MotionPressable motion="depth" testID="home-profile" accessibilityRole="button" accessibilityLabel={zh ? '你' : 'You'} onPressIn={lightTap} onPress={onProfile} style={[styles.avatar, { backgroundColor: selfColor, borderColor: statusColor }]}>
-              <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
-            </MotionPressable>
-            <JourneyButton interactive={interactive} phase={phase} pressCancelled={pressCancelled} canLead={canLead} asked={props.asked} busy={props.busy}
-              progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop} />
-            <MotionPressable motion="depth" testID="home-commands" accessibilityRole="button" accessibilityLabel={zh ? '快捷指令' : 'Quick commands'} onPressIn={lightTap} onPress={onCommands} style={styles.commands}>
-              <View>
-                <Ionicons name="chatbubble-outline" size={27} color="#fff" />
-                <Ionicons name="flash" size={13} color="#fff" style={styles.commandBolt} />
-              </View>
-            </MotionPressable>
-          </View>
-        </View>
+        <WideDock
+          lowHeight={layout.lowHeight}
+          dockRight={layout.dockRight}
+          bottom={bottom}
+          dockWidth={layout.dockWidth}
+          error={error && !topOpen ? error : null}
+          selfEmoji={selfEmoji}
+          selfColor={selfColor}
+          statusColor={statusColor}
+          interactive={interactive}
+          phase={phase}
+          pressCancelled={pressCancelled}
+          canLead={canLead}
+          asked={props.asked}
+          busy={props.busy}
+          progress={quantizedProgress}
+          reduceMotion={props.reduceMotion}
+          zh={zh}
+          suspended={props.suspended}
+          lowPowerMode={props.lowPowerMode}
+          thermalState={props.thermalState}
+          onProfile={wideActions.onProfile}
+          onCommands={wideActions.onCommands}
+          onAction={wideActions.onAction}
+          onStop={wideActions.onStop}
+        />
       </Reanimated.View>
       {floatingActions ? <Reanimated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(160)}
         pointerEvents="box-none" style={[
@@ -1408,8 +1427,215 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
         {floatingActions}
       </Reanimated.View> : null}
     </Reanimated.View>
+    </WideSlotContext.Provider>
   );
 }
+
+const WidePaneButtons = React.memo(function WidePaneButtons({
+  rightEdge,
+  bottom,
+  gap,
+  buttonSize,
+  itineraryActive,
+  teamOpen,
+  zh,
+  onItineraryPress,
+  onTeamPress,
+}: {
+  rightEdge: number;
+  bottom: number;
+  gap: number;
+  buttonSize: number;
+  itineraryActive: boolean;
+  teamOpen: boolean;
+  zh: boolean;
+  onItineraryPress: () => void;
+  onTeamPress: () => void;
+}) {
+  const radius = buttonSize / 2;
+  return (
+    <View
+      testID="home-wide-pane-buttons"
+      pointerEvents="box-none"
+      style={[styles.widePaneButtons, { right: rightEdge, bottom, gap }]}
+    >
+      <MotionPressable
+        testID="home-itinerary-button"
+        accessibilityRole="button"
+        accessibilityLabel={itineraryActive ? (zh ? '收合行程' : 'Close itinerary') : (zh ? '查看行程' : 'View itinerary')}
+        accessibilityState={{ selected: itineraryActive }}
+        onPressIn={lightTap}
+        onPress={onItineraryPress}
+        style={[styles.widePaneButton, { width: buttonSize, height: buttonSize, borderRadius: radius }]}
+      >
+        <D6Surface radius={radius} />
+        {itineraryActive ? (
+          <View
+            pointerEvents="none"
+            testID="home-itinerary-button-active"
+            style={[styles.widePaneButtonActiveRing, { borderRadius: radius }]}
+          />
+        ) : null}
+        <Ionicons name={itineraryActive ? 'calendar' : 'calendar-outline'} size={21} color="#fff" />
+      </MotionPressable>
+      <MotionPressable
+        testID="home-team-toggle"
+        accessibilityRole="button"
+        accessibilityLabel={teamOpen ? (zh ? '收合隊伍' : 'Close team') : (zh ? '展開隊伍' : 'Open team')}
+        accessibilityState={{ selected: teamOpen }}
+        onPressIn={lightTap}
+        onPress={onTeamPress}
+        style={[styles.widePaneButton, { width: buttonSize, height: buttonSize, borderRadius: radius }]}
+      >
+        <D6Surface radius={radius} />
+        {teamOpen ? (
+          <View
+            pointerEvents="none"
+            testID="home-team-toggle-active"
+            style={[styles.widePaneButtonActiveRing, { borderRadius: radius }]}
+          />
+        ) : null}
+        <Ionicons name={teamOpen ? 'people' : 'people-outline'} size={21} color="#fff" />
+      </MotionPressable>
+    </View>
+  );
+});
+
+const WideMapControls = React.memo(function WideMapControls({
+  rightEdge,
+  bottom,
+  zh,
+  onFit,
+  onLocate,
+}: {
+  rightEdge: number;
+  bottom: number;
+  zh: boolean;
+  onFit: () => void;
+  onLocate: () => void;
+}) {
+  return (
+    <Reanimated.View entering={FadeIn.duration(CONTROLS_FADE_MS)} exiting={FadeOut.duration(CONTROLS_FADE_MS)}
+      pointerEvents="box-none" testID="home-map-controls"
+      accessibilityElementsHidden={false} importantForAccessibility="auto"
+      style={[styles.controls, { right: rightEdge, bottom, opacity: 1, zIndex: 3 }]}>
+      <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
+        locateLabel={zh ? '回到我的位置' : 'Show my location'} />
+    </Reanimated.View>
+  );
+});
+
+const WideDock = React.memo(function WideDock({
+  lowHeight,
+  dockRight,
+  bottom,
+  dockWidth,
+  error,
+  selfEmoji,
+  selfColor,
+  statusColor,
+  interactive,
+  phase,
+  pressCancelled,
+  canLead,
+  asked,
+  busy,
+  progress,
+  reduceMotion,
+  zh,
+  suspended,
+  lowPowerMode,
+  thermalState,
+  onProfile,
+  onCommands,
+  onAction,
+  onStop,
+}: {
+  lowHeight: boolean;
+  dockRight: number;
+  bottom: number;
+  dockWidth: number;
+  error: string | null;
+  selfEmoji: string;
+  selfColor: string;
+  statusColor: string;
+  interactive: boolean;
+  phase: D6Journey;
+  pressCancelled: SharedValue<boolean>;
+  canLead: boolean;
+  asked: boolean;
+  busy: boolean;
+  progress: number | null;
+  reduceMotion: boolean;
+  zh: boolean;
+  suspended?: boolean;
+  lowPowerMode?: boolean | null;
+  thermalState?: string | null;
+  onProfile: () => void;
+  onCommands: () => void;
+  onAction: () => void;
+  onStop: () => Promise<boolean>;
+}) {
+  return (
+    <View
+      testID="home-wide-dock"
+      style={[
+        styles.wideDock,
+        lowHeight && styles.wideDockLowHeight,
+        { right: dockRight, bottom, width: dockWidth },
+      ]}
+    >
+      {ISLAND_SURFACE}
+      {error ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
+      <View style={styles.wideDockRow}>
+        <WideDockProfileButton zh={zh} selfEmoji={selfEmoji} selfColor={selfColor} statusColor={statusColor} onProfile={onProfile} />
+        <JourneyButton interactive={interactive} phase={phase} pressCancelled={pressCancelled} canLead={canLead} asked={asked} busy={busy}
+          progress={progress} reduceMotion={reduceMotion} zh={zh} onAction={onAction} onStop={onStop}
+          suspended={suspended} lowPowerMode={lowPowerMode} thermalState={thermalState} />
+        <WideDockCommandsButton zh={zh} onCommands={onCommands} />
+      </View>
+    </View>
+  );
+});
+
+const WideDockProfileButton = React.memo(function WideDockProfileButton({
+  zh,
+  selfEmoji,
+  selfColor,
+  statusColor,
+  onProfile,
+}: {
+  zh: boolean;
+  selfEmoji: string;
+  selfColor: string;
+  statusColor: string;
+  onProfile: () => void;
+}) {
+  return (
+    <MotionPressable motion="depth" testID="home-profile" accessibilityRole="button" accessibilityLabel={zh ? '你' : 'You'}
+      onPressIn={lightTap} onPress={onProfile} style={[styles.avatar, { backgroundColor: selfColor, borderColor: statusColor }]}>
+      <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
+    </MotionPressable>
+  );
+});
+
+const WideDockCommandsButton = React.memo(function WideDockCommandsButton({
+  zh,
+  onCommands,
+}: {
+  zh: boolean;
+  onCommands: () => void;
+}) {
+  return (
+    <MotionPressable motion="depth" testID="home-commands" accessibilityRole="button" accessibilityLabel={zh ? '快捷指令' : 'Quick commands'}
+      onPressIn={lightTap} onPress={onCommands} style={styles.commands}>
+      <View>
+        <Ionicons name="chatbubble-outline" size={27} color="#fff" />
+        <Ionicons name="flash" size={13} color="#fff" style={styles.commandBolt} />
+      </View>
+    </MotionPressable>
+  );
+});
 
 function useWideIncomingMotion(
   mode: WideIncomingMode,
@@ -1547,63 +1773,47 @@ function SyncWideCollapse({ collapsing, morphProgress, onComplete }: {
   return null;
 }
 
-const D6WideSwapExitingPane = React.memo(function D6WideSwapExitingPane({
-  left,
-  top,
-  width,
-  height,
-  armed,
-  phase,
-  onPhase2,
-  onComplete,
-  children,
-}: {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  armed: boolean;
-  phase: 1 | 2;
-  onPhase2: () => void;
-  onComplete: () => void;
-  children: ReactNode;
+function SyncWideExitReset({ active, tx, ty, scale, opacity }: {
+  active: boolean;
+  tx: SharedValue<number>;
+  ty: SharedValue<number>;
+  scale: SharedValue<number>;
+  opacity: SharedValue<number>;
 }) {
-  const tx = useSharedValue(0);
-  const ty = useSharedValue(0);
-  const scale = useSharedValue(1);
-  const opacity = useSharedValue(1);
+  useMountEffect(() => {
+    if (active) return;
+    cancelAnimation(tx);
+    cancelAnimation(ty);
+    cancelAnimation(scale);
+    cancelAnimation(opacity);
+    tx.set(0);
+    ty.set(0);
+    scale.set(1);
+    opacity.set(1);
+  });
+  return null;
+}
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.get(),
-    transform: [{ translateX: tx.get() }, { translateY: ty.get() }, { scale: scale.get() }],
-  }));
-
-  return (
-    <Reanimated.View
-      testID="home-wide-swap-exiting"
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.widePane, { left, top, width, height, zIndex: phase === 1 ? 4 : 1 }, animatedStyle]}
-    >
-      {armed ? (
-        <SyncWideSwapExit
-          key={phase}
-          phase={phase}
-          width={width}
-          tx={tx}
-          ty={ty}
-          scale={scale}
-          opacity={opacity}
-          onPhase2={onPhase2}
-          onComplete={onComplete}
-        />
-      ) : null}
-      <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
-      {children}
-    </Reanimated.View>
-  );
-});
+function SyncWideTeamGlideOut({ tx, scale, opacity, onComplete }: {
+  tx: SharedValue<number>;
+  scale: SharedValue<number>;
+  opacity: SharedValue<number>;
+  onComplete: () => void;
+}) {
+  useMountEffect(() => {
+    tx.set(withTiming(-28, { duration: WIDE_GLIDE_OUT_MS, easing: Easing.out(Easing.cubic) }));
+    scale.set(withTiming(0.95, { duration: WIDE_GLIDE_OUT_MS, easing: Easing.out(Easing.cubic) }));
+    opacity.set(withTiming(0, { duration: WIDE_GLIDE_OUT_MS, easing: Easing.out(Easing.cubic) }));
+    const doneTimer = setTimeout(onComplete, WIDE_GLIDE_OUT_MS + 10);
+    return () => {
+      clearTimeout(doneTimer);
+      cancelAnimation(tx);
+      cancelAnimation(scale);
+      cancelAnimation(opacity);
+    };
+  });
+  return null;
+}
 
 function SyncWideSwapExit({ phase, width, tx, ty, scale, opacity, onPhase2, onComplete }: {
   phase: 1 | 2;
@@ -1650,64 +1860,6 @@ function SyncWideSwapExit({ phase, width, tx, ty, scale, opacity, onPhase2, onCo
   return null;
 }
 
-const D6WideTeamExitingPane = React.memo(function D6WideTeamExitingPane({
-  left,
-  top,
-  width,
-  height,
-  team,
-  footer,
-  onComplete,
-}: {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  team: ReactNode;
-  footer?: ReactNode;
-  onComplete: () => void;
-}) {
-  const tx = useSharedValue(0);
-  const scale = useSharedValue(1);
-  const opacity = useSharedValue(1);
-
-  useMountEffect(() => {
-    tx.set(withTiming(-28, { duration: WIDE_GLIDE_OUT_MS, easing: Easing.out(Easing.cubic) }));
-    scale.set(withTiming(0.95, { duration: WIDE_GLIDE_OUT_MS, easing: Easing.out(Easing.cubic) }));
-    opacity.set(withTiming(0, { duration: WIDE_GLIDE_OUT_MS, easing: Easing.out(Easing.cubic) }));
-    const doneTimer = setTimeout(onComplete, WIDE_GLIDE_OUT_MS + 10);
-    return () => {
-      clearTimeout(doneTimer);
-      cancelAnimation(tx);
-      cancelAnimation(scale);
-      cancelAnimation(opacity);
-    };
-  });
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.get(),
-    transform: [{ translateX: tx.get() }, { scale: scale.get() }],
-  }));
-
-  return (
-    <Reanimated.View
-      testID="home-wide-team-exiting"
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.widePane, { left, top, width, height, zIndex: 4 }, animatedStyle]}
-    >
-      <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
-      <View style={styles.wideTeamBody}>
-        <View style={styles.wideTeamContent}>
-          <SectionErrorBoundary source="d6_team_pane">{team}</SectionErrorBoundary>
-        </View>
-        {footer ? <View style={styles.wideTeamFooter}>{footer}</View> : null}
-      </View>
-    </Reanimated.View>
-  );
-});
-
 const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
   stop,
   phase,
@@ -1717,53 +1869,60 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
   maxHeight,
   enterMode,
   enterTransitionId,
+  swapExiting,
   swapArmed,
   swapPhase,
   onSwapReady,
   onGlideComplete,
+  onSwapPhase2,
+  onSwapExitComplete,
   collapsing,
   collapseTransitionId,
   collapseButtonSize,
   onCollapseComplete,
   travelMode,
-  distance,
-  eta,
+  distanceText,
+  etaMinutes,
   arrived,
   total,
   displayFont,
   marqueeEnabled,
   marqueeSpeed,
   zh,
-  suspended,
-  lowPowerMode,
-  thermalState,
   onOpenChange,
   onHeaderHeight,
-  itinerary,
-}: HeaderProps & {
+  headerOverride,
+  reduceMotion,
+}: Omit<HeaderProps, 'distance' | 'eta'> & {
   stop: Destination | null;
+  distanceText: string;
+  etaMinutes: number | null;
+  headerOverride?: ReactNode;
   left: number;
   top: number;
   width: number;
   maxHeight: number;
   enterMode: WideIncomingMode;
   enterTransitionId: number;
+  swapExiting: boolean;
   swapArmed: boolean;
   swapPhase: 1 | 2;
   onSwapReady?: () => void;
   onGlideComplete?: () => void;
+  onSwapPhase2?: () => void;
+  onSwapExitComplete?: () => void;
   collapsing: boolean;
   collapseTransitionId: number;
   collapseButtonSize: number;
   onCollapseComplete?: () => void;
-  suspended: boolean;
-  lowPowerMode?: boolean | null;
-  thermalState?: string | null;
   onOpenChange: (open: boolean) => void;
   onHeaderHeight: (height: number) => void;
-  itinerary: ReactNode;
 }) {
   const morphProgress = useSharedValue(1);
+  const exitTx = useSharedValue(0);
+  const exitTy = useSharedValue(0);
+  const exitScale = useSharedValue(1);
+  const exitOpacity = useSharedValue(1);
   const {
     tx: incomingTx,
     ty: incomingTy,
@@ -1771,10 +1930,22 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
     contentOpacity: incomingOpacity,
     zIndex: incomingZIndex,
     driver: incomingDriver,
-  } = useWideIncomingMotion(collapsing ? 'none' : enterMode, enterTransitionId, swapArmed, swapPhase, onGlideComplete);
+  } = useWideIncomingMotion(collapsing || swapExiting ? 'none' : enterMode, enterTransitionId, swapArmed, swapPhase, onGlideComplete);
 
   // Keep D6Surface inside an opaque container on mount (iOS 26 glass stays transparent if mounted under opacity 0).
   const panelAnimatedStyle = useAnimatedStyle(() => {
+    if (swapExiting) {
+      return {
+        height: maxHeight,
+        borderRadius: MAP_GATHERING_CORNER_RADIUS,
+        opacity: exitOpacity.get(),
+        transform: [
+          { translateX: exitTx.get() },
+          { translateY: exitTy.get() },
+          { scale: exitScale.get() },
+        ],
+      };
+    }
     if (collapsing) {
       const p = morphProgress.get();
       const frame = cardMorphFrame({
@@ -1812,9 +1983,11 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
     };
   });
   const contentFadeStyle = useAnimatedStyle(() => ({
-    opacity: collapsing
-      ? Math.min(1, Math.max(0, (morphProgress.get() - WIDE_MORPH_CONTENT_START) / WIDE_MORPH_CONTENT_SPAN))
-      : incomingOpacity.get(),
+    opacity: swapExiting
+      ? 1
+      : collapsing
+        ? Math.min(1, Math.max(0, (morphProgress.get() - WIDE_MORPH_CONTENT_START) / WIDE_MORPH_CONTENT_SPAN))
+        : incomingOpacity.get(),
   }));
   const morphIconStyle = useAnimatedStyle(() => {
     const p = morphProgress.get();
@@ -1833,18 +2006,36 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
     };
   });
 
+  const zIndex = swapExiting ? (swapPhase === 1 ? 4 : 1) : collapsing ? 5 : incomingZIndex;
+
   return (
     <Reanimated.View
-      testID="home-wide-itinerary-pane"
+      testID={swapExiting ? 'home-wide-swap-exiting' : 'home-wide-itinerary-pane'}
       onLayout={onSwapReady}
-      pointerEvents={collapsing ? 'none' : 'auto'}
+      pointerEvents={collapsing || swapExiting ? 'none' : 'auto'}
+      accessibilityElementsHidden={swapExiting}
+      importantForAccessibility={swapExiting ? 'no-hide-descendants' : 'auto'}
       style={[
         styles.widePane,
-        { left, top, width, zIndex: collapsing ? 5 : incomingZIndex },
+        { left, top, width, zIndex },
         panelAnimatedStyle,
       ]}
     >
       {incomingDriver}
+      <SyncWideExitReset key={`itinerary-exit-reset:${swapExiting}`} active={swapExiting} tx={exitTx} ty={exitTy} scale={exitScale} opacity={exitOpacity} />
+      {swapExiting && swapArmed && onSwapPhase2 && onSwapExitComplete ? (
+        <SyncWideSwapExit
+          key={`itinerary-exit:${enterTransitionId}:${swapPhase}`}
+          phase={swapPhase}
+          width={width}
+          tx={exitTx}
+          ty={exitTy}
+          scale={exitScale}
+          opacity={exitOpacity}
+          onPhase2={onSwapPhase2}
+          onComplete={onSwapExitComplete}
+        />
+      ) : null}
       <SyncWideCollapse
         key={`${collapsing ? 'collapse' : 'idle'}:${collapseTransitionId}`}
         collapsing={collapsing}
@@ -1853,15 +2044,15 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
       />
       <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
       <Reanimated.View style={[styles.widePaneInner, contentFadeStyle]}>
-        {stop ? (
+        {headerOverride ? (
+          <View
+            style={styles.wideHeading}
+            onLayout={({ nativeEvent: { layout: { height } } }) => onHeaderHeight(height)}
+          >
+            {headerOverride}
+          </View>
+        ) : stop ? (
           <View>
-            <View style={[styles.particleField, styles.wideParticlesOpen]} pointerEvents="none">
-              <GatheringCardParticles
-                running={phase === 'going' && !suspended}
-                lowPowerMode={lowPowerMode}
-                thermalState={thermalState}
-              />
-            </View>
             <View
               style={styles.wideHeading}
               onLayout={({ nativeEvent: { layout: { height } } }) => onHeaderHeight(height)}
@@ -1871,13 +2062,14 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
                 phase={phase}
                 cardWidth={width}
                 travelMode={travelMode}
-                distance={distance}
-                eta={eta}
+                distanceText={distanceText}
+                etaMinutes={etaMinutes}
                 arrived={arrived}
                 total={total}
                 displayFont={displayFont}
                 marqueeEnabled={marqueeEnabled}
                 marqueeSpeed={marqueeSpeed}
+                reduceMotion={reduceMotion}
                 zh={zh}
               />
             </View>
@@ -1902,7 +2094,7 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
         )}
         <View testID="home-wide-itinerary-divider" style={styles.wideDivider} />
         <View collapsable={false} testID="d6-route-viewport" style={styles.wideItineraryBody}>
-          <SectionErrorBoundary source="d6_itinerary_pane">{itinerary}</SectionErrorBoundary>
+          {WIDE_ITINERARY_BODY}
         </View>
       </Reanimated.View>
       {collapsing ? (
@@ -1930,58 +2122,64 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
   maxHeight,
   enterMode,
   enterTransitionId,
+  swapExiting,
   swapArmed,
   swapPhase,
   onSwapReady,
   onGlideComplete,
+  onSwapPhase2,
+  onSwapExitComplete,
   reduceMotion,
   travelMode,
-  distance,
-  eta,
+  distanceText,
+  etaMinutes,
   arrived,
   total,
   displayFont,
   marqueeEnabled,
   marqueeSpeed,
   zh,
-  suspended,
-  lowPowerMode,
-  thermalState,
   onOpenChange,
   onHeaderHeight,
-  itinerary,
-}: HeaderProps & {
+  headerOverride,
+}: Omit<HeaderProps, 'distance' | 'eta'> & {
   open: boolean;
   stop: Destination;
+  distanceText: string;
+  etaMinutes: number | null;
+  headerOverride?: ReactNode;
   left: number;
   top: number;
   width: number;
   maxHeight: number;
   enterMode: WideIncomingMode;
   enterTransitionId: number;
+  swapExiting: boolean;
   swapArmed: boolean;
   swapPhase: 1 | 2;
   onSwapReady?: () => void;
   onGlideComplete?: () => void;
+  onSwapPhase2?: () => void;
+  onSwapExitComplete?: () => void;
   reduceMotion: boolean;
-  suspended: boolean;
-  lowPowerMode?: boolean | null;
-  thermalState?: string | null;
   onOpenChange: (open: boolean) => void;
   onHeaderHeight: (height: number) => void;
-  itinerary: ReactNode;
 }) {
   const [headerHeight, setHeaderHeight] = useState(WIDE_DEFAULT_HEADER_HEIGHT);
   const collapsedHeight = Math.min(maxHeight, headerHeight + TOP_GRABBER_HEIGHT);
   const expandedHeight = Math.max(collapsedHeight, maxHeight);
   const desiredHeight = open ? expandedHeight : collapsedHeight;
+  const exitTx = useSharedValue(0);
+  const exitTy = useSharedValue(0);
+  const exitScale = useSharedValue(1);
+  const exitOpacity = useSharedValue(1);
   const {
     tx: incomingTx,
     ty: incomingTy,
     scale: incomingScale,
     zIndex: incomingZIndex,
     driver: incomingDriver,
-  } = useWideIncomingMotion(enterMode, enterTransitionId, swapArmed, swapPhase, onGlideComplete);
+  } = useWideIncomingMotion(swapExiting ? 'none' : enterMode, enterTransitionId, swapArmed, swapPhase, onGlideComplete);
 
   const sheetHeight = useSharedValue(desiredHeight);
   const targetHeight = useSharedValue(desiredHeight);
@@ -2046,17 +2244,26 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
   const headerPan = useMemo(() => makePanGesture(), [makePanGesture]);
   const grabberPan = useMemo(() => makePanGesture(), [makePanGesture]);
 
-  const sheetAnimatedStyle = useAnimatedStyle(() => ({
-    height: sheetHeight.get(),
-    transform: [
-      { translateX: incomingTx.get() },
-      { translateY: incomingTy.get() },
-      { scale: incomingScale.get() },
-    ],
-  }));
-  const particleTone = useAnimatedStyle(() => {
-    const p = Math.min(1, Math.max(0, (sheetHeight.get() - collapsedHeight) / 80));
-    return { opacity: 1 - 0.45 * p };
+  const sheetAnimatedStyle = useAnimatedStyle(() => {
+    if (swapExiting) {
+      return {
+        height: sheetHeight.get(),
+        opacity: exitOpacity.get(),
+        transform: [
+          { translateX: exitTx.get() },
+          { translateY: exitTy.get() },
+          { scale: exitScale.get() },
+        ],
+      };
+    }
+    return {
+      height: sheetHeight.get(),
+      transform: [
+        { translateX: incomingTx.get() },
+        { translateY: incomingTy.get() },
+        { scale: incomingScale.get() },
+      ],
+    };
   });
   const bodyFadeStyle = useAnimatedStyle(() => {
     const span = Math.max(1, expandedHeight - collapsedHeight);
@@ -2074,14 +2281,32 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
 
   const toggleLabel = open ? (zh ? '收合行程' : 'Close itinerary') : (zh ? '展開行程' : 'Open itinerary');
   const showBody = open || bodyVisible;
+  const zIndex = swapExiting ? (swapPhase === 1 ? 4 : 1) : incomingZIndex;
 
   return (
     <Reanimated.View
-      testID="home-wide-itinerary-pane"
+      testID={swapExiting ? 'home-wide-swap-exiting' : 'home-wide-itinerary-pane'}
       onLayout={onSwapReady}
-      style={[styles.widePane, { left, top, width, zIndex: incomingZIndex }, sheetAnimatedStyle]}
+      pointerEvents={swapExiting ? 'none' : 'auto'}
+      accessibilityElementsHidden={swapExiting}
+      importantForAccessibility={swapExiting ? 'no-hide-descendants' : 'auto'}
+      style={[styles.widePane, { left, top, width, zIndex }, sheetAnimatedStyle]}
     >
       {incomingDriver}
+      <SyncWideExitReset key={`drag-exit-reset:${swapExiting}`} active={swapExiting} tx={exitTx} ty={exitTy} scale={exitScale} opacity={exitOpacity} />
+      {swapExiting && swapArmed && onSwapPhase2 && onSwapExitComplete ? (
+        <SyncWideSwapExit
+          key={`drag-exit:${enterTransitionId}:${swapPhase}`}
+          phase={swapPhase}
+          width={width}
+          tx={exitTx}
+          ty={exitTy}
+          scale={exitScale}
+          opacity={exitOpacity}
+          onPhase2={onSwapPhase2}
+          onComplete={onSwapExitComplete}
+        />
+      ) : null}
       <SyncWideSheetHeight
         key={`${desiredHeight}:${reduceMotion}`}
         sheetHeight={sheetHeight}
@@ -2093,13 +2318,6 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
       <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
       <GestureDetector gesture={headerPan}>
         <View collapsable={false}>
-          <Reanimated.View style={[styles.particleField, particleTone]} pointerEvents="none">
-            <GatheringCardParticles
-              running={phase === 'going' && !suspended}
-              lowPowerMode={lowPowerMode}
-              thermalState={thermalState}
-            />
-          </Reanimated.View>
           <MotionPressable
             testID="home-itinerary-toggle"
             accessibilityRole="button"
@@ -2113,20 +2331,23 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
               onHeaderHeight(next + TOP_GRABBER_HEIGHT);
             }}
           >
-            <WideGatheringHeader
-              stop={stop}
-              phase={phase}
-              cardWidth={width}
-              travelMode={travelMode}
-              distance={distance}
-              eta={eta}
-              arrived={arrived}
-              total={total}
-              displayFont={displayFont}
-              marqueeEnabled={marqueeEnabled}
-              marqueeSpeed={marqueeSpeed}
-              zh={zh}
-            />
+            {headerOverride ?? (
+              <WideGatheringHeader
+                stop={stop}
+                phase={phase}
+                cardWidth={width}
+                travelMode={travelMode}
+                distanceText={distanceText}
+                etaMinutes={etaMinutes}
+                arrived={arrived}
+                total={total}
+                displayFont={displayFont}
+                marqueeEnabled={marqueeEnabled}
+                marqueeSpeed={marqueeSpeed}
+                reduceMotion={reduceMotion}
+                zh={zh}
+              />
+            )}
           </MotionPressable>
         </View>
       </GestureDetector>
@@ -2136,11 +2357,11 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
           <View
             collapsable={false}
             testID="d6-route-viewport"
-            pointerEvents={open ? 'auto' : 'none'}
-            accessibilityElementsHidden={!open}
+            pointerEvents={open && !swapExiting ? 'auto' : 'none'}
+            accessibilityElementsHidden={!open || swapExiting}
             style={styles.wideItineraryBody}
           >
-            <SectionErrorBoundary source="d6_itinerary_pane">{itinerary}</SectionErrorBoundary>
+            {WIDE_ITINERARY_BODY}
           </View>
         </Reanimated.View>
       ) : (
@@ -2176,27 +2397,33 @@ const D6WideTeamPane = React.memo(function D6WideTeamPane({
   width,
   height,
   enterMode,
-  enterTransitionId,
+  exitMode,
+  transitionId,
   swapArmed,
   swapPhase,
   onSwapReady,
   onGlideComplete,
-  team,
-  footer,
+  onSwapPhase2,
+  onExitComplete,
 }: {
   left: number;
   top: number;
   width: number;
   height: number;
   enterMode: WideIncomingMode;
-  enterTransitionId: number;
+  exitMode: 'none' | 'swap' | 'glide';
+  transitionId: number;
   swapArmed: boolean;
   swapPhase: 1 | 2;
   onSwapReady?: () => void;
   onGlideComplete?: () => void;
-  team: ReactNode;
-  footer?: ReactNode;
+  onSwapPhase2?: () => void;
+  onExitComplete?: () => void;
 }) {
+  const exitTx = useSharedValue(0);
+  const exitTy = useSharedValue(0);
+  const exitScale = useSharedValue(1);
+  const exitOpacity = useSharedValue(1);
   const {
     tx: incomingTx,
     ty: incomingTy,
@@ -2204,29 +2431,90 @@ const D6WideTeamPane = React.memo(function D6WideTeamPane({
     contentOpacity: incomingOpacity,
     zIndex: incomingZIndex,
     driver: incomingDriver,
-  } = useWideIncomingMotion(enterMode, enterTransitionId, swapArmed, swapPhase, onGlideComplete);
-  const panelAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: incomingTx.get() },
-      { translateY: incomingTy.get() },
-      { scale: incomingScale.get() },
-    ],
+  } = useWideIncomingMotion(exitMode !== 'none' ? 'none' : enterMode, transitionId, swapArmed, swapPhase, onGlideComplete);
+  const panelAnimatedStyle = useAnimatedStyle(() => {
+    if (exitMode === 'swap') {
+      return {
+        opacity: exitOpacity.get(),
+        transform: [
+          { translateX: exitTx.get() },
+          { translateY: exitTy.get() },
+          { scale: exitScale.get() },
+        ],
+      };
+    }
+    if (exitMode === 'glide') {
+      return {
+        opacity: exitOpacity.get(),
+        transform: [
+          { translateX: exitTx.get() },
+          { scale: exitScale.get() },
+        ],
+      };
+    }
+    return {
+      transform: [
+        { translateX: incomingTx.get() },
+        { translateY: incomingTy.get() },
+        { scale: incomingScale.get() },
+      ],
+    };
+  });
+  const contentFadeStyle = useAnimatedStyle(() => ({
+    opacity: exitMode !== 'none' ? 1 : incomingOpacity.get(),
   }));
-  const contentFadeStyle = useAnimatedStyle(() => ({ opacity: incomingOpacity.get() }));
+
+  const exiting = exitMode !== 'none';
+  const testID = exitMode === 'swap'
+    ? 'home-wide-swap-exiting'
+    : exitMode === 'glide'
+      ? 'home-wide-team-exiting'
+      : 'home-wide-team-pane';
+  const zIndex = exitMode === 'swap'
+    ? (swapPhase === 1 ? 4 : 1)
+    : exitMode === 'glide'
+      ? 4
+      : incomingZIndex;
 
   return (
     <Reanimated.View
-      testID="home-wide-team-pane"
+      testID={testID}
       onLayout={onSwapReady}
-      style={[styles.widePane, { left, top, width, height, zIndex: incomingZIndex }, panelAnimatedStyle]}
+      pointerEvents={exiting ? 'none' : 'auto'}
+      accessibilityElementsHidden={exiting}
+      importantForAccessibility={exiting ? 'no-hide-descendants' : 'auto'}
+      style={[styles.widePane, { left, top, width, height, zIndex }, panelAnimatedStyle]}
     >
       {incomingDriver}
+      <SyncWideExitReset key={`team-exit-reset:${exiting}`} active={exiting} tx={exitTx} ty={exitTy} scale={exitScale} opacity={exitOpacity} />
+      {exitMode === 'swap' && swapArmed && onSwapPhase2 && onExitComplete ? (
+        <SyncWideSwapExit
+          key={`team-exit:${transitionId}:${swapPhase}`}
+          phase={swapPhase}
+          width={width}
+          tx={exitTx}
+          ty={exitTy}
+          scale={exitScale}
+          opacity={exitOpacity}
+          onPhase2={onSwapPhase2}
+          onComplete={onExitComplete}
+        />
+      ) : null}
+      {exitMode === 'glide' && onExitComplete ? (
+        <SyncWideTeamGlideOut
+          key={`team-glide-out:${transitionId}`}
+          tx={exitTx}
+          scale={exitScale}
+          opacity={exitOpacity}
+          onComplete={onExitComplete}
+        />
+      ) : null}
       <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
       <Reanimated.View collapsable={false} testID="d6-team-viewport" style={[styles.wideTeamBody, contentFadeStyle]}>
         <View style={styles.wideTeamContent}>
-          <SectionErrorBoundary source="d6_team_pane">{team}</SectionErrorBoundary>
+          {WIDE_TEAM_BODY}
         </View>
-        {footer ? <View style={styles.wideTeamFooter}>{footer}</View> : null}
+        {WIDE_TEAM_FOOTER}
       </Reanimated.View>
     </Reanimated.View>
   );
@@ -2299,7 +2587,6 @@ const styles = StyleSheet.create({
   wideDraggableSpacer: { flex: 1, minHeight: 0 },
   wideHeading: { flexShrink: 0, paddingHorizontal: 16, paddingVertical: 14 },
   wideDraggableHeading: { flexShrink: 0, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
-  wideParticlesOpen: { opacity: 0.55 },
   wideHeader: { gap: 8 },
   wideHeaderTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 24 },
   wideDayPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: '#ffffff1f' },
@@ -2320,8 +2607,6 @@ const styles = StyleSheet.create({
   wideDockLowHeight: { paddingVertical: 7 },
   wideDockRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: MAP_ISLAND_ACTION_HEIGHT },
   headingButton: { flexShrink: 0, paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: 20, paddingBottom: 4 },
-  particleField: { ...StyleSheet.absoluteFill, overflow: 'hidden',
-    borderTopLeftRadius: MAP_GATHERING_CORNER_RADIUS, borderTopRightRadius: MAP_GATHERING_CORNER_RADIUS },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
   headerRowGoing: { alignItems: 'flex-end' },
   headerRowStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
@@ -2340,7 +2625,7 @@ const styles = StyleSheet.create({
   headerTrailing: { marginLeft: 'auto', alignItems: 'flex-end', flexShrink: 0 },
   headerTrailingStacked: { alignSelf: 'flex-end' },
   timeRow: { flexShrink: 0, flexDirection: 'row', alignItems: 'baseline', gap: 4, marginRight: 2 },
-  timeRowGoing: { transform: [{ translateY: 5 }] },
+  timeRowGoing: { marginBottom: -5 },
   durationRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
   durationTime: { lineHeight: 56 },
   durationUnit: { fontSize: APP_TEXT_SIZE.caption * REMAINING_TIME_SCALE },
@@ -2389,7 +2674,6 @@ const styles = StyleSheet.create({
   ctaFaceLarge: { paddingVertical: 4 },
   ctaText: { color: '#fff', textAlign: 'center', fontSize: APP_TEXT_SIZE.body, fontWeight: '800' },
   ctaTextLarge: { fontSize: APP_TEXT_SIZE.heading },
-  ctaFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, transformOrigin: 'left center', backgroundColor: HITHER_ACCENT },
   busy: { opacity: 0.6 },
   error: { color: '#ffb5b5', paddingHorizontal: 12, paddingBottom: 4 },
 });

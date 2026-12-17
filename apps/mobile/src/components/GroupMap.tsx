@@ -52,10 +52,13 @@ import { useForegroundUi, useVisibleUi, isVisibleUi } from '../state/foregroundU
 import { energyObservability } from '../state/energyObservability';
 import {
   displayRoutePoints,
+  routeMetersPerPixel,
+  routeToleranceMeters,
   routeViewportFromRegion,
   type RouteViewport,
 } from '../utils/routeLod';
-import { advanceRouteToCoordinate } from '../utils/advanceRouteToCoordinate';
+import { advanceRouteToCoordinate, nearestRouteSegmentIndex } from '../utils/advanceRouteToCoordinate';
+import { distanceMeters } from '../utils/geo';
 import {
   gatherCardHorizontalInset,
   mapKitChromeLayout,
@@ -134,7 +137,14 @@ export type CenterOnOptions = {
   animated?: boolean;
 };
 
-/** Imperative handle so the screen can drive the map camera. */
+/** Google Maps-style dotted footprint trail: crisp small sky-blue dots with a subtle dark halo. */
+const FOOTPRINT_COLOR = '#8AB4F8';
+const FOOTPRINT_HALO_COLOR = '#162447CC';
+const FOOTPRINT_WIDTH = 4;
+const FOOTPRINT_HALO_WIDTH = 5.5;
+/** Zero-length dashes with round caps render as circular dots spaced by the gap. */
+const FOOTPRINT_DOTS = [0, 8];
+
 export interface GroupMapHandle {
   /** Frame the next gathering point (used on first data load). */
   recenter: () => void;
@@ -186,6 +196,8 @@ export interface GroupMapProps {
   /** First available user location, used before a gathering point exists. */
   initialCenter?: Coordinates;
   routePoints?: Coordinates[];
+  /** This traveller's own trail, drawn as evenly spaced dots. */
+  footprints?: readonly Coordinates[];
   /** Latest self GPS sample used to trim the planned polyline locally. */
   selfCoordinates?: Coordinates | null;
   routeColor?: string;
@@ -293,6 +305,15 @@ class MapSubtreeBoundary extends Component<
  */
 
 
+const ANCHOR_CENTER = { x: 0.5, y: 0.5 } as const;
+const ANCHOR_PIN = { x: 0.5, y: 1 } as const;
+const ANCHOR_COMMAND = { x: 0.5, y: 1.6 } as const;
+const DEST_Z_ACTIVE = { zIndex: 3 } as const;
+const DEST_Z_IDLE = { zIndex: 1 } as const;
+const MAP_CONTAINER_STYLE = [StyleSheet.absoluteFill, { overflow: 'hidden' as const }];
+/** Above this crowd size, snap markers directly instead of running N concurrent 30fps CADisplayLinks. */
+const CROWD_SMOOTH_MOTION_LIMIT = 12;
+
 /** Capture changed marker appearance briefly, then stop native bitmap redraws. */
 function MarkerBitmapCapture({ setTracksViewChanges }: { setTracksViewChanges: (tracking: boolean) => void }) {
   useMountEffect(() => {
@@ -329,14 +350,14 @@ function sameMarkerAppearance(previous: MarkerBitmapAppearance, next: MarkerBitm
   return false;
 }
 
-function MarkerBitmapTracking({ appearance, setTracksViewChanges }: {
+const MarkerBitmapTracking = React.memo(function MarkerBitmapTracking({ appearance, setTracksViewChanges }: {
   appearance: MarkerBitmapAppearance;
   setTracksViewChanges: (tracking: boolean) => void;
 }) {
   const [previous, setPrevious] = useState({ appearance, generation: 0 });
   if (!sameMarkerAppearance(previous.appearance, appearance)) setPrevious({ appearance, generation: previous.generation + 1 });
   return <MarkerBitmapCapture key={previous.generation} setTracksViewChanges={setTracksViewChanges} />;
-}
+}, (prev, next) => prev.setTracksViewChanges === next.setTracksViewChanges && sameMarkerAppearance(prev.appearance, next.appearance));
 
 type DestinationTrackingProps = {
   bgColor: string;
@@ -426,7 +447,9 @@ const DestinationMarker = React.memo(function DestinationMarker({
   reduceMotion,
   appActive,
   calloutDescription,
-  homeMarker,
+  homeMode = false,
+  homeCurrent = false,
+  onHomeStopPress,
 }: {
   dest: Destination;
   bgColor: string;
@@ -437,7 +460,9 @@ const DestinationMarker = React.memo(function DestinationMarker({
   appActive: boolean;
   /** Override Marker description (stay: "Day N · 住宿"). */
   calloutDescription?: string;
-  homeMarker?: { current: boolean; onPress: () => void };
+  homeMode?: boolean;
+  homeCurrent?: boolean;
+  onHomeStopPress?: (destination: Destination) => void;
 }) {
   const { t } = useTranslation();
   const markerRef = useRef<React.ComponentRef<typeof Marker>>(null);
@@ -452,7 +477,7 @@ const DestinationMarker = React.memo(function DestinationMarker({
     reduceMotion,
   });
 
-  const markerEmoji = homeMarker ? (dest.kind === 'accommodation' ? STAY_MARKER_EMOJI : dest.emoji ?? '📍') : destinationMarkerEmoji(dest);
+  const markerEmoji = homeMode ? (dest.kind === 'accommodation' ? STAY_MARKER_EMOJI : dest.emoji ?? '📍') : destinationMarkerEmoji(dest);
   const description =
     calloutDescription
     ?? (dest.kind === 'accommodation'
@@ -465,6 +490,15 @@ const DestinationMarker = React.memo(function DestinationMarker({
     kind: 'destination', bgColor, title: dest.title, emoji: dest.emoji, markerColor: dest.markerColor,
     destinationKind: dest.kind, markerEmoji, description, isActiveTarget, isCompleted, pulseOn,
   }} />;
+
+  const handlePress = useCallback(() => {
+    onHomeStopPress?.(dest);
+  }, [dest, onHomeStopPress]);
+
+  const handleSelect = useCallback(() => {
+    markerRef.current?.hideCallout();
+    onHomeStopPress?.(dest);
+  }, [dest, onHomeStopPress]);
 
   const staticEmphasis = isActiveTarget && reduceMotion;
   const markerStyle = [
@@ -481,26 +515,23 @@ const DestinationMarker = React.memo(function DestinationMarker({
     {bitmapTracking}
     <Marker
       ref={markerRef}
-      identifier={homeMarker ? dest.id : undefined}
+      identifier={homeMode ? dest.id : undefined}
       coordinate={dest.coordinates}
-      title={homeMarker ? undefined : dest.title}
-      description={homeMarker ? undefined : description}
-      anchor={{ x: 0.5, y: 0.5 }}
-      style={{ zIndex: isActiveTarget ? 3 : 1 }}
+      title={homeMode ? undefined : dest.title}
+      description={homeMode ? undefined : description}
+      anchor={ANCHOR_CENTER}
+      style={isActiveTarget ? DEST_Z_ACTIVE : DEST_Z_IDLE}
       tracksViewChanges={tracksViewChanges}
-      onSelect={homeMarker ? () => {
-        markerRef.current?.hideCallout();
-        homeMarker.onPress();
-      } : undefined}
-      stopPropagation={Boolean(homeMarker)}
+      onSelect={homeMode ? handleSelect : undefined}
+      stopPropagation={homeMode}
     >
-      {homeMarker ? (
+      {homeMode ? (
         <View accessible accessibilityRole="button" accessibilityLabel={[dest.title, description].filter(Boolean).join(', ')}
-          onAccessibilityTap={homeMarker.onPress} testID={`d6-map-stop-${dest.id}`}
+          onAccessibilityTap={handlePress} testID={`d6-map-stop-${dest.id}`}
           style={homeMapStyles.markerHolder}>
-          {homeMarker.current ? <View style={[homeMapStyles.markerHalo, { backgroundColor: bgColor + '59' }]} /> : null}
-          <View style={[homeMapStyles.pin, { backgroundColor: bgColor }, homeMarker.current && homeMapStyles.currentPin]}>
-            <Text style={homeMarker.current ? homeMapStyles.currentEmoji : homeMapStyles.emoji} allowFontScaling={false}>{markerEmoji}</Text>
+          {homeCurrent ? <View style={[homeMapStyles.markerHalo, { backgroundColor: bgColor + '59' }]} /> : null}
+          <View style={[homeMapStyles.pin, { backgroundColor: bgColor }, homeCurrent && homeMapStyles.currentPin]}>
+            <Text style={homeCurrent ? homeMapStyles.currentEmoji : homeMapStyles.emoji} allowFontScaling={false}>{markerEmoji}</Text>
           </View>
         </View>
       ) : <RNAnimated.View
@@ -535,7 +566,7 @@ const PendingPlaceMarker = React.memo(function PendingPlaceMarker({ pendingPlace
     <Marker
       coordinate={pendingPlace.coordinates}
       title={pendingPlace.name}
-      anchor={{ x: 0.5, y: 0.5 }}
+      anchor={ANCHOR_CENTER}
       tracksViewChanges={tracksViewChanges}
     >
       <View style={[styles.gatherMarker, { backgroundColor: accent }]}>
@@ -546,7 +577,51 @@ const PendingPlaceMarker = React.memo(function PendingPlaceMarker({ pendingPlace
   );
 });
 
-const MemberMarker = React.memo(function MemberMarker({ member, accent, styles, appActive, reduceMotion, home, subgroupColor }: {
+const MemberPinVisual = React.memo(function MemberPinVisual({
+  name,
+  emoji,
+  bgColor,
+  ringColor,
+  isLeader,
+  home,
+  styles,
+}: {
+  name: string;
+  emoji: string;
+  bgColor: string;
+  ringColor: string;
+  isLeader: boolean;
+  home?: boolean;
+  styles: ReturnType<typeof makeStyles>;
+}) {
+  return (
+    <View style={styles.pinWrap}>
+      {!home ? <View style={styles.pinLabel}>
+        <Text style={styles.pinLabelText} numberOfLines={1}>
+          {name}
+        </Text>
+      </View> : null}
+      <View
+        style={[
+          styles.memberPin,
+          home && homeMapStyles.member,
+          {
+            backgroundColor: bgColor,
+            borderColor: ringColor,
+            borderWidth: isLeader ? 3 : 2.5,
+          },
+          !home && isLeader && styles.memberPinLeader,
+        ]}
+      >
+        <HitherText typeRole="emoji" style={styles.memberEmoji}>
+          {emoji}
+        </HitherText>
+      </View>
+    </View>
+  );
+});
+
+const MemberMarker = React.memo(function MemberMarker({ member, accent, styles, appActive, reduceMotion, home, subgroupColor, minAnimateMeters, allowSmooth }: {
   member: MemberLocation;
   accent: string;
   styles: ReturnType<typeof makeStyles>;
@@ -554,6 +629,8 @@ const MemberMarker = React.memo(function MemberMarker({ member, accent, styles, 
   reduceMotion: boolean;
   home?: boolean;
   subgroupColor?: string;
+  minAnimateMeters?: number;
+  allowSmooth?: boolean;
 }) {
   const isLeader = member.role === 'leader';
   const ringColor = home ? subgroupColor ?? '#FFFFFF' : isLeader ? accent : '#FFFFFF';
@@ -571,7 +648,7 @@ const MemberMarker = React.memo(function MemberMarker({ member, accent, styles, 
   const { coordinate, lifecycle: memberMarkerLifecycle } = useMemberMarkerMotion(markerRef, {
     coordinates: { latitude: lat ?? NaN, longitude: lng ?? NaN },
     sampledAt: Date.parse(member.capturedAt ?? member.lastUpdated ?? ''),
-  }, appActive && !reduceMotion);
+  }, appActive && !reduceMotion, { minAnimateMeters, allowSmooth });
 
   if (!coordinate) return <>{memberMarkerLifecycle}{bitmapTracking}</>;
 
@@ -584,32 +661,18 @@ const MemberMarker = React.memo(function MemberMarker({ member, accent, styles, 
       coordinate={coordinate}
       title={member.name}
       description={isLeader ? 'Leader' : 'Follower'}
-      anchor={{ x: 0.5, y: home ? 0.5 : 1 }}
+      anchor={home ? ANCHOR_CENTER : ANCHOR_PIN}
       tracksViewChanges={tracksViewChanges}
     >
-      <View style={styles.pinWrap}>
-        {!home ? <View style={styles.pinLabel}>
-          <Text style={styles.pinLabelText} numberOfLines={1}>
-            {member.name}
-          </Text>
-        </View> : null}
-        <View
-          style={[
-            styles.memberPin,
-            home && homeMapStyles.member,
-            {
-              backgroundColor: bgColor,
-              borderColor: ringColor,
-              borderWidth: isLeader ? 3 : 2.5,
-            },
-            !home && isLeader && styles.memberPinLeader,
-          ]}
-        >
-          <HitherText typeRole="emoji" style={styles.memberEmoji}>
-            {displayAvatar.emoji}
-          </HitherText>
-        </View>
-      </View>
+      <MemberPinVisual
+        name={member.name}
+        emoji={displayAvatar.emoji}
+        bgColor={bgColor}
+        ringColor={ringColor}
+        isLeader={isLeader}
+        home={home}
+        styles={styles}
+      />
     </Marker>
     </>
   );
@@ -728,6 +791,11 @@ function GroupMapCameraFraming(props: GroupMapCameraProps) {
   return <GroupMapFirstCamera key={previous.generation} {...props} />;
 }
 
+function sameRouteHead(previous: Coordinates | null, next: Coordinates | null, toleranceM: number): boolean {
+  if (!previous || !next) return previous === next;
+  return distanceMeters(previous, next) < toleranceM;
+}
+
 const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   {
     active = true,
@@ -742,6 +810,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     initialCenter,
     cameraState,
     routePoints,
+    footprints,
     selfCoordinates = null,
     routeColor,
     activeDestinationId = null,
@@ -825,8 +894,14 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   // Match the map chrome to the app theme: the light "day" palette gets the
   // light Apple Maps style; the dark "night"/"dusk" palettes get the dark one.
   const mapInterfaceStyle: 'light' | 'dark' = themeName === 'day' ? 'light' : 'dark';
-  const memberCenter = members.find((member) => member.coordinates)?.coordinates ?? undefined;
-  const fallbackCenter = initialCenter ?? memberCenter;
+  const [firstMemberCenter, setFirstMemberCenter] = useState<Coordinates | undefined>(
+    () => initialCenter ?? members.find((member) => member.coordinates)?.coordinates ?? undefined,
+  );
+  if (!initialCenter && !gathering && !firstMemberCenter) {
+    const found = members.find((member) => member.coordinates)?.coordinates;
+    if (found) setFirstMemberCenter(found);
+  }
+  const fallbackCenter = initialCenter ?? firstMemberCenter;
   const mapInitialRegion = useMemo(
     () => cameraState?.current.region ?? initialRegionFor(gathering?.coordinates ?? fallbackCenter, latOffset),
     [appActive, cameraState, fallbackCenter, gathering?.coordinates, latOffset],
@@ -838,23 +913,58 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       widthPx: Math.max(1, windowWidth),
     }),
   );
+  // The route head follows the self position only once it moves past the
+  // route's own display tolerance or onto another segment; smaller moves stay
+  // inside the error the simplified polyline already accepts.
+  const routeSegment = useMemo(
+    () => (appActive && routePoints && selfCoordinates ? nearestRouteSegmentIndex(routePoints, selfCoordinates) : -1),
+    [appActive, routePoints, selfCoordinates],
+  );
+  const [routeHead, setRouteHead] = useState({ coordinates: selfCoordinates, segment: routeSegment });
+  if (routeHead.segment !== routeSegment
+    || !sameRouteHead(routeHead.coordinates, selfCoordinates, routeToleranceMeters(settledRouteViewport))) {
+    setRouteHead({ coordinates: selfCoordinates, segment: routeSegment });
+  }
+  const routeHeadCoordinates = routeHead.coordinates;
   const displayRoute = useMemo(
     () => {
       if (!appActive) return [];
       const started = performance.now();
       const displayed = displayRoutePoints(
-      selfCoordinates
-        ? advanceRouteToCoordinate(routePoints ?? [], selfCoordinates)
-        : (routePoints ?? []),
-      settledRouteViewport,
+        routeHeadCoordinates
+          ? advanceRouteToCoordinate(routePoints ?? [], routeHeadCoordinates)
+          : (routePoints ?? []),
+        settledRouteViewport,
       );
       energyObservability.increment('route_projection');
       energyObservability.increment('route_projection_ms', performance.now() - started);
       return displayed;
     },
-    [appActive, routePoints, selfCoordinates, settledRouteViewport],
+    [appActive, routePoints, routeHeadCoordinates, settledRouteViewport],
   );
+  const markerMinAnimateMeters = useMemo(
+    () => Math.max(1, routeMetersPerPixel(settledRouteViewport) * 3),
+    [settledRouteViewport],
+  );
+  const allowSmoothMemberMotion = members.length <= CROWD_SMOOTH_MOTION_LIMIT;
   const destinationById = useMemo(() => new Map((destinations ?? []).map(dest => [dest.id, dest])), [destinations]);
+  const stayDestinationsById = useMemo(() => {
+    const map = new Map<string, Destination>();
+    for (const marker of mergedMarkers) {
+      if (marker.kind !== 'daily_accommodation') continue;
+      map.set(marker.id, {
+        id: marker.id,
+        title: marker.title,
+        order: -1,
+        day: marker.day || 1,
+        coordinates: marker.coordinates,
+        emoji: STAY_MARKER_EMOJI,
+        kind: 'accommodation' as const,
+        markerColor: null,
+      } as Destination);
+    }
+    return map;
+  }, [mergedMarkers]);
   const mapChrome = useMemo(
     () => mapKitChromeLayout({
       safeArea: insets,
@@ -934,13 +1044,78 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   );
   const mapViewProps = mapPlatformProps;
 
+  const membersRef = useRef(members);
+  membersRef.current = members;
+  const gatheringRef = useRef(gathering);
+  gatheringRef.current = gathering;
+  const homePresentationRef = useRef(homePresentation);
+  homePresentationRef.current = homePresentation;
+  const onLongPressRef = useRef(onLongPressCoordinate);
+  onLongPressRef.current = onLongPressCoordinate;
+
+  const handleHomeStopPress = useCallback((destination: Destination) => {
+    homePresentationRef.current?.onStopPress(destination);
+  }, []);
+
+  const hasHomePresentation = Boolean(homePresentation);
+  const handleMapPress = useCallback((event: { nativeEvent: { action?: string } }) => {
+    if (event.nativeEvent.action !== 'marker-press') homePresentationRef.current?.onBlankPress();
+  }, []);
+
+  const handleMapLongPress = useCallback((event: { nativeEvent: { coordinate?: Coordinates } }) => {
+    const coordinate = event.nativeEvent.coordinate;
+    if (!coordinate) return;
+    const { latitude, longitude } = coordinate;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    onLongPressRef.current?.({ latitude, longitude });
+  }, []);
+
+  const handleRegionChangeComplete = useCallback((region: Region) => {
+    if (!isVisibleUi()) return;
+    if (cameraState) {
+      cameraState.current.region = region;
+      cameraState.current.centeredMode = centeredModeRef.current;
+      const surface = mapRef.current;
+      void surface?.getCamera().then(camera => {
+        if (surface === mapRef.current) cameraState.current.camera = camera;
+      }).catch(() => undefined);
+    }
+    const nextViewport = routeViewportFromRegion({
+      latitude: region.latitude,
+      longitudeDelta: region.longitudeDelta,
+      widthPx: Math.max(1, windowWidth),
+    });
+    setSettledRouteViewport((current) => (
+      current.latitude === nextViewport.latitude
+      && current.longitudeDelta === nextViewport.longitudeDelta
+      && current.widthPx === nextViewport.widthPx
+        ? current
+        : nextViewport
+    ));
+  }, [cameraState, windowWidth]);
+
+  const appleLogoInsets = useMemo(
+    () => (hasHomePresentation
+      ? (adaptiveLayout.wide || leftOverlap != null)
+        ? { top: 0, left: adaptiveLayout.leftEdge, right: 0, bottom: adaptiveLayout.bottomEdge }
+        : { top: 0, left: 12, right: 0, bottom: Math.max(24, insetBottom - 8) + MAP_ISLAND_HEIGHT + 4 }
+      : mapViewProps.appleLogoInsets),
+    [hasHomePresentation, adaptiveLayout.wide, adaptiveLayout.leftEdge, adaptiveLayout.bottomEdge, leftOverlap, insetBottom, mapViewProps.appleLogoInsets],
+  );
+
+  const homeMapPadding = useMemo(
+    () => ({ top: 0, left: 12, bottom: Math.max(128, insetBottom + 96), right: 0 }),
+    [insetBottom],
+  );
+
   useImperativeHandle(
     ref,
     () => ({
       recenter: () => {
         cameraIntent.current += 1;
-        if (gathering && mapRef.current) {
-          mapRef.current.animateToRegion(initialRegionFor(gathering.coordinates, latOffset), 400);
+        const currentGathering = gatheringRef.current;
+        if (currentGathering && mapRef.current) {
+          mapRef.current.animateToRegion(initialRegionFor(currentGathering.coordinates, latOffset), 400);
         }
       },
       centerOn: (coordinates, options) => {
@@ -1018,7 +1193,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       },
       fitToMembers: () => {
         cameraIntent.current += 1;
-        const coords = members.filter((m) => m.coordinates).map((m) => m.coordinates!);
+        const coords = membersRef.current.filter((m) => m.coordinates).map((m) => m.coordinates!);
         if (mapRef.current && coords.length > 0) {
           centeredModeRef.current = 'user';
           mapRef.current.fitToCoordinates(coords, {
@@ -1033,7 +1208,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
         }
       },
     }),
-    [gathering, members, latOffset, topOverlap, bottomOverlap, leftOverlap, rightOverlap, windowHeight, windowWidth],
+    [latOffset, topOverlap, bottomOverlap, leftOverlap, rightOverlap, windowHeight, windowWidth],
   );
 
   const handleMapSubtreeError = useCallback(() => {
@@ -1093,7 +1268,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       onError={handleMapSubtreeError}
       fallback={mapFallback}
     >
-    <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]} pointerEvents="box-none">
+    <View style={MAP_CONTAINER_STYLE} pointerEvents="box-none">
     <MapView
       testID="group-map-native"
       // Remount when the theme's light/dark changes so Apple Maps picks up the
@@ -1114,51 +1289,40 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       showsUserLocation={showsUserLocation}
       showsMyLocationButton={false}
       showsCompass={!homePresentation && (mapChrome.compassVisible ?? true)}
-      appleLogoInsets={homePresentation
-        ? (adaptiveLayout.wide || leftOverlap != null)
-          ? { top: 0, left: adaptiveLayout.leftEdge, right: 0, bottom: adaptiveLayout.bottomEdge }
-          : { top: 0, left: 12, right: 0, bottom: Math.max(24, insets.bottom - 8) + MAP_ISLAND_HEIGHT + 4 }
-        : mapViewProps.appleLogoInsets}
-      mapPadding={homePresentation ? { top: 0, left: 12, bottom: Math.max(128, insets.bottom + 96), right: 0 } : undefined}
-      onPress={homePresentation ? event => { if (event.nativeEvent.action !== 'marker-press') homePresentation.onBlankPress(); } : undefined}
+      appleLogoInsets={appleLogoInsets}
+      mapPadding={homePresentation ? homeMapPadding : undefined}
+      onPress={hasHomePresentation ? handleMapPress : undefined}
       pitchEnabled
       rotateEnabled
       // iOS MapKit + Android Google Maps share this path. Callers stage the
       // search-style confirm card (name only) — keep this handler lean.
-      onLongPress={(event) => {
-        const coordinate = event.nativeEvent.coordinate;
-        if (!coordinate) return;
-        const { latitude, longitude } = coordinate;
-        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
-        onLongPressCoordinate?.({ latitude, longitude });
-      }}
+      onLongPress={handleMapLongPress}
       // Help long-press win over pan on both platforms (esp. iOS MapKit).
       moveOnMarkerPress={false}
-      onRegionChangeComplete={(region) => {
-        if (!isVisibleUi()) return;
-        if (cameraState) {
-          cameraState.current.region = region;
-          cameraState.current.centeredMode = centeredModeRef.current;
-          const surface = mapRef.current;
-          void surface?.getCamera().then(camera => {
-            if (surface === mapRef.current) cameraState.current.camera = camera;
-          }).catch(() => undefined);
-        }
-        const nextViewport = routeViewportFromRegion({
-          latitude: region.latitude,
-          longitudeDelta: region.longitudeDelta,
-          widthPx: Math.max(1, windowWidth),
-        });
-        setSettledRouteViewport((current) => (
-          current.latitude === nextViewport.latitude
-          && current.longitudeDelta === nextViewport.longitudeDelta
-          && current.widthPx === nextViewport.widthPx
-            ? current
-            : nextViewport
-        ));
-      }}
+      onRegionChangeComplete={handleRegionChangeComplete}
     >
       {homePresentation?.arrivalArea ? <ArrivalAreaCircle {...homePresentation.arrivalArea} /> : null}
+      {footprints && footprints.length > 1 ? (
+        <>
+          <Polyline
+            coordinates={footprints as Coordinates[]}
+            strokeColor={FOOTPRINT_HALO_COLOR}
+            strokeWidth={FOOTPRINT_HALO_WIDTH}
+            lineCap="round"
+            lineJoin="round"
+            lineDashPattern={FOOTPRINT_DOTS}
+          />
+          <Polyline
+            testID="group-map-footprints"
+            coordinates={footprints as Coordinates[]}
+            strokeColor={FOOTPRINT_COLOR}
+            strokeWidth={FOOTPRINT_WIDTH}
+            lineCap="round"
+            lineJoin="round"
+            lineDashPattern={FOOTPRINT_DOTS}
+          />
+        </>
+      ) : null}
       {displayRoute.length > 1 ? (
         <Polyline
           coordinates={displayRoute}
@@ -1173,22 +1337,16 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
         const stayLabel = stayCalloutLabel ?? 'Stay';
         if (marker.kind === 'daily_accommodation') {
           const dayNum = marker.day || 1;
-          const fakeDest = {
-            id: marker.id,
-            title: marker.title,
-            order: -1,
-            day: dayNum,
-            coordinates: marker.coordinates,
-            emoji: STAY_MARKER_EMOJI,
-            kind: 'accommodation' as const,
-            markerColor: null,
-          } as Destination;
+          const fakeDest = stayDestinationsById.get(marker.id);
+          if (!fakeDest) return null;
           return (
             <DestinationMarker
               key={marker.id}
               dest={fakeDest}
               bgColor={homePresentation?.dayColor(dayNum) ?? getColorForDay(dayNum, dayColors)}
-              homeMarker={homePresentation ? { current: false, onPress: () => homePresentation.onStopPress(fakeDest) } : undefined}
+              homeMode={hasHomePresentation}
+              homeCurrent={false}
+              onHomeStopPress={hasHomePresentation ? handleHomeStopPress : undefined}
               styles={styles}
               isActiveTarget={false}
               isCompleted={false}
@@ -1218,7 +1376,9 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
             key={dest.id}
             dest={dest}
             bgColor={bgColor}
-            homeMarker={homePresentation ? { current: homePresentation.currentStopId === dest.id, onPress: () => homePresentation.onStopPress(dest) } : undefined}
+            homeMode={hasHomePresentation}
+            homeCurrent={hasHomePresentation && homePresentation?.currentStopId === dest.id}
+            onHomeStopPress={hasHomePresentation ? handleHomeStopPress : undefined}
             styles={styles}
             isActiveTarget={isActiveTarget}
             isCompleted={isCompleted}
@@ -1252,14 +1412,16 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
             appActive={allowMarkerMotion}
             reduceMotion={reduceMotion}
             accent={colors.accent}
-            home={Boolean(homePresentation)}
+            home={hasHomePresentation}
             subgroupColor={m.subgroupId ? homePresentation?.subgroupColors.get(m.subgroupId) : undefined}
+            minAnimateMeters={markerMinAnimateMeters}
+            allowSmooth={allowSmoothMemberMotion}
             styles={styles}
           />
         );
       })}
       {homePresentation?.command ? (
-        <Marker coordinate={homePresentation.command.coordinates} anchor={{ x: 0.5, y: 1.6 }} zIndex={8} tappable={false}>
+        <Marker coordinate={homePresentation.command.coordinates} anchor={ANCHOR_COMMAND} zIndex={8} tappable={false}>
           <View style={homeMapStyles.bubble}>
             <Text numberOfLines={1} style={homeMapStyles.bubbleText}>{homePresentation.command.text}</Text>
           </View>

@@ -128,12 +128,20 @@ export type UiActionToken = {
   isCurrent: () => boolean;
 };
 
+const MAX_TRACKED_GENERATIONS = 256;
 const inFlight = new Map<string, number>();
 const generations = new Map<string, number>();
 
 function nextGeneration(actionId: string): number {
   const next = (generations.get(actionId) ?? 0) + 1;
+  generations.delete(actionId);
   generations.set(actionId, next);
+  if (generations.size > MAX_TRACKED_GENERATIONS) {
+    for (const key of generations.keys()) {
+      if (generations.size <= MAX_TRACKED_GENERATIONS) break;
+      if (!inFlight.has(key)) generations.delete(key);
+    }
+  }
   return next;
 }
 

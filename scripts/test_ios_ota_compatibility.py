@@ -99,11 +99,14 @@ class IosOtaCompatibilityTests(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", message)
 
-    def gate(self, manifest="release/ios-production-binary.json"):
+    def gate(self, manifest="release/ios-production-binary.json", *, baseline_sha=None, artifacts_dir=None):
         source = self.git("rev-parse", "HEAD").strip()
-        run = subprocess.run([sys.executable, str(GATE), "--source-sha", source,
-                              "--manifest", manifest], cwd=self.repo,
-                             capture_output=True, text=True)
+        cmd = [sys.executable, str(GATE), "--source-sha", source, "--manifest", manifest]
+        if baseline_sha is not None:
+            cmd.extend(["--baseline-sha", baseline_sha])
+        if artifacts_dir is not None:
+            cmd.extend(["--artifacts-dir", str(artifacts_dir)])
+        run = subprocess.run(cmd, cwd=self.repo, capture_output=True, text=True)
         self.assertFalse(run.stderr, run.stderr)
         return run.returncode, json.loads(run.stdout)
 
@@ -122,10 +125,10 @@ class IosOtaCompatibilityTests(unittest.TestCase):
             (package / marker).mkdir()
 
     def record_reviewed_compatibility(self):
-        asset = "apps/mobile/assets/marker.png"
+        asset = "apps/mobile/assets/splash.png"
         self.write(NATIVE, LOCATION_MODULE.replace(
             'Events("onFix")', 'Events("onFix")\n    Function("probe") { () -> Bool in true }'))
-        self.write(asset, b"marker")
+        self.write(asset, b"splash")
         self.commit("review compatible native inputs")
         record = {
             "schemaVersion": 2, "kind": "reviewed_compatibility",
@@ -278,14 +281,93 @@ class IosOtaCompatibilityTests(unittest.TestCase):
 
     def test_native_inputs_and_unclassified_paths_require_new_binary(self):
         self.write("apps/mobile/assets/icon.png", b"icon")
+        self.write("apps/mobile/unknown.bin", b"raw")
         self.write("apps/mobile/ios/Podfile", "platform :ios, '18.0'\n")
         self.write("apps/mobile/targets/widget/Widget.swift", "struct Widget {}\n")
         self.commit("change binary inputs")
         code, result = self.gate()
         self.assertNotEqual(code, 0)
-        self.assertNeedsBinary(result, "apps/mobile/assets/icon.png", "unclassified")
+        self.assertNeedsBinary(result, "apps/mobile/assets/icon.png", "native app icon or splash asset")
+        self.assertNeedsBinary(result, "apps/mobile/unknown.bin", "unclassified")
         self.assertNeedsBinary(result, "apps/mobile/ios/Podfile", "native build input")
         self.assertNeedsBinary(result, "apps/mobile/targets/widget/Widget.swift", "native build input")
+
+    def test_android_only_bundled_assets_and_non_ios_config_do_not_block_ios_ota(self):
+        self.write("apps/mobile/android/app/build.gradle", "android {}\n")
+        self.write("apps/mobile/modules/hither-live/android/LiveModule.kt", "class LiveModule {}\n")
+        self.write("apps/mobile/assets/icons/logo.png", b"ui-logo")
+        self.write("apps/mobile/app.json", json.dumps({"expo": {
+            "version": "0.1.13", "runtimeVersion": "0.1.13",
+            "updates": {"url": "https://u.expo.dev/test"},
+            "android": {"package": "app.hither.mobile"},
+        }}))
+        self.write("apps/mobile/eas.json", json.dumps({"build": {
+            "production": {"channel": "production", "ios": {"image": "macos-latest"}},
+            "androidQa": {"android": {"buildType": "apk"}},
+        }}))
+        self.commit("android, non-runtime eas, and ui asset changes")
+        code, result = self.gate()
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["nonOtaMobilePaths"], {})
+        self.assertTrue(result["bundleChanged"])
+
+    def test_ios_app_json_or_production_channel_changes_require_new_binary(self):
+        self.write("apps/mobile/app.json", json.dumps({"expo": {
+            "version": "0.1.13", "runtimeVersion": "0.1.13",
+            "updates": {"url": "https://u.expo.dev/test"},
+            "ios": {"infoPlist": {"NSCameraUsageDescription": "Camera"}},
+        }}))
+        self.commit("add ios permission")
+        code, result = self.gate()
+        self.assertNotEqual(code, 0)
+        self.assertNeedsBinary(result, "apps/mobile/app.json", "iOS app.json fields changed: ios")
+
+    def test_local_uploaded_receipt_supersedes_stale_manifest_for_ota(self):
+        # Introduce a native change and ship it in a newer local TestFlight build (build 98),
+        # while checked-in release/ios-production-binary.json stays stuck on build 77.
+        self.write("apps/mobile/ios/Hither/AppDelegate.swift", "class AppDelegate {}\n")
+        self.commit("native change shipped in build 98")
+        build98_sha = self.git("rev-parse", "HEAD").strip()
+        self.write(SCREEN, "import { View } from 'react-native';\nexport const label = 'v2';\n")
+        self.commit("pure js fix after build 98")
+
+        # Without artifacts-dir, stale manifest flags the old native change.
+        code, stale = self.gate()
+        self.assertNotEqual(code, 0)
+        self.assertNeedsBinary(stale, "apps/mobile/ios/Hither/AppDelegate.swift")
+
+        with tempfile.TemporaryDirectory() as artifacts_root:
+            root = Path(artifacts_root)
+            # An un-uploaded build must be ignored.
+            unuploaded = root / "ios-99"
+            unuploaded.mkdir()
+            (unuploaded / "local-build.json").write_text(json.dumps({
+                "sourceSha": self.git("rev-parse", "HEAD").strip(),
+                "build": "99", "appVersion": "0.1.13", "runtimeVersion": "0.1.13",
+                "channel": "production", "easUpload": "not_attempted",
+            }))
+            # Uploaded build 98 must be discovered and admit the pure-JS diff after it.
+            uploaded = root / "ios-98"
+            uploaded.mkdir()
+            (uploaded / "local-build.json").write_text(json.dumps({
+                "sourceSha": build98_sha,
+                "build": "98", "appVersion": "0.1.13", "runtimeVersion": "0.1.13",
+                "channel": "production", "easUpload": "uploaded",
+            }))
+            code, fresh = self.gate(artifacts_dir=root)
+        self.assertEqual(code, 0, fresh)
+        self.assertTrue(fresh["eligible"])
+        self.assertEqual(fresh["baselineSource"], "local_receipt")
+        self.assertEqual(fresh["baselineBuildNumber"], "98")
+        self.assertEqual(fresh["comparisonBaselineSha"], build98_sha)
+        self.assertTrue(fresh["manifestStale"])
+        self.assertTrue(fresh["bundleChanged"])
+
+        # Explicit --baseline-sha works identically.
+        code, explicit = self.gate(baseline_sha=build98_sha)
+        self.assertEqual(code, 0, explicit)
+        self.assertEqual(explicit["baselineSource"], "explicit")
+        self.assertEqual(explicit["comparisonBaselineSha"], build98_sha)
 
     def test_reviewed_compatibility_admits_exact_existing_and_added_blobs(self):
         record = self.record_reviewed_compatibility()

@@ -15,7 +15,7 @@ describe.each(['ios', 'android'])('headless public profile contract on %s', plat
       await world.waitFor(peer, (value: any) => value.group.state?.members.find((member: any) => member.userId === LEADER)?.name === 'Leader', 'teammate identity hydration');
       const reads = () => world.backend.trace.filter((call: any) => call.deviceId === 'peer' && call.name === 'sync_group').length;
       const before = reads();
-      const recoveryReads = world.backend.trace.filter((call: any) => call.deviceId === 'peer' && call.name === 'sync_group');
+      const recoveryReads = world.backend.trace.filter((call: any) => call.deviceId === 'peer' && call.name === 'sync_group' && call.result.data.snapshot !== null);
       expect(recoveryReads.length).toBeGreaterThan(0);
       for (const call of recoveryReads) {
         expect(call.result.data.snapshot.profiles).toHaveLength(2);

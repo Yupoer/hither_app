@@ -14,6 +14,41 @@ import { logEvent, logError } from '../../../utils/activityLog';
 import { lightTap, selectionTick } from '../../../utils/haptics';
 import { confirmAction } from '../../../utils/confirm';
 
+interface CachedFlockEntry {
+  isSelf: boolean;
+  userName: string | undefined;
+  userAvatar: string | undefined;
+  userAvatarColor: string | undefined;
+  activeLat: number | undefined;
+  activeLng: number | undefined;
+  memberRoute: DirectionsResult | undefined;
+  travelMode: TravelMode;
+  arrived: boolean;
+  solo: boolean;
+  t: UseMemberPresenceInput['t'];
+  item: {
+    userId: string;
+    name: string;
+    avatar: string | undefined;
+    avatarColor: string;
+    solo: boolean;
+    subgroupId: string | undefined;
+    color: string;
+    isLeader: boolean;
+    arrived: boolean;
+    lastUpdated: string | null | undefined;
+    sharingEnabled: boolean | undefined;
+    locationTrackingMode: MemberLocation['locationTrackingMode'];
+    locationSource: MemberLocation['locationSource'];
+    locationNavigationSessionId: MemberLocation['locationNavigationSessionId'];
+    statusColor: typeof glass.warn | typeof glass.ok | typeof glass.textSecondary;
+    eta: string;
+    dist: string;
+  };
+}
+
+const flockItemCache = new WeakMap<MemberLocation, CachedFlockEntry>();
+
 export interface UseMemberPresenceInput {
   groupId: string | null;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
@@ -79,82 +114,120 @@ export function useMemberPresence({
   // (server truth) confirms it, below.
   const [soloOverride, setSoloOverride] = useState<boolean | null>(null);
 
-  const flock = useMemo(
-    () =>
-      (uiVisible ? members : []).map((m) => {
-        const isSelf = m.userId === user?.id;
-        // Gathering-point distance still drives the arrived/en-route STATUS.
-        const d =
-          m.coordinates && activePoint
-            ? distanceMeters(m.coordinates, activePoint.coordinates)
-            : null;
-        // Displayed distance/ETA is "how far this member is from ME" — more
-        // useful for keeping the flock together than distance-to-destination.
-        const memberRoute = memberRoutes[m.userId];
-        const displayedDistance = memberRoute?.distanceMeters ?? d;
-        const displayedEta = memberRoute?.expectedTravelTimeSeconds
-          ?? (d != null ? etaSecondsFor(d, travelMode) : null);
-        const point = navTarget ?? activePoint;
-        const arrived = Boolean(point && (m.subgroupId ?? null) === (point.subgroupId ?? null)
-          && activeDestinationArrivals.some(a => a.destinationId === point.id && a.userId === m.userId));
-        const isMemberLeader = m.role === 'leader';
-        // Member status strings that depend on "how recent is lastUpdated" are
-        // resolved in FlockRow (30s local tick) so MapScreen is not on a timer.
-        const solo =
-          m.userId === user?.id && soloOverride !== null ? soloOverride : !!m.solo;
-        return {
-          userId: m.userId,
-          name: (isSelf && user?.name) || m.name || t('group.travelerFallback'),
-          // BUG-08: prefer session profile for self so a just-saved avatar
-          // shows in the flock before realtime memberships refresh.
-          avatar: (isSelf && user?.avatar) || m.avatar,
-          avatarColor: (isSelf && user?.avatarColor) || m.avatarColor || memberColor(m.userId),
-          solo,
-          subgroupId: m.subgroupId,
-          // Prefer the member's chosen avatar background colour; fall back to the
-          // deterministic per-user colour when they haven't picked one.
-          color: (isSelf && user?.avatarColor) || m.avatarColor || memberColor(m.userId),
-          isLeader: isMemberLeader,
-          arrived,
-          // Self row: prefer latest accepted local sample so refresh/push does
-          // not leave「尚無位置更新」when blue-dot already has a valid fix.
-          lastUpdated: m.capturedAt ?? m.lastUpdated,
-          sharingEnabled: m.sharingEnabled,
-          locationTrackingMode: m.locationTrackingMode,
-          locationSource: m.locationSource,
-          locationNavigationSessionId: m.locationNavigationSessionId,
-          // Color grade: secondary by default; green only arrived; warn only solo/straggler-like.
-          statusColor: solo
-            ? glass.warn
-            : arrived
-              ? glass.ok
-              : glass.textSecondary,
-          // "—" for my own row (distance to myself is meaningless); everyone
-          // else shows how far they are from me.
-          eta: displayedEta != null ? shortEta(displayedEta) : '',
-          dist: isSelf
-            ? ''
-            : displayedDistance != null
-              ? formatDistance(displayedDistance)
-              : '',
-        };
-      }),
-    [
-      uiVisible,
-      members,
-      activePoint,
-      navTarget,
-      activeDestinationArrivals,
-      t,
-      user?.id,
-      user?.name,
-      user?.avatar,
-      user?.avatarColor,
-      soloOverride,
-      memberRoutes,
-      travelMode,
-    ],
-  );
+  const flock = useMemo(() => {
+    const visibleMembers = uiVisible ? members : [];
+    const point = navTarget ?? activePoint;
+    let arrivedUserIds: Set<string> | null = null;
+    if (point && activeDestinationArrivals.length > 0) {
+      for (let i = 0; i < activeDestinationArrivals.length; i += 1) {
+        const arrival = activeDestinationArrivals[i]!;
+        if (arrival.destinationId === point.id) {
+          arrivedUserIds ??= new Set<string>();
+          arrivedUserIds.add(arrival.userId);
+        }
+      }
+    }
+
+    const activeLat = activePoint?.coordinates.latitude;
+    const activeLng = activePoint?.coordinates.longitude;
+    const userId = user?.id;
+    const userName = user?.name;
+    const userAvatar = user?.avatar;
+    const userAvatarColor = user?.avatarColor;
+
+    return visibleMembers.map((m) => {
+      const isSelf = m.userId === userId;
+      const memberRoute = memberRoutes[m.userId];
+      const arrived = Boolean(
+        point
+        && arrivedUserIds !== null
+        && (m.subgroupId ?? null) === (point.subgroupId ?? null)
+        && arrivedUserIds.has(m.userId),
+      );
+      const solo =
+        isSelf && soloOverride !== null ? soloOverride : !!m.solo;
+      const cached = flockItemCache.get(m);
+      if (
+        cached
+        && cached.isSelf === isSelf
+        && (!isSelf || (cached.userName === userName && cached.userAvatar === userAvatar && cached.userAvatarColor === userAvatarColor))
+        && cached.activeLat === activeLat
+        && cached.activeLng === activeLng
+        && cached.memberRoute === memberRoute
+        && cached.travelMode === travelMode
+        && cached.arrived === arrived
+        && cached.solo === solo
+        && cached.t === t
+      ) {
+        return cached.item;
+      }
+      const d =
+        m.coordinates && activePoint
+          ? distanceMeters(m.coordinates, activePoint.coordinates)
+          : null;
+      const displayedDistance = memberRoute?.distanceMeters ?? d;
+      const displayedEta = memberRoute?.expectedTravelTimeSeconds
+        ?? (d != null ? etaSecondsFor(d, travelMode) : null);
+      const isMemberLeader = m.role === 'leader';
+      const color = (isSelf && userAvatarColor) || m.avatarColor || memberColor(m.userId);
+      const item = {
+        userId: m.userId,
+        name: (isSelf && userName) || m.name || t('group.travelerFallback'),
+        avatar: (isSelf && userAvatar) || m.avatar,
+        avatarColor: color,
+        solo,
+        subgroupId: m.subgroupId,
+        color,
+        isLeader: isMemberLeader,
+        arrived,
+        lastUpdated: m.capturedAt ?? m.lastUpdated,
+        sharingEnabled: m.sharingEnabled,
+        locationTrackingMode: m.locationTrackingMode,
+        locationSource: m.locationSource,
+        locationNavigationSessionId: m.locationNavigationSessionId,
+        statusColor: solo
+          ? glass.warn
+          : arrived
+            ? glass.ok
+            : glass.textSecondary,
+        eta: displayedEta != null ? shortEta(displayedEta) : '',
+        dist: isSelf
+          ? ''
+          : displayedDistance != null
+            ? formatDistance(displayedDistance)
+            : '',
+      };
+      flockItemCache.set(m, {
+        isSelf,
+        userName: isSelf ? userName : undefined,
+        userAvatar: isSelf ? userAvatar : undefined,
+        userAvatarColor: isSelf ? userAvatarColor : undefined,
+        activeLat,
+        activeLng,
+        memberRoute,
+        travelMode,
+        arrived,
+        solo,
+        t,
+        item,
+      });
+      return item;
+    });
+  }, [
+    uiVisible,
+    members,
+    activePoint,
+    navTarget,
+    activeDestinationArrivals,
+    t,
+    user?.id,
+    user?.name,
+    user?.avatar,
+    user?.avatarColor,
+    soloOverride,
+    memberRoutes,
+    travelMode,
+  ]);
 
   // Drop the override once the server value catches up, so a later toggle
   // (from this device or another) isn't masked by a stale optimistic flip.
