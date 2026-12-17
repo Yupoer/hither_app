@@ -136,10 +136,13 @@ export type CenterOnOptions = {
   animated?: boolean;
 };
 
-/** Imperative handle so the screen can drive the map camera. */
-const FOOTPRINT_COLOR = '#C9D6FFE6';
-/** Zero-length dashes with round caps render as dots spaced by the gap. */
-const FOOTPRINT_DOTS = [0, 12];
+/** Google Maps-style dotted footprint trail: crisp small sky-blue dots with a subtle dark halo. */
+const FOOTPRINT_COLOR = '#8AB4F8';
+const FOOTPRINT_HALO_COLOR = '#162447CC';
+const FOOTPRINT_WIDTH = 4;
+const FOOTPRINT_HALO_WIDTH = 5.5;
+/** Zero-length dashes with round caps render as circular dots spaced by the gap. */
+const FOOTPRINT_DOTS = [0, 8];
 
 export interface GroupMapHandle {
   /** Frame the next gathering point (used on first data load). */
@@ -1187,15 +1190,25 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     >
       {homePresentation?.arrivalArea ? <ArrivalAreaCircle {...homePresentation.arrivalArea} /> : null}
       {footprints && footprints.length > 1 ? (
-        <Polyline
-          testID="group-map-footprints"
-          coordinates={footprints as Coordinates[]}
-          strokeColor={FOOTPRINT_COLOR}
-          strokeWidth={6}
-          lineCap="round"
-          lineJoin="round"
-          lineDashPattern={FOOTPRINT_DOTS}
-        />
+        <>
+          <Polyline
+            coordinates={footprints as Coordinates[]}
+            strokeColor={FOOTPRINT_HALO_COLOR}
+            strokeWidth={FOOTPRINT_HALO_WIDTH}
+            lineCap="round"
+            lineJoin="round"
+            lineDashPattern={FOOTPRINT_DOTS}
+          />
+          <Polyline
+            testID="group-map-footprints"
+            coordinates={footprints as Coordinates[]}
+            strokeColor={FOOTPRINT_COLOR}
+            strokeWidth={FOOTPRINT_WIDTH}
+            lineCap="round"
+            lineJoin="round"
+            lineDashPattern={FOOTPRINT_DOTS}
+          />
+        </>
       ) : null}
       {displayRoute.length > 1 ? (
         <Polyline

@@ -18,6 +18,7 @@ import {
   etaToRadiusBoundary,
   ARRIVAL_RADIUS_M,
 } from './journeyProgress';
+import { scaleWalkRouteEta } from './walkingPace';
 
 export type ProgressFreshness = 'live' | 'stale' | 'unknown';
 
@@ -33,6 +34,8 @@ export interface PersonalProgressInput {
   /** Sticky departed flag from prior samples. */
   hasDepartedStart?: boolean;
   travelMode: TravelMode;
+  /** Optional device-local learned walking speed (m/s) for this traveller. */
+  walkingSpeedMps?: number | null;
   /** Prefer route ETA when available; otherwise straight-line model. */
   routeEtaSeconds?: number | null;
   /** Prefer route remaining distance when same metric as baseline. */
@@ -331,7 +334,7 @@ export function derivePersonalProgress(
         input.lastValidEtaSeconds != null && Number.isFinite(input.lastValidEtaSeconds)
           ? Math.max(0, input.lastValidEtaSeconds)
           : distanceMetersValue != null
-            ? etaToRadiusBoundary(etaSecondsFor(distanceMetersValue, input.travelMode), distanceMetersValue, input.arrivalRadiusM ?? ARRIVAL_RADIUS_M)
+            ? etaToRadiusBoundary(etaSecondsFor(distanceMetersValue, input.travelMode, input.walkingSpeedMps), distanceMetersValue, input.arrivalRadiusM ?? ARRIVAL_RADIUS_M)
             : null,
       progress: stickyProgress,
       freshness: distanceMetersValue != null ? 'stale' : 'unknown',
@@ -356,7 +359,7 @@ export function derivePersonalProgress(
     && Number.isFinite(input.lastValidDistanceM)) {
     return { distanceMeters: input.lastValidDistanceM,
       etaSeconds: input.lastValidEtaSeconds ?? etaToRadiusBoundary(
-        etaSecondsFor(input.lastValidDistanceM, input.travelMode),
+        etaSecondsFor(input.lastValidDistanceM, input.travelMode, input.walkingSpeedMps),
         input.lastValidDistanceM, input.arrivalRadiusM ?? ARRIVAL_RADIUS_M),
       progress: input.lastValidProgress == null ? null : clampDisplayProgress(input.lastValidProgress),
       freshness, arrived: false, completed: false };
@@ -372,25 +375,30 @@ export function derivePersonalProgress(
     );
 
   // Between-route GPS estimate: recompute ETA from distance (stale route ETA lies).
-  // Fresh route snap may keep routeEtaSeconds when provided.
+  // Fresh route snap may keep routeEtaSeconds when provided (scaled to learned walk pace).
+  const adjustedRouteEta = input.routeEtaSeconds != null && Number.isFinite(input.routeEtaSeconds)
+    ? (input.travelMode === 'walk' && input.walkingSpeedMps != null
+      ? scaleWalkRouteEta(input.routeEtaSeconds, input.walkingSpeedMps)
+      : Math.max(0, input.routeEtaSeconds))
+    : null;
   const etaToPinSeconds =
     distanceMetersValue == null
       ? input.lastValidEtaSeconds != null && Number.isFinite(input.lastValidEtaSeconds)
         ? Math.max(0, input.lastValidEtaSeconds)
         : null
       : usedGpsLocalEstimate
-        ? input.routeEtaSeconds != null && Number.isFinite(input.routeEtaSeconds)
+        ? adjustedRouteEta != null
           && input.routeAnchorRemainingM != null && input.routeAnchorRemainingM > 0
-          ? Math.max(0, input.routeEtaSeconds * distanceMetersValue / input.routeAnchorRemainingM)
-          : etaSecondsFor(distanceMetersValue, input.travelMode)
-        : input.distanceSource !== 'fallback' && input.routeEtaSeconds != null && Number.isFinite(input.routeEtaSeconds)
-          ? Math.max(0, input.routeEtaSeconds)
+          ? Math.max(0, adjustedRouteEta * distanceMetersValue / input.routeAnchorRemainingM)
+          : etaSecondsFor(distanceMetersValue, input.travelMode, input.walkingSpeedMps)
+        : input.distanceSource !== 'fallback' && adjustedRouteEta != null
+          ? Math.max(0, adjustedRouteEta)
           : usedStickyDistance
             && input.lastValidEtaSeconds != null
             && Number.isFinite(input.lastValidEtaSeconds)
             && distanceMetersValue === input.lastValidDistanceM
             ? Math.max(0, input.lastValidEtaSeconds)
-            : etaSecondsFor(distanceMetersValue, input.travelMode);
+            : etaSecondsFor(distanceMetersValue, input.travelMode, input.walkingSpeedMps);
 
   const radius = input.arrivalRadiusM != null && Number.isFinite(input.arrivalRadiusM)
     ? Math.max(0, input.arrivalRadiusM) : ARRIVAL_RADIUS_M;

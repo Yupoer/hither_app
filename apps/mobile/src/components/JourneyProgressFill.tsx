@@ -9,12 +9,22 @@ import { optionalVisualsAllowed } from '../state/runtimePowerState';
 import { energyObservability } from '../state/energyObservability';
 import {
   JOURNEY_FILL_MAX_FPS, JOURNEY_FILL_RISE_MS, JOURNEY_FILL_SHADES, journeyBubblesAt, liquidFillOutline,
+  nextLiquidSurge,
 } from '../utils/journeyFill';
 
+function writeOutlinePath(path: ReturnType<typeof Skia.Path.Make>, points: number[]): void {
+  'worklet';
+  path.rewind();
+  path.moveTo(points[0], points[1]);
+  for (let index = 2; index < points.length; index += 2) path.lineTo(points[index], points[index + 1]);
+  path.close();
+}
+
 /**
- * Progress liquid for the 前往中 button: the filled part ends in a moving wave
- * and carries charging bubbles from left to right. Motion stops (leaving a still
- * liquid) under Reduce Motion, Low Power Mode, thermal pressure or in background.
+ * Progress liquid for the 前往中 button: a calm double-wave liquid meniscus
+ * carrying the 1:1 gathering-card charging particles from left to right. Motion
+ * stops (leaving a still liquid) under Reduce Motion, Low Power Mode, thermal
+ * pressure or in background.
  */
 function JourneyProgressFill({ fill, color, running, lowPowerMode, thermalState }: {
   /** 0–1 share of the button that is filled. */
@@ -49,15 +59,23 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
 }) {
   const clock = useSharedValue(0);
   const elapsed = useSharedValue(0);
+  const lastFill = useSharedValue(fill.value);
+  const surge = useSharedValue(0);
   const bubbleOpacity = useSharedValue(0);
   const frame = useFrameCallback(({ timeSincePreviousFrame }) => {
     if (timeSincePreviousFrame == null) {
       elapsed.value = 0;
+      lastFill.value = fill.value;
       return;
     }
     elapsed.value += timeSincePreviousFrame;
     if (elapsed.value + 0.5 < 1000 / JOURNEY_FILL_MAX_FPS) return;
-    clock.value += Math.min(64, elapsed.value);
+    const dt = Math.min(64, elapsed.value);
+    clock.value += dt;
+    const currentFill = fill.value;
+    const deltaFill = currentFill - lastFill.value;
+    lastFill.value = currentFill;
+    surge.value = nextLiquidSurge(surge.value, deltaFill, dt);
     elapsed.value = 0;
   }, false);
   useMountEffect(() => {
@@ -67,17 +85,23 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
     const unmountWorkload = energyObservability.mountWorkload({ starfieldCanvasCount: 1, animatedCanvasCount: 1 });
     return () => { frame.setActive(false); unmountWorkload(); };
   });
+  const backLiquid = useMemo(() => makeMutable(Skia.Path.Make()), []);
   const liquid = useMemo(() => makeMutable(Skia.Path.Make()), []);
   const layers = useMemo(() => Array.from({ length: JOURNEY_FILL_SHADES.length * 2 }, () => makeMutable(Skia.Path.Make())), []);
-  useAnimatedReaction(() => liquidFillOutline(clock.value, fill.value, width, height), points => {
-    liquid.value.rewind();
-    liquid.value.moveTo(points[0], points[1]);
-    for (let index = 2; index < points.length; index += 2) liquid.value.lineTo(points[index], points[index + 1]);
-    liquid.value.close();
-    // Reanimated ignores reassigning the same path, so the Canvas needs an explicit redraw signal.
-    notifyChange(liquid);
-  });
-  useAnimatedReaction(() => moving ? journeyBubblesAt(clock.value, fill.value * width, height) : [], bubbles => {
+  useAnimatedReaction(
+    () => ({
+      front: liquidFillOutline(clock.value, fill.value, width, height, surge.value, 0),
+      back: liquidFillOutline(clock.value, fill.value, width, height, surge.value, 1),
+    }),
+    ({ front, back }) => {
+      writeOutlinePath(backLiquid.value, back);
+      writeOutlinePath(liquid.value, front);
+      // Reanimated ignores reassigning the same path, so the Canvas needs an explicit redraw signal.
+      notifyChange(backLiquid);
+      notifyChange(liquid);
+    },
+  );
+  useAnimatedReaction(() => moving ? journeyBubblesAt(clock.value, fill.value * width, height, width) : [], bubbles => {
     const count = JOURNEY_FILL_SHADES.length;
     for (const layer of layers) layer.value.rewind();
     for (const { x, y, radius, shade } of bubbles) {
@@ -88,10 +112,11 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
   });
   return (
     <Canvas style={StyleSheet.absoluteFill}>
+      <Path path={backLiquid} color={color} opacity={0.42} />
       <Path path={liquid} color={color} />
       <Group opacity={bubbleOpacity}>
         {JOURNEY_FILL_SHADES.map((opacity, index) => <Path key={index}
-          path={layers[index]} color="#fff" opacity={opacity * 0.18} />)}
+          path={layers[index]} color="#fff" opacity={opacity * 0.16} />)}
         {JOURNEY_FILL_SHADES.map((opacity, index) => <Path key={index + JOURNEY_FILL_SHADES.length}
           path={layers[index + JOURNEY_FILL_SHADES.length]} color="#fff" opacity={opacity} />)}
       </Group>

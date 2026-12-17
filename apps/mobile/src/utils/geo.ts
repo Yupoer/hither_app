@@ -38,12 +38,15 @@ export function distanceMeters(a: Coordinates, b: Coordinates): number {
 }
 
 /** Estimated walking time in seconds for a given distance in metres. */
-export function walkingEtaSeconds(distanceM: number): number {
-  return distanceM / WALKING_SPEED_MPS;
+export function walkingEtaSeconds(distanceM: number, walkingSpeedMps?: number | null): number {
+  const speed = walkingSpeedMps != null && Number.isFinite(walkingSpeedMps) && walkingSpeedMps > 0
+    ? walkingSpeedMps : WALKING_SPEED_MPS;
+  return distanceM / speed;
 }
 
 /** Estimated travel time in seconds for a given distance and travel mode. */
-export function etaSecondsFor(distanceM: number, mode: TravelMode): number {
+export function etaSecondsFor(distanceM: number, mode: TravelMode, walkingSpeedMps?: number | null): number {
+  if (mode === 'walk') return walkingEtaSeconds(distanceM, walkingSpeedMps);
   return distanceM / TRAVEL_SPEED_MPS[mode];
 }
 

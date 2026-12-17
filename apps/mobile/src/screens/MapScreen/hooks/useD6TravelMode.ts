@@ -4,6 +4,8 @@ import { observeMotionTravelMode } from '../../../native/location';
 import { getTravelETA } from '../../../native/maps';
 import { isForegroundUi, subscribeForegroundUi } from '../../../state/foregroundUi';
 import { detectedTravelMode, recordMotionActivity, subscribeDetectedTravelMode } from '../../../state/journeyMotion';
+import { getLearnedWalkingSpeedMps, subscribeWalkingPace } from '../../../state/walkingPace';
+import { DEFAULT_WALKING_SPEED_MPS, scaleWalkRouteEta } from '../../../utils/walkingPace';
 import type { Coordinates, Destination } from '../../../types';
 import { distanceMeters, etaSecondsFor, type TravelMode } from '../../../utils/geo';
 import { needsTransitETA, reconcileTravelOverride, resolveAutomaticTravelMode, type TravelOverride } from '../d6TravelMode';
@@ -87,6 +89,8 @@ export function useD6TravelMode({
   const motionOwner = canUseOrigin && target && !appliedOverride ? selfUserId : null;
   const detectedMode = useSyncExternalStore(subscribeDetectedTravelMode,
     () => detectedTravelMode(motionOwner), () => null);
+  const walkingSpeedMps = useSyncExternalStore(subscribeWalkingPace,
+    () => getLearnedWalkingSpeedMps(selfUserId), () => DEFAULT_WALKING_SPEED_MPS);
   let activePath: ETAPath | null = null;
   let distanceM: number | null = null;
   if (canUseOrigin && origin && target && coordinatesAreValid(origin) && coordinatesAreValid(target.coordinates)) {
@@ -122,10 +126,14 @@ export function useD6TravelMode({
     if (!activePath || !requested || distanceM == null) return null;
     const eta = readETA(mode);
     if (distanceM < 10) {
-      etaByMode[mode] = etaSecondsFor(distanceM, mode);
+      etaByMode[mode] = etaSecondsFor(distanceM, mode, walkingSpeedMps);
       return null;
     }
-    if (eta) etaByMode[mode] = eta.seconds ?? etaSecondsFor(distanceM, mode);
+    if (eta) {
+      etaByMode[mode] = eta.seconds != null
+        ? (mode === 'walk' ? scaleWalkRouteEta(eta.seconds, walkingSpeedMps) : eta.seconds)
+        : etaSecondsFor(distanceM, mode, walkingSpeedMps);
+    }
     if (eta && eta.expiresAt > now) return null;
     if (!canRequest) return null;
     return createElement(TravelETAResource, { key: `${activePath.key}:${mode}`, mode, cache, path: activePath, setResults });
