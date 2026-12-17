@@ -24,8 +24,6 @@ const lastFlushed = new Map<string, { walkingSeconds: number; speedMps: number }
 const loading = new Map<string, Promise<WalkPaceProfile>>();
 const listeners = new Set<() => void>();
 
-const ignore = () => undefined;
-
 function storageKey(userId: string): string {
   return `${KEY_PREFIX}${userId}`;
 }
@@ -124,7 +122,7 @@ export function recordWalkingSample(userId: string, sample: LocationSample, mode
     || Math.abs(next.speedMps - flushed.speedMps) >= FLUSH_SPEED_DELTA_MPS;
   if (shouldFlush) {
     lastFlushed.set(userId, { walkingSeconds: next.walkingSeconds, speedMps: next.speedMps });
-    void persistProfile(userId, next).catch(ignore);
+    void persistProfile(userId, next);
   }
 }
 

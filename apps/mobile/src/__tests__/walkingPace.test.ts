@@ -132,4 +132,41 @@ describe('walkingPace store', () => {
     expect(reloaded.walkingSeconds).toBe(0);
     unsub();
   });
+
+  it('primes a stored profile from AsyncStorage, deduplicates concurrent loads, and survives storage errors', async () => {
+    await AsyncStorage.setItem(
+      'hither.walkPace.v1:walker-stored',
+      JSON.stringify({ speedMps: 1.72, walkingSeconds: 420, updatedAt: 1_700_000_000_000 }),
+    );
+    await AsyncStorage.setItem('hither.walkPace.index.v1', JSON.stringify(['walker-stored']));
+    const [first, second] = await Promise.all([
+      primeWalkingPace('walker-stored'),
+      primeWalkingPace('walker-stored'),
+    ]);
+    expect(first).toBe(second);
+    expect(getLearnedWalkingSpeedMps('walker-stored')).toBeCloseTo(1.72, 2);
+    expect(getWalkingPaceProfile(null)).toBeNull();
+    expect(getLearnedWalkingSpeedMps(null)).toBe(DEFAULT_WALKING_SPEED_MPS);
+
+    // Storage failures are swallowed cleanly without throwing.
+    const origGet = AsyncStorage.getItem;
+    const origSet = AsyncStorage.setItem;
+    const origRemove = AsyncStorage.multiRemove;
+    (AsyncStorage as any).getItem = jest.fn(async () => { throw new Error('disk'); });
+    (AsyncStorage as any).setItem = jest.fn(async () => { throw new Error('disk'); });
+    (AsyncStorage as any).multiRemove = jest.fn(async () => { throw new Error('disk'); });
+    try {
+      const fallback = await primeWalkingPace('walker-err');
+      expect(fallback.speedMps).toBe(DEFAULT_WALKING_SPEED_MPS);
+      for (let s = 0; s <= 40; s += 2) {
+        recordWalkingSample('walker-err', fixAt(s, s * 1.7, 1.7), 'walk');
+      }
+      await new Promise(resolve => setTimeout(resolve, 10));
+      await expect(purgeWalkingPace()).resolves.toBeUndefined();
+    } finally {
+      (AsyncStorage as any).getItem = origGet;
+      (AsyncStorage as any).setItem = origSet;
+      (AsyncStorage as any).multiRemove = origRemove;
+    }
+  });
 });
