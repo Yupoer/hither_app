@@ -32,6 +32,7 @@ import {
   useTheme,
 } from './src/state/PreferencesContext';
 import { metrics } from './src/native';
+import { ensureTrackingAuthorization } from './src/native/trackingTransparency';
 import { diagnostics } from './src/state/diagnostics';
 import { uploadMetricPayloadBatch } from './src/api/services/DiagnosticService';
 import {
@@ -87,6 +88,12 @@ function ThemedNavigation() {
   const fontsReady = fontsLoaded || Boolean(fontError);
 
   useEffect(() => metrics.startRuntimePowerMonitoring(), []);
+
+  // ATT is only shown while the app is active; wait until the first screen is ready.
+  useEffect(() => {
+    if (initializing || !fontsReady) return;
+    void ensureTrackingAuthorization();
+  }, [initializing, fontsReady]);
 
   useEffect(() => {
     if (initializing) return;

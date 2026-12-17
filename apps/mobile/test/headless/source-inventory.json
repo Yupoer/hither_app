@@ -9,6 +9,12 @@
     "file": "App.tsx",
     "kind": "lifecycle",
     "name": "useEffect",
+    "hash": "cf6349a57f552b2e5c3eb1cdf5805b9d8cd16d5c72c9104f9bf71877b55f0e2c"
+  },
+  {
+    "file": "App.tsx",
+    "kind": "lifecycle",
+    "name": "useEffect",
     "hash": "48e7de3c897977ff6baef2740f5319638d1c7dd7e7466770fa20cff2ff10e4e1"
   },
   {
@@ -5415,7 +5421,7 @@
     "file": "src/native/rewardedAds.ts",
     "kind": "export",
     "name": "ensureRewardedAdsReady",
-    "hash": "bafd157ceaa5997134781500fb30edbd84a6e43713e1c122e24da559c6139d11"
+    "hash": "21c4ed4b5763505b4a803012c1dba017fdc6392f8e7c11da6103eb8d04f78e20"
   },
   {
     "file": "src/native/rewardedAds.ts",
@@ -5434,6 +5440,18 @@
     "kind": "export",
     "name": "__setMobileAdsModuleForTests",
     "hash": "19a3912b0dba1cd13ea75c48d43469247eef25d16a4f6e0f866527125adeff73"
+  },
+  {
+    "file": "src/native/trackingTransparency.ts",
+    "kind": "export",
+    "name": "ensureTrackingAuthorization",
+    "hash": "0109f47515c00daa3ae4d811e62677aaf0de7bd464e28364927a0228a2dd592c"
+  },
+  {
+    "file": "src/native/trackingTransparency.ts",
+    "kind": "export",
+    "name": "__resetTrackingAuthorizationForTests",
+    "hash": "f9a13eea2865a05dbc77c19cdc5c01220ea5321310064cbffbf248dac90749bb"
   },
   {
     "file": "src/navigation/RootNavigator.tsx",
