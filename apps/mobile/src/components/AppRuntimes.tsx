@@ -1,6 +1,7 @@
 import React from 'react';
 import SectionErrorBoundary from './SectionErrorBoundary';
 import PremiumPurchaseRecovery from './PremiumPurchaseRecovery';
+import { PAID_CONTENT_ENABLED } from '../config/paidContent';
 import OtaUpdateToast from './OtaUpdateToast';
 import { SessionNotifications } from '../state/SessionNotifications';
 
@@ -13,9 +14,11 @@ const renderNothing = () => null;
 export default function AppRuntimes() {
   return (
     <>
-      <SectionErrorBoundary source="premium_purchase_recovery" presentFallback={renderNothing}>
-        <PremiumPurchaseRecovery />
-      </SectionErrorBoundary>
+      {PAID_CONTENT_ENABLED ? (
+        <SectionErrorBoundary source="premium_purchase_recovery" presentFallback={renderNothing}>
+          <PremiumPurchaseRecovery />
+        </SectionErrorBoundary>
+      ) : null}
       <SectionErrorBoundary source="session_notifications" presentFallback={renderNothing}>
         <SessionNotifications />
       </SectionErrorBoundary>

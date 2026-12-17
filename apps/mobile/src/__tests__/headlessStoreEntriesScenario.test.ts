@@ -1,3 +1,5 @@
+process.env.EXPO_PUBLIC_PAID_CONTENT_ENABLED = 'true';
+
 import type { PremiumPlan } from '../premiumCatalog';
 
 const { World } = require('../../test/headless/world.cjs');

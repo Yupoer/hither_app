@@ -67,7 +67,7 @@ describe('#220 map / status / settings / paywall contracts', () => {
     expect(mapScreen).toContain('settingsOpen');
     expect(mapScreen).toContain('visible={settingsOpen}');
     expect(settings).toContain('testID="settings-subscribe-banner"');
-    expect(settings).toContain('{!isPro ?');
+    expect(settings).toContain('{PAID_CONTENT_ENABLED && !isPro ?');
     expect(settings).toContain('<SettingsChildSheet');
     expect(settings).not.toContain('onBack={closeChild}');
     expect(settings).toContain("setPage('textSize')");

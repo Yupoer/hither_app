@@ -121,6 +121,7 @@ import CustomQuickCommandSheet from '../components/CustomQuickCommandSheet';
 import BottomSheet, { sheetBottomOffset } from '../components/BottomSheet';
 import OverlaySheet from '../components/OverlaySheet';
 import PaywallSheet from '../components/PaywallSheet';
+import { PAID_CONTENT_ENABLED } from '../config/paidContent';
 import KmlImportSheet from '../components/KmlImportSheet';
 import CoordinateDestinationSheet from '../components/CoordinateDestinationSheet';
 import type { CoordinateDestinationInput } from '../utils/coordinateDestination';
@@ -1141,6 +1142,7 @@ export default function MapScreen({ route, navigation }: Props) {
   const [paywallVisible, setPaywallVisible] = useState(false);
   const [paywallShowRestore, setPaywallShowRestore] = useState(true);
   const openPaywall = useCallback((trigger?: TranslationKey, opts?: { showRestore?: boolean }) => {
+    if (!PAID_CONTENT_ENABLED) return;
     setPaywallTrigger(trigger);
     setPaywallShowRestore(opts?.showRestore ?? true);
     setPaywallVisible(true);

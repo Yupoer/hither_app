@@ -18,6 +18,7 @@ import PrefSlider from '../../../components/PrefSlider';
 import MarqueeSpeedSlider from './MarqueeSpeedSlider';
 import NotificationPreferencesCard from '../../../components/NotificationPreferencesCard';
 import PremiumBanner from '../../../components/PremiumBanner';
+import { PAID_CONTENT_ENABLED } from '../../../config/paidContent';
 import { AccountSheetContent } from '../../../components/AccountSheet';
 import SettingsChildSheet from './SettingsChildSheet';
 import { AVATAR_COLORS, AVATAR_EMOJI, avatarColorForGroup, avatarForGroup } from '../../../constants/avatars';
@@ -248,7 +249,7 @@ const LegacySettingsOverlay = React.memo(function LegacySettingsOverlay({
         singleStage
       >
       <View>
-        {!isPro ? (
+        {PAID_CONTENT_ENABLED && !isPro ? (
           <View testID="settings-subscribe-banner-hit-area">
             <PremiumBanner
               onPress={handlePremiumPress}
@@ -265,11 +266,13 @@ const LegacySettingsOverlay = React.memo(function LegacySettingsOverlay({
             onPress={() => setPage('account')}
             styles={styles}
           />
-          <NavRow
-            title={t('paywall.title')}
-            onPress={handlePremiumPress}
-            styles={styles}
-          />
+          {PAID_CONTENT_ENABLED ? (
+            <NavRow
+              title={t('paywall.title')}
+              onPress={handlePremiumPress}
+              styles={styles}
+            />
+          ) : null}
           {isLeader && onUpdateGroupAvatar && group ? (
             <NavRow
               title={t('settings.groupAvatar')}

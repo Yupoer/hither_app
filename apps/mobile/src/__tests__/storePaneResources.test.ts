@@ -1,3 +1,4 @@
+jest.mock('../config/paidContent', () => ({ PAID_CONTENT_ENABLED: true }));
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { AccessibilityInfo } from 'react-native';

@@ -76,7 +76,7 @@ describe('four-pane store navigation contracts', () => {
 
   it('hides only the personal-subscription banner and keeps the shared glass days control', () => {
     expect(storePane).toContain('personalPremiumActive: boolean');
-    expect(storePane).toContain('{!personalPremiumActive ? (');
+    expect(storePane).toContain('{PAID_CONTENT_ENABLED && !personalPremiumActive ? (');
     expect(mapScreen).toContain('personalPremiumActive={premiumProjection.personalPremiumActive}');
     expect(reorderList).toContain('liquidGlass.GlassView glassStyle="regular" style={styles.daysControls}');
     expect(reorderList).not.toMatch(/daysControls:\s*\{[\s\S]*?backgroundColor:\s*colors\.glass/);

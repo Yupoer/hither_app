@@ -1809,7 +1809,7 @@
     "file": "src/components/AppRuntimes.tsx",
     "kind": "export",
     "name": "AppRuntimes",
-    "hash": "ecad37f8df42b42257cf7081bc736afe0175094a2b8844d0461e31280f150bb2"
+    "hash": "4ef1fdb5b17a46269f5feaeeef29a52ac9fc7e4e3fc8617828cdbd437915cbe4"
   },
   {
     "file": "src/components/AppText.tsx",
@@ -6363,7 +6363,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "9385e8ce53f095bad4e1662c6d994d14ddf08a775cbe1641c2511d2d9361bc74"
+    "hash": "9386f139804a96b2d933a2f600d4b4e71f396fc40bd8424fc19f821ab2e62b57"
   },
   {
     "file": "src/screens/MapScreen.tsx",

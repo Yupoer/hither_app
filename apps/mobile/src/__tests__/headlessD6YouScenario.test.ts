@@ -1,3 +1,5 @@
+process.env.EXPO_PUBLIC_PAID_CONTENT_ENABLED = 'true';
+
 const { World } = require('../../test/headless/world.cjs');
 const { LEADER, GROUP_ID } = require('../../test/headless/backend.cjs');
 const { creditReward } = require('../../test/headless/backend-store.cjs');
