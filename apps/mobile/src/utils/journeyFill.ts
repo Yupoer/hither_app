@@ -6,6 +6,7 @@ export const JOURNEY_FILL_SHADES = [0.13, 0.25, 0.38, 0.52, 0.67] as const;
 const BIRTH_INTERVAL_MS = 230;
 const MIN_LIFETIME_MS = 2750;
 const MAX_LIFETIME_MS = 4100;
+const MIN_EDGE_PX = 10;
 const EDGE_FADE_PX = 14;
 
 /** Calm, low-frequency double-wave meniscus (less than one full cycle across pill height). */
@@ -38,7 +39,7 @@ export function journeyBubblesAt(
   span = edge,
 ): JourneyBubble[] {
   'worklet';
-  if (time < 0 || edge <= 2 || span <= 0 || height < 8) return [];
+  if (time < 0 || edge <= MIN_EDGE_PX || span <= 0 || height < 8) return [];
   const bubbles: JourneyBubble[] = [];
   const first = Math.max(0, Math.ceil((time - MAX_LIFETIME_MS) / BIRTH_INTERVAL_MS));
   const last = Math.floor(time / BIRTH_INTERVAL_MS);
