@@ -166,8 +166,9 @@ export default function MetalforgeBackground({ active = true, allowInactive = fa
     }
   }, false);
 
+  const sizeUniform = React.useMemo(() => [width, height] as const, [width, height]);
   const uniforms = useDerivedValue(() => ({
-    size: [width, height],
+    size: sizeUniform,
     time: frozen.value,
     speed: METALFORGE_PARAMETERS.speed,
     flow: METALFORGE_PARAMETERS.flow,
@@ -182,7 +183,7 @@ export default function MetalforgeBackground({ active = true, allowInactive = fa
     color7: COLOR_UNIFORMS[6],
     color8: COLOR_UNIFORMS[7],
     color9: COLOR_UNIFORMS[8],
-  }), [width, height, reducedMotion]);
+  }), [sizeUniform, reducedMotion]);
 
   return (
     <>

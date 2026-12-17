@@ -141,13 +141,28 @@ function resolveDefaultWideSection(page: SettingsPage, hasGroup: boolean): Setti
   return page;
 }
 
-export default function HomeSettings({
+const HomeSettings = React.memo(function HomeSettings(props: SettingsOverlayProps & HomeSettingsProps) {
+  const { visible, onDismissComplete } = props;
+  const [mounted, setMounted] = useState(visible);
+  if (visible && !mounted) setMounted(true);
+  const handleDismissComplete = useCallback(() => {
+    setMounted(false);
+    onDismissComplete?.();
+  }, [onDismissComplete]);
+  if (!visible && !mounted) return null;
+  return <HomeSettingsContent {...props} mounted={mounted} onDismissComplete={handleDismissComplete} />;
+}, (prev, next) => !prev.visible && !next.visible && !prev.nestedSheetOpen && !next.nestedSheetOpen);
+
+export default HomeSettings;
+
+function HomeSettingsContent({
   visible, initialPage = 'root', liveActivitySettings, onClose, onDismissComplete, memberCount = 0, group,
   profileStatusColor, refresh = noop, renderStore, isLeader = false, onShareGroup,
   onOpenCoordination, onCreateCoordination, onCoordinationCreated, onConfirmLeave, onConfirmEnd,
   onSwitchTeam, onCreateTeam, onJoinTeam, inviteBlockedForAnonymousLeader, nestedSheets, nestedSheetOpen = false,
   onConfirmSignOut, onOpenFeedback, onAccountDeleted, onArchiveAllForTest, onGoHome, onConfirmResetPrefs,
-}: SettingsOverlayProps & HomeSettingsProps) {
+  mounted,
+}: SettingsOverlayProps & HomeSettingsProps & { mounted: boolean }) {
   const { t, language } = useTranslation();
   const { user, isAnonymous, deleteAccount } = useSession();
   const { colors: palette } = useTheme();
@@ -185,9 +200,7 @@ export default function HomeSettings({
   };
   const back = useCallback(() => setStack(previous => previous.slice(0, -1)), []);
   const leave = layout.wide ? (wideSubpage ? wideBack : onClose) : (stack.length > 0 ? back : onClose);
-  const [mounted, setMounted] = useState(visible);
   const [teamsLoading, setTeamsLoading] = useState(false);
-  if (visible && !mounted) setMounted(true);
 
   const label = (zh: string, en: string) => (language === 'zh' ? zh : en);
   const title: Record<SettingsPage, string> = {
@@ -327,7 +340,7 @@ export default function HomeSettings({
         wideWidth={layout.settingsDialogWidth}
         wideHeight={layout.settingsDialogHeight}
         hideWideHeader
-        onDismissComplete={() => { setMounted(false); onDismissComplete?.(); }}
+        onDismissComplete={onDismissComplete}
       >
         <View testID="settings-split-layout" style={styles.wideSplit}>
           <View testID="settings-sidebar" style={[styles.wideSidebar, { width: sidebarWidth }]}>
@@ -532,7 +545,7 @@ export default function HomeSettings({
       yieldToNestedSheet={nestedSheetOpen} background={surface} wrapContentInScrollView={false}
       title={title[childPage ?? basePage]} titleFontSize={24} backLabel={t('common.back')} doneLabel={t('common.close')}
       navigation={childPage ? 'child' : 'root'} onBack={childPage ? back : undefined} onClose={onClose}
-      onDismissComplete={() => { setMounted(false); onDismissComplete?.(); }}>
+      onDismissComplete={onDismissComplete}>
       <SettingsPageStack testID="settings-page-stack" pages={pages} width={width} />
       {nestedSheets}
       {teamsOverlay(childPage ?? basePage)}

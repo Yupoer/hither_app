@@ -14,7 +14,7 @@ export type MapRecenterControlProps = {
 };
 
 /** Android/older-runtime fallback for the native vertical glass control. */
-export default function MapRecenterControl({
+const MapRecenterControl = React.memo(function MapRecenterControl({
   onFitAll,
   onLocate,
   fitAllLabel,
@@ -49,7 +49,9 @@ export default function MapRecenterControl({
       </Pressable>
     </View>
   );
-}
+});
+
+export default MapRecenterControl;
 
 const styles = StyleSheet.create({
   root: {

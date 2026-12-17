@@ -1,3 +1,5 @@
+const hasOwn = Object.prototype.hasOwnProperty;
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false;
   const prototype = Object.getPrototypeOf(value);
@@ -11,23 +13,56 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  */
 export function replaceEqualDeep<T>(previous: unknown, next: T): T {
   if (Object.is(previous, next)) return previous as T;
-  const arrays = Array.isArray(previous) && Array.isArray(next);
-  if (!arrays && !(isPlainObject(previous) && isPlainObject(next))) return next;
+  if (Array.isArray(previous) && Array.isArray(next)) {
+    const prevLen = previous.length;
+    const nextLen = next.length;
+    let copy: unknown[] | null = prevLen === nextLen ? null : new Array(nextLen);
+    for (let index = 0; index < nextLen; index += 1) {
+      const hasPrev = index < prevLen;
+      const prevVal = hasPrev ? previous[index] : undefined;
+      const value = replaceEqualDeep(prevVal, next[index]);
+      if (copy !== null) {
+        copy[index] = value;
+      } else if (!Object.is(value, prevVal)) {
+        copy = new Array(nextLen);
+        for (let j = 0; j < index; j += 1) copy[j] = previous[j];
+        copy[index] = value;
+      }
+    }
+    return (copy ?? previous) as T;
+  }
+  if (!(isPlainObject(previous) && isPlainObject(next))) return next;
   const prev = previous as Record<string, unknown>;
   const incoming = next as Record<string, unknown>;
-  const prevKeys = arrays ? null : Object.keys(prev);
-  const nextKeys = arrays ? null : Object.keys(incoming);
-  const prevSize = arrays ? (previous as unknown[]).length : prevKeys!.length;
-  const nextSize = arrays ? (next as unknown[]).length : nextKeys!.length;
-  const copy: Record<string, unknown> = arrays ? [] as unknown as Record<string, unknown> : {};
-  let equalItems = 0;
-  for (let index = 0; index < nextSize; index += 1) {
-    const key = arrays ? index : nextKeys![index];
-    const value = replaceEqualDeep(prev[key], incoming[key]);
-    copy[key] = value;
-    if (Object.is(value, prev[key]) && (arrays ? index < prevSize : Object.prototype.hasOwnProperty.call(prev, key))) {
-      equalItems += 1;
+  let prevCount = 0;
+  for (const key in prev) {
+    if (hasOwn.call(prev, key)) prevCount += 1;
+  }
+  let nextCount = 0;
+  let copy: Record<string, unknown> | null = null;
+  for (const key in incoming) {
+    if (!hasOwn.call(incoming, key)) continue;
+    nextCount += 1;
+    const hasPrev = hasOwn.call(prev, key);
+    const prevVal = hasPrev ? prev[key] : undefined;
+    const value = replaceEqualDeep(prevVal, incoming[key]);
+    if (copy !== null) {
+      copy[key] = value;
+    } else if (!hasPrev || !Object.is(value, prevVal)) {
+      copy = {};
+      for (const prevKey in incoming) {
+        if (!hasOwn.call(incoming, prevKey)) continue;
+        if (prevKey === key) break;
+        copy[prevKey] = prev[prevKey];
+      }
+      copy[key] = value;
     }
   }
-  return (prevSize === nextSize && equalItems === prevSize ? previous : copy) as T;
+  if (copy !== null) return copy as T;
+  if (nextCount === prevCount) return previous as T;
+  const subset: Record<string, unknown> = {};
+  for (const key in incoming) {
+    if (hasOwn.call(incoming, key)) subset[key] = prev[key];
+  }
+  return subset as T;
 }

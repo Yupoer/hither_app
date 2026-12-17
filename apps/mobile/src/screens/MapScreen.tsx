@@ -2531,13 +2531,28 @@ export default function MapScreen({ route, navigation }: Props) {
   const liveActivityBaselineM = initialDistanceM ?? liveDistance ?? numericDistance;
   // Preference (liveActivityEnabled) ≠ entitlement (store + Premium session).
   const liveActivityAllowed = liveActivityEnabled && (liveActivityEffective || isPro);
-  const liveActivityScope = JSON.stringify([groupId, navTargetId, currentArrivalNavigationSessionId]);
+  const liveActivityScope = useMemo(
+    () => JSON.stringify([groupId, navTargetId, currentArrivalNavigationSessionId]),
+    [groupId, navTargetId, currentArrivalNavigationSessionId],
+  );
   const liveActivityStartState = liveActivityAvailability?.scope === liveActivityScope ? liveActivityAvailability.state : 'inactive';
-  const homeEligible = sessionEligibleMembers.filter(member => !member.solo
-    && (member.subgroupId ?? null) === (navTarget?.subgroupId ?? myScopeId ?? null));
-  const homeEligibleIds = new Set(homeEligible.map(member => member.userId));
-  const homeArrived = new Set(activeDestinationArrivals.filter(arrival =>
-    arrival.destinationId === navTarget?.id && homeEligibleIds.has(arrival.userId)).map(arrival => arrival.userId)).size;
+  const navTargetSubgroup = navTarget?.subgroupId ?? myScopeId ?? null;
+  const { homeEligible, homeArrived } = useMemo(() => {
+    const eligible = sessionEligibleMembers.filter(member => !member.solo
+      && (member.subgroupId ?? null) === navTargetSubgroup);
+    if (!navTarget?.id || activeDestinationArrivals.length === 0) {
+      return { homeEligible: eligible, homeArrived: 0 };
+    }
+    const eligibleIds = new Set(eligible.map(member => member.userId));
+    const arrivedIds = new Set<string>();
+    for (let i = 0; i < activeDestinationArrivals.length; i += 1) {
+      const arrival = activeDestinationArrivals[i]!;
+      if (arrival.destinationId === navTarget.id && eligibleIds.has(arrival.userId)) {
+        arrivedIds.add(arrival.userId);
+      }
+    }
+    return { homeEligible: eligible, homeArrived: arrivedIds.size };
+  }, [sessionEligibleMembers, navTargetSubgroup, navTarget?.id, activeDestinationArrivals]);
   const homeAllArrived = Boolean(navTarget && homeEligible.length > 0 && homeArrived >= homeEligible.length);
   const homeStop = effectiveNavigationActive || homeAllArrived ? navTarget ?? homePreviewStop : homePreviewStop;
   const homePhase: D6Journey = !homeStop ? 'empty' : homeAllArrived ? 'arrived' : effectiveNavigationActive ? 'going' : 'ready';

@@ -1,7 +1,8 @@
+import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useForegroundClock } from '../../../state/foregroundUi';
 import { locationFreshness, resolveSelfAwareLastUpdated } from '../../../utils/locationFreshness';
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
-import React, { useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { D6PaneScrollView } from './D6PaneScrollView';
 import { AppText as Text } from '../../../components/AppText';
@@ -105,6 +106,86 @@ export interface D6MembersPaneProps {
   onOpenMemberInbox: (id: string) => void;
 }
 
+const INITIAL_VISIBLE_MEMBERS = 14;
+const MEMBER_BATCH_SIZE = 16;
+const ESTIMATED_MEMBER_ROW_HEIGHT = 54;
+
+type MemberPaneActions = {
+  openTeamSettings: () => void;
+  inviteTeam: () => void;
+  startSplit: () => void;
+  temporarilyLeave: () => Promise<boolean>;
+  toggleMember: (id: string) => void;
+  locateMember: (id: string) => void;
+  openMemberInbox: (id: string) => void;
+  kickMember?: (member: Pick<TeamMember, 'userId' | 'name'>) => void;
+  status: D6MemberStatus;
+  sharingEnabled: boolean;
+  onEnableSharing: () => Promise<boolean>;
+  applyPresenceMacroKind: (kind: PresenceMacroKind) => Promise<boolean>;
+  locationRecovery?: () => void;
+};
+
+function createMemberPaneActions() {
+  let committed: MemberPaneActions | undefined;
+  let applyingStatus = false;
+  return {
+    commit: (next: MemberPaneActions | undefined) => { committed = next; },
+    openTeamSettings: () => committed?.openTeamSettings(),
+    inviteTeam: () => committed?.inviteTeam(),
+    startSplit: () => committed?.startSplit(),
+    temporarilyLeave: () => { void committed?.temporarilyLeave(); },
+    toggleMember: (id: string) => committed?.toggleMember(id),
+    locateMember: (id: string) => committed?.locateMember(id),
+    openMemberInbox: (id: string) => committed?.openMemberInbox(id),
+    kickMember: (member: Pick<TeamMember, 'userId' | 'name'>) => committed?.kickMember?.(member),
+    changeStatus: async (next: string) => {
+      const current = committed;
+      if (!current || applyingStatus || next === current.status) return;
+      if (next !== 'follow' && next !== 'solo' && next !== 'stealth') return;
+      applyingStatus = true;
+      try {
+        if (next !== 'stealth' && !current.sharingEnabled && !(await current.onEnableSharing())) return;
+        await current.applyPresenceMacroKind(next);
+      } finally {
+        applyingStatus = false;
+      }
+    },
+    locationRecovery: () => committed?.locationRecovery?.(),
+  };
+}
+
+let cachedFreshnessNow = -1;
+let cachedFreshnessT: unknown = null;
+const cachedFreshnessByTimestamp = new Map<string, string>();
+
+function resolveFreshnessLabel(
+  hidden: boolean,
+  lastUpdated: string | null | undefined,
+  now: number,
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string,
+): string {
+  if (hidden) return t('map.locationSharingStopped');
+  if (lastUpdated) {
+    if (cachedFreshnessNow !== now || cachedFreshnessT !== t) {
+      cachedFreshnessNow = now;
+      cachedFreshnessT = t;
+      cachedFreshnessByTimestamp.clear();
+    }
+    const cached = cachedFreshnessByTimestamp.get(lastUpdated);
+    if (cached !== undefined) return cached;
+  }
+  const age = locationFreshness(lastUpdated ?? undefined, now);
+  const label = age.unit === 'minutes' ? t('locationUpdate.minutes', { minutes: age.value })
+    : age.unit === 'hours' ? t('locationUpdate.hours', { hours: age.value })
+      : t(`locationUpdate.${age.unit}`);
+  if (lastUpdated) {
+    if (cachedFreshnessByTimestamp.size >= 256) cachedFreshnessByTimestamp.clear();
+    cachedFreshnessByTimestamp.set(lastUpdated, label);
+  }
+  return label;
+}
+
 export const D6MembersPane = React.memo(function D6MembersPane({
   accent,
   onAccent,
@@ -142,30 +223,18 @@ export const D6MembersPane = React.memo(function D6MembersPane({
   const { t } = useTranslation();
   const clock = useForegroundClock(30_000);
   const reducedMotion = useReducedMotion();
-  const applyingStatus = useRef(false);
   const respondingToInvite = useRef(false);
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [visibleMembers, setVisibleMembers] = useState(INITIAL_VISIBLE_MEMBERS);
   const picking = selectedMemberIds !== null;
   const myMember = flock.find(member => member.userId === myUserId);
   const status = getD6MemberStatus(myStatusKind, sharingEnabled);
-  const statusItems: NativeMenuItem[] = (['follow', 'solo', 'stealth'] satisfies D6MemberStatus[]).map(id => ({
+  const statusItems = useMemo<NativeMenuItem[]>(() => (['follow', 'solo', 'stealth'] satisfies D6MemberStatus[]).map(id => ({
     id,
     title: t(STATUS_TITLES[id]),
     subtitle: statusMenuItems.find(item => item.id === id)?.subtitle,
     selected: status === id,
-  }));
-
-  async function changeStatus(next: string) {
-    if (applyingStatus.current || next === status) return;
-    if (next !== 'follow' && next !== 'solo' && next !== 'stealth') return;
-    applyingStatus.current = true;
-    try {
-      if (next !== 'stealth' && !sharingEnabled && !(await onEnableSharing())) return;
-      await applyPresenceMacroKind(next);
-    } finally {
-      applyingStatus.current = false;
-    }
-  }
+  })), [status, statusMenuItems, t]);
 
   async function respondToInvite(id: string, accept: boolean) {
     if (respondingToInvite.current) return;
@@ -179,130 +248,115 @@ export const D6MembersPane = React.memo(function D6MembersPane({
     }
   }
 
+  const canKickAny = Boolean(onKickMember);
+  const hasLocationRecovery = Boolean(onLocationRecovery);
+  const [actions] = useState(createMemberPaneActions);
+  actions.commit({
+    openTeamSettings: onOpenTeamSettings,
+    inviteTeam: onInviteTeam,
+    startSplit: onStartSplit,
+    temporarilyLeave: onTemporarilyLeave,
+    toggleMember: onToggleMember,
+    locateMember: onLocateMember,
+    openMemberInbox: onOpenMemberInbox,
+    kickMember: onKickMember,
+    status,
+    sharingEnabled,
+    onEnableSharing,
+    applyPresenceMacroKind,
+    locationRecovery: onLocationRecovery,
+  });
+  useMountEffect(() => () => actions.commit(undefined));
+  const selectedSet = useMemo(
+    () => (selectedMemberIds ? new Set(selectedMemberIds) : null),
+    [selectedMemberIds],
+  );
+
   function renderMember(member: TeamMember) {
     const isMe = member.userId === myUserId;
-    const name = isMe ? t('flock.you') : member.name;
     const memberId = member.userId;
-    const inboxCount = memberInbox.get(memberId)?.count ?? 0;
     const hideLocation = isMe ? status === 'stealth' : member.sharingEnabled === false;
-    const selected = selectedMemberIds?.includes(memberId) ?? false;
-    const identity = (
-      <>
-        <View style={styles.avatarSlot}>
-          <TeamMemberAvatar member={member} dim={hideLocation} />
-          {isMe ? (
-            <View style={[styles.statusDot, { backgroundColor: D6_MEMBER_STATUS_COLORS[status] }]} />
-          ) : inboxCount > 0 ? (
-            <MemberInboxBadge count={inboxCount} style={styles.inboxBadge} testID={`member-inbox-badge-${memberId}`} />
-          ) : null}
-        </View>
-        <View style={styles.memberIdentity}>
-          <Text numberOfLines={2} style={styles.memberName}>{name}</Text>
-          <MemberFreshness memberId={memberId} isSelf={isMe} hidden={hideLocation} remoteLastUpdated={member.lastUpdated}
-            now={clock.now} selfSample={selfSample} />
-          {isMe && locationWarning ? <MotionView enter="rise">
-            <Pressable testID="d6-self-location-warning" onPress={onLocationRecovery}
-              accessibilityRole="button" accessibilityLabel={locationWarning} style={styles.locationRecovery}>
-              <Text style={styles.locationWarning}>{locationWarning}</Text>
-            </Pressable>
-          </MotionView> : null}
-        </View>
-      </>
-    );
-
-    if (picking) {
-      return (
-        <Pressable
-          key={memberId}
-          style={styles.memberRow}
-          onPress={() => onToggleMember(memberId)}
-          accessibilityRole="checkbox"
-          accessibilityLabel={name}
-          accessibilityState={{ checked: selected }}
-          testID={`d6-subgroup-select-${memberId}`}
-        >
-          {identity}
-          <View style={[styles.check, selected && { backgroundColor: accent, borderColor: accent }]}>
-            {selected && <Ionicons name="checkmark" color={onAccent} size={16} />}
-          </View>
-        </Pressable>
-      );
-    }
-
-    if (isMe) {
-      return (
-        <View key={memberId} style={styles.memberRow}>
-          {identity}
-          <View style={styles.trailingAction}>
-            <MemberStatusMenu items={statusItems} onSelect={id => void changeStatus(id)}
-              label={t(STATUS_LABELS[status])} accessibilityLabel={t('solo.statusCurrent', { status: t(STATUS_TITLES[status]) })}>
-              <View style={styles.statusPill}>
-                <Text style={styles.statusLabel}>{t(STATUS_LABELS[status])}</Text>
-                <Ionicons name="chevron-down" size={13} color={muted} />
-              </View>
-            </MemberStatusMenu>
-          </View>
-        </View>
-      );
-    }
-
-    const actions: NativeMenuItem[] = [];
-    if (!hideLocation) actions.push({ id: 'locate', title: t('d6.team.locate') });
-    if (inboxCount > 0) actions.push({ id: 'inbox', title: t('memberInbox.open', { name, count: inboxCount }) });
-    if (onKickMember && !member.isLeader) actions.push({ id: 'kick', title: t('group.kick') });
-    const locationLabel = member.arrived ? t('d6.team.arrived') : !hideLocation && member.dist ? member.dist : '';
-    const rowContent = (
-      <>
-        {identity}
-        {locationLabel ? (
-          <View style={styles.trailing}>
-            {member.arrived && <View style={[styles.arrivedDot, { backgroundColor: accent }]} />}
-            <Text style={member.arrived ? styles.arrivedText : styles.value}>{locationLabel}</Text>
-          </View>
-        ) : null}
-      </>
-    );
-    if (actions.length === 0) return <View key={memberId} style={styles.memberRow}>{rowContent}</View>;
+    const inboxCount = isMe ? 0 : (memberInbox.get(memberId)?.count ?? 0);
+    const selected = selectedSet ? selectedSet.has(memberId) : false;
+    const freshnessLabel = isMe
+      ? ''
+      : resolveFreshnessLabel(hideLocation, member.lastUpdated, clock.now, t);
     return (
-      <NativeMenuHost
+      <D6MemberRow
         key={memberId}
-        items={actions}
-        onSelect={id => {
-          if (id === 'locate') onLocateMember(memberId);
-          if (id === 'inbox') onOpenMemberInbox(memberId);
-          if (id === 'kick') onKickMember?.(member);
-        }}
-        accessibilityLabel={[name, locationLabel].filter(Boolean).join(', ')}
-        testID={`d6-team-member-${memberId}`}
-        style={styles.memberRow}
-      >
-        <View style={styles.menuRow} pointerEvents="none">{rowContent}</View>
-      </NativeMenuHost>
+        memberId={memberId}
+        isMe={isMe}
+        name={isMe ? t('flock.you') : member.name}
+        rawName={member.name}
+        avatar={member.avatar}
+        color={member.color}
+        hideLocation={hideLocation}
+        arrived={member.arrived}
+        dist={member.dist}
+        isLeader={member.isLeader}
+        inboxCount={inboxCount}
+        picking={picking}
+        selected={selected}
+        accent={accent}
+        onAccent={onAccent}
+        canKick={canKickAny && !member.isLeader}
+        status={isMe ? status : 'follow'}
+        statusItems={isMe ? statusItems : EMPTY_MENU_ITEMS}
+        locationWarning={isMe ? locationWarning : undefined}
+        selfLastUpdated={isMe ? member.lastUpdated : undefined}
+        selfNow={isMe ? clock.now : 0}
+        selfSample={isMe ? selfSample : undefined}
+        freshnessLabel={freshnessLabel}
+        onToggleMember={actions.toggleMember}
+        onLocateMember={actions.locateMember}
+        onOpenMemberInbox={actions.openMemberInbox}
+        onKickMember={canKickAny ? actions.kickMember : undefined}
+        onChangeStatus={actions.changeStatus}
+        onLocationRecovery={hasLocationRecovery ? actions.locationRecovery : undefined}
+      />
     );
   }
+
+  const unassignedMembers = useMemo(
+    () => flock.filter(member => !member.subgroupId && (picking || member.userId !== myUserId)),
+    [flock, picking, myUserId],
+  );
+  const visibleUnassigned = unassignedMembers.length > visibleMembers
+    ? unassignedMembers.slice(0, visibleMembers)
+    : unassignedMembers;
+  const hiddenMemberCount = unassignedMembers.length - visibleUnassigned.length;
+
+  const handleViewportBottom = useCallback((bottomY: number) => {
+    const needed = Math.ceil(bottomY / ESTIMATED_MEMBER_ROW_HEIGHT) + 8;
+    setVisibleMembers(current => (needed > current ? current + Math.max(MEMBER_BATCH_SIZE, needed - current) : current));
+  }, []);
 
   const inviteCode = isNewTeam && myMember && flock.length === 1 ? group?.inviteCode : undefined;
   const showSplitActions = Boolean(myMember && !mySubgroupId);
   const showInviteAction = Boolean(group && !inviteCode);
-  const invite = (testID: string) => <Pressable
-    motion="depth"
-    depthShadowColor={D6_TRIGGER_SHADOW_COLOR}
-    style={[styles.inviteButton, styles.teamInvite, { backgroundColor: accent }]}
-    onPress={onInviteTeam}
-    accessibilityRole="button"
-    accessibilityLabel={t('map.inviteMembers')}
-    testID={testID}
-  >
-    <Ionicons name="share-outline" color={onAccent} size={17} />
-    <Text style={[styles.inviteLabel, styles.teamInviteLabel, { color: onAccent }]}>{t('d6.team.invite')}</Text>
-  </Pressable>;
+  const showCoordination = Boolean(group && myMember && (coordination.requests.length > 0 || coordination.error));
+  const groupPendingInvites = pendingInvites.length > 0
+    ? pendingInvites.filter(item => item.groupId === group?.id)
+    : EMPTY_PENDING_INVITES;
 
   return (
     <View collapsable={false} testID="d6-members-pane" style={styles.pane}>
       {clock.lifecycle}
-      <D6PaneScrollView testID="d6-team-scroll" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
-      <D6TeamHeader group={group} onOpenTeamSettings={onOpenTeamSettings}
-        action={showInviteAction && !picking ? invite('map-invite-members') : null} />
+      <D6PaneScrollView
+        testID="d6-team-scroll"
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+        onViewportBottom={hiddenMemberCount > 0 ? handleViewportBottom : undefined}
+      >
+      <D6TeamHeader
+        group={group}
+        onOpenTeamSettings={actions.openTeamSettings}
+        showInvite={showInviteAction && !picking}
+        accent={accent}
+        onAccent={onAccent}
+        onInviteTeam={actions.inviteTeam}
+      />
       {myMember && !picking ? renderMember(myMember) : null}
       {inviteCode && !picking ? (
         <MotionView enter="fade" layout style={[styles.codeCard, { backgroundColor: accentMix(accent, 22) }]}>
@@ -314,18 +368,21 @@ export const D6MembersPane = React.memo(function D6MembersPane({
           >
             {formatInviteCode(inviteCode)}
           </Text>
-          {invite('d6-team-invite-code')}
+          <D6TeamInviteButton accent={accent} onAccent={onAccent} onPress={actions.inviteTeam} testID="d6-team-invite-code" />
         </MotionView>
       ) : null}
-      {group && myMember && (
+      {showCoordination && group && myMember ? (
         <CoordinationVotes
-          coordination={coordination}
+          requests={coordination.requests}
+          respond={coordination.respond}
+          busyRequestId={coordination.busyRequestId}
+          error={coordination.error}
           groupId={group.id}
           mySubgroupId={mySubgroupId}
           isLeader={myMember.isLeader}
         />
-      )}
-      {pendingInvites.filter(invite => invite.groupId === group?.id).map(invite => {
+      ) : null}
+      {groupPendingInvites.map(invite => {
         const isRequest = invite.kind === 'request';
         const prompt = t(isRequest ? 'subgroup.requestPrompt' : 'd6.team.joinSubgroup', {
           name: invite.inviterName,
@@ -336,7 +393,7 @@ export const D6MembersPane = React.memo(function D6MembersPane({
         return (
           <View key={invite.id} style={[styles.card, styles.inviteCard]}>
             <View style={styles.inviteIdentity}>
-              <TeamMemberAvatar member={sender ?? { userId: actorId, color: memberColor(actorId) }} />
+              <TeamMemberAvatar userId={sender?.userId ?? actorId} avatar={sender?.avatar} color={sender?.color ?? memberColor(actorId)} />
               <Text style={styles.invitePrompt}>{prompt}</Text>
             </View>
             <View style={styles.inviteActions}>
@@ -364,7 +421,8 @@ export const D6MembersPane = React.memo(function D6MembersPane({
           </View>
         );
       })}
-      {flock.filter(member => !member.subgroupId && (picking || member.userId !== myUserId)).map(renderMember)}
+      {visibleUnassigned.map(renderMember)}
+      {hiddenMemberCount > 0 ? <View style={{ height: hiddenMemberCount * ESTIMATED_MEMBER_ROW_HEIGHT }} /> : null}
       {getD6SubgroupPresentation(subgroups).map(({ subgroup, color }) => {
         const subgroupMembers = flock.filter(member => member.subgroupId === subgroup.id);
         if (subgroupMembers.length === 0) return null;
@@ -411,53 +469,282 @@ export const D6MembersPane = React.memo(function D6MembersPane({
         );
       })}
       {!picking && showSplitActions ? (
-        <MotionView enter="fade" exit="fade" layout style={styles.teamActions}>
-          <View style={styles.splitRow}>
-            <Pressable
-              style={styles.splitButton}
-              onPress={onStartSplit}
-              accessibilityRole="button"
-              accessibilityLabel={t('subgroup.createTeam')}
-              testID="map-subgroup-split"
-            >
-              <Ionicons name="add" color={muted} size={18} />
-              <Text style={styles.splitLabel}>{t('d6.team.subgroup')}</Text>
-            </Pressable>
-            <Pressable style={styles.splitButton} onPress={() => void onTemporarilyLeave()}
-              accessibilityRole="button" accessibilityLabel={t('solo.tempLeave')} accessibilityHint={t('solo.tempLeaveHint')}
-              testID="d6-team-temporary-leave">
-              <Ionicons name="exit-outline" color={muted} size={19} />
-              <Text style={styles.splitLabel}>{t('solo.tempLeave')}</Text>
-            </Pressable>
-          </View>
-        </MotionView>
+        <D6SplitActions onStartSplit={actions.startSplit} onTemporarilyLeave={actions.temporarilyLeave} />
       ) : null}
       </D6PaneScrollView>
     </View>
   );
 });
 
-const noSelfSample = () => null;
+const EMPTY_MENU_ITEMS: NativeMenuItem[] = [];
+const EMPTY_PENDING_INVITES: readonly PendingInvite[] = [];
 
-function MemberFreshness({ memberId, isSelf, hidden, remoteLastUpdated, now, selfSample }: {
+const D6MemberRow = React.memo(function D6MemberRow({
+  memberId,
+  isMe,
+  name,
+  rawName,
+  avatar,
+  color,
+  hideLocation,
+  arrived,
+  dist,
+  inboxCount,
+  picking,
+  selected,
+  accent,
+  onAccent,
+  canKick,
+  status,
+  statusItems,
+  locationWarning,
+  selfLastUpdated,
+  selfNow,
+  selfSample,
+  freshnessLabel,
+  onToggleMember,
+  onLocateMember,
+  onOpenMemberInbox,
+  onKickMember,
+  onChangeStatus,
+  onLocationRecovery,
+}: {
   memberId: string;
-  isSelf: boolean;
+  isMe: boolean;
+  name: string;
+  rawName: string;
+  avatar?: string;
+  color: string;
+  hideLocation: boolean;
+  arrived: boolean;
+  dist: string;
+  isLeader: boolean;
+  inboxCount: number;
+  picking: boolean;
+  selected: boolean;
+  accent: string;
+  onAccent: string;
+  canKick: boolean;
+  status: D6MemberStatus;
+  statusItems: NativeMenuItem[];
+  locationWarning?: string | null;
+  selfLastUpdated?: string | null;
+  selfNow: number;
+  selfSample?: SelfSampleSource;
+  freshnessLabel: string;
+  onToggleMember: (id: string) => void;
+  onLocateMember: (id: string) => void;
+  onOpenMemberInbox: (id: string) => void;
+  onKickMember?: (member: Pick<TeamMember, 'userId' | 'name'>) => void;
+  onChangeStatus: (id: string) => Promise<void>;
+  onLocationRecovery?: () => void;
+}) {
+  const { t } = useTranslation();
+
+  const actions = useMemo<NativeMenuItem[]>(() => {
+    if (picking || isMe) return [];
+    const list: NativeMenuItem[] = [];
+    if (!hideLocation) list.push({ id: 'locate', title: t('d6.team.locate') });
+    if (inboxCount > 0) list.push({ id: 'inbox', title: t('memberInbox.open', { name, count: inboxCount }) });
+    if (canKick) list.push({ id: 'kick', title: t('group.kick') });
+    return list;
+  }, [picking, isMe, hideLocation, inboxCount, canKick, name, t]);
+
+  const handleSelectAction = useCallback((id: string) => {
+    if (id === 'locate') onLocateMember(memberId);
+    if (id === 'inbox') onOpenMemberInbox(memberId);
+    if (id === 'kick') onKickMember?.({ userId: memberId, name: rawName });
+  }, [memberId, rawName, onLocateMember, onOpenMemberInbox, onKickMember]);
+
+  const handleToggle = useCallback(() => {
+    onToggleMember(memberId);
+  }, [memberId, onToggleMember]);
+
+  const handleStatusSelect = useCallback((id: string) => {
+    void onChangeStatus(id);
+  }, [onChangeStatus]);
+
+  const identity = (
+    <>
+      <View style={styles.avatarSlot}>
+        <TeamMemberAvatar userId={memberId} avatar={avatar} color={color} dim={hideLocation} />
+        {isMe ? (
+          <View style={[styles.statusDot, { backgroundColor: D6_MEMBER_STATUS_COLORS[status] }]} />
+        ) : inboxCount > 0 ? (
+          <MemberInboxBadge count={inboxCount} style={styles.inboxBadge} testID={`member-inbox-badge-${memberId}`} />
+        ) : null}
+      </View>
+      <View style={styles.memberIdentity}>
+        <Text numberOfLines={2} style={styles.memberName}>{name}</Text>
+        {isMe && selfSample ? (
+          <SelfMemberFreshness
+            memberId={memberId}
+            hidden={hideLocation}
+            remoteLastUpdated={selfLastUpdated}
+            now={selfNow}
+            selfSample={selfSample}
+          />
+        ) : (
+          <Text style={styles.freshness} testID={`d6-member-updated-${memberId}`}>{freshnessLabel}</Text>
+        )}
+        {isMe && locationWarning ? <MotionView enter="rise">
+          <Pressable testID="d6-self-location-warning" onPress={onLocationRecovery}
+            accessibilityRole="button" accessibilityLabel={locationWarning} style={styles.locationRecovery}>
+            <Text style={styles.locationWarning}>{locationWarning}</Text>
+          </Pressable>
+        </MotionView> : null}
+      </View>
+    </>
+  );
+
+  if (picking) {
+    return (
+      <Pressable
+        style={styles.memberRow}
+        onPress={handleToggle}
+        accessibilityRole="checkbox"
+        accessibilityLabel={name}
+        accessibilityState={{ checked: selected }}
+        testID={`d6-subgroup-select-${memberId}`}
+      >
+        {identity}
+        <View style={[styles.check, selected && { backgroundColor: accent, borderColor: accent }]}>
+          {selected && <Ionicons name="checkmark" color={onAccent} size={16} />}
+        </View>
+      </Pressable>
+    );
+  }
+
+  if (isMe) {
+    return (
+      <View style={styles.memberRow}>
+        {identity}
+        <View style={styles.trailingAction}>
+          <MemberStatusMenu items={statusItems} onSelect={handleStatusSelect}
+            label={t(STATUS_LABELS[status])} accessibilityLabel={t('solo.statusCurrent', { status: t(STATUS_TITLES[status]) })}>
+            <View style={styles.statusPill}>
+              <Text style={styles.statusLabel}>{t(STATUS_LABELS[status])}</Text>
+              <Ionicons name="chevron-down" size={13} color={muted} />
+            </View>
+          </MemberStatusMenu>
+        </View>
+      </View>
+    );
+  }
+
+  const locationLabel = arrived ? t('d6.team.arrived') : !hideLocation && dist ? dist : '';
+  const rowContent = (
+    <>
+      {identity}
+      {locationLabel ? (
+        <View style={styles.trailing}>
+          {arrived && <View style={[styles.arrivedDot, { backgroundColor: accent }]} />}
+          <Text style={arrived ? styles.arrivedText : styles.value}>{locationLabel}</Text>
+        </View>
+      ) : null}
+    </>
+  );
+  if (actions.length === 0) return <View style={styles.memberRow}>{rowContent}</View>;
+  return (
+    <NativeMenuHost
+      items={actions}
+      onSelect={handleSelectAction}
+      accessibilityLabel={[name, locationLabel].filter(Boolean).join(', ')}
+      testID={`d6-team-member-${memberId}`}
+      style={styles.memberRow}
+    >
+      <View style={styles.menuRow} pointerEvents="none">{rowContent}</View>
+    </NativeMenuHost>
+  );
+});
+
+function SelfMemberFreshness({ memberId, hidden, remoteLastUpdated, now, selfSample }: {
+  memberId: string;
   hidden: boolean;
   remoteLastUpdated: TeamMember['lastUpdated'];
   now: number;
   selfSample: SelfSampleSource;
 }) {
   const { t } = useTranslation();
-  const selfSampleAtMs = useSyncExternalStore(selfSample.subscribe, isSelf ? selfSample.get : noSelfSample);
-  const age = locationFreshness(resolveSelfAwareLastUpdated({ isSelf, remoteLastUpdated, selfSampleAtMs }), now);
-  const label = hidden ? t('map.locationSharingStopped')
-    : age.unit === 'minutes' ? t('locationUpdate.minutes', { minutes: age.value })
-      : age.unit === 'hours' ? t('locationUpdate.hours', { hours: age.value }) : t(`locationUpdate.${age.unit}`);
+  const selfSampleAtMs = useSyncExternalStore(selfSample.subscribe, selfSample.get);
+  const label = resolveFreshnessLabel(
+    hidden,
+    resolveSelfAwareLastUpdated({ isSelf: true, remoteLastUpdated, selfSampleAtMs }),
+    now,
+    t,
+  );
   return <Text style={styles.freshness} testID={`d6-member-updated-${memberId}`}>{label}</Text>;
 }
 
-function D6TeamHeader({ group, onOpenTeamSettings, action }: Pick<D6MembersPaneProps, 'group' | 'onOpenTeamSettings'> & {
-  action: React.ReactNode;
+const D6TeamInviteButton = React.memo(function D6TeamInviteButton({
+  accent,
+  onAccent,
+  onPress,
+  testID,
+}: {
+  accent: string;
+  onAccent: string;
+  onPress: () => void;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Pressable
+      motion="depth"
+      depthShadowColor={D6_TRIGGER_SHADOW_COLOR}
+      style={[styles.inviteButton, styles.teamInvite, { backgroundColor: accent }]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={t('map.inviteMembers')}
+      testID={testID}
+    >
+      <Ionicons name="share-outline" color={onAccent} size={17} />
+      <Text style={[styles.inviteLabel, styles.teamInviteLabel, { color: onAccent }]}>{t('d6.team.invite')}</Text>
+    </Pressable>
+  );
+});
+
+const D6SplitActions = React.memo(function D6SplitActions({
+  onStartSplit,
+  onTemporarilyLeave,
+}: {
+  onStartSplit: () => void;
+  onTemporarilyLeave: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <MotionView enter="fade" exit="fade" layout style={styles.teamActions}>
+      <View style={styles.splitRow}>
+        <Pressable
+          style={styles.splitButton}
+          onPress={onStartSplit}
+          accessibilityRole="button"
+          accessibilityLabel={t('subgroup.createTeam')}
+          testID="map-subgroup-split"
+        >
+          <Ionicons name="add" color={muted} size={18} />
+          <Text style={styles.splitLabel}>{t('d6.team.subgroup')}</Text>
+        </Pressable>
+        <Pressable style={styles.splitButton} onPress={onTemporarilyLeave}
+          accessibilityRole="button" accessibilityLabel={t('solo.tempLeave')} accessibilityHint={t('solo.tempLeaveHint')}
+          testID="d6-team-temporary-leave">
+          <Ionicons name="exit-outline" color={muted} size={19} />
+          <Text style={styles.splitLabel}>{t('solo.tempLeave')}</Text>
+        </Pressable>
+      </View>
+    </MotionView>
+  );
+});
+
+const D6TeamHeader = React.memo(function D6TeamHeader({
+  group,
+  onOpenTeamSettings,
+  showInvite,
+  accent,
+  onAccent,
+  onInviteTeam,
+}: Pick<D6MembersPaneProps, 'group' | 'onOpenTeamSettings' | 'accent' | 'onAccent' | 'onInviteTeam'> & {
+  showInvite: boolean;
 }) {
   const { t } = useTranslation();
   if (!group) return null;
@@ -475,35 +762,38 @@ function D6TeamHeader({ group, onOpenTeamSettings, action }: Pick<D6MembersPaneP
         </View>
         <Text style={styles.teamName} numberOfLines={1}>{group.name}</Text>
       </Pressable>
-      {action}
+      {showInvite ? <D6TeamInviteButton accent={accent} onAccent={onAccent} onPress={onInviteTeam} testID="map-invite-members" /> : null}
     </View>
   );
-}
+});
 
-function TeamMemberAvatar({ member, dim }: {
-  member: { userId: string; avatar?: string; color: string };
+const TeamMemberAvatar = React.memo(function TeamMemberAvatar({ userId, avatar, color, dim }: {
+  userId: string;
+  avatar?: string;
+  color: string;
   dim?: boolean;
 }) {
   return (
-    <View style={[styles.memberAvatar, { backgroundColor: member.color }, dim && styles.stealthAvatar]}>
-      <Text style={styles.memberEmoji}>{displayMemberAvatar(member.avatar, member.userId).emoji}</Text>
+    <View style={[styles.memberAvatar, { backgroundColor: color }, dim && styles.stealthAvatar]}>
+      <Text style={styles.memberEmoji}>{displayMemberAvatar(avatar, userId).emoji}</Text>
     </View>
   );
-}
+});
 
-function CoordinationVotes({
-  coordination,
+const CoordinationVotes = React.memo(function CoordinationVotes({
+  requests,
+  respond,
+  busyRequestId,
+  error,
   groupId,
   mySubgroupId,
   isLeader,
-}: {
-  coordination: TeamCoordination;
+}: TeamCoordination & {
   groupId: string;
   mySubgroupId: string | undefined;
   isLeader: boolean;
 }) {
   const { t } = useTranslation();
-  const { requests, respond, busyRequestId, error } = coordination;
   const active = requests.filter(request =>
     request.groupId === groupId && request.status === 'open' &&
     (!request.subgroupId || request.subgroupId === mySubgroupId || isLeader)
@@ -545,7 +835,7 @@ function CoordinationVotes({
       {error ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
     </View>
   );
-}
+});
 
 const white = '#FFFFFF';
 const TRAILING_ACTION_INSET = 12;

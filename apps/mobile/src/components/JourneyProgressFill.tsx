@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Canvas, Group, notifyChange, Path, Skia } from '@shopify/react-native-skia';
-import { makeMutable, type SharedValue, useAnimatedReaction, useFrameCallback, useReducedMotion,
+import { Canvas, Picture, Skia } from '@shopify/react-native-skia';
+import { type SharedValue, useAnimatedReaction, useFrameCallback, useReducedMotion,
   useSharedValue, withTiming } from 'react-native-reanimated';
 import { useMountEffect } from '../hooks/useMountEffect';
 import { useForegroundUi } from '../state/foregroundUi';
 import { optionalVisualsAllowed } from '../state/runtimePowerState';
 import { energyObservability } from '../state/energyObservability';
 import {
-  JOURNEY_FILL_MAX_FPS, JOURNEY_FILL_RISE_MS, JOURNEY_FILL_SHADES, journeyBubblesAt, liquidFillOutline,
+  JOURNEY_FILL_MAX_FPS, JOURNEY_FILL_RISE_MS, JOURNEY_FILL_SHADES, drawJourneyBubbles, fillLiquidOutlinePath,
 } from '../utils/journeyFill';
 
 /**
@@ -67,34 +67,65 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
     const unmountWorkload = energyObservability.mountWorkload({ starfieldCanvasCount: 1, animatedCanvasCount: 1 });
     return () => { frame.setActive(false); unmountWorkload(); };
   });
-  const liquid = useMemo(() => makeMutable(Skia.Path.Make()), []);
-  const layers = useMemo(() => Array.from({ length: JOURNEY_FILL_SHADES.length * 2 }, () => makeMutable(Skia.Path.Make())), []);
-  useAnimatedReaction(() => liquidFillOutline(clock.value, fill.value, width, height), points => {
-    liquid.value.rewind();
-    liquid.value.moveTo(points[0], points[1]);
-    for (let index = 2; index < points.length; index += 2) liquid.value.lineTo(points[index], points[index + 1]);
-    liquid.value.close();
-    // Reanimated ignores reassigning the same path, so the Canvas needs an explicit redraw signal.
-    notifyChange(liquid);
-  });
-  useAnimatedReaction(() => moving ? journeyBubblesAt(clock.value, fill.value * width, height) : [], bubbles => {
-    const count = JOURNEY_FILL_SHADES.length;
-    for (const layer of layers) layer.value.rewind();
-    for (const { x, y, radius, shade } of bubbles) {
-      layers[shade].value.addCircle(x, y, radius * 1.65);
-      layers[shade + count].value.addCircle(x, y, radius);
+  const lastBubbleOpacity = useSharedValue(-1);
+  const recorder = useMemo(() => Skia.PictureRecorder(), []);
+  const liquid = useMemo(() => Skia.Path.Make(), []);
+  const liquidPaint = useMemo(() => {
+    const paint = Skia.Paint();
+    paint.setAntiAlias(true);
+    paint.setColor(Skia.Color(color));
+    return paint;
+  }, [color]);
+  const bubblePaints = useMemo(() => {
+    const white = Skia.Color('#fff');
+    const make = (alpha: number) => {
+      const paint = Skia.Paint();
+      paint.setAntiAlias(true);
+      paint.setColor(white);
+      paint.setAlphaf(alpha);
+      return paint;
+    };
+    return {
+      glow: JOURNEY_FILL_SHADES.map(shade => make(shade * 0.18)),
+      core: JOURNEY_FILL_SHADES.map(shade => make(shade)),
+    };
+  }, []);
+  const initialPicture = useMemo(() => {
+    recorder.beginRecording();
+    return recorder.finishRecordingAsPicture();
+  }, [recorder]);
+  const picture = useSharedValue(initialPicture);
+  const retiredPicture = useSharedValue<ReturnType<typeof recorder.finishRecordingAsPicture> | null>(null);
+  useAnimatedReaction(() => clock.value + fill.value * 1e-6 + bubbleOpacity.value * 1e-9, () => {
+    const time = clock.value;
+    const ratio = fill.value;
+    fillLiquidOutlinePath(liquid, time, ratio, width, height);
+    const canvas = recorder.beginRecording();
+    canvas.drawPath(liquid, liquidPaint);
+    if (moving) {
+      const alpha = bubbleOpacity.value;
+      if (alpha > 0) {
+        if (alpha !== lastBubbleOpacity.value) {
+          lastBubbleOpacity.value = alpha;
+          for (let i = 0; i < JOURNEY_FILL_SHADES.length; i += 1) {
+            const shade = JOURNEY_FILL_SHADES[i]!;
+            bubblePaints.glow[i]!.setAlphaf(shade * 0.18 * alpha);
+            bubblePaints.core[i]!.setAlphaf(shade * alpha);
+          }
+        }
+        drawJourneyBubbles(canvas, bubblePaints.glow, bubblePaints.core, time, ratio * width, height);
+      }
     }
-    for (const layer of layers) notifyChange(layer);
+    const next = recorder.finishRecordingAsPicture();
+    const prev = picture.value;
+    picture.set(next);
+    const retired = retiredPicture.value;
+    retiredPicture.set(prev);
+    retired?.dispose?.();
   });
   return (
     <Canvas style={StyleSheet.absoluteFill}>
-      <Path path={liquid} color={color} />
-      <Group opacity={bubbleOpacity}>
-        {JOURNEY_FILL_SHADES.map((opacity, index) => <Path key={index}
-          path={layers[index]} color="#fff" opacity={opacity * 0.18} />)}
-        {JOURNEY_FILL_SHADES.map((opacity, index) => <Path key={index + JOURNEY_FILL_SHADES.length}
-          path={layers[index + JOURNEY_FILL_SHADES.length]} color="#fff" opacity={opacity} />)}
-      </Group>
+      <Picture picture={picture} />
     </Canvas>
   );
 }

@@ -1,4 +1,4 @@
-export const JOURNEY_FILL_MAX_FPS = 60;
+export const JOURNEY_FILL_MAX_FPS = 30;
 export const JOURNEY_FILL_RISE_MS = 760;
 export const JOURNEY_FILL_SHADES = [0.18, 0.32, 0.46, 0.6, 0.74] as const;
 
@@ -74,4 +74,72 @@ export function liquidFillOutline(time: number, fill: number, width: number, hei
   }
   points.push(0, height);
   return points;
+}
+
+export interface LiquidPathTarget {
+  rewind(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  close(): void;
+}
+
+export interface JourneyBubbleCanvas<TPaint> {
+  drawCircle(cx: number, cy: number, radius: number, paint: TPaint): void;
+}
+
+/** Zero-allocation worklet writer matching `liquidFillOutline`. */
+export function fillLiquidOutlinePath(
+  path: LiquidPathTarget,
+  time: number,
+  fill: number,
+  width: number,
+  height: number,
+): void {
+  'worklet';
+  const edge = Math.max(0, Math.min(1, fill)) * width;
+  path.rewind();
+  path.moveTo(0, 0);
+  for (let step = 0; step <= WAVE_SEGMENTS; step++) {
+    const y = (height * step) / WAVE_SEGMENTS;
+    path.lineTo(Math.max(0, Math.min(width, liquidFrontX(y, time, edge, width, height))), y);
+  }
+  path.lineTo(0, height);
+  path.close();
+}
+
+/** Zero-allocation worklet drawer matching `journeyBubblesAt`. */
+export function drawJourneyBubbles<TPaint>(
+  canvas: JourneyBubbleCanvas<TPaint>,
+  glowPaints: readonly TPaint[],
+  corePaints: readonly TPaint[],
+  time: number,
+  edge: number,
+  height: number,
+): void {
+  'worklet';
+  if (time < 0 || edge <= BUBBLE_FADE_IN_PX || height < 8) return;
+  const lifetime = Math.min(MAX_BUBBLE_AGE_MS, edge / BUBBLE_SPEED_PX_PER_MS);
+  const first = Math.max(0, Math.ceil((time - lifetime) / BUBBLE_BIRTH_MS));
+  const last = Math.floor(time / BUBBLE_BIRTH_MS);
+  const maxShade = JOURNEY_FILL_SHADES.length - 1;
+  for (let index = first; index <= last; index++) {
+    let seed = Math.imul(index + 1, 747796405) >>> 0;
+    seed = Math.imul(seed ^ (seed >>> 16), 2246822507) >>> 0;
+    seed = (seed ^ (seed >>> 13)) >>> 0;
+    const lane = (seed & 255) / 255;
+    const variation = ((seed >>> 8) & 255) / 255;
+    const radius = 1.2 + ((seed >>> 16) & 255) / 255 * 2;
+    const age = time - index * BUBBLE_BIRTH_MS;
+    const x = age * BUBBLE_SPEED_PX_PER_MS * (0.8 + variation * 0.4) - radius;
+    if (x + radius >= edge) continue;
+    const show = Math.min(1, (x + radius) / BUBBLE_FADE_IN_PX, (edge - x - radius) / BUBBLE_FADE_OUT_PX);
+    if (show <= 0) continue;
+    const shimmer = 0.75 + 0.25 * Math.cos(age / 230 + variation * 8);
+    const shade = Math.min(maxShade, Math.round(show * shimmer * maxShade));
+    const inset = radius * 1.65;
+    const rawY = inset + (height - 2 * inset) * lane + Math.sin(age / 450 + variation * 5) * 1.5;
+    const y = Math.max(inset, Math.min(height - inset, rawY));
+    canvas.drawCircle(x, y, radius * 1.65, glowPaints[shade]!);
+    canvas.drawCircle(x, y, radius, corePaints[shade]!);
+  }
 }
