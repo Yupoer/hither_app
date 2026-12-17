@@ -57,6 +57,7 @@ import {
 import { nativeBuildNumber } from '../../../native/buildInfo';
 import PremiumBanner from '../../../components/PremiumBanner';
 import PremiumPresentation from '../../../components/PremiumPresentation';
+import { PAID_CONTENT_ENABLED } from '../../../config/paidContent';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useD6Numbers } from './D6HomeChrome';
 
@@ -1129,8 +1130,10 @@ export const StorePane = React.memo(function StorePane({
             {adFeedback}
             {presentation === 'shop' ? (
               <>
-                <PremiumPresentation homeStore showRestore storeAccent={accent} storeNumberFont={numberFont} testID="store-premium"
-                  onRequireRegistration={onRequireRegistration} onEntitlementActivated={onEntitlementChanged} />
+                {PAID_CONTENT_ENABLED ? (
+                  <PremiumPresentation homeStore showRestore storeAccent={accent} storeNumberFont={numberFont} testID="store-premium"
+                    onRequireRegistration={onRequireRegistration} onEntitlementActivated={onEntitlementChanged} />
+                ) : null}
                 <SkipInitialEntering>
                 <View style={homeStoreStyles.products}>
                   {loading && allProducts.length === 0 ? (
@@ -1187,7 +1190,7 @@ export const StorePane = React.memo(function StorePane({
     >
       <Text style={[styles.heading, styles.headingFirst]}>{t('store.title')}</Text>
 
-      {!personalPremiumActive ? (
+      {PAID_CONTENT_ENABLED && !personalPremiumActive ? (
         <>
           <View style={styles.premiumBlock} testID="store-premium-section">
             <PremiumBanner onPress={() => onOpenSubscribe?.()} testID="store-open-subscribe" />
