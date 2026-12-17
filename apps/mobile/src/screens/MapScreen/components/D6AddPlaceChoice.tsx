@@ -1,8 +1,12 @@
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, View, processColor } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HitherText } from '../../../components/HitherText';
 import Pressable from '../../../components/MotionPressable';
+import { MotionView } from '../../../components/MotionView';
+import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
+import { D6_SURFACE_BORDER_COLOR, D6_SURFACE_COLORS, D6_SURFACE_SOLID_COLOR } from '../../../components/mapSheetChrome';
+import { NativeD6SurfaceView } from '../../../native/d6Pane';
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 
 export type PlaceChoiceOption = {
@@ -22,48 +26,153 @@ export type AddPlaceChoiceProps = {
   onToggle: () => void;
 };
 
+export type AddPlaceChoiceMenuProps = {
+  testID: string;
+  options: readonly PlaceChoiceOption[];
+  onClose: () => void;
+  anchor: 'top' | 'bottom';
+  insetRight: number;
+  offset: number;
+};
+
 export default function AddPlaceChoice({ label, value, testID, options, expanded, onToggle }: AddPlaceChoiceProps) {
-  const content = <>
-    <HitherText style={styles.label}>{label}</HitherText>
-    <HitherText style={styles.value} numberOfLines={1} ellipsizeMode="middle">{value}</HitherText>
-    {options.length > 0 ? <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color="#C2CCEF" /> : null}
-  </>;
+  const selectable = options.length > 0;
+  const content = (
+    <>
+      <HitherText style={styles.label} numberOfLines={1}>{label}</HitherText>
+      <HitherText style={styles.value} numberOfLines={1} ellipsizeMode="middle">{value}</HitherText>
+      {selectable ? (
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color="#C2CCEF" />
+      ) : null}
+    </>
+  );
 
-  if (!options.length) return <View testID={testID} style={styles.choice}>{content}</View>;
+  if (!selectable) return <View testID={testID} style={styles.choice}>{content}</View>;
 
-  return <>
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: value }}
-      accessibilityState={{ expanded }} onPress={onToggle} style={[styles.choice, expanded && styles.expanded]}>
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: value }}
+      accessibilityState={{ expanded }}
+      onPress={() => { Keyboard.dismiss(); onToggle(); }}
+      style={[styles.choice, expanded && styles.expanded]}
+    >
       {content}
     </Pressable>
-    {expanded ? (
-      <ScrollView testID={testID + '-options'} style={styles.options} nestedScrollEnabled keyboardShouldPersistTaps="handled">
-        {options.map(option => (
-          <Pressable key={option.testID} testID={option.testID} accessibilityRole="button" accessibilityState={{ selected: option.selected }}
-            onPress={option.onPress} style={[styles.option, option.selected && styles.selected]}>
-            <View style={styles.grow}>
-              <HitherText style={styles.optionTitle}>{option.label}</HitherText>
-              {option.description ? <HitherText style={styles.optionDetail}>{option.description}</HitherText> : null}
-            </View>
-            <View style={styles.mark}>{option.selected ? <Ionicons name="checkmark" size={20} color="#B4C4FF" /> : null}</View>
-          </Pressable>
-        ))}
-      </ScrollView>
-    ) : null}
-  </>;
+  );
 }
 
+export function AddPlaceChoiceMenu({ testID, options, onClose, anchor, insetRight, offset }: AddPlaceChoiceMenuProps) {
+  if (!options.length) return null;
+  const position = anchor === 'top' ? { top: offset } : { bottom: offset };
+  return (
+    <View style={styles.overlay} pointerEvents="box-none">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss menu"
+        onPress={onClose}
+        style={StyleSheet.absoluteFill}
+      />
+      <View testID={testID + '-menu'} style={[styles.dropdownWrap, { right: insetRight }, position]}>
+        <View style={styles.dropdownCard}>
+          {NativeD6SurfaceView ? (
+            <NativeD6SurfaceView
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+              colors={D6_SURFACE_COLORS.thick.map(processColor)}
+              cornerRadius={DROPDOWN_RADIUS}
+              borderWidth={StyleSheet.hairlineWidth}
+              borderColor={D6_SURFACE_BORDER_COLOR}
+              solidColor={D6_SURFACE_SOLID_COLOR}
+              blurIntensity={72}
+            />
+          ) : (
+            <SwiftUIGlassSurface
+              shape="roundedRectangle"
+              cornerRadius={DROPDOWN_RADIUS}
+              fallbackTintColor={D6_SURFACE_SOLID_COLOR}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+          <MotionView enter="fade">
+            <ScrollView
+              testID={testID + '-options'}
+              style={styles.options}
+              contentContainerStyle={styles.optionsContent}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+            >
+              {options.map((option) => (
+                <Pressable
+                  key={option.testID}
+                  testID={option.testID}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: option.selected }}
+                  onPress={() => { Keyboard.dismiss(); option.onPress(); }}
+                  style={[styles.option, option.selected && styles.selected]}
+                >
+                  <View style={styles.optionText}>
+                    <HitherText style={[styles.optionTitle, option.selected && styles.optionTitleSelected]} numberOfLines={1}>
+                      {option.label}
+                    </HitherText>
+                    {option.description ? (
+                      <HitherText style={styles.optionDetail} numberOfLines={1}>{option.description}</HitherText>
+                    ) : null}
+                  </View>
+                  <View style={styles.mark}>
+                    {option.selected ? <Ionicons name="checkmark" size={18} color="#B4C4FF" /> : null}
+                  </View>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </MotionView>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const CHOICE_ROW_HEIGHT = 56;
+const DROPDOWN_RADIUS = 18;
+
 const styles = StyleSheet.create({
-  grow: { flex: 1, minWidth: 0 },
-  choice: { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 10, paddingVertical: 12, paddingHorizontal: 16,
-    borderRadius: 14, backgroundColor: '#ffffff12' },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: CHOICE_ROW_HEIGHT,
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: '#ffffff12',
+  },
   expanded: { backgroundColor: '#879DFF2b' },
   label: { color: '#fff', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600', flexShrink: 0 },
   value: { color: '#D7DFFD', fontSize: APP_TEXT_SIZE.caption, flex: 1, textAlign: 'right' },
-  options: { flexGrow: 0, maxHeight: 184, backgroundColor: '#090C18a8', borderRadius: 14 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 7, paddingHorizontal: 13 },
+  overlay: { ...StyleSheet.absoluteFill, zIndex: 20 },
+  dropdownWrap: {
+    position: 'absolute',
+    minWidth: 216,
+    maxWidth: '78%',
+    boxShadow: '0 10px 28px rgba(0,0,0,.45)',
+  },
+  dropdownCard: { borderRadius: DROPDOWN_RADIUS, overflow: 'hidden' },
+  options: { flexGrow: 0, maxHeight: 240 },
+  optionsContent: { paddingVertical: 6 },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 46,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+  },
   selected: { backgroundColor: '#879DFF24' },
-  optionTitle: { color: '#fff', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
-  optionDetail: { color: '#C1C8DA', fontSize: APP_TEXT_SIZE.caption, marginTop: 2 },
-  mark: { width: 22, alignItems: 'center' },
+  optionText: { flex: 1, minWidth: 0 },
+  optionTitle: { color: '#fff', fontSize: APP_TEXT_SIZE.caption, fontWeight: '500' },
+  optionTitleSelected: { fontWeight: '700' },
+  optionDetail: { color: '#C1C8DA', fontSize: 12, marginTop: 2 },
+  mark: { width: 22, alignItems: 'flex-end', justifyContent: 'center' },
 });

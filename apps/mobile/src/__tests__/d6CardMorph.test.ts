@@ -70,4 +70,17 @@ describe('compact itinerary card morph', () => {
     });
     expect(radii).toEqual([...radii].sort((a, b) => b - a));
   });
+
+  it('folds a short empty card (span < width) into a true circle without flattening height', () => {
+    const width = 370;
+    const button = 52;
+    const shortSpan = 180;
+    const folded = cardMorphFrame({ progress: 0, height: CLOSED, span: shortSpan, width, button, radius: 26 });
+    expect(folded.height * folded.scale).toBeCloseTo(button);
+    expect(width * folded.scale).toBeCloseTo(button);
+    expect(folded.radius * folded.scale).toBeCloseTo(button / 2);
+
+    const open = cardMorphFrame({ progress: 1, height: shortSpan, span: shortSpan, width, button, radius: 26 });
+    expect(open).toEqual({ scale: 1, height: shortSpan, radius: 26 });
+  });
 });

@@ -53,6 +53,7 @@ export default function SwiftUIGlassSurface({
     <View style={style} pointerEvents="box-none">
       {foreground ? <Host
         matchContents={false}
+        ignoreSafeArea="all"
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
         colorScheme="dark"

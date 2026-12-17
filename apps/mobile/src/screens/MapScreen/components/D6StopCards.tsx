@@ -23,6 +23,7 @@ import { maps, type MapRegion, type PlaceResult } from '../../../native';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useVisibleUi } from '../../../state/foregroundUi';
 import SystemToggle from '../../../components/SystemToggle';
+import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
 import SheetPresentation, { PRESENTED_SHEET_CONTENT_TOP, type SheetDetent } from '../../../components/SheetPresentation';
 import {
@@ -43,7 +44,7 @@ import type { FavoritePlace } from '../../../api/client';
 import type { TravelMode } from '../../../utils/geo';
 import type { Destination } from '../../../types';
 import { D6_ACCENT, D6IconButton, D6Surface, d6ChromeStyles } from './D6HomeChrome';
-import AddPlaceChoice, { type PlaceChoiceOption } from './D6AddPlaceChoice';
+import AddPlaceChoice, { AddPlaceChoiceMenu, type PlaceChoiceOption } from './D6AddPlaceChoice';
 import { computeAdaptiveLayout } from '../../../utils/adaptiveLayout';
 
 const STOP_DETENTS = ['medium', { fraction: 0.87 }] satisfies readonly SheetDetent[];
@@ -192,9 +193,7 @@ function StopCardContent(props: StopCardProps) {
   const [timeDraftKey, setTimeDraftKey] = useState(0);
   const [stayKey, setStayKey] = useState(0);
   const date = stop.day == null ? null : dateForTripDay(departureDate, stop.day);
-  const dateLabel = date && (zh
-    ? `${date.getMonth() + 1}/${date.getDate()} 週${'日一二三四五六'[date.getDay()]}`
-    : date.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', weekday: 'short' }));
+  const dateLabel = date && formatD6TripDate(date, zh);
   const time = stop.meetAt ? new Date(stop.meetAt) : null;
   const showReservedTime = time && Number.isFinite(time.getTime());
   const switchEdit = (editor: D6StopEditor) => {
@@ -365,6 +364,7 @@ export function D6AddPlace(props: AddCardProps) {
   const [pinCoordinates, setPinCoordinates] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [selector, setSelector] = useState<'day' | 'placement' | null>(null);
+  const [fieldsTop, setFieldsTop] = useState(112);
   const visible = useVisibleUi();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -389,8 +389,10 @@ export function D6AddPlace(props: AddCardProps) {
     onPick(item);
   };
   const dayName = (day: number) => zh ? `第 ${day} 天` : `Day ${day}`;
-  const dayDate = (day: number) => dateForTripDay(departureDate, day)?.toLocaleDateString(zh ? 'zh-TW' : 'en-US',
-    { month: 'numeric', day: 'numeric', weekday: 'short' });
+  const dayDate = (day: number) => {
+    const date = dateForTripDay(departureDate, day);
+    return date ? formatD6TripDate(date, zh) : undefined;
+  };
   const first = zh ? '第一站' : 'First stop';
   const last = zh ? '最後一站' : 'Last stop';
   const placement = session.placement;
@@ -477,7 +479,7 @@ export function D6AddPlace(props: AddCardProps) {
             : { top: Math.max(56, insets.top) },
         ]}>
           <View style={styles.searchBar}>
-            <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />
+            <SwiftUIGlassSurface shape="capsule" fallbackTintColor="#26302E99" style={StyleSheet.absoluteFill} />
             <View style={styles.searchIcon}><Ionicons name="search" size={20} color="#ffffffb0" /></View>
             <TextInput testID="map-search-input" accessibilityLabel={zh ? '搜尋地點' : 'Search places'}
               placeholder={session.stay ? (zh ? '搜尋住宿' : 'Search accommodation') : (zh ? '搜尋地點' : 'Search places')}
@@ -531,7 +533,13 @@ export function D6AddPlace(props: AddCardProps) {
                 </View>
               </View>
             </View>
-            <ScrollView style={styles.addFieldsScroll} keyboardShouldPersistTaps="handled" nestedScrollEnabled contentContainerStyle={styles.addFields}>
+            <ScrollView
+              style={styles.addFieldsScroll}
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled
+              contentContainerStyle={styles.addFields}
+              onLayout={({ nativeEvent: { layout: { y } } }) => setFieldsTop(y)}
+            >
               <AddPlaceChoice label={zh ? '行程日期' : 'Trip date'} value={dayDate(session.day) ?? dayName(session.day)}
                 options={dates} expanded={selector === 'day'} onToggle={() => toggleSelector('day')} testID="d6-place-day" />
               {canEdit && !session.stay ? (
@@ -558,10 +566,36 @@ export function D6AddPlace(props: AddCardProps) {
           </MotionView>}
           </View>
           {needsSheet ? nestedSheets : null}
+          {place && selector === 'day' ? (
+            <AddPlaceChoiceMenu
+              testID="d6-place-day"
+              options={dates}
+              onClose={() => setSelector(null)}
+              anchor="top"
+              insetRight={SHEET_CORNER_ACTION_INSET}
+              offset={SHEET_CORNER_ACTION_INSET + fieldsTop + 62}
+            />
+          ) : null}
+          {place && selector === 'placement' ? (
+            <AddPlaceChoiceMenu
+              testID="d6-place-position"
+              options={positions}
+              onClose={() => setSelector(null)}
+              anchor="bottom"
+              insetRight={SHEET_CORNER_ACTION_INSET}
+              offset={60}
+            />
+          ) : null}
         </View>
       </SheetPresentation>
     </View>
   );
+}
+
+export function formatD6TripDate(date: Date, zh: boolean) {
+  return zh
+    ? `${date.getMonth() + 1}/${date.getDate()} 週${'日一二三四五六'[date.getDay()]}`
+    : date.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', weekday: 'short' });
 }
 
 export function defaultD6Departure(departureDate?: string) {
@@ -583,7 +617,7 @@ const styles = StyleSheet.create({
   centerAction: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET, right: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET,
     boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
   commitAction: { width: '66.67%', alignSelf: 'center' },
-  addPlaceBody: { justifyContent: 'flex-start' },
+  addPlaceBody: { justifyContent: 'flex-start', paddingBottom: 0 },
   addSwap: { flex: 1, minHeight: 0 },
   addSwapHint: { justifyContent: 'flex-end' },
   /** With no corner action, the place identity spans the header and clears the grabber by a fixed gap. */
@@ -619,7 +653,7 @@ const styles = StyleSheet.create({
   addLayer: { ...StyleSheet.absoluteFill, zIndex: 83 },
   crosshair: { position: 'absolute', left: '50%', top: '50%', marginLeft: -15, marginTop: -30 },
   search: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET, right: MAP_FLOATING_EDGE_INSET },
-  searchBar: { minHeight: 68, flexDirection: 'row', alignItems: 'center', borderRadius: MAP_SHEET_CORNER_RADIUS, gap: 6, padding: 12, backgroundColor: '#26302E99', boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
+  searchBar: { minHeight: 68, flexDirection: 'row', alignItems: 'center', borderRadius: 34, gap: 6, paddingVertical: 12, paddingLeft: 18, paddingRight: 12, backgroundColor: 'transparent', boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
   searchIcon: { height: MAP_SHEET_ACTION_HIT_SIZE, justifyContent: 'center' },
   searchInput: { flex: 1, minHeight: MAP_SHEET_ACTION_HIT_SIZE, fontSize: APP_TEXT_SIZE.body, color: '#fff' },
   resultsContent: { flexShrink: 1 },
@@ -631,7 +665,7 @@ const styles = StyleSheet.create({
   placeAddress: { color: '#ffffffa6', fontSize: APP_TEXT_SIZE.caption, marginTop: 3 },
   rename: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 23 },
   renameText: { color: '#BDCAFA', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
-  addFieldsScroll: { flex: 1, minHeight: 0, marginBottom: 12 },
+  addFieldsScroll: { flex: 1, minHeight: 0, marginBottom: 6 },
   addFields: { gap: 10 },
   choiceLabel: { color: '#fff', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600', flexShrink: 1 },
   optionDetail: { color: '#C1C8DA', fontSize: APP_TEXT_SIZE.caption, marginTop: 2 },

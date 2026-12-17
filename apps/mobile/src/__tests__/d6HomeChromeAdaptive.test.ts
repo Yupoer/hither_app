@@ -178,6 +178,8 @@ jest.mock('../utils/activityLog', () => ({ logError: jest.fn(), logEvent: jest.f
 // eslint-disable-next-line import/first
 import { D6HomeChrome } from '../screens/MapScreen/components/D6HomeChrome';
 // eslint-disable-next-line import/first
+import { D6PaneInteractionContext } from '../screens/MapScreen/components/D6PaneInteraction';
+// eslint-disable-next-line import/first
 import { cardMorphFrame } from '../screens/MapScreen/components/d6CardMorph';
 // eslint-disable-next-line import/first
 import { D6_SURFACE_SOLID_COLOR, MAP_GATHERING_CORNER_RADIUS } from '../components/mapSheetChrome';
@@ -362,9 +364,29 @@ describe('D6HomeChrome adaptive layout', () => {
       expect(translateYOf(topContainerRestored)).toBe(0);
       expect(topContainerRestored.props.pointerEvents).toBe('box-none');
 
-      // Opening top Itinerary sheet slides bottom Departure Bar DOWN off-screen and disables its touches.
+      // Opening a short Itinerary sheet (<= 50% of screen height) keeps the bottom Departure Bar visible and interactive.
       await act(async () => {
         tree.update(React.createElement(D6HomeChrome, { ...props, pane: 'itinerary' }));
+      });
+      const islandContainerShort = findHost(tree.root, 'home-compact-island-container');
+      expect(translateYOf(islandContainerShort)).toBe(0);
+      expect(islandContainerShort.props.pointerEvents).toBe('box-none');
+
+      // Expanding a tall Itinerary sheet (> 50% of screen height) slides the bottom Departure Bar off-screen and disables touches.
+      let reportItineraryHeight: ((part: { leading?: number; content?: number }) => void) | undefined;
+      function TallItinerary() {
+        const interaction = React.useContext(D6PaneInteractionContext);
+        reportItineraryHeight = interaction?.reportContent;
+        return React.createElement('View', { testID: 'itinerary-content' });
+      }
+      await act(async () => {
+        tree.update(React.createElement(D6HomeChrome, { ...props, pane: null, itinerary: React.createElement(TallItinerary) }));
+      });
+      await act(async () => {
+        reportItineraryHeight?.({ leading: 68, content: 600 });
+      });
+      await act(async () => {
+        tree.update(React.createElement(D6HomeChrome, { ...props, pane: 'itinerary', itinerary: React.createElement(TallItinerary) }));
       });
       const islandContainerHidden = findHost(tree.root, 'home-compact-island-container');
       expect(translateYOf(islandContainerHidden)).toBeGreaterThan(80);
@@ -372,7 +394,7 @@ describe('D6HomeChrome adaptive layout', () => {
 
       // Closing Itinerary sheet slides bottom Departure Bar smoothly back to 0 and restores touches.
       await act(async () => {
-        tree.update(React.createElement(D6HomeChrome, { ...props, pane: null }));
+        tree.update(React.createElement(D6HomeChrome, { ...props, pane: null, itinerary: React.createElement(TallItinerary) }));
       });
       const islandContainerRestored = findHost(tree.root, 'home-compact-island-container');
       expect(translateYOf(islandContainerRestored)).toBe(0);

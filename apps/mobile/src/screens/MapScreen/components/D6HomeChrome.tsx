@@ -39,7 +39,7 @@ import MapRecenterControl from '../../../components/MapRecenterControl';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useForegroundUi, useVisibleUi } from '../../../state/foregroundUi';
 import { liquidGlass } from '../../../native';
-import { NativeD6GradientView } from '../../../native/d6Pane';
+import { NativeD6GradientView, NativeD6SurfaceView } from '../../../native/d6Pane';
 import { startJourneyHoldHaptics } from '../../../native/journeyHoldHaptics';
 import { formatDistance, type TravelMode } from '../../../utils/geo';
 import { D6_DAY_PALETTE } from '../d6Itinerary';
@@ -75,6 +75,7 @@ const MIN_PANE_BODY = 120;
 const ISLAND_HIDE_OVERSHOOT = 24;
 const TOP_HIDE_OVERSHOOT = 32;
 const COMPACT_ISLAND_HIDE_SPAN = 180;
+const COMPACT_TOP_HIDE_THRESHOLD = 0.5;
 const COMPACT_TOP_HIDE_SPAN = 160;
 const TOP_GRABBER_HEIGHT = 22;
 const WIDE_DEFAULT_HEADER_HEIGHT = 116;
@@ -135,8 +136,24 @@ export const D6Surface = React.memo(function D6Surface({ radius, thick = false }
   });
   if (!visible) return null;
   if (reduced) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: D6_SURFACE_SOLID_COLOR }]} />;
-  const native = liquidGlass.isLiquidGlassAvailable();
   const colors = D6_SURFACE_COLORS[thick ? 'thick' : 'thin'];
+  if (NativeD6SurfaceView) {
+    return (
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
+        <NativeD6SurfaceView
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          colors={colors.map(processColor)}
+          cornerRadius={radius}
+          borderWidth={StyleSheet.hairlineWidth}
+          borderColor={D6_SURFACE_BORDER_COLOR}
+          solidColor={D6_SURFACE_SOLID_COLOR}
+          blurIntensity={thick ? 72 : 48}
+        />
+      </View>
+    );
+  }
+  const native = liquidGlass.isLiquidGlassAvailable();
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
       {native ? (
@@ -804,19 +821,23 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
       transform: [{ translateY: progress <= 0 ? 0 : -progress * (topEdge + topVisibleHeight + TOP_HIDE_OVERSHOOT) }],
     };
   });
-  const topHideSpan = Math.max(1, Math.min(itineraryOpenHeight - topClosed, COMPACT_TOP_HIDE_SPAN));
+  const topHideThreshold = screenHeight * COMPACT_TOP_HIDE_THRESHOLD;
+  const islandTopEdge = screenHeight - bottom - islandClosed;
+  const topHideSpan = Math.max(1, Math.min(COMPACT_TOP_HIDE_SPAN, Math.max(1, islandTopEdge - topHideThreshold)));
   const topExpandProgress = useDerivedValue(() => {
-    const raw = (topHeight.get() - topClosed) / topHideSpan;
+    const raw = (topEdge + topHeight.get() - topHideThreshold) / topHideSpan;
     return Math.min(1, Math.max(0, raw));
   });
-  const [islandHiddenByTop, setIslandHiddenByTop] = useState(topOpen);
+  const [islandHiddenByTop, setIslandHiddenByTop] = useState(
+    () => topOpen && (topEdge + itineraryOpenHeight - topHideThreshold) / topHideSpan > 0.5,
+  );
   useAnimatedReaction(
     () => topExpandProgress.get() > 0.5,
     (hidden, previous) => {
       if (hidden !== previous) runOnJS(setIslandHiddenByTop)(hidden);
     },
   );
-  const islandReciprocallyHidden = islandHidden || topOpen || islandHiddenByTop;
+  const islandReciprocallyHidden = islandHidden || islandHiddenByTop;
   const cardWidth = layout.panelWidth;
   // With no stop the whole card scales into the calendar button at its anchored corner instead of being cropped.
   const cardShape = useDerivedValue(() => compact ? cardMorphProgress(topHeight.get(), topClosed, cardMorph.get().span) : 1);
