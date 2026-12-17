@@ -1,4 +1,6 @@
+import { advanceRouteToCoordinate } from '../utils/advanceRouteToCoordinate';
 import {
+  DEFAULT_ROUTE_TARGET_PIXEL_ERROR,
   displayRoutePoints,
   maxScreenSpaceErrorMeters,
   routeManeuverAnchorIndices,
@@ -183,5 +185,26 @@ describe('route display LOD', () => {
     expect(raw.points).toEqual(detailedRoute);
     expect(displayed[0]).toEqual(raw.points[0]);
     expect(displayed.at(-1)).toEqual(raw.points.at(-1));
+  });
+
+  it('reuses cached static simplification tail for advanced long routes within pixel error budget', () => {
+    const longRoute = Array.from({ length: 200 }, (_, index) => ({
+      latitude: 25.03 + index * 0.0001,
+      longitude: 121.56 + Math.sin(index / 14) * 0.0005,
+    }));
+    const viewport = { latitude: 25.035, longitudeDelta: 0.04, widthPx: 390 };
+    const mpp = routeMetersPerPixel(viewport);
+
+    for (const idx of [10, 45, 90]) {
+      const coord = { latitude: longRoute[idx]!.latitude + 0.00003, longitude: longRoute[idx]!.longitude };
+      const advanced = advanceRouteToCoordinate(longRoute, coord);
+      const displayed = displayRoutePoints(advanced, viewport);
+      expect(displayed[0]).toEqual(coord);
+      expect(displayed.at(-1)).toEqual(longRoute.at(-1));
+      expect(displayed.length).toBeLessThan(advanced.length);
+      expect(maxScreenSpaceErrorMeters(advanced, displayed) / mpp).toBeLessThanOrEqual(
+        DEFAULT_ROUTE_TARGET_PIXEL_ERROR + 1e-9,
+      );
+    }
   });
 });
