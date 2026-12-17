@@ -44,6 +44,29 @@ export function locationPatchFromRealtimePayload(
   };
 }
 
+const memberIndexCache = new WeakMap<readonly MemberLocation[], Map<string, number>>();
+const timestampMsCache = new Map<string, number>();
+
+function parseTimestampMs(value: string): number {
+  const cached = timestampMsCache.get(value);
+  if (cached !== undefined) return cached;
+  const ms = Date.parse(value);
+  if (timestampMsCache.size >= 256) timestampMsCache.clear();
+  timestampMsCache.set(value, ms);
+  return ms;
+}
+
+function getMemberIndexMap(members: readonly MemberLocation[]): Map<string, number> {
+  const cached = memberIndexCache.get(members);
+  if (cached) return cached;
+  const map = new Map<string, number>();
+  for (let i = 0; i < members.length; i += 1) {
+    map.set(members[i]!.userId, i);
+  }
+  memberIndexCache.set(members, map);
+  return map;
+}
+
 /**
  * Apply one or more peer location patches without a network round-trip.
  * - Includes own server confirmation; device GPS remains separate.
@@ -58,26 +81,27 @@ export function applyMemberLocationPatches(
   if (patches.length === 0) return state;
 
   let members: MemberLocation[] | null = null;
-  const memberIndex = new Map(state.members.map((member, index) => [member.userId, index]));
+  const memberIndex = getMemberIndexMap(state.members);
 
-  for (const patch of patches) {
-    if (!Number.isFinite(Date.parse(patch.updatedAt)) || !Number.isFinite(patch.coordinates.latitude)
-      || !Number.isFinite(patch.coordinates.longitude) || Math.abs(patch.coordinates.latitude) > 90
-      || Math.abs(patch.coordinates.longitude) > 180) continue;
+  for (let i = 0; i < patches.length; i += 1) {
+    const patch = patches[i]!;
+    const lat = patch.coordinates.latitude;
+    const lng = patch.coordinates.longitude;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+    const patchMs = parseTimestampMs(patch.updatedAt);
+    if (!Number.isFinite(patchMs)) continue;
 
     const list = members ?? state.members;
     const idx = memberIndex.get(patch.userId);
     if (idx == null) return null;
 
-    const prev = list[idx];
+    const prev = list[idx]!;
     if (prev.sharingEnabled === false) continue;
     const previousUpload = prev.uploadedAt ?? prev.lastUpdated;
-    if (previousUpload && Date.parse(patch.updatedAt) <= Date.parse(previousUpload)) continue;
-    const same =
-      prev.coordinates?.latitude === patch.coordinates.latitude &&
-      prev.coordinates?.longitude === patch.coordinates.longitude &&
-      previousUpload === patch.updatedAt;
-    if (same) continue;
+    if (previousUpload) {
+      if (previousUpload === patch.updatedAt) continue;
+      if (patchMs <= parseTimestampMs(previousUpload)) continue;
+    }
 
     if (!members) members = state.members.slice();
     members[idx] = {
@@ -98,6 +122,8 @@ export function applyMemberLocationPatches(
   }
 
   if (!members) return state;
+  // Member order and userIds are preserved across in-place coordinate updates.
+  memberIndexCache.set(members, memberIndex);
   return { ...state, members };
 }
 
@@ -107,6 +133,6 @@ export function mergeLocationPatches(
   patch: MemberLocationPatch,
 ): void {
   const previous = into.get(patch.userId);
-  if (previous && Date.parse(previous.updatedAt) >= Date.parse(patch.updatedAt)) return;
+  if (previous && (previous.updatedAt === patch.updatedAt || parseTimestampMs(previous.updatedAt) >= parseTimestampMs(patch.updatedAt))) return;
   into.set(patch.userId, patch);
 }

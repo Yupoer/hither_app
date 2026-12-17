@@ -118,7 +118,7 @@ function SegmentFill({ path, sweep }: { path: string; sweep: boolean }) {
   return <Path path={path} style="stroke" strokeWidth={RING_STROKE} strokeCap="round" color={ARRIVED} end={end} />;
 }
 
-function Ring({ total, filled, sweepFrom, track, pulseKey, label, reducedMotion }: {
+const Ring = React.memo(function Ring({ total, filled, sweepFrom, track, pulseKey, label, reducedMotion }: {
   total: number;
   filled: number;
   /** Segments at or above this index sweep in as they appear. */
@@ -128,25 +128,31 @@ function Ring({ total, filled, sweepFrom, track, pulseKey, label, reducedMotion 
   label: string;
   reducedMotion: boolean;
 }) {
-  const segments = ringSegments(total, RING_GAP_DEG, RING_CAP_DEG);
+  const segmentPaths = React.useMemo(
+    () => ringSegments(total, RING_GAP_DEG, RING_CAP_DEG).map(segment => ({
+      index: segment.index,
+      path: segmentArcPath(segment, RING_CENTER, RING_RADIUS),
+    })),
+    [total],
+  );
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
     <Animated.View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={[styles.ring, style]}>
       {pulseKey > 0 && !reducedMotion ? <RingPulse key={pulseKey} scale={scale} /> : null}
       <Canvas style={styles.ring}>
-        {segments.map(segment => (
-          <Path key={`track-${segment.index}`} path={segmentArcPath(segment, RING_CENTER, RING_RADIUS)} style="stroke"
+        {segmentPaths.map(segment => (
+          <Path key={`track-${segment.index}`} path={segment.path} style="stroke"
             strokeWidth={RING_STROKE} strokeCap="round" color={track} />
         ))}
-        {segments.slice(0, filled).map(segment => (
-          <SegmentFill key={`fill-${segment.index}`} path={segmentArcPath(segment, RING_CENTER, RING_RADIUS)}
+        {segmentPaths.slice(0, filled).map(segment => (
+          <SegmentFill key={`fill-${segment.index}`} path={segment.path}
             sweep={!reducedMotion && segment.index >= sweepFrom} />
         ))}
       </Canvas>
     </Animated.View>
   );
-}
+});
 
 function RingPulse({ scale }: { scale: SharedValue<number> }) {
   useMountEffect(() => {

@@ -55,3 +55,51 @@ export function chargeBallsAt(now: number, width: number, windows: ChargeEmissio
   }
   return balls;
 }
+
+export interface ChargeBallCanvas<TPaint> {
+  drawCircle(cx: number, cy: number, radius: number, paint: TPaint): void;
+}
+
+/** Zero-allocation worklet drawer matching `chargeBallsAt` geometry and shade buckets. */
+export function drawChargeBalls<TPaint>(
+  canvas: ChargeBallCanvas<TPaint>,
+  now: number,
+  width: number,
+  windows: readonly ChargeEmission[],
+  paints: readonly TPaint[],
+  clipHeight = 0,
+): void {
+  'worklet';
+  if (width <= 0 || windows.length === 0) return;
+  const fieldHeight = width * 0.85;
+  const maxShade = CHARGE_BALL_OPACITY_LEVELS - 1;
+  for (let w = 0; w < windows.length; w += 1) {
+    const window = windows[w]!;
+    const stoppedAt = window.stoppedAt;
+    const startedAt = window.startedAt;
+    const first = Math.max(0, Math.floor((now - startedAt - CHARGE_BALL_MAX_TRAVEL_MS) / CHARGE_BALL_INTERVAL_MS));
+    const endNow = stoppedAt != null && stoppedAt < now ? stoppedAt : now;
+    const last = Math.floor((endNow - startedAt) / CHARGE_BALL_INTERVAL_MS + 1e-9);
+    for (let index = first; index <= last; index += 1) {
+      const bornAt = startedAt + index * CHARGE_BALL_INTERVAL_MS;
+      if (stoppedAt != null && bornAt >= stoppedAt) continue;
+      const age = now - bornAt;
+      let seed = (Math.imul(index + 1, 747796405) + startedAt) >>> 0;
+      seed = (Math.imul(seed ^ (seed >>> 16), 2246822507)) >>> 0;
+      seed = (Math.imul(seed ^ (seed >>> 13), 3266489909)) >>> 0;
+      seed = (seed ^ (seed >>> 16)) >>> 0;
+      const vertical = (seed & 65535) / 65535;
+      const variation = (seed >>> 16) / 65535;
+      const baseRadius = (5 + variation * 3) * width / 360;
+      const radius = baseRadius * (0.4 / 1.5);
+      const duration = (5000 + variation * 1800) / 1.25
+        * (width + radius * 2) / (width + baseRadius * 2);
+      if (age < 0 || age >= duration) continue;
+      const y = radius + vertical * (fieldHeight - radius * 2) + Math.sin(age / 1100 + variation * 6) * 3;
+      if (clipHeight > 0 && y - radius > clipHeight) continue;
+      const x = -radius + (width + radius * 2) * age / duration;
+      const shade = Math.round((0.5 + 0.5 * Math.sin(age / (4000 + variation * 2000) * Math.PI * 2 + vertical * Math.PI * 2)) * maxShade);
+      canvas.drawCircle(x, y, radius, paints[shade]!);
+    }
+  }
+}

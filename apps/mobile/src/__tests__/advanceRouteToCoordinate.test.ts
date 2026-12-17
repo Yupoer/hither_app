@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { advanceRouteToCoordinate } from '../utils/advanceRouteToCoordinate';
+import { advanceRouteToCoordinate, nearestRouteSegmentIndex } from '../utils/advanceRouteToCoordinate';
 import { distanceMeters } from '../utils/geo';
 
 const groupMap = readFileSync(join(__dirname, '..', 'components', 'GroupMap.tsx'), 'utf8');
@@ -45,5 +45,24 @@ describe('advanceRouteToCoordinate', () => {
       groupMap.indexOf('displayRoutePoints('),
     );
     expect(groupMap).not.toContain('requireOptionalNativeModule');
+  });
+
+  it('uses chunk-AABB lookup accurately on long routes (>= 64 segments) across jumps', () => {
+    const longRoute = Array.from({ length: 180 }, (_, index) => ({
+      latitude: 25.03 + index * 0.0001,
+      longitude: 121.56 + Math.sin(index / 15) * 0.0004,
+    }));
+    const midCoord = { latitude: longRoute[90]!.latitude + 0.00004, longitude: longRoute[90]!.longitude };
+    expect(nearestRouteSegmentIndex(longRoute, midCoord)).toBe(90);
+    const advancedMid = advanceRouteToCoordinate(longRoute, midCoord);
+    expect(advancedMid[0]).toEqual(midCoord);
+    expect(advancedMid[advancedMid.length - 1]).toEqual(longRoute[longRoute.length - 1]);
+
+    // Jump backward to an earlier chunk and verify AABB pruning still finds the exact segment.
+    const earlyCoord = { latitude: longRoute[12]!.latitude + 0.00002, longitude: longRoute[12]!.longitude };
+    expect(nearestRouteSegmentIndex(longRoute, earlyCoord)).toBe(12);
+    const advancedEarly = advanceRouteToCoordinate(longRoute, earlyCoord);
+    expect(advancedEarly[0]).toEqual(earlyCoord);
+    expect(advancedEarly.length).toBeGreaterThan(advancedMid.length);
   });
 });

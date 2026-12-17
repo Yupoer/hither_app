@@ -167,13 +167,14 @@ export function D6RouteRow({
   const shift = useSharedValue(0);
   useAnimatedReaction(() => {
     const plan = reorderPlan?.get();
-    if (!plan || reorderIndex < 0) return { offset: 0, live: false };
+    if (!plan || reorderIndex < 0) return 0;
     const live = presentation?.get() != null;
-    const lifted = live && plan.sourceIndex === reorderIndex;
-    return { offset: lifted ? 0 : d6ReorderShift(reorderIndex, plan) * plan.height, live };
-  }, (next, previous) => {
-    if (previous && next.offset === previous.offset) return;
-    shift.set(next.live ? withTiming(next.offset, MAKE_ROOM_TIMING) : next.offset);
+    if (live && plan.sourceIndex === reorderIndex) return 0;
+    return d6ReorderShift(reorderIndex, plan) * plan.height;
+  }, (offset, previous) => {
+    if (previous === offset) return;
+    const live = presentation?.get() != null;
+    shift.set(live ? withTiming(offset, MAKE_ROOM_TIMING) : offset);
   });
   const sourceStyle = useAnimatedStyle(() => ({
     opacity: presentation?.get()?.sourceId === sourceId ? 0 : 1,

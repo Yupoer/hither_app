@@ -1,24 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Canvas, Group, notifyChange, Path, Skia } from '@shopify/react-native-skia';
-import { makeMutable, type SharedValue, useAnimatedReaction, useFrameCallback, useReducedMotion,
+import { Canvas, Picture, Skia, type SkPicture } from '@shopify/react-native-skia';
+import { type SharedValue, useAnimatedReaction, useFrameCallback, useReducedMotion,
   useSharedValue, withTiming } from 'react-native-reanimated';
 import { useMountEffect } from '../hooks/useMountEffect';
 import { useForegroundUi } from '../state/foregroundUi';
 import { optionalVisualsAllowed } from '../state/runtimePowerState';
 import { energyObservability } from '../state/energyObservability';
 import {
-  JOURNEY_FILL_MAX_FPS, JOURNEY_FILL_RISE_MS, JOURNEY_FILL_SHADES, journeyBubblesAt, liquidFillOutline,
-  nextLiquidSurge,
+  JOURNEY_FILL_MAX_FPS, JOURNEY_FILL_RISE_MS, JOURNEY_FILL_SHADES, drawJourneyBubbles,
+  fillLiquidOutlinePath, nextLiquidSurge,
 } from '../utils/journeyFill';
-
-function writeOutlinePath(path: ReturnType<typeof Skia.Path.Make>, points: number[]): void {
-  'worklet';
-  path.rewind();
-  path.moveTo(points[0], points[1]);
-  for (let index = 2; index < points.length; index += 2) path.lineTo(points[index], points[index + 1]);
-  path.close();
-}
 
 /**
  * Progress liquid for the 前往中 button: a calm double-wave liquid meniscus
@@ -85,41 +77,74 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
     const unmountWorkload = energyObservability.mountWorkload({ starfieldCanvasCount: 1, animatedCanvasCount: 1 });
     return () => { frame.setActive(false); unmountWorkload(); };
   });
-  const backLiquid = useMemo(() => makeMutable(Skia.Path.Make()), []);
-  const liquid = useMemo(() => makeMutable(Skia.Path.Make()), []);
-  const layers = useMemo(() => Array.from({ length: JOURNEY_FILL_SHADES.length * 2 }, () => makeMutable(Skia.Path.Make())), []);
-  useAnimatedReaction(
-    () => ({
-      front: liquidFillOutline(clock.value, fill.value, width, height, surge.value, 0),
-      back: liquidFillOutline(clock.value, fill.value, width, height, surge.value, 1),
-    }),
-    ({ front, back }) => {
-      writeOutlinePath(backLiquid.value, back);
-      writeOutlinePath(liquid.value, front);
-      // Reanimated ignores reassigning the same path, so the Canvas needs an explicit redraw signal.
-      notifyChange(backLiquid);
-      notifyChange(liquid);
-    },
-  );
-  useAnimatedReaction(() => moving ? journeyBubblesAt(clock.value, fill.value * width, height, width) : [], bubbles => {
-    const count = JOURNEY_FILL_SHADES.length;
-    for (const layer of layers) layer.value.rewind();
-    for (const { x, y, radius, shade } of bubbles) {
-      layers[shade].value.addCircle(x, y, radius * 1.65);
-      layers[shade + count].value.addCircle(x, y, radius);
+  const lastBubbleOpacity = useSharedValue(-1);
+  const recorder = useMemo(() => Skia.PictureRecorder(), []);
+  const backLiquid = useMemo(() => Skia.Path.Make(), []);
+  const liquid = useMemo(() => Skia.Path.Make(), []);
+  const liquidPaints = useMemo(() => {
+    const base = Skia.Color(color);
+    const back = Skia.Paint();
+    back.setAntiAlias(true);
+    back.setColor(base);
+    back.setAlphaf(0.42);
+    const front = Skia.Paint();
+    front.setAntiAlias(true);
+    front.setColor(base);
+    return { back, front };
+  }, [color]);
+  const bubblePaints = useMemo(() => {
+    const white = Skia.Color('#fff');
+    const make = (alpha: number) => {
+      const paint = Skia.Paint();
+      paint.setAntiAlias(true);
+      paint.setColor(white);
+      paint.setAlphaf(alpha);
+      return paint;
+    };
+    return {
+      glow: JOURNEY_FILL_SHADES.map(shade => make(shade * 0.16)),
+      core: JOURNEY_FILL_SHADES.map(shade => make(shade)),
+    };
+  }, []);
+  const initialPicture = useMemo(() => {
+    recorder.beginRecording();
+    return recorder.finishRecordingAsPicture();
+  }, [recorder]);
+  const picture = useSharedValue(initialPicture);
+  const retiredPicture = useSharedValue<SkPicture | null>(null);
+  useAnimatedReaction(() => clock.value + fill.value * 1e-6 + bubbleOpacity.value * 1e-9 + surge.value * 1e-12, () => {
+    const time = clock.value;
+    const ratio = fill.value;
+    const flow = surge.value;
+    fillLiquidOutlinePath(backLiquid, time, ratio, width, height, flow, 1);
+    fillLiquidOutlinePath(liquid, time, ratio, width, height, flow, 0);
+    const canvas = recorder.beginRecording();
+    canvas.drawPath(backLiquid, liquidPaints.back);
+    canvas.drawPath(liquid, liquidPaints.front);
+    if (moving) {
+      const alpha = bubbleOpacity.value;
+      if (alpha > 0) {
+        if (alpha !== lastBubbleOpacity.value) {
+          lastBubbleOpacity.value = alpha;
+          for (let i = 0; i < JOURNEY_FILL_SHADES.length; i += 1) {
+            const shade = JOURNEY_FILL_SHADES[i]!;
+            bubblePaints.glow[i]!.setAlphaf(shade * 0.16 * alpha);
+            bubblePaints.core[i]!.setAlphaf(shade * alpha);
+          }
+        }
+        drawJourneyBubbles(canvas, bubblePaints.glow, bubblePaints.core, time, ratio * width, height, width);
+      }
     }
-    for (const layer of layers) notifyChange(layer);
+    const next = recorder.finishRecordingAsPicture();
+    const prev = picture.value;
+    picture.set(next);
+    const retired = retiredPicture.value;
+    retiredPicture.set(prev);
+    retired?.dispose?.();
   });
   return (
     <Canvas style={StyleSheet.absoluteFill}>
-      <Path path={backLiquid} color={color} opacity={0.42} />
-      <Path path={liquid} color={color} />
-      <Group opacity={bubbleOpacity}>
-        {JOURNEY_FILL_SHADES.map((opacity, index) => <Path key={index}
-          path={layers[index]} color="#fff" opacity={opacity * 0.16} />)}
-        {JOURNEY_FILL_SHADES.map((opacity, index) => <Path key={index + JOURNEY_FILL_SHADES.length}
-          path={layers[index + JOURNEY_FILL_SHADES.length]} color="#fff" opacity={opacity} />)}
-      </Group>
+      <Picture picture={picture} />
     </Canvas>
   );
 }

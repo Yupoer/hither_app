@@ -1,4 +1,4 @@
-import { createElement, Fragment, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { createElement, Fragment, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { observeMotionTravelMode } from '../../../native/location';
 import { getTravelETA } from '../../../native/maps';
@@ -65,7 +65,10 @@ export function useD6TravelMode({
   showModeEtas = false, serverTimeOffsetMs = 0,
 }: TravelModeInput): TravelModeState {
   const foregroundUi = useSyncExternalStore(subscribeForegroundUi, isForegroundUi, isForegroundUi);
-  const lane = enabled && journeyKey && selfUserId ? JSON.stringify([journeyKey, selfUserId]) : null;
+  const lane = useMemo(
+    () => (enabled && journeyKey && selfUserId ? JSON.stringify([journeyKey, selfUserId]) : null),
+    [enabled, journeyKey, selfUserId],
+  );
   const [override, setOverride] = useState<TravelOverride | null>(null);
   const appliedOverride = reconcileTravelOverride(override, { lane: canSetOverride ? lane : null, activeJourneyId });
   if (appliedOverride !== override) setOverride(appliedOverride);

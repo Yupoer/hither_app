@@ -1,10 +1,13 @@
-import React, { forwardRef, useImperativeHandle, useRef } from 'react';
+import React, { forwardRef, useCallback, useImperativeHandle, useRef } from 'react';
 import {
   Dimensions,
   PixelRatio,
   StyleSheet,
   Text as NativeText,
   TextInput as NativeTextInput,
+  type LayoutChangeEvent,
+  type TextLayoutEventData,
+  type NativeSyntheticEvent,
   type TextLayoutLine,
   type TextProps,
   type TextStyle,
@@ -54,6 +57,20 @@ function reportTextClip(clip: TextClip, lines: readonly TextLayoutLine[], testID
 
 type HostText = AppTextRef & { parentElement?: { offsetWidth?: number; offsetHeight?: number } | null };
 
+function sameBox(a: Box | null, b: Box): boolean {
+  return a !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+function sameLines(a: readonly TextLayoutLine[] | null, b: readonly TextLayoutLine[]): boolean {
+  if (!a || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const la = a[i]!;
+    const lb = b[i]!;
+    if (la.text !== lb.text || la.width !== lb.width || la.height !== lb.height || la.y !== lb.y) return false;
+  }
+  return true;
+}
+
 /**
  * Reports text whose rendered ink is cut off by its own view, or whose layout box no longer
  * fits its parent, once per signature. A clip must persist across two settled checks so
@@ -66,9 +83,28 @@ class TextClipWatch {
   private props: TextProps = {};
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pending: TextClip['kind'] | null = null;
+  private checked = false;
 
-  layout(frame: Box, props: TextProps) { this.frame = frame; this.schedule(props); }
-  textLayout(lines: readonly TextLayoutLine[], props: TextProps) { this.lines = lines; this.schedule(props); }
+  layout(frame: Box, props: TextProps) {
+    if (this.checked && sameBox(this.frame, frame)) {
+      this.props = props;
+      return;
+    }
+    this.frame = frame;
+    this.checked = false;
+    this.schedule(props);
+  }
+
+  textLayout(lines: readonly TextLayoutLine[], props: TextProps) {
+    if (this.checked && sameLines(this.lines, lines)) {
+      this.props = props;
+      return;
+    }
+    this.lines = lines;
+    this.checked = false;
+    this.schedule(props);
+  }
+
   dispose() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
 
   private schedule(props: TextProps) {
@@ -87,24 +123,57 @@ class TextClipWatch {
     const parent = host && typeof host.offsetWidth === 'number' && typeof host.offsetHeight === 'number'
       ? { width: host.offsetWidth, height: host.offsetHeight } : null;
     const clip = detectTextClip({ lines, fontSize, margins, frame, parent, truncates: (props.numberOfLines ?? 0) > 0 });
-    if (clip && this.pending === clip.kind) reportTextClip(clip, lines, props.testID, { frame, parent });
+    if (clip && this.pending === clip.kind) {
+      reportTextClip(clip, lines, props.testID, { frame, parent });
+      this.checked = true;
+      this.pending = null;
+      return;
+    }
     this.pending = clip && this.pending !== clip.kind ? clip.kind : null;
-    if (this.pending) this.timer = setTimeout(() => this.check(), CLIP_SETTLE_MS);
+    if (this.pending) {
+      this.timer = setTimeout(() => this.check(), CLIP_SETTLE_MS);
+    } else {
+      this.checked = true;
+    }
   }
 }
 
 export type AppTextRef = React.ComponentRef<typeof NativeText>;
 export const AppText = forwardRef<AppTextRef, TextProps>(function AppText(props, forwardedRef) {
-  const watch = useRef<TextClipWatch | null>(null);
-  const watcher = () => (watch.current ??= new TextClipWatch());
-  useImperativeHandle(forwardedRef, () => watcher().node as AppTextRef, []);
-  useMountEffect(() => () => watch.current?.dispose());
+  const watchRef = useRef<TextClipWatch | null>(null);
+  const nodeRef = useRef<HostText | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  useImperativeHandle(forwardedRef, () => nodeRef.current as AppTextRef, []);
+  useMountEffect(() => () => watchRef.current?.dispose());
+
+  const handleRef = useCallback((element: AppTextRef | null) => {
+    const host = element as HostText | null;
+    nodeRef.current = host;
+    if (watchRef.current) watchRef.current.node = host;
+  }, []);
+
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    const watch = (watchRef.current ??= new TextClipWatch());
+    watch.node = nodeRef.current;
+    watch.layout(event.nativeEvent.layout, propsRef.current);
+    propsRef.current.onLayout?.(event);
+  }, []);
+
+  const handleTextLayout = useCallback((event: NativeSyntheticEvent<TextLayoutEventData>) => {
+    const watch = (watchRef.current ??= new TextClipWatch());
+    watch.node = nodeRef.current;
+    watch.textLayout(event.nativeEvent.lines, propsRef.current);
+    propsRef.current.onTextLayout?.(event);
+  }, []);
+
   return (
     <NativeText
       {...props}
-      ref={element => { watcher().node = element as HostText | null; }}
-      onLayout={event => { watcher().layout(event.nativeEvent.layout, props); props.onLayout?.(event); }}
-      onTextLayout={event => { watcher().textLayout(event.nativeEvent.lines, props); props.onTextLayout?.(event); }}
+      ref={handleRef}
+      onLayout={handleLayout}
+      onTextLayout={handleTextLayout}
       maxFontSizeMultiplier={fontLimit(props.maxFontSizeMultiplier)}
     />
   );

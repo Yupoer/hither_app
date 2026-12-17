@@ -1,23 +1,62 @@
 import React from 'react';
-const mockRedraws: unknown[] = [];
 const mockMappers = new Set<() => void>();
 const mockFrames: any[] = [];
+let mockRecordersCreated = 0;
+let mockPathsCreated = 0;
+let mockPaintsCreated = 0;
 jest.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
   Platform: { OS: 'ios' },
   StyleSheet: { absoluteFill: {}, create: (value: unknown) => value },
   View: 'View',
 }));
-jest.mock('@shopify/react-native-skia', () => ({ Canvas: 'Canvas', Group: 'Group', Path: 'Path',
-  notifyChange: (value: unknown) => mockRedraws.push(value),
-  Skia: { Path: { Make: () => {
-    const circles: number[][] = [];
-    const outline: number[][] = [];
-    return { circles, outline, rewind: () => { circles.length = 0; outline.length = 0; },
-      addCircle: (x: number, y: number, radius: number) => circles.push([x, y, radius]),
-      moveTo: (x: number, y: number) => outline.push([x, y]), lineTo: (x: number, y: number) => outline.push([x, y]),
-      close: () => undefined };
-  } } } }));
+jest.mock('@shopify/react-native-skia', () => ({
+  Canvas: 'Canvas',
+  Picture: 'Picture',
+  Skia: {
+    Color: (value: string) => value,
+    Paint: () => {
+      mockPaintsCreated += 1;
+      const paint = { antiAlias: false, color: '', alpha: 1,
+        setAntiAlias: (aa: boolean) => { paint.antiAlias = aa; },
+        setColor: (color: string) => { paint.color = color; },
+        setAlphaf: (alpha: number) => { paint.alpha = alpha; },
+      };
+      return paint;
+    },
+    Path: {
+      Make: () => {
+        mockPathsCreated += 1;
+        const outline: number[][] = [];
+        return {
+          outline,
+          rewind: () => { outline.length = 0; },
+          moveTo: (x: number, y: number) => outline.push([x, y]),
+          lineTo: (x: number, y: number) => outline.push([x, y]),
+          close: () => undefined,
+        };
+      },
+    },
+    PictureRecorder: () => {
+      mockRecordersCreated += 1;
+      let drawnPaths: { outline: number[][] }[] = [];
+      let circles: { x: number; y: number; radius: number; alpha: number }[] = [];
+      return {
+        beginRecording: () => {
+          drawnPaths = [];
+          circles = [];
+          return {
+            drawPath: (path: { outline: number[][] }) => { drawnPaths.push({ outline: path.outline.map(pt => [...pt]) }); },
+            drawCircle: (x: number, y: number, radius: number, paint: { alpha: number }) => {
+              circles.push({ x, y, radius, alpha: paint.alpha });
+            },
+          };
+        },
+        finishRecordingAsPicture: () => ({ paths: drawnPaths, circles }),
+      };
+    },
+  },
+}));
 jest.mock('react-native-reanimated', () => ({
   makeMutable: (value: unknown) => ({ value }),
   useReducedMotion: () => false,
@@ -69,7 +108,9 @@ const FILL = { value: 0.6, set(next: number) { this.value = next; } };
 let tree: any;
 
 beforeEach(() => {
-  mockRedraws.length = 0;
+  mockRecordersCreated = 0;
+  mockPathsCreated = 0;
+  mockPaintsCreated = 0;
   mockFrames.length = 0;
 });
 afterEach(async () => {
@@ -87,34 +128,37 @@ async function render(props: Record<string, unknown>) {
   });
 }
 
-const paths = () => tree.root.findAllByType('Path').map((layer: any) => layer.props.path.value);
+const currentPicture = () => tree.root.findByType('Picture').props.picture.value;
 
-it('redraws the liquid and every bubble layer each frame from the same reused paths', async () => {
+it('redraws the liquid and bubbles into a single Picture reusing the recorder, path, and paints', async () => {
   await render({ lowPowerMode: false, thermalState: 'nominal' });
   const frame = mockFrames[0];
   expect(frame.isActive).toBe(true);
   frame.callback({ timeSincePreviousFrame: null });
-  const reused = paths();
-  expect(reused).toHaveLength(2 + JOURNEY_FILL_SHADES.length * 2);
+  const recordersAfterMount = mockRecordersCreated;
+  const pathsAfterMount = mockPathsCreated;
+  const paintsAfterMount = mockPaintsCreated;
+  expect(recordersAfterMount).toBe(1);
+  expect(pathsAfterMount).toBe(2);
+  expect(paintsAfterMount).toBe(2 + JOURNEY_FILL_SHADES.length * 2);
+  let previousPicture = currentPicture();
   let time = 0;
   for (let step = 0; step < 40; step++) {
-    mockRedraws.length = 0;
     frame.callback({ timeSincePreviousFrame: 50 });
     time += 50;
-    const layers = tree.root.findAllByType('Path').map((layer: any) => layer.props.path);
-    expect(new Set(mockRedraws)).toEqual(new Set(layers));
-    paths().forEach((path: any, index: number) => expect(path).toBe(reused[index]));
-    const [backLiquid, liquid, ...bubbleLayers] = paths();
-    expect(backLiquid.outline.flat()).toEqual(liquidFillOutline(time, FILL.value, WIDTH, HEIGHT, 0, 1));
-    expect(liquid.outline.flat()).toEqual(liquidFillOutline(time, FILL.value, WIDTH, HEIGHT, 0, 0));
-    const glow = bubbleLayers.slice(0, JOURNEY_FILL_SHADES.length).flatMap((path: any) => path.circles);
-    const core = bubbleLayers.slice(JOURNEY_FILL_SHADES.length).flatMap((path: any) => path.circles);
+    const pic = currentPicture();
+    expect(pic).not.toBe(previousPicture);
+    previousPicture = pic;
+    expect(mockRecordersCreated).toBe(recordersAfterMount);
+    expect(mockPathsCreated).toBe(pathsAfterMount);
+    expect(mockPaintsCreated).toBe(paintsAfterMount);
+    expect(pic.paths[0].outline.flat()).toEqual(liquidFillOutline(time, FILL.value, WIDTH, HEIGHT, 0, 1));
+    expect(pic.paths[1].outline.flat()).toEqual(liquidFillOutline(time, FILL.value, WIDTH, HEIGHT, 0, 0));
     const bubbles = journeyBubblesAt(time, FILL.value * WIDTH, HEIGHT, WIDTH);
-    expect(core).toHaveLength(bubbles.length);
-    expect(glow).toHaveLength(bubbles.length);
+    expect(pic.circles).toHaveLength(bubbles.length * 2);
     for (const { x, y, radius, shade } of bubbles) {
-      expect(bubbleLayers[shade + JOURNEY_FILL_SHADES.length].circles).toContainEqual([x, y, radius]);
-      expect(bubbleLayers[shade].circles).toContainEqual([x, y, radius * 1.65]);
+      expect(pic.circles).toContainEqual({ x, y, radius: radius * 1.65, alpha: JOURNEY_FILL_SHADES[shade]! * 0.16 });
+      expect(pic.circles).toContainEqual({ x, y, radius, alpha: JOURNEY_FILL_SHADES[shade]! });
     }
   }
   expect(journeyBubblesAt(time, FILL.value * WIDTH, HEIGHT, WIDTH).length).toBeGreaterThan(0);
@@ -131,10 +175,10 @@ it.each([
   await render({ lowPowerMode: power.lowPowerMode, thermalState: power.thermalState });
   expect(tree.root.findAllByType('Canvas')).toHaveLength(1);
   expect(mockFrames[0].isActive).toBe(false);
-  const [backLiquid, liquid, ...bubbleLayers] = paths();
-  expect(backLiquid.outline.flat()).toEqual(liquidFillOutline(0, FILL.value, WIDTH, HEIGHT, 0, 1));
-  expect(liquid.outline.flat()).toEqual(liquidFillOutline(0, FILL.value, WIDTH, HEIGHT, 0, 0));
-  expect(bubbleLayers.flatMap((path: any) => path.circles)).toEqual([]);
+  const pic = currentPicture();
+  expect(pic.paths[0].outline.flat()).toEqual(liquidFillOutline(0, FILL.value, WIDTH, HEIGHT, 0, 1));
+  expect(pic.paths[1].outline.flat()).toEqual(liquidFillOutline(0, FILL.value, WIDTH, HEIGHT, 0, 0));
+  expect(pic.circles).toEqual([]);
 });
 
 it('animates under nominal power and stops when the shared power gate closes', async () => {
@@ -158,7 +202,7 @@ it('swells smoothly as water pours in from the left and stays rounded without sp
   const frame = mockFrames[0];
   frame.callback({ timeSincePreviousFrame: null });
   frame.callback({ timeSincePreviousFrame: 50 });
-  const frontXs = () => paths()[1].outline.flat().slice(2, -2).filter((_: number, idx: number) => idx % 2 === 0);
+  const frontXs = () => currentPicture().paths[1].outline.flat().slice(2, -2).filter((_: number, idx: number) => idx % 2 === 0);
   const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
   const calmWidth = spread(frontXs());
 
