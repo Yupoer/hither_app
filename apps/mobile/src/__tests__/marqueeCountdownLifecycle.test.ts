@@ -10,6 +10,7 @@ const mockSubscribeClock = (listener: () => void) => {
 const mockValues: { value: number }[] = [];
 const mockCancel = jest.fn();
 const mockTiming = jest.fn((value: number, _config: unknown) => value);
+const mockDelay = jest.fn((_ms: number, value: number) => value);
 const mockRepeat = jest.fn((value: number, ..._args: unknown[]) => value);
 jest.mock('react-native', () => ({
   View: 'View', Text: 'Text',
@@ -29,7 +30,7 @@ jest.mock('react-native-reanimated', () => ({
   __esModule: true, default: { View: 'AnimatedView' },
   cancelAnimation: (value: unknown) => mockCancel(value),
   withTiming: (value: number, config: unknown) => mockTiming(value, config),
-  withRepeat: (value: number, ...args: unknown[]) => mockRepeat(value, ...args), withDelay: (_: number, value: number) => value,
+  withRepeat: (value: number, ...args: unknown[]) => mockRepeat(value, ...args), withDelay: (ms: number, value: number) => mockDelay(ms, value),
   withSequence: (...values: number[]) => values[values.length - 1],
   useReducedMotion: () => false, Easing: { linear: 'linear' }, ReduceMotion: { System: 'system' },
   useAnimatedStyle: () => ({}),
@@ -70,6 +71,7 @@ it('preserves marquee measurement on equal fonts, updates speed, and retries a f
   const movingTexts = root.root.findByType('AnimatedView').findAllByType('Text');
   expect(movingTexts.map((node: any) => node.props.children)).toEqual(['Long title', 'Long title']);
   expect(movingTexts[1].props.accessibilityElementsHidden).toBe(true);
+  expect(mockDelay).toHaveBeenCalledWith(2000, -232);
   expect(mockRepeat).toHaveBeenCalledWith(-232, -1, false);
   const count = mockTiming.mock.calls.length;
   await act(async () => { host.props.onLayout({ nativeEvent: { layout: { width: 80 } } }); });

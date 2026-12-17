@@ -92,6 +92,8 @@ import { D6CommandsSheet } from './MapScreen/components/D6CommandsSheet';
 import { D6_MEMBER_STATUS_COLORS, getD6MemberStatus, getD6SubgroupPresentation } from './MapScreen/d6TeamPresentation';
 import { useD6TravelMode } from './MapScreen/hooks/useD6TravelMode';
 import { recordMotionSample } from '../state/journeyMotion';
+import { getLearnedWalkingSpeedMps, subscribeWalkingPace } from '../state/walkingPace';
+import { DEFAULT_WALKING_SPEED_MPS } from '../utils/walkingPace';
 import { liveFootprints, readFootprints, recordFootprint, subscribeFootprints, summarizeFootprints,
   type FootprintPoint } from '../state/journeyFootprints';
 import { D6FootprintReview } from './MapScreen/components/D6FootprintReview';
@@ -2359,6 +2361,11 @@ export default function MapScreen({ route, navigation }: Props) {
    * My Progress (passive), and Live Activity. Backend upload cadence is
    * independent and must not block these surfaces.
    */
+  const learnedWalkingSpeedMps = useSyncExternalStore(
+    subscribeWalkingPace,
+    () => getLearnedWalkingSpeedMps(user?.id),
+    () => DEFAULT_WALKING_SPEED_MPS,
+  );
   const progressSurfaces = usePersonalProgressSurfaces({
     resetKey: journeyActive && groupId && navTarget
       ? `${groupId}:${navTarget.id}:${navigationSessionState.session?.id ?? state?.group.journeyStartedAt ?? ''}`
@@ -2368,6 +2375,7 @@ export default function MapScreen({ route, navigation }: Props) {
     targetCoords: navTarget?.coordinates,
     initialDistanceM,
     startCoords: journeyStartCoords,
+    walkingSpeedMps: learnedWalkingSpeedMps,
     // Same-render sticky: gatedProgress.departed may flip before state commits.
     hasDepartedStart: progressDepartedStart || Boolean(gatedProgress?.departed),
     travelMode,
@@ -2397,7 +2405,7 @@ export default function MapScreen({ route, navigation }: Props) {
     fallbackDistanceM: liveDistance,
     fallbackEtaSeconds:
       selfRoute?.expectedTravelTimeSeconds
-      ?? (liveDistance != null ? etaSecondsFor(liveDistance, travelMode) : null),
+      ?? (liveDistance != null ? etaSecondsFor(liveDistance, travelMode, learnedWalkingSpeedMps) : null),
     fallbackProgress: liveProgress ?? null,
   });
   const { personalProgress } = progressSurfaces;
@@ -4540,7 +4548,7 @@ export default function MapScreen({ route, navigation }: Props) {
     void startNavigation(homeStop, Math.max(0, destinations.indexOf(homeStop)));
   };
   const d6HomeDistance = homeStop && deviceCoords && sharingEnabled ? distanceMeters(deviceCoords, homeStop.coordinates) : null;
-  const d6HomeEta = homeTravel.etaSeconds ?? (d6HomeDistance != null ? etaSecondsFor(d6HomeDistance, travelMode) : null);
+  const d6HomeEta = homeTravel.etaSeconds ?? (d6HomeDistance != null ? etaSecondsFor(d6HomeDistance, travelMode, learnedWalkingSpeedMps) : null);
   const d6MapStops = useMemo(() => {
     if (!d6Enabled || !homeStop) return d6Enabled ? EMPTY_DESTINATIONS : mapDestinations;
     const ordered = openDestinationsForReorder(allScopedDestinations).filter(stop => stop.day != null && stop.id !== homeStop.id);
@@ -4558,7 +4566,7 @@ export default function MapScreen({ route, navigation }: Props) {
     }, () => setFootprintReview(current => current?.stop.id === stop.id ? { stop, points: [] } : current));
   };
   const footprintReviewCard = footprintReview ? (
-    <D6FootprintReview stop={footprintReview.stop} zh={zh} loading={footprintReview.points == null}
+    <D6FootprintReview stop={footprintReview.stop} zh={zh} displayFont={d6DisplayFont} loading={footprintReview.points == null}
       summary={footprintReview.points
         ? summarizeFootprints(footprintReview.points, footprintReview.stop.coordinates, localArrivalRadiusM, footprintReview.stop.closedAt)
         : null}
@@ -5114,7 +5122,8 @@ export default function MapScreen({ route, navigation }: Props) {
             onTopHeight={setCarouselHeight}
             error={homeDetail || overlay ? null : homeError}
             footer={homeFooter}
-            floatingActions={homeSelectionActions ?? footprintReviewCard}
+            floatingActions={homeSelectionActions}
+            headerOverride={footprintReviewCard}
             itinerary={<D6RoutePane
               accent={accent}
               displayFont={d6DisplayFont}

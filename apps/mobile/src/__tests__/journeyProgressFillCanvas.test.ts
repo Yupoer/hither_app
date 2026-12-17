@@ -39,20 +39,20 @@ jest.mock('@shopify/react-native-skia', () => ({
     },
     PictureRecorder: () => {
       mockRecordersCreated += 1;
-      let drawnPath: { outline: number[][] } | null = null;
+      let drawnPaths: { outline: number[][] }[] = [];
       let circles: { x: number; y: number; radius: number; alpha: number }[] = [];
       return {
         beginRecording: () => {
-          drawnPath = null;
+          drawnPaths = [];
           circles = [];
           return {
-            drawPath: (path: { outline: number[][] }) => { drawnPath = { outline: path.outline.map(pt => [...pt]) }; },
+            drawPath: (path: { outline: number[][] }) => { drawnPaths.push({ outline: path.outline.map(pt => [...pt]) }); },
             drawCircle: (x: number, y: number, radius: number, paint: { alpha: number }) => {
               circles.push({ x, y, radius, alpha: paint.alpha });
             },
           };
         },
-        finishRecordingAsPicture: () => ({ path: drawnPath, circles }),
+        finishRecordingAsPicture: () => ({ paths: drawnPaths, circles }),
       };
     },
   },
@@ -98,7 +98,7 @@ jest.mock('react-native-reanimated', () => ({
   },
 }));
 import JourneyProgressFill from '../components/JourneyProgressFill';
-import { journeyBubblesAt, liquidFillOutline, JOURNEY_FILL_SHADES } from '../utils/journeyFill';
+import { journeyBubblesAt, liquidFillOutline, nextLiquidSurge, JOURNEY_FILL_SHADES } from '../utils/journeyFill';
 const { act, create } = require('react-test-renderer');
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -139,8 +139,8 @@ it('redraws the liquid and bubbles into a single Picture reusing the recorder, p
   const pathsAfterMount = mockPathsCreated;
   const paintsAfterMount = mockPaintsCreated;
   expect(recordersAfterMount).toBe(1);
-  expect(pathsAfterMount).toBe(1);
-  expect(paintsAfterMount).toBe(1 + JOURNEY_FILL_SHADES.length * 2);
+  expect(pathsAfterMount).toBe(2);
+  expect(paintsAfterMount).toBe(2 + JOURNEY_FILL_SHADES.length * 2);
   let previousPicture = currentPicture();
   let time = 0;
   for (let step = 0; step < 40; step++) {
@@ -152,15 +152,16 @@ it('redraws the liquid and bubbles into a single Picture reusing the recorder, p
     expect(mockRecordersCreated).toBe(recordersAfterMount);
     expect(mockPathsCreated).toBe(pathsAfterMount);
     expect(mockPaintsCreated).toBe(paintsAfterMount);
-    expect(pic.path.outline.flat()).toEqual(liquidFillOutline(time, FILL.value, WIDTH, HEIGHT));
-    const bubbles = journeyBubblesAt(time, FILL.value * WIDTH, HEIGHT);
+    expect(pic.paths[0].outline.flat()).toEqual(liquidFillOutline(time, FILL.value, WIDTH, HEIGHT, 0, 1));
+    expect(pic.paths[1].outline.flat()).toEqual(liquidFillOutline(time, FILL.value, WIDTH, HEIGHT, 0, 0));
+    const bubbles = journeyBubblesAt(time, FILL.value * WIDTH, HEIGHT, WIDTH);
     expect(pic.circles).toHaveLength(bubbles.length * 2);
     for (const { x, y, radius, shade } of bubbles) {
-      expect(pic.circles).toContainEqual({ x, y, radius: radius * 1.65, alpha: JOURNEY_FILL_SHADES[shade]! * 0.18 });
+      expect(pic.circles).toContainEqual({ x, y, radius: radius * 1.65, alpha: JOURNEY_FILL_SHADES[shade]! * 0.16 });
       expect(pic.circles).toContainEqual({ x, y, radius, alpha: JOURNEY_FILL_SHADES[shade]! });
     }
   }
-  expect(journeyBubblesAt(time, FILL.value * WIDTH, HEIGHT).length).toBeGreaterThan(0);
+  expect(journeyBubblesAt(time, FILL.value * WIDTH, HEIGHT, WIDTH).length).toBeGreaterThan(0);
 });
 
 it.each([
@@ -175,7 +176,8 @@ it.each([
   expect(tree.root.findAllByType('Canvas')).toHaveLength(1);
   expect(mockFrames[0].isActive).toBe(false);
   const pic = currentPicture();
-  expect(pic.path.outline.flat()).toEqual(liquidFillOutline(0, FILL.value, WIDTH, HEIGHT));
+  expect(pic.paths[0].outline.flat()).toEqual(liquidFillOutline(0, FILL.value, WIDTH, HEIGHT, 0, 1));
+  expect(pic.paths[1].outline.flat()).toEqual(liquidFillOutline(0, FILL.value, WIDTH, HEIGHT, 0, 0));
   expect(pic.circles).toEqual([]);
 });
 
@@ -185,4 +187,39 @@ it('animates under nominal power and stops when the shared power gate closes', a
   await act(async () => { tree.update(element({ lowPowerMode: false, thermalState: 'fair' })); });
   expect(mockFrames.at(-1).isActive).toBe(false);
   expect(mockFrames.filter((frame: any) => frame.isActive)).toHaveLength(0);
+});
+
+it('swells smoothly as water pours in from the left and stays rounded without spikes', async () => {
+  const dynamicFill = { value: 0.25, set(next: number) { this.value = next; } };
+  await act(async () => {
+    tree = create(React.createElement(JourneyProgressFill, {
+      fill: dynamicFill as never, color: '#4C6FFF', running: true, lowPowerMode: false, thermalState: 'nominal',
+    }));
+  });
+  await act(async () => {
+    tree.root.findByProps({ testID: 'journey-progress-fill' }).props.onLayout({ nativeEvent: { layout: { width: WIDTH, height: HEIGHT } } });
+  });
+  const frame = mockFrames[0];
+  frame.callback({ timeSincePreviousFrame: null });
+  frame.callback({ timeSincePreviousFrame: 50 });
+  const frontXs = () => currentPicture().paths[1].outline.flat().slice(2, -2).filter((_: number, idx: number) => idx % 2 === 0);
+  const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+  const calmWidth = spread(frontXs());
+
+  // Progress increase creates a gentle smooth inflow swell (bounded, never spiky).
+  dynamicFill.value = 0.55;
+  frame.callback({ timeSincePreviousFrame: 50 });
+  const inflowXs = frontXs();
+  const inflowWidth = spread(inflowXs);
+  expect(inflowWidth).toBeGreaterThan(calmWidth);
+  expect(inflowWidth).toBeLessThan(14);
+  // Adjacent sample steps stay smooth (no sharp jagged peaks).
+  const maxStep = Math.max(...inflowXs.slice(1).map((x: number, i: number) => Math.abs(x - inflowXs[i])));
+  expect(maxStep).toBeLessThan(1.5);
+
+  // Inflow relaxes cleanly back to 0 when fill settles.
+  let s = nextLiquidSurge(0, 0.3, 50);
+  expect(s).toBeGreaterThan(0.5);
+  for (let step = 0; step < 120; step++) s = nextLiquidSurge(s, 0, 50);
+  expect(s).toBe(0);
 });

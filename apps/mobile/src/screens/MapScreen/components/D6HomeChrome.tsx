@@ -29,6 +29,7 @@ import { D6PaneFrame } from './D6PaneFrame';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
 import JourneyProgressFill from '../../../components/JourneyProgressFill';
+import { OdometerText } from '../../../components/OdometerText';
 import OverflowMarquee from '../../../components/OverflowMarquee';
 import { HitherText } from '../../../components/HitherText';
 import { MAP_FLOATING_EDGE_INSET, MAP_FLOATING_GRABBER_HEIGHT, MAP_GATHERING_CORNER_RADIUS, MAP_ISLAND_ACTION_HEIGHT,
@@ -200,6 +201,7 @@ type HeaderProps = {
   displayFont?: string;
   marqueeEnabled: boolean;
   marqueeSpeed: number;
+  reduceMotion?: boolean;
   zh: boolean;
 };
 
@@ -252,6 +254,7 @@ const HeaderMetric = React.memo(function HeaderMetric({
   displayFont,
   largeText,
   compactGoing,
+  reduceMotion,
   zh,
 }: {
   phase: D6Journey;
@@ -264,6 +267,7 @@ const HeaderMetric = React.memo(function HeaderMetric({
   displayFont?: string;
   largeText: boolean;
   compactGoing: boolean;
+  reduceMotion?: boolean;
   zh: boolean;
 }) {
   const unit = zh ? '分' : 'min';
@@ -280,16 +284,16 @@ const HeaderMetric = React.memo(function HeaderMetric({
       </> : timeKind === 'duration' ? (
         <View accessible accessibilityLabel={zh ? `${timeHours} 小時 ${timeMinutes} 分鐘` : `${timeHours} hours ${timeMinutes} minutes`}
           testID="d6-home-meeting-time" style={styles.durationRow}>
-          <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{timeHours}</HitherText>
+          <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, styles.hot]} value={timeHours ?? 0} />
           <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '時' : 'h'}</HitherText>
-          <HitherText typeRole="metric" allowFontScaling={!largeText} style={[styles.time, styles.durationTime, metricFont, styles.hot]}>{timeMinutes}</HitherText>
+          <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, styles.hot]} value={timeMinutes ?? 0} />
           <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '分' : 'm'}</HitherText>
         </View>
       ) : <>
-        <HitherText typeRole="metric" allowFontScaling={!largeText} testID="d6-home-meeting-time" numberOfLines={1} style={[
+        <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} testID="d6-home-meeting-time" style={[
           styles.time, largeText && styles.timeLarge, timeUnit && styles.remainingTime,
           largeText && timeUnit && styles.remainingTimeLarge, compactGoing && styles.goingTime, metricFont, timeHot && styles.hot,
-        ]}>{timeValue}</HitherText>
+        ]} value={timeValue ?? ''} />
         {timeUnit ? <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, timeHot && styles.hot]}>{unit}</HitherText> : null}
       </>}
     </Reanimated.View>
@@ -297,7 +301,7 @@ const HeaderMetric = React.memo(function HeaderMetric({
 });
 
 const Header = React.memo(function Header({ stop, phase, cardWidth,
-  travelMode, distance, eta, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, zh }: HeaderProps & { stop: Destination; cardWidth: number }) {
+  travelMode, distance, eta, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, reduceMotion, zh }: HeaderProps & { stop: Destination; cardWidth: number }) {
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
@@ -343,6 +347,7 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
           displayFont={displayFont}
           largeText={largeText}
           compactGoing={compactGoing}
+          reduceMotion={reduceMotion}
           zh={zh}
         />
       </View> : null}
@@ -352,7 +357,7 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
 });
 
 const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phase, cardWidth,
-  travelMode, distanceText, etaMinutes, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, zh }: Omit<HeaderProps, 'distance' | 'eta'> & {
+  travelMode, distanceText, etaMinutes, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, reduceMotion, zh }: Omit<HeaderProps, 'distance' | 'eta'> & {
   stop: Destination;
   cardWidth: number;
   distanceText: string;
@@ -407,6 +412,7 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
             displayFont={displayFont}
             largeText={largeText}
             compactGoing={compactGoing}
+            reduceMotion={reduceMotion}
             zh={zh}
           />
         </View> : null}
@@ -610,13 +616,15 @@ function StopHoldCancellation({ cancel }: { cancel: () => void }) {
   return null;
 }
 
-const PROGRESS_GLIDE_MS = 900;
+const PROGRESS_GLIDE_MS = 1050;
 
 function ProgressFill({ base, fill, holding, reduceMotion }: {
   base: number; fill: SharedValue<number>; holding: React.RefObject<boolean>; reduceMotion: boolean;
 }) {
   useMountEffect(() => {
-    if (!holding.current) fill.set(reduceMotion ? base : withTiming(base, { duration: PROGRESS_GLIDE_MS }));
+    if (!holding.current) {
+      fill.set(reduceMotion ? base : withTiming(base, { duration: PROGRESS_GLIDE_MS, easing: Easing.out(Easing.cubic) }));
+    }
   });
   return null;
 }
@@ -630,6 +638,8 @@ type HomeChromeProps = HeaderProps & CtaProps & {
   footer?: ReactNode;
   /** Actions that replace the island while the itinerary is in selection mode. */
   floatingActions?: ReactNode;
+  /** Content that replaces the top gathering card header (e.g., completed-stop footprint review). */
+  headerOverride?: ReactNode;
   selfEmoji: string;
   selfColor: string;
   statusColor: string;
@@ -687,7 +697,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const [controlsHeight, setControlsHeight] = useState(0);
   const [controlsCovered, setControlsCovered] = useState(false);
   const [itinerarySurfaceShown, setItinerarySurfaceShown] = useState(Boolean(stop));
-  const compact = !stop;
+  const compact = !stop && !props.headerOverride;
   const topOpen = pane === 'itinerary';
   const teamOpen = pane === 'team';
   const islandHidden = commandsPresented || floatingActions != null;
@@ -896,7 +906,14 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           importantForAccessibility={itineraryCollapsed ? 'no-hide-descendants' : 'auto'}>
           <D6PaneFrame panel={top} direction={1} cornerRadius={MAP_GATHERING_CORNER_RADIUS} grabberHeight={TOP_GRABBER_HEIGHT}
             style={topStyle} open={topOpen} surface={topSurface}
-            header={stop ? <View>
+            header={props.headerOverride ? (
+              <View style={styles.headingButton} onLayout={({ nativeEvent: { layout: { height } } }) => {
+                setHeaderHeight(height);
+                onTopHeight(height + TOP_GRABBER_HEIGHT);
+              }}>
+                {props.headerOverride}
+              </View>
+            ) : stop ? <View>
               <MotionPressable testID="home-itinerary-toggle" accessibilityRole="button" accessibilityHint={topLabel}
                 onPress={event => {
                   if (cancelledD6Touch(top.pressCancelled.get(), event)) return;
@@ -908,7 +925,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
                 }}>
                 <Header stop={stop} phase={phase} cardWidth={cardWidth} travelMode={props.travelMode}
                   distance={props.distance} eta={props.eta} arrived={props.arrived} total={props.total}
-                  displayFont={props.displayFont} marqueeEnabled={props.marqueeEnabled} marqueeSpeed={props.marqueeSpeed} zh={zh} />
+                  displayFont={props.displayFont} marqueeEnabled={props.marqueeEnabled} marqueeSpeed={props.marqueeSpeed} reduceMotion={props.reduceMotion} zh={zh} />
               </MotionPressable>
             </View> : undefined}
             body={<Reanimated.View collapsable={false} testID="d6-route-viewport" onLayout={top.contentDidLayout}
@@ -1076,7 +1093,7 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   useMountEffect(() => () => wideActions.commit(undefined));
   const [wideHeaderHeight, setWideHeaderHeight] = useState(WIDE_DEFAULT_HEADER_HEIGHT);
   const pressCancelled = useSharedValue(false);
-  const compact = !stop;
+  const compact = !stop && !props.headerOverride;
   const topOpen = pane === 'itinerary';
   const teamOpen = pane === 'team';
   const alwaysExpanded = layout.alwaysExpandedItinerary;
@@ -1262,6 +1279,7 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
             zh={zh}
             onOpenChange={changeItinerary}
             onHeaderHeight={handleWideHeaderHeight}
+            headerOverride={props.headerOverride}
           />
         ) : (
           <D6WideItineraryPane
@@ -1292,9 +1310,11 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
             displayFont={props.displayFont}
             marqueeEnabled={props.marqueeEnabled}
             marqueeSpeed={props.marqueeSpeed}
+            reduceMotion={props.reduceMotion}
             zh={zh}
             onOpenChange={changeItinerary}
             onHeaderHeight={handleWideHeaderHeight}
+            headerOverride={props.headerOverride}
           />
         )
       ) : null}
@@ -1850,10 +1870,13 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
   zh,
   onOpenChange,
   onHeaderHeight,
+  headerOverride,
+  reduceMotion,
 }: Omit<HeaderProps, 'distance' | 'eta'> & {
   stop: Destination | null;
   distanceText: string;
   etaMinutes: number | null;
+  headerOverride?: ReactNode;
   left: number;
   top: number;
   width: number;
@@ -2000,7 +2023,14 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
       />
       <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
       <Reanimated.View style={[styles.widePaneInner, contentFadeStyle]}>
-        {stop ? (
+        {headerOverride ? (
+          <View
+            style={styles.wideHeading}
+            onLayout={({ nativeEvent: { layout: { height } } }) => onHeaderHeight(height)}
+          >
+            {headerOverride}
+          </View>
+        ) : stop ? (
           <View>
             <View
               style={styles.wideHeading}
@@ -2018,6 +2048,7 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
                 displayFont={displayFont}
                 marqueeEnabled={marqueeEnabled}
                 marqueeSpeed={marqueeSpeed}
+                reduceMotion={reduceMotion}
                 zh={zh}
               />
             </View>
@@ -2089,11 +2120,13 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
   zh,
   onOpenChange,
   onHeaderHeight,
+  headerOverride,
 }: Omit<HeaderProps, 'distance' | 'eta'> & {
   open: boolean;
   stop: Destination;
   distanceText: string;
   etaMinutes: number | null;
+  headerOverride?: ReactNode;
   left: number;
   top: number;
   width: number;
@@ -2277,20 +2310,23 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
               onHeaderHeight(next + TOP_GRABBER_HEIGHT);
             }}
           >
-            <WideGatheringHeader
-              stop={stop}
-              phase={phase}
-              cardWidth={width}
-              travelMode={travelMode}
-              distanceText={distanceText}
-              etaMinutes={etaMinutes}
-              arrived={arrived}
-              total={total}
-              displayFont={displayFont}
-              marqueeEnabled={marqueeEnabled}
-              marqueeSpeed={marqueeSpeed}
-              zh={zh}
-            />
+            {headerOverride ?? (
+              <WideGatheringHeader
+                stop={stop}
+                phase={phase}
+                cardWidth={width}
+                travelMode={travelMode}
+                distanceText={distanceText}
+                etaMinutes={etaMinutes}
+                arrived={arrived}
+                total={total}
+                displayFont={displayFont}
+                marqueeEnabled={marqueeEnabled}
+                marqueeSpeed={marqueeSpeed}
+                reduceMotion={reduceMotion}
+                zh={zh}
+              />
+            )}
           </MotionPressable>
         </View>
       </GestureDetector>

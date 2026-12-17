@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Canvas, Picture, Skia } from '@shopify/react-native-skia';
+import { Canvas, Picture, Skia, type SkPicture } from '@shopify/react-native-skia';
 import { type SharedValue, useAnimatedReaction, useFrameCallback, useReducedMotion,
   useSharedValue, withTiming } from 'react-native-reanimated';
 import { useMountEffect } from '../hooks/useMountEffect';
@@ -8,13 +8,15 @@ import { useForegroundUi } from '../state/foregroundUi';
 import { optionalVisualsAllowed } from '../state/runtimePowerState';
 import { energyObservability } from '../state/energyObservability';
 import {
-  JOURNEY_FILL_MAX_FPS, JOURNEY_FILL_RISE_MS, JOURNEY_FILL_SHADES, drawJourneyBubbles, fillLiquidOutlinePath,
+  JOURNEY_FILL_MAX_FPS, JOURNEY_FILL_RISE_MS, JOURNEY_FILL_SHADES, drawJourneyBubbles,
+  fillLiquidOutlinePath, nextLiquidSurge,
 } from '../utils/journeyFill';
 
 /**
- * Progress liquid for the 前往中 button: the filled part ends in a moving wave
- * and carries charging bubbles from left to right. Motion stops (leaving a still
- * liquid) under Reduce Motion, Low Power Mode, thermal pressure or in background.
+ * Progress liquid for the 前往中 button: a calm double-wave liquid meniscus
+ * carrying the 1:1 gathering-card charging particles from left to right. Motion
+ * stops (leaving a still liquid) under Reduce Motion, Low Power Mode, thermal
+ * pressure or in background.
  */
 function JourneyProgressFill({ fill, color, running, lowPowerMode, thermalState }: {
   /** 0–1 share of the button that is filled. */
@@ -49,15 +51,23 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
 }) {
   const clock = useSharedValue(0);
   const elapsed = useSharedValue(0);
+  const lastFill = useSharedValue(fill.value);
+  const surge = useSharedValue(0);
   const bubbleOpacity = useSharedValue(0);
   const frame = useFrameCallback(({ timeSincePreviousFrame }) => {
     if (timeSincePreviousFrame == null) {
       elapsed.value = 0;
+      lastFill.value = fill.value;
       return;
     }
     elapsed.value += timeSincePreviousFrame;
     if (elapsed.value + 0.5 < 1000 / JOURNEY_FILL_MAX_FPS) return;
-    clock.value += Math.min(64, elapsed.value);
+    const dt = Math.min(64, elapsed.value);
+    clock.value += dt;
+    const currentFill = fill.value;
+    const deltaFill = currentFill - lastFill.value;
+    lastFill.value = currentFill;
+    surge.value = nextLiquidSurge(surge.value, deltaFill, dt);
     elapsed.value = 0;
   }, false);
   useMountEffect(() => {
@@ -69,12 +79,18 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
   });
   const lastBubbleOpacity = useSharedValue(-1);
   const recorder = useMemo(() => Skia.PictureRecorder(), []);
+  const backLiquid = useMemo(() => Skia.Path.Make(), []);
   const liquid = useMemo(() => Skia.Path.Make(), []);
-  const liquidPaint = useMemo(() => {
-    const paint = Skia.Paint();
-    paint.setAntiAlias(true);
-    paint.setColor(Skia.Color(color));
-    return paint;
+  const liquidPaints = useMemo(() => {
+    const base = Skia.Color(color);
+    const back = Skia.Paint();
+    back.setAntiAlias(true);
+    back.setColor(base);
+    back.setAlphaf(0.42);
+    const front = Skia.Paint();
+    front.setAntiAlias(true);
+    front.setColor(base);
+    return { back, front };
   }, [color]);
   const bubblePaints = useMemo(() => {
     const white = Skia.Color('#fff');
@@ -86,7 +102,7 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
       return paint;
     };
     return {
-      glow: JOURNEY_FILL_SHADES.map(shade => make(shade * 0.18)),
+      glow: JOURNEY_FILL_SHADES.map(shade => make(shade * 0.16)),
       core: JOURNEY_FILL_SHADES.map(shade => make(shade)),
     };
   }, []);
@@ -95,13 +111,16 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
     return recorder.finishRecordingAsPicture();
   }, [recorder]);
   const picture = useSharedValue(initialPicture);
-  const retiredPicture = useSharedValue<ReturnType<typeof recorder.finishRecordingAsPicture> | null>(null);
-  useAnimatedReaction(() => clock.value + fill.value * 1e-6 + bubbleOpacity.value * 1e-9, () => {
+  const retiredPicture = useSharedValue<SkPicture | null>(null);
+  useAnimatedReaction(() => clock.value + fill.value * 1e-6 + bubbleOpacity.value * 1e-9 + surge.value * 1e-12, () => {
     const time = clock.value;
     const ratio = fill.value;
-    fillLiquidOutlinePath(liquid, time, ratio, width, height);
+    const flow = surge.value;
+    fillLiquidOutlinePath(backLiquid, time, ratio, width, height, flow, 1);
+    fillLiquidOutlinePath(liquid, time, ratio, width, height, flow, 0);
     const canvas = recorder.beginRecording();
-    canvas.drawPath(liquid, liquidPaint);
+    canvas.drawPath(backLiquid, liquidPaints.back);
+    canvas.drawPath(liquid, liquidPaints.front);
     if (moving) {
       const alpha = bubbleOpacity.value;
       if (alpha > 0) {
@@ -109,11 +128,11 @@ function LiquidCanvas({ width, height, fill, color, moving }: {
           lastBubbleOpacity.value = alpha;
           for (let i = 0; i < JOURNEY_FILL_SHADES.length; i += 1) {
             const shade = JOURNEY_FILL_SHADES[i]!;
-            bubblePaints.glow[i]!.setAlphaf(shade * 0.18 * alpha);
+            bubblePaints.glow[i]!.setAlphaf(shade * 0.16 * alpha);
             bubblePaints.core[i]!.setAlphaf(shade * alpha);
           }
         }
-        drawJourneyBubbles(canvas, bubblePaints.glow, bubblePaints.core, time, ratio * width, height);
+        drawJourneyBubbles(canvas, bubblePaints.glow, bubblePaints.core, time, ratio * width, height, width);
       }
     }
     const next = recorder.finishRecordingAsPicture();
