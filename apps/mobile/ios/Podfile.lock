@@ -284,6 +284,8 @@ PODS:
   - ExpoTaskManager (57.0.23):
     - ExpoModulesCore
     - UMAppLoader
+  - ExpoTrackingTransparency (57.0.2):
+    - ExpoModulesCore
   - ExpoUI (57.0.26):
     - ExpoModulesCore
     - ExpoModulesWorklets
@@ -2764,6 +2766,7 @@ DEPENDENCIES:
   - ExpoSecureStore (from `../node_modules/expo-secure-store/ios`)
   - ExpoSQLite (from `../node_modules/expo-sqlite/ios`)
   - ExpoTaskManager (from `../node_modules/expo-task-manager/ios`)
+  - ExpoTrackingTransparency (from `../node_modules/expo-tracking-transparency/ios`)
   - "ExpoUI (from `../node_modules/@expo/ui/ios`)"
   - ExpoWebBrowser (from `../node_modules/expo-web-browser/ios`)
   - EXStructuredHeaders (from `../node_modules/expo-structured-headers/ios`)
@@ -2958,6 +2961,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-sqlite/ios"
   ExpoTaskManager:
     :path: "../node_modules/expo-task-manager/ios"
+  ExpoTrackingTransparency:
+    :path: "../node_modules/expo-tracking-transparency/ios"
   ExpoUI:
     :path: "../node_modules/@expo/ui/ios"
   ExpoWebBrowser:
@@ -3202,6 +3207,7 @@ SPEC CHECKSUMS:
   ExpoSecureStore: ff1fd5e073957417ba8f9dec0bebcbd55a60e747
   ExpoSQLite: adaed954dfb79969c59491800d1e0058e23b3756
   ExpoTaskManager: bd8e75bbdaab1840772b1860c98159acb304147b
+  ExpoTrackingTransparency: 233f97aced6da78301e74e1d9cff2bc3763b40fe
   ExpoUI: 162ba2d970e9fba2d53d819945c41ed6b529a73f
   ExpoWebBrowser: a4d7c382116fbe33c1ec7f60293f02b7e97042e4
   EXStructuredHeaders: 07c88ee9f7dfcbafeaaab0e78ea276dfe0eb332e
