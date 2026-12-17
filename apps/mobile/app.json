@@ -76,6 +76,12 @@
       "expo-sqlite",
       "./plugins/withExpoIap",
       [
+        "expo-tracking-transparency",
+        {
+          "userTrackingPermission": "此識別碼會用來向你提供個人化廣告。"
+        }
+      ],
+      [
         "react-native-google-mobile-ads",
         {
           "androidAppId": "ca-app-pub-8135109277557342~5387726456",

@@ -17,6 +17,7 @@ import {
   type RewardedAdUiState,
 } from '../store/types';
 import { tailId, truncateDiagText } from '../utils/diagText';
+import { ensureTrackingAuthorization } from './trackingTransparency';
 
 export type RewardedAdsAvailability =
   | { available: true }
@@ -255,6 +256,7 @@ export async function ensureRewardedAdsReady(
       return { available: false, reason: 'missing_module' as const };
     }
     try {
+      await ensureTrackingAuthorization();
       const consent = loadConsent();
       let canRequestAds = false;
       let consentFormShown = false;
