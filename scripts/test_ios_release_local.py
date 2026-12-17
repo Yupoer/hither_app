@@ -93,13 +93,13 @@ class LocalReleaseTests(unittest.TestCase):
         self.assertEqual(receipt['easUpload'], 'not_attempted')
         self.assertFalse((self.output / 'local-build.json').exists())
 
-    def test_build_pins_eas_and_puts_work_archive_and_temporary_files_in_output(self):
+    def test_build_resolves_eas_dynamically_and_puts_work_archive_and_temporary_files_in_output(self):
         expo_plist = self.output / 'ios/Hither/Supporting/Expo.plist'
         expo_plist.parent.mkdir(parents=True)
         expo_plist.write_bytes(b'<plist/>\n')
 
         def command(argv, **kwargs):
-            self.assertEqual(argv[:3], ['npx', '--yes', 'eas-cli@21.0.2'])
+            self.assertEqual(argv[:2], ['/fake/eas', 'build'])
             self.assertIn('--local', argv)
             self.assertNotIn('submit', argv)
             self.assertEqual(kwargs['env']['GYM_ARCHIVE_PATH'], str(self.output / 'Hither.xcarchive'))
@@ -110,10 +110,13 @@ class LocalReleaseTests(unittest.TestCase):
             expo_plist.write_bytes(b'<plist/>')
             (self.output / 'Hither.ipa').write_bytes(b'IPA')
         with patch.object(LOCAL, 'MOBILE', self.output), \
+                patch.object(LOCAL, 'eas_command', return_value=['/fake/eas']), \
+                patch.object(LOCAL.RELEASE, 'eas_cli_version', return_value='28.5.0'), \
                 patch.object(LOCAL, 'run', side_effect=command), patch.object(LOCAL, 'preflight_tools'), \
                 patch.object(LOCAL, 'prepare_dependencies'), patch.object(
                     LOCAL, 'verify_ipa', return_value={**VERIFICATION, 'ipaSha256': 'b' * 64}):
-            LOCAL.build_ipa(SOURCE, self.output, {}, LOCAL.local_environment(self.output))
+            receipt, _ = LOCAL.build_ipa(SOURCE, self.output, {}, LOCAL.local_environment(self.output))
+        self.assertEqual(receipt['easCliVersion'], '28.5.0')
         self.assertEqual(expo_plist.read_bytes(), b'<plist/>\n')
 
     def test_existing_receipt_still_reverifies_signature_and_archive(self):

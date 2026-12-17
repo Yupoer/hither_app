@@ -95,5 +95,59 @@ class DispatchTests(unittest.TestCase):
             request.assert_not_called()
 
 
+class DynamicToolchainAndLocalOtaTests(unittest.TestCase):
+    def test_eas_command_prefers_installed_then_unpinned_npx_and_honors_override(self):
+        with patch.dict("os.environ", {}, clear=False):
+            release.os.environ.pop("HITHER_EAS_CLI", None)
+            with patch.object(release.shutil, "which", side_effect=lambda name: "/usr/local/bin/eas" if name == "eas" else "/usr/local/bin/npx"):
+                self.assertEqual(release.eas_command(), ["/usr/local/bin/eas"])
+            with patch.object(release.shutil, "which", side_effect=lambda name: None if name == "eas" else "/usr/local/bin/npx"):
+                self.assertEqual(release.eas_command(), ["/usr/local/bin/npx", "--yes", "eas-cli"])
+        with patch.dict("os.environ", {"HITHER_EAS_CLI": "eas-cli@25.0.0"}), \
+                patch.object(release.shutil, "which", return_value="/usr/local/bin/npx"):
+            self.assertEqual(release.eas_command(), ["/usr/local/bin/npx", "--yes", "eas-cli@25.0.0"])
+
+    def test_require_node_version_reads_package_engines_instead_of_hardcoding_major(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "package.json"
+            pkg.write_text('{"engines": {"node": ">=22.16.0"}}')
+            self.assertEqual(release.require_node_version("v22.17.1", pkg), "v22.17.1")
+            self.assertEqual(release.require_node_version("v24.1.0", pkg), "v24.1.0")
+            with self.assertRaisesRegex(ValueError, ">=22.16.0"):
+                release.require_node_version("v22.15.9", pkg)
+            with self.assertRaisesRegex(ValueError, ">=22.16.0"):
+                release.require_node_version("v20.19.0", pkg)
+
+    def test_publish_local_ota_writes_verified_receipt_without_actions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mobile = root / "apps/mobile"
+            mobile.mkdir(parents=True)
+            (mobile / "app.json").write_text('{"expo": {"version": "0.1.17", "runtimeVersion": "0.1.17"}}')
+            out = root / "release-ota"
+            plan = {
+                "route": "ota", "reason": "compatible",
+                "baseline": {"source": "local_receipt", "sha": "b" * 40, "buildNumber": "98", "manifestStale": True},
+                "otaCompatibility": {"nativeFixesNotDelivered": []},
+            }
+            fake_json = '[{"id": "upd-1", "group": "grp-1", "platform": "ios", "runtimeVersion": "0.1.17", "message": "ok"}]'
+            completed = subprocess.CompletedProcess([], 0, stdout=fake_json, stderr="")
+            with patch.object(release, "MOBILE", mobile), \
+                    patch.object(release, "require_pinned_checkout"), \
+                    patch.object(release, "release_plan", return_value=plan), \
+                    patch.object(release, "require_master_ci", return_value={"sourceSha": SOURCE}), \
+                    patch.object(release, "eas_command", return_value=["/fake/eas"]), \
+                    patch.object(release, "eas_cli_version", return_value="28.5.0"), \
+                    patch.object(release.subprocess, "run", return_value=completed) as run, \
+                    patch("sys.stdout", new_callable=io.StringIO):
+                receipt = release.publish_local_ota(SOURCE, out, backend_verified=True)
+            self.assertEqual(receipt["group"], "grp-1")
+            self.assertEqual(receipt["updateId"], "upd-1")
+            self.assertEqual(receipt["easCliVersion"], "28.5.0")
+            self.assertEqual(receipt["baseline"]["buildNumber"], "98")
+            self.assertTrue((out / "ota-publish.json").is_file())
+            self.assertEqual(run.call_args.args[0][:3], ["/fake/eas", "env:exec", "production"])
+
+
 if __name__ == "__main__":
     unittest.main()

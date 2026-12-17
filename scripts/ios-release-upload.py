@@ -16,13 +16,12 @@ import tempfile
 import zipfile
 
 sys.dont_write_bytecode = True
-from ios_release import release_directory, require_master_ci
+from ios_release import eas_command, release_directory, require_master_ci
 
 
 APP_ID = "app.hither.mobile"
 WIDGET_ID = "app.hither.mobile.widget"
 ASC_APP_ID = "6790314569"
-EAS_CLI = "eas-cli@21.0.2"
 SOURCE_SHA = re.compile(r"[0-9a-f]{40}")
 IPA_SHA = re.compile(r"[0-9a-f]{64}")
 UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
@@ -250,9 +249,7 @@ def submit_ipa(repo, release_dir, verification, config):
     intent_path, log_path, receipt_path = (release_dir / name for name in SUBMISSION_FILES)
     if any((release_dir / name).exists() for name in APPLE_FILES):
         raise ValueError("Reconcile the existing direct Apple upload before submitting.")
-    npx = shutil.which("npx")
-    if npx is None:
-        raise ValueError("npx is required for EAS submission")
+    eas_cmd = eas_command()
     require_submit_source(repo, verification)
     ipa = verification["ipa"]
 
@@ -261,7 +258,7 @@ def submit_ipa(repo, release_dir, verification, config):
     print(f"Waiting for EAS submission. Private log: {log_path}", file=sys.stderr, flush=True)
     with os.fdopen(log_fd, "wb") as log_stream:
         result = subprocess.run([
-            npx, "--yes", EAS_CLI, "submit", "--platform", "ios", "--profile", "production",
+            *eas_cmd, "submit", "--platform", "ios", "--profile", "production",
             "--path", ipa, "--non-interactive", "--wait",
         ], cwd=repo / "apps/mobile", stdout=log_stream, stderr=subprocess.STDOUT,
             env={**os.environ, "FORCE_COLOR": "0"})
