@@ -6,7 +6,6 @@ import type { LocationAccess } from './locationPrivacy';
 import { captureLocationAccess, isLocationAccessCurrent, subscribeLocationAccessChanges, isLocationAccessEnabled, isLocationAccessPending, setLocationSharingConsent, LOCATION_SHARING_KEY } from './locationPrivacy';
 import { backgroundLocationAdapter, observeNativeJourneyLocation } from '../native/backgroundLocation';
 import { recordFootprint } from './journeyFootprints';
-import { getLearnedWalkingSpeedMps, recordWalkingSample } from './walkingPace';
 import { enqueueAutomaticArrival, effectiveArrivalForOperation, personalArrivalEvent, projectPersonalArrivals, projectArrivals, serverTimestampMs, type EffectiveArrival } from './arrivalSync';
 import { enqueueJourneyCompletion } from './journeyCompletion';
 import { getCoreOperationOutbox, flushCoreOperationOutbox, readLocalJourneyProjection } from './coreDataSync';
@@ -372,14 +371,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
         const sequence = config.sequence + 1;
         // Local Live Activity always updates from device GPS — works offline and
         // when cloud sharing is off. Upload is gated separately below.
-        if (config.actorId && config.travelMode === 'walk') {
-          recordWalkingSample(config.actorId, {
-            coordinates: coords,
-            timestamp: latest.timestamp,
-            accuracy: latest.coords.accuracy ?? null,
-            speed: latest.coords.speed ?? null,
-          }, 'walk');
-        }
         const progress = derivePersonalProgress({
           deviceCoords: coords,
           targetCoords: config.destination,
@@ -389,7 +380,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           hasDepartedStart: config.hasDepartedStart,
           previousProgressMax: config.previousProgressMax,
           travelMode: config.travelMode,
-          walkingSpeedMps: config.actorId ? getLearnedWalkingSpeedMps(config.actorId) : undefined,
           routeAnchorGps: config.routeAnchorGps,
           routeAnchorRemainingM: config.routeAnchorRemainingM,
           routeEtaSeconds: config.etaToPinSeconds ?? config.etaSeconds,
