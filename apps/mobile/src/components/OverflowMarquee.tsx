@@ -16,7 +16,9 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withRepeat,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 
@@ -27,6 +29,7 @@ export const DEFAULT_MARQUEE_PX_PER_SEC = 40;
 export const MARQUEE_SPEED_MIN = 20;
 export const MARQUEE_SPEED_MAX = 80;
 export const MARQUEE_LOOP_GAP = 32;
+export const MARQUEE_LOOP_PAUSE_MS = 2000;
 
 type Props = {
   text: string;
@@ -42,6 +45,8 @@ type Props = {
   active?: boolean;
   /** Delay after becoming active before the first scroll (ms). Default 1600. */
   activationDelayMs?: number;
+  /** Pause after each completed scroll loop before starting the next round (ms). Default 2000. */
+  loopPauseMs?: number;
   /** Constant scroll speed in px/s (all marquees share this). Default 40. */
   pixelsPerSecond?: number;
   allowFontScaling?: boolean;
@@ -64,6 +69,7 @@ export default function OverflowMarquee({
   enabled = true,
   active = true,
   activationDelayMs = 1600,
+  loopPauseMs = MARQUEE_LOOP_PAUSE_MS,
   pixelsPerSecond = DEFAULT_MARQUEE_PX_PER_SEC,
   allowFontScaling = true,
   maxFontSizeMultiplier = GLOBAL_FONT_SCALE_CAP,
@@ -163,7 +169,7 @@ export default function OverflowMarquee({
         lineHeight != null && { height: lineHeight },
       ]}
     >
-      <MarqueeJobs text={text} fontKey={fontKey} active={active} activationDelayMs={activationDelayMs} enabled={enabled}
+      <MarqueeJobs text={text} fontKey={fontKey} active={active} activationDelayMs={activationDelayMs} loopPauseMs={loopPauseMs} enabled={enabled}
         textW={textW} viewportW={viewportW} pxPerSec={pxPerSec} shouldMarquee={shouldMarquee}
         travel={travel} offset={offset} retriedRef={retriedRef}
         setTextW={setTextW} setMeasureGen={setMeasureGen} setArmed={setArmed} />
@@ -270,14 +276,14 @@ const styles = StyleSheet.create({
 });
 
 type MarqueeJobInputs = {
-  text: string; fontKey: string; active: boolean; activationDelayMs: number; enabled: boolean;
+  text: string; fontKey: string; active: boolean; activationDelayMs: number; loopPauseMs: number; enabled: boolean;
   textW: number; viewportW: number; pxPerSec: number; shouldMarquee: boolean;
   travel: number; offset: ReturnType<typeof useSharedValue<number>>;
   retriedRef: React.RefObject<boolean>; setTextW: React.Dispatch<React.SetStateAction<number>>;
   setMeasureGen: React.Dispatch<React.SetStateAction<number>>; setArmed: React.Dispatch<React.SetStateAction<boolean>>;
 };
 function MarqueeJobs(props: MarqueeJobInputs) {
-  const { text, fontKey, active, activationDelayMs, enabled, textW, viewportW, pxPerSec, shouldMarquee, travel } = props;
+  const { text, fontKey, active, activationDelayMs, loopPauseMs, enabled, textW, viewportW, pxPerSec, shouldMarquee, travel } = props;
   const [measureInput, setMeasureInput] = useState({ text, fontKey, generation: 0 });
   if (!Object.is(measureInput.text, text) || !Object.is(measureInput.fontKey, fontKey)) {
     setMeasureInput({ text, fontKey, generation: measureInput.generation + 1 });
@@ -291,11 +297,12 @@ function MarqueeJobs(props: MarqueeJobInputs) {
   if (!Object.is(retryInput.enabled, enabled) || !Object.is(retryInput.textW, textW) || !Object.is(retryInput.viewportW, viewportW)) {
     setRetryInput({ enabled, textW, viewportW, generation: retryInput.generation + 1 });
   }
-  const [scrollInput, setScrollInput] = useState({ pxPerSec, shouldMarquee, text, travel, generation: 0 });
+  const [scrollInput, setScrollInput] = useState({ pxPerSec, shouldMarquee, text, travel, loopPauseMs, generation: 0 });
   if (!Object.is(scrollInput.pxPerSec, pxPerSec)
     || !Object.is(scrollInput.shouldMarquee, shouldMarquee)
-    || !Object.is(scrollInput.text, text) || !Object.is(scrollInput.travel, travel)) {
-    setScrollInput({ pxPerSec, shouldMarquee, text, travel, generation: scrollInput.generation + 1 });
+    || !Object.is(scrollInput.text, text) || !Object.is(scrollInput.travel, travel)
+    || !Object.is(scrollInput.loopPauseMs, loopPauseMs)) {
+    setScrollInput({ pxPerSec, shouldMarquee, text, travel, loopPauseMs, generation: scrollInput.generation + 1 });
   }
   return <>
     <MarqueeMeasurementReset key={`measure-${measureInput.generation}`} {...props} />
@@ -337,7 +344,7 @@ function MarqueeRemeasureRetry({ enabled, viewportW, textW, retriedRef, setMeasu
   });
   return null;
 }
-function MarqueeScrollMotion({ offset, shouldMarquee, travel, pxPerSec }: MarqueeJobInputs) {
+function MarqueeScrollMotion({ offset, shouldMarquee, travel, pxPerSec, loopPauseMs }: MarqueeJobInputs) {
   useMountEffect(() => {
     cancelAnimation(offset);
     offset.value = 0;
@@ -345,12 +352,16 @@ function MarqueeScrollMotion({ offset, shouldMarquee, travel, pxPerSec }: Marque
 
     // Constant px/s — longer titles take longer, but all move at the same speed.
     const duration = Math.max(1, Math.round((travel / pxPerSec) * 1000));
+    const scroll = withTiming(-travel, { duration, easing: Easing.linear, reduceMotion: ReduceMotion.System });
+    const pause = Math.max(0, loopPauseMs);
+    const cycle = pause > 0
+      ? withSequence(
+          scroll,
+          withDelay(pause, withTiming(-travel, { duration: 1, easing: Easing.linear, reduceMotion: ReduceMotion.System })),
+        )
+      : scroll;
 
-    offset.value = withRepeat(
-      withTiming(-travel, { duration, easing: Easing.linear, reduceMotion: ReduceMotion.System }),
-      -1,
-      false,
-    );
+    offset.value = withRepeat(cycle, -1, false);
 
     return () => cancelAnimation(offset);
   });

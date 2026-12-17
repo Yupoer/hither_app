@@ -149,13 +149,13 @@ function JourneyScenario({ mode, onDone }: { mode: Mode; onDone: () => void }) {
           onStopPress: () => undefined, onBlankPress: () => setPane(null) }} />
       <D6HomeChrome zh pane={pane} onPaneChange={setPane} stop={phase === 'ready' ? { ...STOP, meetAt: MEET_AT } : STOP} phase={phase} canLead travelMode="drive"
         distance={2_000} eta={eta} arrived={0} total={1} asked={false} busy={false} progress={progress}
-        reduceMotion={false} displayFont={displayFont} marqueeEnabled marqueeSpeed={30}
+        reduceMotion={false} lowPowerMode={false} thermalState="nominal" displayFont={displayFont} marqueeEnabled marqueeSpeed={30}
         selfEmoji="🌙" selfColor="#8E6CFF" statusColor="#34C759" commandsPresented={false} celebration={celebration}
         onAction={() => undefined} onStop={async () => true} onProfile={() => undefined} onCommands={() => undefined}
         onFit={() => mapRef.current?.fitToMembers()} onLocate={() => mapRef.current?.centerOn(ORIGIN)}
         onTopHeight={() => undefined} itinerary={null} team={null}
-        floatingActions={review ? <D6FootprintReview stop={{ ...STOP, closedAt: new Date(NOW - 8 * 60_000).toISOString() }} zh
-          loading={false} summary={summarizeFootprints(TRAIL, STOP.coordinates, 50)} onExit={() => setReview(false)} /> : undefined} />
+        headerOverride={review ? <D6FootprintReview stop={{ ...STOP, closedAt: new Date(NOW - 8 * 60_000).toISOString() }} zh
+          displayFont={displayFont} loading={false} summary={summarizeFootprints(TRAIL, STOP.coordinates, 50)} onExit={() => setReview(false)} /> : undefined} />
       {flashOn ? <View pointerEvents="none" style={styles.flash} onLayout={() => {
         if (synced.current) return;
         synced.current = true;

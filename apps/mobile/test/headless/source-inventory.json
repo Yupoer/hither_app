@@ -3060,6 +3060,24 @@
     "hash": "17fede77b75afe1c3c33be4a051d9f695f9fcf48ed55d6cf29fe05594d1b40e6"
   },
   {
+    "file": "src/components/OdometerText.tsx",
+    "kind": "export",
+    "name": "OdometerText",
+    "hash": "acc3ece12d64bdc0e2a1428626603cc84ade6127ebc7ebce6203b991f37566c4"
+  },
+  {
+    "file": "src/components/OdometerText.tsx",
+    "kind": "callback",
+    "name": "onSettled",
+    "hash": "5d8466010cb3764a28abb4934e7147881e61063cee12369530670e18d7088dd8"
+  },
+  {
+    "file": "src/components/OdometerText.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "5a49841697fc551635a3831297ee3d1bb52aa7eaef76b39f8d066711f178849f"
+  },
+  {
     "file": "src/components/OtaUpdateToast.tsx",
     "kind": "export",
     "name": "OtaUpdateToast",
@@ -3075,7 +3093,7 @@
     "file": "src/components/OverflowMarquee.tsx",
     "kind": "export",
     "name": "OverflowMarquee",
-    "hash": "6872fe21f70140391e3f86f9448d636aed5abde1fbf723e2fe21691065f55c5f"
+    "hash": "905471a1724e5e2a3840a35d019fe4259e7d5e8a4d9601592c2c7234f5ae5476"
   },
   {
     "file": "src/components/OverflowMarquee.tsx",
@@ -3117,7 +3135,7 @@
     "file": "src/components/OverflowMarquee.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "062826259bdd79ea48982c05490c9735c0fc23301f95fe57429d61d129590382"
+    "hash": "7d15193400b01ab2420c0f777de22bb39a04cf0ab559fc1ef0f0956d4a8dbf2e"
   },
   {
     "file": "src/components/OverlaySheet.ios.tsx",
@@ -6321,7 +6339,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "856895c894617d1dc107a4a6d09db4342d922bee7f882639daca2ea0d7ba788b"
+    "hash": "2c01dbd590b94052c8f6a4f5b6e8463258d8f594e25c4d0b56b417bd7a95170c"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -8097,7 +8115,7 @@
     "file": "src/screens/MapScreen/components/D6FootprintReview.tsx",
     "kind": "export",
     "name": "D6FootprintReview",
-    "hash": "9bc606ed70cfb062b8139b68edde30698d43e1e0f3ed3decbea2a9e671dbbe12"
+    "hash": "38fade587238d73fb21623581d82478858ca81b179ff7c46569b5fe491578c89"
   },
   {
     "file": "src/screens/MapScreen/components/D6FootprintReview.tsx",
@@ -8235,13 +8253,19 @@
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "45a6560a264145cf5c7547ca23aa1862df7b7fbd72534f3dc7443c4ca6bfca36"
+    "hash": "ffc1346b1109e9bf18e5512e54dd532eb2627313c3440d761f514cb84e7ce43b"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "export",
     "name": "D6HomeChrome",
     "hash": "f5654ef6a0b65e3ec3736b74c0764e040aef6c5db746580d26f0107aa3daf984"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "8f003e5634b67d0dc9e2fc3c43c73aea638d2d3609b3ce32074e0d3e6ec89b87"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -8566,6 +8590,12 @@
     "kind": "callback",
     "name": "onComplete",
     "hash": "440e7f062b90a32cc31ee7447c68456d5d7fb2d6e2f319e9160b9788136d4fda"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "abc4b3eae8be8a62397697d76b9b854943c09b23af4fd94fc5d2f2d425240ad9"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -11961,7 +11991,7 @@
     "file": "src/screens/MapScreen/hooks/useD6TravelMode.ts",
     "kind": "export",
     "name": "useD6TravelMode",
-    "hash": "a7892a919ed2428b0df7ab8f8a0f6b4280fb319313283c7887f3515833819c0f"
+    "hash": "5061679ddac091039dfc54aaeee49a58ecfdebda106c42737ff013b49ec82ba2"
   },
   {
     "file": "src/screens/MapScreen/hooks/useD6TravelMode.ts",
@@ -12837,13 +12867,13 @@
     "file": "src/state/SessionContext.tsx",
     "kind": "export",
     "name": "SessionProvider",
-    "hash": "2e7f53e40d42d6b68b4c195b4eb52f62835d58387a386e1efe1afb69011f82ba"
+    "hash": "aa1b05acd4089bb83a9923ea19ee6deb7a0bf3def9649050b5994938a1355452"
   },
   {
     "file": "src/state/SessionContext.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "b9cf037e01a3eb4e354c04da733bdf27b57d9a611a38e8660fa61948476ba79d"
+    "hash": "6776fee4b2a1ae3b5246d112a686cccd5e8a12fc9abb604ea030534de92ccd70"
   },
   {
     "file": "src/state/SessionContext.tsx",
@@ -13797,7 +13827,7 @@
     "file": "src/state/journeyMotion.ts",
     "kind": "export",
     "name": "recordMotionSample",
-    "hash": "43b18849b31bc87e08c3a486d04ffe12c87feee2d990638a1de745ef2983f9ec"
+    "hash": "a983bcaee3463f92b7281d0e736eca9cab654fc3df23afca97e0ee86572b11a0"
   },
   {
     "file": "src/state/journeyMotion.ts",
@@ -14644,6 +14674,42 @@
     "kind": "export",
     "name": "getVisibleGroupSeed",
     "hash": "cbefd09fc604c3bd62b94a51d7bf6dea7246828d692133559a4126bdb4d9015b"
+  },
+  {
+    "file": "src/state/walkingPace.ts",
+    "kind": "export",
+    "name": "primeWalkingPace",
+    "hash": "03bb447c42b371f85e27211990007d7a2064a474da33411e49ec532ba2371915"
+  },
+  {
+    "file": "src/state/walkingPace.ts",
+    "kind": "export",
+    "name": "recordWalkingSample",
+    "hash": "5af0d2ad62a96364fe99c81e4cd1ee3b7fb0891de1c6844f9e7a7f8948a82521"
+  },
+  {
+    "file": "src/state/walkingPace.ts",
+    "kind": "export",
+    "name": "getLearnedWalkingSpeedMps",
+    "hash": "cd46e7be6df8d1e523359d81ffab3fc4b3c05cbd6ca1248a21e13c78ab4c6487"
+  },
+  {
+    "file": "src/state/walkingPace.ts",
+    "kind": "export",
+    "name": "getWalkingPaceProfile",
+    "hash": "70cbff2abdf4de2e51de30a15e104cdea10cff6f381ffa76a28d5d639d0d1b84"
+  },
+  {
+    "file": "src/state/walkingPace.ts",
+    "kind": "export",
+    "name": "subscribeWalkingPace",
+    "hash": "aae8826d1b0595342c9848e3814bb2e4ce18910cf594c592bdd8b53eb913e53e"
+  },
+  {
+    "file": "src/state/walkingPace.ts",
+    "kind": "export",
+    "name": "purgeWalkingPace",
+    "hash": "0d289dc2e2903a304dd1180ebfd820fc9da8630cb2a01b1b8930b39ab09d8547"
   },
   {
     "file": "src/store/connectivity.ts",
@@ -15639,13 +15705,13 @@
     "file": "src/utils/geo.ts",
     "kind": "export",
     "name": "walkingEtaSeconds",
-    "hash": "aeffb9a31cc303f135beeaf3b3856155128e92dcac6e064ae60d8154bc51d756"
+    "hash": "696cfa84d4dbcf8e6f9ce60d7ce49044646d40ecfa3931628cbc75020d8a02f0"
   },
   {
     "file": "src/utils/geo.ts",
     "kind": "export",
     "name": "etaSecondsFor",
-    "hash": "b2b072170158c9aa4de9b25514938b616a607200a918dffb43f1d0a5a27bf321"
+    "hash": "287e429a7ac061aa8469edeac2c58206e746f5c4ccb48efc523714050d048c4e"
   },
   {
     "file": "src/utils/geo.ts",
@@ -15771,19 +15837,25 @@
     "file": "src/utils/journeyFill.ts",
     "kind": "export",
     "name": "journeyBubblesAt",
-    "hash": "50a6209e3fafaeed0fa35a5ee06753830d356e96023627a51fe1c96e05688ffa"
+    "hash": "e7070e766ee6cbcb87384a3f1bfdd4646ecf2e53be522015705f8fe17679b298"
+  },
+  {
+    "file": "src/utils/journeyFill.ts",
+    "kind": "export",
+    "name": "nextLiquidSurge",
+    "hash": "456ecd5f4efe2f95329cd5d484b86ab107e524bcd6d2244a1b66dc57d7537aea"
   },
   {
     "file": "src/utils/journeyFill.ts",
     "kind": "export",
     "name": "liquidFrontX",
-    "hash": "8736e8abbc64bdec2330e8c6f9220975b3c12fe9ea83cb64153feaa1637a99e0"
+    "hash": "a356aa14788f78ab4bd08670be19cf5cad1404afca10c164de85dea36e043844"
   },
   {
     "file": "src/utils/journeyFill.ts",
     "kind": "export",
     "name": "liquidFillOutline",
-    "hash": "776d192ec2532e93712a7e59b8a6bd65979551ab9159147afe9db348c0ea70a7"
+    "hash": "737aa6d03b78e9fcaa0a13c0cf2f830726a1d7dc056ccd554eb281e1bdd33cbb"
   },
   {
     "file": "src/utils/journeyProgress.ts",
@@ -16428,6 +16500,12 @@
     "hash": "ecc17b1385a2b2c3a76396f58afffd79c7752efff56fb320e667b33546788cbb"
   },
   {
+    "file": "src/utils/odometer.ts",
+    "kind": "export",
+    "name": "buildOdometerColumns",
+    "hash": "32b5202d6d91b7ac4ba2359b54b5053acf0b243d8a086cfd3c37d5e4539027e4"
+  },
+  {
     "file": "src/utils/openReorderSlots.ts",
     "kind": "export",
     "name": "openPositionSlotsFromOpenDestinations",
@@ -16689,7 +16767,7 @@
     "file": "src/utils/personalProgress.ts",
     "kind": "export",
     "name": "derivePersonalProgress",
-    "hash": "12e3cda71a5f2bc84211c9c94b654302269d48067fcd9e6e97b58c97fe0eb799"
+    "hash": "356ffb463e9218632fa77716bcfa585951261f3477baf74585f7c0ac1ecd91be"
   },
   {
     "file": "src/utils/placeIdentity.ts",
@@ -17296,5 +17374,35 @@
     "kind": "export",
     "name": "waitUntilPremiumProjectionActive",
     "hash": "39f7c9401aa432ee06ea26f96962b416503f8c1202d2b3ce3e3cfb433985ccdb"
+  },
+  {
+    "file": "src/utils/walkingPace.ts",
+    "kind": "export",
+    "name": "clampWalkingSpeed",
+    "hash": "eda70d025c09d6b4a97911b4510d70fe63cf6de6ea46800a747a1cbc0bb808a4"
+  },
+  {
+    "file": "src/utils/walkingPace.ts",
+    "kind": "export",
+    "name": "createDefaultWalkPaceProfile",
+    "hash": "91dd600129ffad632f989c77a08b3934bcb55b21c3dfc3da9932e3ef8210bb87"
+  },
+  {
+    "file": "src/utils/walkingPace.ts",
+    "kind": "export",
+    "name": "extractWalkingObservation",
+    "hash": "f0eaab9d8006f9c3c2e9b23b66362bfc198b2b39451b49590972f08c1ad8aa7f"
+  },
+  {
+    "file": "src/utils/walkingPace.ts",
+    "kind": "export",
+    "name": "observeWalkingSpeed",
+    "hash": "02beed1584a5af438a567934183ab8863d961bc3adacc4756ed676bcde97e43f"
+  },
+  {
+    "file": "src/utils/walkingPace.ts",
+    "kind": "export",
+    "name": "scaleWalkRouteEta",
+    "hash": "44ef4e03e2f3a539a90f246eed3eb03b3bee02ff010c504507c54ce3914c9e0f"
   }
 ]
