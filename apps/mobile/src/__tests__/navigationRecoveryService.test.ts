@@ -11,7 +11,7 @@ const mockSupabase = { rpc: mockRpc, from: (table: string) => {
     maybeSingle: async () => ({ data: mockRows[table], error: null }),
     upsert: async (row: unknown) => { mockRows[table] = row; return { error: null }; },
     then: (resolve: any) => Promise.resolve({
-      data: table === 'memberships' ? mockRows.roster ?? [mockRows[table]] : mockRows[table], error: null,
+      data: table === 'memberships' ? mockRows.roster : mockRows[table], error: null,
     }).then(resolve) };
   return query;
 }, channel: (name: string) => {
@@ -26,7 +26,7 @@ const session = { id: 's', group_id: 'g', scope_subgroup_id: 'sub', destination_
 const member = { navigation_session_id: 's', user_id: 'me', local_status: 'tracking_active', updated_at: '2026-09-30T00:00:00Z' };
 
 test('recovery reads the proper subgroup and honors membership, privacy and closed targets', async () => {
-  mockRows.memberships = { subgroup_id: 'sub', solo: false }; mockRows.member_privacy_settings = { sharing_enabled: true };
+  mockRows.member_privacy_settings = { sharing_enabled: true };
   mockRows.navigation_sessions = session; mockRows.itinerary_items = { id: 'd', title: 'Meet', latitude: 25, longitude: 121, day: 1, subgroup_id: 'sub' };
   mockRows.roster = [{ user_id: 'me', subgroup_id: 'sub', role: 'member' },
     { user_id: 'solo', subgroup_id: 'sub', solo: true }, { user_id: 'main', subgroup_id: null }];
@@ -34,6 +34,7 @@ test('recovery reads the proper subgroup and honors membership, privacy and clos
   expect(await getBackgroundNavigationContext('g')).toMatchObject({ actorId: 'me', hasMembership: true,
     target: { id: 'd' }, session: { scopeSubgroupId: 'sub' }, navigationMemberIds: ['me'], arrivedMemberIds: ['me'], leaderId: 'me' });
   expect(mockFilters).toContainEqual(['destination_arrivals', 'navigation_session_id', 's']);
+  expect(mockFilters.filter(filter => filter[0] === 'memberships' && filter[1] === 'select')).toHaveLength(1);
   expect(mockFilters.some(filter => filter[0] === 'member_locations')).toBe(false);
   expect(mockFilters).toContainEqual(['navigation_sessions', 'scope_subgroup_id', 'sub']);
   await getActiveNavigationSession('g', null);
@@ -45,7 +46,7 @@ test('recovery reads the proper subgroup and honors membership, privacy and clos
   expect(mockFilters.some(filter => filter[0] === 'navigation_sessions')).toBe(false);
   await setLocationSharingEnabled(true, 'me'); mockRows.itinerary_items.closed_at = 'closed';
   expect((await getBackgroundNavigationContext('g')).target).toBeNull();
-  mockRows.memberships = null;
+  mockRows.roster = mockRows.roster.filter((row: { user_id: string }) => row.user_id !== 'me');
   mockFilters.length = 0;
   expect((await getBackgroundNavigationContext('g')).hasMembership).toBe(false);
   expect(mockFilters.some(filter => filter[0] === 'navigation_sessions')).toBe(false);
@@ -73,7 +74,6 @@ test('independent session subscriptions preserve scope, reconnect callbacks and 
 });
 
 test('main-team recovery uses the current roster leader and empty arrival set', async () => {
-  mockRows.memberships = { subgroup_id: null, solo: false };
   mockRows.member_privacy_settings = { sharing_enabled: true };
   mockRows.navigation_sessions = { ...session, scope_subgroup_id: null };
   mockRows.itinerary_items = { id: 'd', day: 1, subgroup_id: null, latitude: 25, longitude: 121 };
@@ -86,7 +86,6 @@ test('main-team recovery uses the current roster leader and empty arrival set', 
 });
 
 test('background completion excludes newcomers and members moved into scope after the original session', async () => {
-  mockRows.memberships = { subgroup_id: null, solo: false };
   mockRows.member_privacy_settings = { sharing_enabled: true };
   mockRows.navigation_sessions = { ...session, scope_subgroup_id: null,
     navigation_member_states: [{ user_id: 'me' }, { user_id: 'left-scope' }, { user_id: 'solo' }] };

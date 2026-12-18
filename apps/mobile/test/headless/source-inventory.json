@@ -27,7 +27,7 @@
     "file": "App.tsx",
     "kind": "lifecycle",
     "name": "useEffect",
-    "hash": "1a66baa12fe19c1f208c18f946769058e57fdf04f63745193cffac81b9674baf"
+    "hash": "1185f5a7e4c1006e8a2e69bdbb85e58146f642afc5a3fc886dbd7a8a6a46a45f"
   },
   {
     "file": "App.tsx",
@@ -1293,7 +1293,7 @@
     "file": "src/api/services/NavigationService.ts",
     "kind": "export",
     "name": "getBackgroundNavigationContext",
-    "hash": "9cbbdae92b12d18191697658f82a5d1eb9d2c7db808e4d5b953ea834866eb4e3"
+    "hash": "a03839863508a3f195b554c91ee77b1a6d0f5e9455bff20cd466ec7e0b7ff21d"
   },
   {
     "file": "src/api/services/NavigationService.ts",
@@ -12261,7 +12261,7 @@
     "file": "src/screens/MapScreen/hooks/useCoordinationRequests.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "5763c04125731432a768ccaee8942d7886227ddd7f1552af1b1c0beea0deb13d"
+    "hash": "a37576a26b583ea0eae2cedf72abc5522ffd8d62228273ae4ac33e8c186bb65f"
   },
   {
     "file": "src/screens/MapScreen/hooks/useD6TravelMode.ts",
@@ -12573,7 +12573,7 @@
     "file": "src/screens/MapScreen/hooks/useMemberInbox.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "dbbe8aa2df6c0030a66bc6d3cbefae0e63460b4caa1e2c600bf31bde1026c525"
+    "hash": "d857b6938104f4dd069a001c7af8109f3dd682e8c9ffa0761d9b8d501025db9b"
   },
   {
     "file": "src/screens/MapScreen/hooks/useMemberInbox.tsx",
@@ -12675,7 +12675,7 @@
     "file": "src/screens/MapScreen/hooks/useSubgroupActions.ts",
     "kind": "export",
     "name": "useSubgroupActions",
-    "hash": "fbb60a910d2fd8e9fcad988433387c4656d0de7e0f814525eba68975f412bd97"
+    "hash": "2c29d006b0fe565b8b89ce398c35cbd846a4fb1120a15a589522cd65251fa058"
   },
   {
     "file": "src/screens/MapScreen/hooks/useSubgroupActions.ts",
@@ -12687,7 +12687,7 @@
     "file": "src/screens/MapScreen/hooks/useSubgroupActions.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "16a5b2a1f56278c706be31d6e49bc3b925363eb9579528f012fb2ad342c68514"
+    "hash": "5c02a72b99cae9eac522e9b76376de77be57ce90ad44626b77c58471dc5e8ad0"
   },
   {
     "file": "src/screens/MapScreen/hooks/useVisitHistory.ts",
@@ -12699,7 +12699,7 @@
     "file": "src/screens/MapScreen/hooks/useVisitHistory.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "c0961f3143b39a60bdf5174a1ccff1b712691cb2096fab34dee80e83bd9f0d6a"
+    "hash": "c1f48b3446034d99557b4c44e825f5073beca1fb02795435d9ca7e743dc7e3f6"
   },
   {
     "file": "src/screens/MapScreen/hooks/useVisitHistory.ts",
@@ -13305,7 +13305,7 @@
     "file": "src/state/backgroundJourney.ts",
     "kind": "export",
     "name": "startBackgroundJourney",
-    "hash": "1d05e1468a1de2fca24b38c3721a858034079a32b00a97950f65b192012da399"
+    "hash": "8f168dd152800710946263c662eb10b32d831243485bda2925b5e0d5c8e541e6"
   },
   {
     "file": "src/state/backgroundJourney.ts",
@@ -14264,6 +14264,12 @@
   {
     "file": "src/state/logBatchScheduler.ts",
     "kind": "export",
+    "name": "setLogBatchSchedulerAppState",
+    "hash": "7d51e39a3acaba08a8ee9e60a606344e8296ef1306a9c3ba21b76d7bffdfb4c7"
+  },
+  {
+    "file": "src/state/logBatchScheduler.ts",
+    "kind": "export",
     "name": "setLogBatchSchedulerEnabled",
     "hash": "5c40cfac886cf5c156d1636d9c40812d694cb841ebd1f6dd5a1d2c964292c7e8"
   },
@@ -14277,7 +14283,7 @@
     "file": "src/state/logBatchScheduler.ts",
     "kind": "export",
     "name": "notifyErrorRecorded",
-    "hash": "aa171608693c08d8393bc74faebac1924219f721436cbb70644bc4523f158a00"
+    "hash": "6b2e97d698da3571dc0d1e6dd1727e0495110a56a9b4bc4ae31ec9f3d85da283"
   },
   {
     "file": "src/state/logBatchScheduler.ts",
@@ -14289,7 +14295,7 @@
     "file": "src/state/logBatchScheduler.ts",
     "kind": "export",
     "name": "__resetLogBatchSchedulerForTests",
-    "hash": "4b34bc8a930e4dac52f2ff674c89571da479599b6428ed57331fadb192b39d4d"
+    "hash": "34d8bce68f824ad8f0b4548dccc7ba1843e0ea4dc821118cfd251054790ccdf3"
   },
   {
     "file": "src/state/navigationTerminalMutation.ts",
@@ -14883,13 +14889,13 @@
     "file": "src/state/useOrganizerExceptions.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "a67342e9a06d163b3ce7622a86076eb640d1bbd3704b64891bfb8502f1e96e96"
+    "hash": "132f2e9e9242cb119af85c1c7293548a5a5f47fe7fc4a8e9a33f6107f0a725e5"
   },
   {
     "file": "src/state/useOrganizerExceptions.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "a219e47805b53bbac439350f7ee7e38a20dfa7dc424b89fca9396977993bb252"
+    "hash": "a59842a823b4c535956917d13de77b3bfa390d98bb251df180f523dfe2c11254"
   },
   {
     "file": "src/state/useOrganizerExceptions.ts",
@@ -14931,13 +14937,13 @@
     "file": "src/state/useSubgroupInvites.ts",
     "kind": "export",
     "name": "useSubgroupInvites",
-    "hash": "2afc707331bd5aa31a0c6756355f5ad3e99f4e9a68b804d4a734cf8884f7381f"
+    "hash": "cb0abcf7f43306c4966e71314daedafa907573d7667ec59ae5769e1db29ccdd9"
   },
   {
     "file": "src/state/useSubgroupInvites.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "6068617772c76520aba17ad637b6f0c3524c5b88ac1354c87823800b61840371"
+    "hash": "37534a8e61e070a6e79e86b05ae7c8d2eaecdb055f25bf4eab417b6414000f5d"
   },
   {
     "file": "src/state/visibleGroupSeed.ts",
@@ -14950,6 +14956,18 @@
     "kind": "export",
     "name": "getVisibleGroupSeed",
     "hash": "cbefd09fc604c3bd62b94a51d7bf6dea7246828d692133559a4126bdb4d9015b"
+  },
+  {
+    "file": "src/state/visibleRealtime.ts",
+    "kind": "export",
+    "name": "whileVisible",
+    "hash": "1a774f3f114c50b5a1a9c79ed718f72894e1b1d30eecd5998ceb953e73bb2c40"
+  },
+  {
+    "file": "src/state/visibleRealtime.ts",
+    "kind": "export",
+    "name": "subscribeWhileVisible",
+    "hash": "1f7e357f54b7156f9a57b76634723a4ef2f763b3c7832f384983580013d99740"
   },
   {
     "file": "src/state/walkingPace.ts",

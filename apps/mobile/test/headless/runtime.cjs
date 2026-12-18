@@ -110,10 +110,11 @@ exports.run = async function run(jest) {
   global.requestAnimationFrame = callback => setTimeout(() => callback(Date.now()), 16);
   global.cancelAnimationFrame = clearTimeout;
 
+  const io = { storageWrites: { async: 0, secure: 0 }, sqliteWrites: 0, realtimeSubscribes: 0, realtimeRemovals: 0, realtimeMessages: [], realtimeChannelCounts: [] };
   const store = name => {
     const file = path.join(spec.directory, `${name}.json`);
     let values = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
-    const write = () => fs.writeFileSync(file, JSON.stringify(values));
+    const write = () => { io.storageWrites[name]++; fs.writeFileSync(file, JSON.stringify(values)); };
     return {
       getItem: async key => values[key] ?? null,
       multiGet: async keys => keys.map(key => [key, values[key] ?? null]),
@@ -195,7 +196,12 @@ exports.run = async function run(jest) {
   jest.doMock('expo-sqlite', () => ({
     openDatabaseAsync: async name => {
       assert.equal(path.basename(name), name, 'Database path escapes device');
-      if (!handles.has(name)) handles.set(name, open(path.join(spec.directory, name)));
+      if (!handles.has(name)) {
+        const db = open(path.join(spec.directory, name));
+        const run = db.runAsync;
+        db.runAsync = (...args) => { io.sqliteWrites++; return run(...args); };
+        handles.set(name, db);
+      }
       return handles.get(name);
     },
   }));
@@ -298,11 +304,16 @@ exports.run = async function run(jest) {
             bindings.push({ filter, callback });
             return this;
           },
-          subscribe(callback) { channels.add(this); callback?.('SUBSCRIBED'); return this; },
+          subscribe(callback) {
+            io.realtimeSubscribes++; channels.add(this); io.realtimeChannelCounts.push({ at: Date.now(), open: channels.size });
+            callback?.('SUBSCRIBED'); return this;
+          },
         };
         return strict('channel', channel);
       },
-      removeChannel: async channel => { channels.delete(channel); return 'ok'; },
+      removeChannel: async channel => {
+        io.realtimeRemovals++; channels.delete(channel); io.realtimeChannelCounts.push({ at: Date.now(), open: channels.size }); return 'ok';
+      },
     });
     return sdk;
   } }));
@@ -399,7 +410,7 @@ exports.run = async function run(jest) {
       durable: { locations: await db.getAllAsync('SELECT * FROM location_outbox'),
         operations: app.groupId ? await core.listOpenCoreOperations(app.groupId) : [],
         snapshot: app.groupId ? await require('../../src/state/coreDataStore').readCoreSnapshot(app.groupId) : null },
-      external: { watches: watches.size, channels: channels.size, listeners: appListeners.size, alerts: alertQueue.length,
+      external: { watches: watches.size, channels: channels.size, openChannels: [...channels].map(channel => ({ name: channel.name, tables: [...new Set(channel.bindings.map(binding => binding.filter.table))] })), io: structuredClone(io), listeners: appListeners.size, alerts: alertQueue.length,
         alertDetails: alertQueue.map(([title, message, buttons]) => ({ title, message, buttons: buttons?.map(button => button.text) ?? [] })),
         backgroundTasks: [...backgroundTasks].map(([name, options]) => ({ name, options })), heldActTurn: Boolean(releaseActTurn), heldPermissionReads: heldPermissionReads.length },
       pending: [...requests.keys()], timers: jest.getTimerCount(), fatal: [...failures], now: Date.now(),
@@ -511,16 +522,21 @@ exports.run = async function run(jest) {
     }
     if (kind === 'event') {
       await act(async () => {
-        for (const channel of channels) for (const { filter, callback } of channel.bindings) {
-          const event = message.command.event;
-          if (filter.table !== event.table || (filter.event !== '*' && filter.event !== event.eventType)) continue;
-          if (filter.filter) {
-            const match = /^(\w+)=(eq\.(.+)|in\.\(([^()]+)\))$/.exec(filter.filter);
-            assert(match, `Unsupported realtime filter ${filter.filter}`);
-            const value = event.new?.[match[1]] ?? event.old?.[match[1]];
-            if (match[3] ? value !== match[3] : !match[4].split(',').includes(value)) continue;
+        for (const channel of channels) {
+          let received = false;
+          for (const { filter, callback } of channel.bindings) {
+            const event = message.command.event;
+            if (filter.table !== event.table || (filter.event !== '*' && filter.event !== event.eventType)) continue;
+            if (filter.filter) {
+              const match = /^(\w+)=(eq\.(.+)|in\.\(([^()]+)\))$/.exec(filter.filter);
+              assert(match, `Unsupported realtime filter ${filter.filter}`);
+              const value = event.new?.[match[1]] ?? event.old?.[match[1]];
+              if (match[3] ? value !== match[3] : !match[4].split(',').includes(value)) continue;
+            }
+            if (!received) io.realtimeMessages.push({ at: Date.now(), channel: channel.name, table: event.table });
+            received = true;
+            callback(event);
           }
-          callback(event);
         }
       });
       return;

@@ -5,6 +5,7 @@ import type { PendingStartRequest } from '../../../api/services/NotificationServ
 import { supabase } from '../../../api/supabase';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useForegroundReconcile, useRealtimeRepairInterval } from '../../../state/useForegroundReconcile';
+import { subscribeWhileVisible } from '../../../state/visibleRealtime';
 import { replaceEqualDeep } from '../../../utils/structuralSharing';
 import { logError } from '../../../utils/activityLog';
 
@@ -31,17 +32,16 @@ function InboxSubscription({
     const detach = attach();
     void loadSeen();
     void reload();
-    const channel = supabase.channel(`member-inbox:${groupId}:${++channelSequence}`)
+    const leave = subscribeWhileVisible(() => supabase.channel(`member-inbox:${groupId}:${++channelSequence}`)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'commands', filter: `target_user_id=eq.${userId}`,
-      }, () => { void reload(); })
-      .subscribe(status => {
-        onRealtimeStatus(status);
-        if (status === 'SUBSCRIBED') void reload();
-      });
+      }, () => { void reload(); }), status => {
+      onRealtimeStatus(status);
+      if (status === 'SUBSCRIBED') void reload();
+    });
     return () => {
       detach();
-      void supabase.removeChannel(channel);
+      leave();
     };
   });
   return useForegroundReconcile(true, reload, repairIntervalMs);

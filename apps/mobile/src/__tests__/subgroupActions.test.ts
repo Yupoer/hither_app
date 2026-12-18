@@ -28,7 +28,25 @@ const mockClient = {
   selfSplit: jest.fn(async (_groupId: string, _name: string): Promise<Subgroup> => ({ id: 'new-subgroup', name: 'Your subgroup', mode: 'led' })),
 };
 
-jest.mock('react-native', () => ({ Alert: { alert: (...args: unknown[]) => mockAlert(...args) } }));
+jest.mock('react-native', () => {
+  const listeners = new Set<() => void>();
+  return {
+    Alert: { alert: (...args: unknown[]) => mockAlert(...args) },
+    AppState: {
+      currentState: 'active',
+      addEventListener: (_type: string, listener: () => void) => {
+        listeners.add(listener);
+        return { remove: () => { listeners.delete(listener); } };
+      },
+      emitChange: () => { for (const listener of listeners) listener(); },
+    },
+  };
+});
+const mockAppState: { currentState: string; emitChange(): void } = jest.requireMock('react-native').AppState;
+function setAppState(state: string) {
+  mockAppState.currentState = state;
+  mockAppState.emitChange();
+}
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: {
@@ -84,6 +102,7 @@ describe('useSubgroupActions', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockStorage.clear();
+    mockAppState.currentState = 'active';
   });
   afterEach(() => {
     act(() => renderer?.unmount());
@@ -97,6 +116,31 @@ describe('useSubgroupActions', () => {
     expect(readActions().subgroups.map((subgroup) => subgroup.id)).toEqual(['s1']);
     expect(mockClient.fetchSentInvites).toHaveBeenCalledWith('s1');
     expect(readActions().sentInvites).toEqual([{ id: 'sent-1', inviteeName: 'Bo' }]);
+  });
+
+  it('polls my pending sent invites only while the app is in the foreground and refreshes on return', async () => {
+    jest.useFakeTimers();
+    try {
+      render();
+      await act(async () => { await jest.advanceTimersByTimeAsync(0); });
+      expect(mockClient.fetchSentInvites).toHaveBeenCalledTimes(1);
+      await act(async () => { await jest.advanceTimersByTimeAsync(15_000); });
+      expect(mockClient.fetchSentInvites).toHaveBeenCalledTimes(2);
+
+      act(() => setAppState('background'));
+      await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
+      expect(mockClient.fetchSentInvites).toHaveBeenCalledTimes(2);
+
+      await act(async () => { setAppState('active'); await jest.advanceTimersByTimeAsync(0); });
+      expect(mockClient.fetchSentInvites).toHaveBeenCalledTimes(3);
+      expect(mockClient.fetchSentInvites).toHaveBeenLastCalledWith('s1');
+      await act(async () => { await jest.advanceTimersByTimeAsync(15_000); });
+      expect(mockClient.fetchSentInvites).toHaveBeenCalledTimes(4);
+    } finally {
+      act(() => renderer?.unmount());
+      renderer = undefined;
+      jest.useRealTimers();
+    }
   });
 
   it('asks before leaving the main team, remembers "don\'t show again", then accepts and reloads membership', async () => {
