@@ -9,6 +9,8 @@ const BACKGROUND_MINUTES = 60;
 const STATIONARY_MINUTES = [25, 35];
 const WALK_METERS_PER_MINUTE = 84;
 const RESUME_WINDOW_MS = 10_000;
+const RADIO_WINDOW_MS = 30_000;
+const REALTIME_EMPTY_DISCONNECT_MS = 50_000;
 const METERS_PER_DEGREE_LATITUDE = 111_320;
 const destination = { latitude: 25.04, longitude: 121.53 };
 const starts = { leader: { latitude: 24.951, longitude: 121.531 }, member: { latitude: 24.95, longitude: 121.53 } };
@@ -17,6 +19,24 @@ const has = (observation, testId) => observation.presentation.hosts.some(host =>
 const increment = (counts, key) => { counts[key] = (counts[key] ?? 0) + 1; };
 const sorted = counts => Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
 const sum = counts => Object.values(counts).reduce((total, value) => total + value, 0);
+const windowsOf = (times, originMs) => new Set(times.map(at => Math.floor((at - originMs) / RADIO_WINDOW_MS))).size;
+function socketWindows(counts, fromMs, toMs) {
+  const windows = new Set();
+  const cover = (startMs, endMs) => {
+    for (let at = startMs; at < Math.min(endMs, toMs); at += RADIO_WINDOW_MS) windows.add(Math.floor((at - fromMs) / RADIO_WINDOW_MS));
+    if (endMs > startMs && endMs <= toMs) windows.add(Math.floor((endMs - 1 - fromMs) / RADIO_WINDOW_MS));
+  };
+  const prior = counts.filter(entry => entry.at < fromMs).at(-1);
+  let openSince = prior?.open > 0 ? fromMs : null;
+  if (prior?.open === 0) cover(fromMs, prior.at + REALTIME_EMPTY_DISCONNECT_MS);
+  for (const { at, open } of counts.filter(entry => entry.at >= fromMs && entry.at < toMs)) {
+    if (open > 0 && openSince === null) openSince = at;
+    if (open === 0 && openSince !== null) { cover(openSince, at + REALTIME_EMPTY_DISCONNECT_MS); openSince = null; }
+  }
+  if (openSince !== null) cover(openSince, toMs);
+  return windows;
+}
+const channelLabel = name => name.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>').replace(/:\d+$/, '');
 
 function callKind(operation) {
   if (operation.kind === 'table') {
@@ -54,7 +74,8 @@ function readBackgroundConfig(world, deviceId) {
   return JSON.parse(values['@hither/background-journey'] ?? 'null');
 }
 
-async function runBackgroundJourneyBenchmark({ output }) {
+async function runBackgroundJourneyBenchmark({ output, sampleIntervalMs = MINUTE }) {
+  assert(MINUTE % sampleIntervalMs === 0, 'sample interval must divide one minute');
   const target = path.resolve(output);
   assert(!fs.existsSync(target), `Refusing existing output ${target}`);
   const world = new World();
@@ -115,15 +136,26 @@ async function runBackgroundJourneyBenchmark({ output }) {
       for (const receipt of to.observations[id].maps.receipts.slice(from.observations[id].maps.receipts.length)) increment(maps, receiptKind(receipt));
       const uploads = deviceCalls.filter(call => call.kind === 'rpc:sync_group(location)');
       const [before, after] = [from.observations[id].external, to.observations[id].external];
+      const received = after.io.realtimeMessages.slice(before.io.realtimeMessages.length);
+      const receivedByChannel = {};
+      for (const message of received) increment(receivedByChannel, `${channelLabel(message.channel)} ${message.table}`);
+      const outboundAt = deviceCalls.map(call => call.at);
+      const heartbeat = socketWindows(after.io.realtimeChannelCounts, from.now, to.now);
+      const traffic = [...outboundAt, ...received.map(message => message.at)].map(at => Math.floor((at - from.now) / RADIO_WINDOW_MS));
       return [id, {
         backendTotal: sum(backend), backendErrors: deviceCalls.filter(call => call.failed).length, backend: sorted(backend),
+        wakeWindows: windowsOf(outboundAt, from.now),
+        realtimeSocketWindows: heartbeat.size,
+        radioWindows: new Set([...traffic, ...heartbeat]).size,
+        realtimeReceived: received.length,
+        realtimeReceivedByChannel: sorted(receivedByChannel),
+        openChannelsAtEnd: after.openChannels.map(channel => `${channelLabel(channel.name)} (${channel.tables.join(', ')})`).sort(),
         realtimeDelivered: sorted(realtime),
         liveActivity: sorted(Object.fromEntries(Object.entries(native).filter(([key]) => key.startsWith('live.')))),
         nativeOther: sorted(Object.fromEntries(Object.entries(native).filter(([key]) => !key.startsWith('live.')))),
         maps: sorted(maps),
         realtimeSubscribes: after.io.realtimeSubscribes - before.io.realtimeSubscribes,
         realtimeRemovals: after.io.realtimeRemovals - before.io.realtimeRemovals,
-        openChannelsAtEnd: after.channels,
         asyncStorageWrites: after.io.storageWrites.async - before.io.storageWrites.async,
         secureStoreWrites: after.io.storageWrites.secure - before.io.storageWrites.secure,
         sqliteWriteStatements: after.io.sqliteWrites - before.io.sqliteWrites,
@@ -133,8 +165,9 @@ async function runBackgroundJourneyBenchmark({ output }) {
 
     const start = await mark();
     const timeline = { leader: [], member: [] };
-    for (let minute = 0; minute < BACKGROUND_MINUTES; minute++) {
+    for (let tick = 0; tick < BACKGROUND_MINUTES * MINUTE / sampleIntervalMs; tick++) {
       const before = calls.length;
+      const minute = tick * sampleIntervalMs / MINUTE;
       const stationary = minute > STATIONARY_MINUTES[0] && minute <= STATIONARY_MINUTES[1];
       for (const [id, device] of Object.entries(devices)) {
         const coords = walkedPosition(starts[id], minute);
@@ -142,8 +175,10 @@ async function runBackgroundJourneyBenchmark({ output }) {
           coords: { ...coords, accuracy: 10, altitude: null, altitudeAccuracy: null, heading: null, speed: stationary ? 0 : 1.4 }, stationary } });
       }
       await world.settle();
-      await world.advance(MINUTE);
-      for (const id of Object.keys(devices)) timeline[id].push(calls.slice(before).filter(call => call.deviceId === id).length);
+      await world.advance(sampleIntervalMs);
+      for (const id of Object.keys(devices)) {
+        timeline[id][Math.floor(minute)] = (timeline[id][Math.floor(minute)] ?? 0) + calls.slice(before).filter(call => call.deviceId === id).length;
+      }
     }
     const end = await mark();
     await devices.member.input({ kind: 'appState', value: 'active' });
@@ -154,11 +189,12 @@ async function runBackgroundJourneyBenchmark({ output }) {
     const accepted = [...world.backend.locationEvents.values()].filter(event => event.source === 'background_task'
       && event.capturedAt >= start.now && event.capturedAt < end.now);
     summary = {
-      formatVersion: 1,
-      command: `node test/headless/bench-background-journey.cjs ${output}`,
+      formatVersion: 2,
+      command: `node test/headless/bench-background-journey.cjs ${output} ${sampleIntervalMs / 1000}`,
       scenario: { platform: 'ios', screen: 'Map', devices: { leader: LEADER, member: PEER },
-        backgroundMinutes: BACKGROUND_MINUTES, sampleIntervalMs: MINUTE, walkMetersPerMinute: WALK_METERS_PER_MINUTE,
-        stationaryMinutes: STATIONARY_MINUTES, starts, destination, resumeWindowMs: RESUME_WINDOW_MS, trackingMode: 'teamNavigation',
+        backgroundMinutes: BACKGROUND_MINUTES, sampleIntervalMs, walkMetersPerMinute: WALK_METERS_PER_MINUTE,
+        stationaryMinutes: STATIONARY_MINUTES, starts, destination, resumeWindowMs: RESUME_WINDOW_MS, radioWindowMs: RADIO_WINDOW_MS,
+        realtimeSocketModel: { heartbeatMs: 25_000, emptyDisconnectMs: REALTIME_EMPTY_DISCONNECT_MS }, trackingMode: 'teamNavigation',
         backgroundConfig: Object.fromEntries(Object.entries(configs).map(([id, config]) => [id,
           { powerMode: config.powerMode, highAccuracy: Boolean(config.highAccuracy), teamNavigationActive: config.teamNavigationActive,
             requiresLeaderCompletion: config.requiresLeaderCompletion, travelMode: config.travelMode,
@@ -179,12 +215,12 @@ async function runBackgroundJourneyBenchmark({ output }) {
 
 module.exports = { runBackgroundJourneyBenchmark };
 if (require.main === module) {
-  const output = process.argv[2];
+  const [output, sampleSeconds = '60'] = process.argv.slice(2);
   if (!output) {
-    console.error('Usage: node test/headless/bench-background-journey.cjs <new-output.json>');
+    console.error('Usage: node test/headless/bench-background-journey.cjs <new-output.json> [sample-seconds=60]');
     process.exitCode = 2;
   } else {
-    runBackgroundJourneyBenchmark({ output }).then(summary => console.log(JSON.stringify(summary, null, 2)))
+    runBackgroundJourneyBenchmark({ output, sampleIntervalMs: Number(sampleSeconds) * 1000 }).then(summary => console.log(JSON.stringify(summary, null, 2)))
       .catch(error => { console.error(error); process.exitCode = 1; });
   }
 }
