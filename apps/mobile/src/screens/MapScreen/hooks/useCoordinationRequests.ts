@@ -5,6 +5,7 @@
  * Does not gate navigation start.
  */
 import { useForegroundReconcile, useRealtimeRepairInterval } from '../../../state/useForegroundReconcile';
+import { subscribeWhileVisible } from '../../../state/visibleRealtime';
 import { replaceEqualDeep } from '../../../utils/structuralSharing';
 import { createElement, Fragment, useCallback, useRef, useState } from 'react';
 import { useMountEffect } from '../../../hooks/useMountEffect';
@@ -288,7 +289,7 @@ function CoordinationRequestsChannelCommit({ setRequests, active, groupId, setLo
     lastLoadAtRef.current = 0;
     void load('initial');
 
-    const channel = supabase
+    const leave = subscribeWhileVisible(() => supabase
       .channel(`coordination-requests:${groupId}:${++channelSeqRef.current}`)
       .on(
         'postgres_changes',
@@ -308,16 +309,15 @@ function CoordinationRequestsChannelCommit({ setRequests, active, groupId, setLo
           table: 'coordination_responses',
         },
         scheduleReload,
-      )
-      .subscribe(status => {
-        onRealtimeStatus(status);
-        if (status === 'SUBSCRIBED') scheduleReload();
-      });
+      ), status => {
+      onRealtimeStatus(status);
+      if (status === 'SUBSCRIBED') scheduleReload();
+    });
 
     return () => {
       if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
       reloadTimerRef.current = null;
-      supabase.removeChannel(channel);
+      leave();
     };
   });
   return null;

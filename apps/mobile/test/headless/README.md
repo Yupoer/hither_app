@@ -98,6 +98,20 @@ The same scenario is automatically discovered as `headlessTokyoTripScenario.test
 
 The runner saves exact command inputs with actor generation in `inputs.jsonl`, and every action and each traveler's observations in `observations.jsonl`, a readable `transcript.md`, and named behavior checks in `summary.json`. It mounts the real App in iOS and Android modes, records local notification receipts and live map inputs, and covers an abrupt offline process restart and a powered-off overnight clock gap. An exit code of 1 can mean a behavior mismatch; inspect `harnessFailure` separately. These records do not establish real push delivery, map drawing, or overnight operating-system behavior.
 
+## Background journey benchmark
+
+Count the network and storage work of one simulated background hour during an iOS team journey. Run it from `apps/mobile` with a new output path. It refuses an existing file.
+
+```sh
+node test/headless/bench-background-journey.cjs /tmp/bg-journey.json
+```
+
+A leader and a member mount the real Map screen with the native location capability. The leader starts a shared journey to a stop about 10 km away, and both devices move to `background` in `teamNavigation` mode. Every 60 s of fake time, each device receives one `HitherLocation` `onBackgroundLocation` sample, which is the native module's journey throttle. The devices walk at 84 m per minute and stand still from minute 25 to minute 35. After 60 minutes the member returns to `active` for a 10 s resume window.
+
+The JSON reports each bucket per device. Backend requests are grouped by table read or write, RPC, edge function and auth call, with error responses counted. The buckets also count delivered Realtime events, Realtime subscribes and removals, Live Activity and other native calls, Maps receipts, AsyncStorage, SecureStore and SQLite writes, and uploaded location events. Two runs of the same checkout produce identical JSON apart from `command`.
+
+The benchmark cannot see Realtime heartbeats or socket reconnects, real `fetch` retries and deadlines, APNs pushes, or OS suspension. The fixture's auth client refreshes once per concurrent caller, while the real SDK shares one in-flight refresh. Treat `auth:refreshSession` counts as an upper bound.
+
 ## Coverage and limits
 
 For a changed-location-only pass, run `--testNamePattern="changed location exchange on"` with retained World evidence. Its four scenarios cover visible SDK interruption and recovery with personal arrival and continued sharing, mixed offline queues and returned state, the real members refresh with a connected peer, and passive background callback delivery plus the captain's saved schedule. `world.processMeetTimes()` explicitly invokes the `process_meet_time_pushes` backend fixture. `world.advance()` never invokes that cron. Inspect `scheduledPushes` in retained backend evidence for the scheduled navigation envelope. These are external contract fixtures; actual SQL, deployed cron, push delivery and OS background wakeups require their own evidence. Do not present this partial run as the complete functional denominator.

@@ -65,7 +65,7 @@ it('installs nested invite and workflow repair jobs once, keeps them across scre
   try {
     await act(async () => { tree = create(React.createElement(Surface, { groupId: 'g1', userId: 'a', screen: 'loading' })); });
     expect(mockChannels.size).toBe(3);
-    expect(mockListeners.size).toBe(3);
+    expect(mockListeners.size).toBe(4);
     expect(mockCreateChannel).toHaveBeenCalledTimes(3);
     await act(async () => { tree.update(React.createElement(Surface, { groupId: 'g1', userId: 'a', screen: 'map' })); });
     expect(mockCreateChannel).toHaveBeenCalledTimes(3);
@@ -78,7 +78,7 @@ it('installs nested invite and workflow repair jobs once, keeps them across scre
     mockSession.membership = { role: 'leader', group: { id: 'g2' } };
     await act(async () => { tree.update(React.createElement(Surface, { groupId: 'g2', userId: 'b', screen: 'empty' })); });
     expect(mockChannels.size).toBe(3);
-    expect(mockListeners.size).toBe(3);
+    expect(mockListeners.size).toBe(4);
     expect(mockCreateChannel).toHaveBeenCalledTimes(6);
     await act(async () => { for (const listener of mockListeners) listener('active'); jest.advanceTimersByTime(RESUME_REPAIR_STAGGER_MS * 8); });
     expect(mockInvites).toHaveBeenLastCalledWith('b');
@@ -103,7 +103,7 @@ it('replays nested workflow setup and cleanup under StrictMode without losing fo
     await act(async () => { tree = create(React.createElement(React.StrictMode, null,
       React.createElement(Surface, { groupId: 'strict-group', userId: 'strict', screen: 'map' }))); });
     expect(mockChannels.size).toBe(3);
-    expect(mockListeners.size).toBe(3);
+    expect(mockListeners.size).toBe(4);
     expect(mockArrivals.mock.calls.length - before).toBeGreaterThanOrEqual(2);
   } finally {
     await act(async () => { tree.unmount(); });

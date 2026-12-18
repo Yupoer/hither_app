@@ -1,5 +1,6 @@
 import { AppState } from 'react-native';
 import { supabase } from '../../../api/supabase';
+import { subscribeWhileVisible } from '../../../state/visibleRealtime';
 import { effectiveArrivalForOperation, type EffectiveArrival } from '../../../state/arrivalSync';
 import { isDemoGroup } from '../../../api/demo';
 import { fetchVisitedWaypoints } from '../../../api/client';
@@ -25,6 +26,9 @@ export interface UseVisitHistoryInput {
   routeTripDays: number | undefined;
   user: User | null;
 }
+
+// A rejoin can start before the previous channel finishes leaving; a reused topic would return that channel.
+let historyChannelSequence = 0;
 
 export function useVisitHistory({
   arrivalCorrections,
@@ -154,14 +158,14 @@ function VisitedHistoryLoadCommit({ overlay, loadHistory, groupId }: {
     };
     void loadHistory().catch(() => undefined);
     const appState = AppState.addEventListener('change', state => { if (state === 'active') reload(); });
-    const channel = groupId && !isDemoGroup(groupId) ? supabase.channel(`visit-history:${groupId}`)
+    const leave = groupId && !isDemoGroup(groupId) ? subscribeWhileVisible(() => supabase.channel(`visit-history:${groupId}:${++historyChannelSequence}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'visited_waypoints', filter: `group_id=eq.${groupId}` }, reload)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'navigation_session_history', filter: `group_id=eq.${groupId}` }, reload)
-      .subscribe(status => { if (status === 'SUBSCRIBED') reload(); }) : null;
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'navigation_session_history', filter: `group_id=eq.${groupId}` }, reload),
+    status => { if (status === 'SUBSCRIBED') reload(); }) : null;
     return () => {
       if (timer) clearTimeout(timer);
       appState.remove();
-      if (channel) void supabase.removeChannel(channel);
+      leave?.();
     };
   });
   return null;

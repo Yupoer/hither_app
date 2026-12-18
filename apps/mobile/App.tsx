@@ -56,6 +56,7 @@ import {
 } from './src/state/energyObservability';
 import {
   configureLogBatchScheduler,
+  setLogBatchSchedulerAppState,
   setLogBatchSchedulerEnabled,
   stopLogBatchScheduler,
 } from './src/state/logBatchScheduler';
@@ -162,6 +163,7 @@ function ThemedNavigation() {
       };
     });
     setLogBatchSchedulerEnabled(true);
+    setLogBatchSchedulerAppState(AppState.currentState);
     setPerformanceAppState(AppState.currentState);
     setPerformancePlatform(Platform.OS);
     // Login / consent restored: flush any queued errors immediately.
@@ -181,6 +183,7 @@ function ThemedNavigation() {
       if (next === 'background') {
         energyObservability.event('background_transition');
       }
+      setLogBatchSchedulerAppState(next);
       setPerformanceAppState(next);
       if (next === 'active') {
         void recordForeground('resume').catch(() => undefined);

@@ -6,6 +6,7 @@ type Flush = () => Promise<{ sent: number; remaining: number }>;
 
 let flushHandler: Flush | null = null;
 let enabled = false;
+let foreground = true;
 let writes = 0;
 let retry = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -60,6 +61,10 @@ export function configureLogBatchScheduler(flush: Flush): void {
   flushHandler = flush;
 }
 
+export function setLogBatchSchedulerAppState(state: string): void {
+  foreground = state === 'active';
+}
+
 export function setLogBatchSchedulerEnabled(next: boolean): void {
   enabled = next;
   writes = 0;
@@ -80,14 +85,20 @@ export function notifyLogRecorded(): void {
 }
 
 /**
- * Error events should flush ASAP (not wait 15m / 100 records).
- * Debounce with a short delay so a crash-loop does not schedule thrash;
- * inFlight still serializes the actual upload.
+ * Foreground errors flush after a short debounce instead of waiting for the batch;
+ * the debounce keeps a crash loop from thrashing the timer, and inFlight still
+ * serializes the upload. While a failed flush backs off, or while the app is in
+ * the background where each separate upload wakes the cellular radio, errors
+ * keep the batch cadence.
  */
 export const ERROR_FLUSH_DEBOUNCE_MS = 1_500;
 
 export function notifyErrorRecorded(): void {
   if (!enabled) return;
+  if (!foreground || retry > 0) {
+    notifyLogRecorded();
+    return;
+  }
   writes += 1;
   clearTimer();
   schedule(ERROR_FLUSH_DEBOUNCE_MS);
@@ -104,6 +115,7 @@ export function stopLogBatchScheduler(): void {
 export function __resetLogBatchSchedulerForTests(): void {
   flushHandler = null;
   enabled = false;
+  foreground = true;
   writes = 0;
   retry = 0;
   clearTimer();

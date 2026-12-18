@@ -677,11 +677,12 @@ it('refreshes open history on history-only events, reconnect and foreground, and
     group: null, groupId: 'team', isLeader: true, members: [], overlay: 'history',
     routeDepartureDate: undefined, routeTripDays: undefined,
     user: { id: 'leader', name: 'Leader', email: 'leader@example.test' } };
+  const listenersBefore = AppState.addEventListener.mock.calls.length;
   const mounted = await mountHook(useVisitHistory, input);
   const channel = supabase.channel.mock.results.at(-1).value;
   const event = channel.on.mock.calls.find((call: any[]) => call[1].table === 'navigation_session_history')[2];
   const subscribed = channel.subscribe.mock.calls[0][0];
-  const foreground = AppState.addEventListener.mock.calls.at(-1)[1];
+  const foreground = AppState.addEventListener.mock.calls[listenersBefore][1];
   expect(channel.on.mock.calls.map((call: any[]) => call[1].table)).toEqual(['visited_waypoints', 'navigation_session_history']);
   const before = jest.mocked(fetchVisitedWaypoints).mock.calls.length;
   for (const trigger of [event, () => subscribed('SUBSCRIBED'), () => foreground('active')]) {
