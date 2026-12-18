@@ -231,12 +231,13 @@ export async function getBackgroundNavigationContext(groupId: string, scopeSubgr
   arrivalCorrections?: import('../../state/arrivalSync').EffectiveArrival[];
 }> {
   const actorId = await requireUserId();
-  const [memberResult, sharingEnabled] = await Promise.all([
-    supabase.from('memberships').select('subgroup_id, solo').eq('group_id', groupId).eq('user_id', actorId).maybeSingle(),
+  const [rosterResult, sharingEnabled] = await Promise.all([
+    supabase.from('memberships').select('user_id, role, subgroup_id, solo').eq('group_id', groupId),
     getLocationSharingEnabled(),
   ]);
-  orThrow(memberResult.error);
-  const member = memberResult.data;
+  orThrow(rosterResult.error);
+  const roster = rosterResult.data ?? [];
+  const member = roster.find(row => row.user_id === actorId);
   // Callers that do not yet have a hydrated scope use the membership row as
   // the safe default. Explicit null means the main-team session.
   const resolvedScope = scopeSubgroupId === undefined
@@ -252,18 +253,16 @@ export async function getBackgroundNavigationContext(groupId: string, scopeSubgr
     .eq('group_id', groupId).eq('id', session.destinationId).maybeSingle();
   orThrow(error);
   if (!data || data.day == null || data.closed_at || (data.subgroup_id ?? null) !== (member.subgroup_id ?? null)) return { ...result, session };
-  const [rosterResult, arrivalsResult, subgroupResult, arrivalCorrections] = await Promise.all([
-    supabase.from('memberships').select('user_id, role, subgroup_id, solo').eq('group_id', groupId),
+  const [arrivalsResult, subgroupResult, arrivalCorrections] = await Promise.all([
     supabase.from('destination_arrivals').select('user_id').eq('group_id', groupId)
       .eq('destination_id', session.destinationId).eq('navigation_session_id', session.id),
     resolvedScope == null ? Promise.resolve({ data: null, error: null })
       : supabase.from('subgroups').select('leader_id').eq('group_id', groupId).eq('id', resolvedScope).maybeSingle(),
     fetchArrivalCorrections(groupId),
   ]);
-  orThrow(rosterResult.error);
   orThrow(arrivalsResult.error);
   orThrow(subgroupResult.error);
-  const scopedMembers = (rosterResult.data ?? []).filter(row => !row.solo
+  const scopedMembers = roster.filter(row => !row.solo
     && (row.subgroup_id ?? null) === resolvedScope
     && (session.memberIds === undefined || session.memberIds.includes(row.user_id)));
   return { ...result, session, arrivalCorrections,

@@ -33,6 +33,7 @@ import {
   syncTimingScale,
   reduceMotionState,
   shouldUploadSample,
+  uploadHeartbeatForCadence,
   type LocationGateState,
   type MotionState,
 } from '../utils/locationPolicy';
@@ -494,13 +495,22 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           );
         }
 
-        if (Date.now() - lastControlSyncAt >= (config.powerMode === 'journey' ? 15_000 : 150_000) * syncTimingScale(Boolean(config.highAccuracy), config.powerMode ?? 'journey')) {
-          void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
-        }
+        const controlIntervalMs = (config.powerMode === 'journey' ? 15_000 : 150_000)
+          * syncTimingScale(Boolean(config.highAccuracy), config.powerMode ?? 'journey');
+        // Control reads ride an upload exchange whenever waiting for the next
+        // heartbeat upload would exceed the interval; alone they wait the full interval.
+        const reconcileIfDue = (nextUploadWithinMs: number | null) => {
+          const elapsed = Date.now() - lastControlSyncAt;
+          if (elapsed >= controlIntervalMs
+            || (nextUploadWithinMs !== null && elapsed + nextUploadWithinMs > controlIntervalMs)) {
+            void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
+          }
+        };
 
         const uploadAllowed =
           config.sharingEnabled && trackingMode !== 'hidden';
         if (!uploadAllowed) {
+          reconcileIfDue(null);
           await timeBackgroundStage(stages, 'outbox_flush', () => purgeLocationOutbox());
           await timeBackgroundStage(stages, 'diagnostics_write', () =>
             diagnostics.write({
@@ -541,7 +551,9 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           policy,
           motionState.cadence,
         );
-        if (!shouldUpload && arrival.status === previousArrival.status) {
+        const exchanging = shouldUpload || arrival.status !== previousArrival.status;
+        reconcileIfDue(exchanging ? uploadHeartbeatForCadence(policy, motionState.cadence) : null);
+        if (!exchanging) {
           if (await AsyncStorage.getItem('@hither/pending-location-refresh')) {
             const { recoverPendingLocationRefreshFromSample } = await import('./backgroundLocationRefresh');
             await recoverPendingLocationRefreshFromSample(config.groupId, {

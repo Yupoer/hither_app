@@ -673,16 +673,36 @@ describe('background journey lifecycle and callback gate', () => {
     const target = { ...baseConfig.target, id: 'destination-2', coordinates: { latitude: 25.003, longitude: 121 } };
     mockNavigationContext.mockResolvedValue({ actorId: baseConfig.actorId, hasMembership: true,
       sharingEnabled: true, session: { id: 'session-2', destination: { arrivalRadiusMeters: 50 } }, target });
-    jest.advanceTimersByTime(44_999);
-    await handleBackgroundLocations({ data: { locations: [location(Date.now(), 25.002)] } });
-    expect(mockNavigationContext).not.toHaveBeenCalled();
-    jest.advanceTimersByTime(1);
+    jest.advanceTimersByTime(45_000);
     await handleBackgroundLocations({ data: { locations: [location(Date.now(), 25.002)] } });
     expect(mockNavigationContext).toHaveBeenCalledTimes(1);
     await reconcileBackgroundNavigation(baseConfig.groupId);
     expect(await loadBackgroundJourney()).toMatchObject({ navigationSessionId: 'session-2',
       destinationId: target.id, highAccuracy: true });
     expect(mockArrival).not.toHaveBeenCalled();
+  });
+
+  it('reads remote control with location uploads and alone only after the full journey interval', async () => {
+    await startCurrent();
+    const startedAt = Date.now();
+    const sample = async (elapsed: number, latitude: number) => {
+      jest.setSystemTime(startedAt + elapsed);
+      await handleBackgroundLocations({ data: { locations: [location(Date.now(), latitude)] } });
+      await settle();
+    };
+    await sample(1_000, 25.01);
+    expect(mockEnqueueLocation).toHaveBeenCalledTimes(1);
+    expect(mockNavigationContext).toHaveBeenCalledTimes(1);
+    await sample(31_000, 25.01);
+    await sample(90_999, 25.01);
+    expect(mockEnqueueLocation).toHaveBeenCalledTimes(1);
+    expect(mockNavigationContext).toHaveBeenCalledTimes(1);
+    await sample(91_000, 25.01);
+    expect(mockNavigationContext).toHaveBeenCalledTimes(2);
+    const uploads = mockEnqueueLocation.mock.calls.length;
+    await sample(160_000, 25.0115);
+    expect(mockEnqueueLocation).toHaveBeenCalledTimes(uploads + 1);
+    expect(mockNavigationContext).toHaveBeenCalledTimes(3);
   });
 
   it('presence keeps the precision preference for a later journey while retaining the low-frequency profile', async () => {
