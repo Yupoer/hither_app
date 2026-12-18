@@ -1,3 +1,4 @@
+jest.mock('../config/paidContent', () => ({ PAID_CONTENT_ENABLED: true, STORE_ENABLED: true }));
 /**
  * Ticket 09 — integrated verification evidence for group feature tour + i18n.
  *
