@@ -121,7 +121,7 @@ import CustomQuickCommandSheet from '../components/CustomQuickCommandSheet';
 import BottomSheet, { sheetBottomOffset } from '../components/BottomSheet';
 import OverlaySheet from '../components/OverlaySheet';
 import PaywallSheet from '../components/PaywallSheet';
-import { PAID_CONTENT_ENABLED } from '../config/paidContent';
+import { PAID_CONTENT_ENABLED, STORE_ENABLED } from '../config/paidContent';
 import KmlImportSheet from '../components/KmlImportSheet';
 import CoordinateDestinationSheet from '../components/CoordinateDestinationSheet';
 import type { CoordinateDestinationInput } from '../utils/coordinateDestination';
@@ -4239,7 +4239,7 @@ export default function MapScreen({ route, navigation }: Props) {
         : undefined },
       { key: 'route', label: t('map.tabRoute') },
       { key: 'tools', label: t('map.tabTools') },
-      { key: 'store', label: t('map.tabStore') },
+      ...(STORE_ENABLED ? [{ key: 'store' as const, label: t('map.tabStore') }] : []),
     ],
     [t, memberInbox.total],
   );
@@ -4292,13 +4292,15 @@ export default function MapScreen({ route, navigation }: Props) {
         >
           {toolsPaneBody}
         </View>
-        <View
-          style={selectedSection === 'store' ? undefined : styles.sheetPaneHidden}
-          pointerEvents={selectedSection === 'store' ? 'auto' : 'none'}
-          collapsable={false}
-        >
-          {storePaneBody}
-        </View>
+        {STORE_ENABLED ? (
+          <View
+            style={selectedSection === 'store' ? undefined : styles.sheetPaneHidden}
+            pointerEvents={selectedSection === 'store' ? 'auto' : 'none'}
+            collapsable={false}
+          >
+            {storePaneBody}
+          </View>
+        ) : null}
       </View>
     </>
   ), [
@@ -4373,7 +4375,7 @@ export default function MapScreen({ route, navigation }: Props) {
   const finishHomeAddDismiss = () => {
     const finished = homeAddFlow.finishDismiss();
     if (finished === 'store') {
-      openHomeSettings('store');
+      if (STORE_ENABLED) openHomeSettings('store');
     } else if (finished === 'close') {
       dismissConfirmCard();
       setLocalActionError(null);
@@ -5572,7 +5574,7 @@ export default function MapScreen({ route, navigation }: Props) {
           onJoinTeam: () => openAfterSettings('join'),
           nestedSheets: settingsSubSheets,
           nestedSheetOpen: overlay === 'invite' || overlay === 'feedback' || paywallVisible,
-          renderStore: (presentation, onRequireRegistration) => <SectionErrorBoundary source="store_pane"
+          renderStore: (presentation, onRequireRegistration) => !STORE_ENABLED ? null : <SectionErrorBoundary source="store_pane"
             presentFallback={presentation === 'hidden' ? () => null : undefined}><StorePane
             presentation={presentation}
             groupId={groupId}

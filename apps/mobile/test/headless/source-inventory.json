@@ -4239,7 +4239,7 @@
     "file": "src/featureTour/constants.ts",
     "kind": "export",
     "name": "buildTourSteps",
-    "hash": "23c52bed5fd6fae4a784c753817a8b32b39d83734b8534730dcd56df82d42df3"
+    "hash": "43d39b96267edb182220b7c036a119c76cd3ca6a6b718431c13cf355413c1b50"
   },
   {
     "file": "src/featureTour/index.ts",
@@ -6363,7 +6363,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "9386f139804a96b2d933a2f600d4b4e71f396fc40bd8424fc19f821ab2e62b57"
+    "hash": "33777d0869ad726635fc6236768ddef72283c127d585db49588455228aaf553b"
   },
   {
     "file": "src/screens/MapScreen.tsx",

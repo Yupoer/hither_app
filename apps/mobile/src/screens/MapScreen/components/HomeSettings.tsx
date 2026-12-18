@@ -38,6 +38,7 @@ import { HITHER_ACCENT } from '../../../theme/brand';
 import { formatInviteCode } from '../../../utils/inviteCode';
 import { computeAdaptiveLayout } from '../../../utils/adaptiveLayout';
 import { startRollCallDemo } from '../../../state/rollCallDemo';
+import { STORE_ENABLED } from '../../../config/paidContent';
 
 export type SettingsPage = 'root' | 'profile' | 'team' | 'teams' | 'store' | 'notifications' | 'appearance' | 'account' | 'advanced' | 'coordination' | 'mapJourney' | 'support' | 'language';
 
@@ -243,7 +244,7 @@ function HomeSettingsContent({
           {group ? <HomeTeamCard team={group} count={memberCount} onPress={() => go('team')} /> : null}
           <Box>
             <Row label={title.teams} action={() => go('teams')} testID="settings-page-teams" />
-            <Row label={title.store} action={() => go('store')} divider testID="settings-page-store" />
+            {STORE_ENABLED ? <Row label={title.store} action={() => go('store')} divider testID="settings-page-store" /> : null}
             {onGoHome ? <Row label={t('map.backToHome')} action={onGoHome} divider testID="settings-go-home" /> : null}
           </Box>
           <Box>
@@ -406,13 +407,15 @@ function HomeSettingsContent({
                   selected={resolvedWideSection === 'teams'}
                   onPress={() => selectWideSection('teams')}
                 />
-                <SidebarNavItem
-                  testID="settings-page-store"
-                  label={title.store}
-                  icon="bag-handle-outline"
-                  selected={resolvedWideSection === 'store'}
-                  onPress={() => selectWideSection('store')}
-                />
+                {STORE_ENABLED ? (
+                  <SidebarNavItem
+                    testID="settings-page-store"
+                    label={title.store}
+                    icon="bag-handle-outline"
+                    selected={resolvedWideSection === 'store'}
+                    onPress={() => selectWideSection('store')}
+                  />
+                ) : null}
                 {onGoHome ? (
                   <SidebarNavItem
                     testID="settings-go-home"
@@ -818,7 +821,7 @@ function MapJourneyPreferences({ activity, onOpenStore }: { activity: HomeSettin
       <View style={styles.settingCopy}>
         <HitherText style={styles.rowLabel}>{t('settings.liveActivity')}</HitherText>
         {activity.unavailable || !activity.unlocked ? <HitherText style={styles.settingHint}>{t(activity.unavailable ? 'settings.liveActivityUnavailable' : 'settings.liveActivityLocked')}</HitherText> : null}
-        {!activity.unlocked ? <Pressable onPress={onOpenStore} accessibilityRole="button" style={styles.activateAction}><HitherText style={[styles.rowLabel, { color: palette.accent }]}>{t('settings.liveActivityActivate')}</HitherText></Pressable> : null}
+        {STORE_ENABLED && !activity.unlocked ? <Pressable onPress={onOpenStore} accessibilityRole="button" style={styles.activateAction}><HitherText style={[styles.rowLabel, { color: palette.accent }]}>{t('settings.liveActivityActivate')}</HitherText></Pressable> : null}
       </View>
       <SystemToggle value={activity.enabled && activity.unlocked} onValueChange={activity.onChange} accessibilityLabel={t('settings.liveActivity')} testID="settings-live-activity" />
     </View> : null}

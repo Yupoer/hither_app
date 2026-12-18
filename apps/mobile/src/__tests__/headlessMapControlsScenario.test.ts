@@ -1,4 +1,5 @@
 process.env.EXPO_PUBLIC_PAID_CONTENT_ENABLED = 'true';
+process.env.EXPO_PUBLIC_STORE_ENABLED = 'true';
 
 import type { CoreGroupSnapshot } from '../types/coreData';
 

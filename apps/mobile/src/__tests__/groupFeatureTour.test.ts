@@ -1,3 +1,4 @@
+jest.mock('../config/paidContent', () => ({ PAID_CONTENT_ENABLED: true, STORE_ENABLED: true }));
 /**
  * Tickets 06–09 — group feature tour foundation + lifecycle (pure seams).
  */
