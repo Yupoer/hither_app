@@ -42,6 +42,7 @@ import {
   reduceArrival,
 } from '../utils/navigationArrival';
 import { derivePersonalProgress } from '../utils/personalProgress';
+import { progressBucket20 } from '../utils/journeyProgress';
 import {
   backgroundPresenceConfig,
   hasActiveBackgroundJourney,
@@ -133,7 +134,8 @@ export async function loadBackgroundManualUndo(
 let uploadGate: LocationGateState = { lastCoords: null, lastAtMs: 0 };
 /** Motion cadence for dynamic background upload heartbeat. */
 let motionState: MotionState = createMotionState();
-let lastCloudProgressAt = 0;
+let lastCloudProgressSignature = '';
+let cloudProgressStaleSince: number | null = 0;
 let lastLocalProgressAt = 0;
 let lastLocalProgressSignature = '';
 let lastControlSyncAt = 0;
@@ -497,20 +499,18 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
 
         const controlIntervalMs = (config.powerMode === 'journey' ? 15_000 : 150_000)
           * syncTimingScale(Boolean(config.highAccuracy), config.powerMode ?? 'journey');
-        // Control reads ride an upload exchange whenever waiting for the next
-        // heartbeat upload would exceed the interval; alone they wait the full interval.
-        const reconcileIfDue = (nextUploadWithinMs: number | null) => {
-          const elapsed = Date.now() - lastControlSyncAt;
-          if (elapsed >= controlIntervalMs
-            || (nextUploadWithinMs !== null && elapsed + nextUploadWithinMs > controlIntervalMs)) {
-            void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
-          }
+        // Deferred network work rides an upload exchange whenever waiting for the next
+        // heartbeat upload would exceed the interval; alone it waits the full interval.
+        const dueSince = (sinceMs: number, nextUploadWithinMs: number | null) => {
+          const elapsed = Date.now() - sinceMs;
+          return elapsed >= controlIntervalMs
+            || (nextUploadWithinMs !== null && elapsed + nextUploadWithinMs > controlIntervalMs);
         };
 
         const uploadAllowed =
           config.sharingEnabled && trackingMode !== 'hidden';
         if (!uploadAllowed) {
-          reconcileIfDue(null);
+          if (dueSince(lastControlSyncAt, null)) void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
           await timeBackgroundStage(stages, 'outbox_flush', () => purgeLocationOutbox());
           await timeBackgroundStage(stages, 'diagnostics_write', () =>
             diagnostics.write({
@@ -520,16 +520,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
             }),
           );
           return;
-        }
-
-        // Live Activity estimates have their own cadence; location-upload
-        // filtering must not discard a due estimate from a fresh GPS sample.
-        if (config.powerMode === 'journey' && controller.isCurrent(config) && isLocationAccessCurrent(access)
-          && (arrival.status !== previousArrival.status || now - lastCloudProgressAt >= 15_000 * syncTimingScale(Boolean(config.highAccuracy), config.powerMode ?? 'journey'))) {
-          lastCloudProgressAt = now;
-          void updateLiveActivityProgress(config.groupId, config.destinationId,
-            { ...progress, etaTargetAtMs: etaSnapshot?.etaTargetAtMs }, config.accentHex,
-            etaSnapshot?.sampledAtMs ?? latest.timestamp).catch(() => undefined);
         }
 
         const powerMode = config.powerMode ?? 'journey';
@@ -552,7 +542,31 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           motionState.cadence,
         );
         const exchanging = shouldUpload || arrival.status !== previousArrival.status;
-        reconcileIfDue(exchanging ? uploadHeartbeatForCadence(policy, motionState.cadence) : null);
+        const tracksProgress = config.powerMode === 'journey' && controller.isCurrent(config) && isLocationAccessCurrent(access);
+        // Pushed Live Activity content shows only the progress bucket and ETA minutes from this row.
+        const progressSignature = JSON.stringify([progress.progress == null ? null : progressBucket20(progress.progress),
+          progress.etaSeconds == null ? null : Math.ceil(Math.round(progress.etaSeconds) / 60), config.accentHex]);
+        if (tracksProgress) {
+          if (progressSignature === lastCloudProgressSignature) cloudProgressStaleSince = null;
+          else cloudProgressStaleSince ??= now;
+        }
+        const progressStaleSince = tracksProgress ? cloudProgressStaleSince : null;
+        const progressDue = tracksProgress && (arrival.status !== previousArrival.status
+          || (progressStaleSince !== null && (exchanging || dueSince(progressStaleSince, null))));
+        const reconcileDue = dueSince(lastControlSyncAt,
+          exchanging || progressDue ? uploadHeartbeatForCadence(policy, motionState.cadence) : null);
+        if (reconcileDue) void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
+        if (progressDue || (progressStaleSince !== null && reconcileDue)) {
+          lastCloudProgressSignature = progressSignature;
+          cloudProgressStaleSince = null;
+          void updateLiveActivityProgress(config.groupId, config.destinationId,
+            { ...progress, etaTargetAtMs: etaSnapshot?.etaTargetAtMs }, config.accentHex,
+            etaSnapshot?.sampledAtMs ?? latest.timestamp).catch(() => {
+            if (lastCloudProgressSignature !== progressSignature) return;
+            lastCloudProgressSignature = '';
+            cloudProgressStaleSince = now;
+          });
+        }
         if (!exchanging) {
           if (await AsyncStorage.getItem('@hither/pending-location-refresh')) {
             const { recoverPendingLocationRefreshFromSample } = await import('./backgroundLocationRefresh');
@@ -746,7 +760,8 @@ export async function startBackgroundJourney(
     latestSample = null;
     lastLocalProgressSignature = '';
     lastLocalProgressAt = 0;
-    lastCloudProgressAt = 0;
+    lastCloudProgressSignature = '';
+    cloudProgressStaleSince = 0;
   }
   if (!isLocationAccessCurrent(access)) return 'cancelled';
   return controller.start(effectiveConfig);

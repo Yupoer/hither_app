@@ -438,14 +438,14 @@ describe('background journey lifecycle and callback gate', () => {
     expect(mockEnqueueLocation).toHaveBeenCalledTimes(1);
   });
 
-  it('delivers background estimates at 5 seconds and cloud progress at 90 seconds', async () => {
+  it('delivers background estimates at 5 seconds and cloud progress when its pushed values change', async () => {
     await startBackgroundJourney(baseConfig);
     mockNavigationContext.mockResolvedValue({ actorId: baseConfig.actorId, hasMembership: true,
       sharingEnabled: true, session: { id: baseConfig.navigationSessionId }, target: baseConfig.target });
     const startedAt = Date.now();
-    const sample = async (elapsed: number) => {
+    const sample = async (elapsed: number, latitude = 25.01 + elapsed / 1e9) => {
       jest.setSystemTime(startedAt + elapsed);
-      await handleBackgroundLocations({ data: { locations: [location(Date.now(), 25.01 + elapsed / 1e9)] } });
+      await handleBackgroundLocations({ data: { locations: [location(Date.now(), latitude)] } });
     };
     await sample(0);
     const nativeCount = mockLiveActivity.updateAllGroupActivities.mock.calls.length;
@@ -457,10 +457,22 @@ describe('background journey lifecycle and callback gate', () => {
     await sample(5000);
     expect(mockLiveActivity.updateAllGroupActivities).toHaveBeenCalledTimes(nativeCount + 1);
     expect(mockUpdateLiveActivity).toHaveBeenCalledTimes(cloudCount);
-    await sample(89999);
+    await sample(25_000);
     expect(mockUpdateLiveActivity).toHaveBeenCalledTimes(cloudCount);
-    await sample(90000);
+
+    const controlReads = mockNavigationContext.mock.calls.length;
+    await sample(30_000, 25.0092);
+    await sample(89_999, 25.0092);
+    expect(mockEnqueueLocation).toHaveBeenCalledTimes(1);
+    expect(mockNavigationContext).toHaveBeenCalledTimes(controlReads);
+    expect(mockUpdateLiveActivity).toHaveBeenCalledTimes(cloudCount);
+    await sample(90_000, 25.0092);
+    expect(mockNavigationContext).toHaveBeenCalledTimes(controlReads + 1);
     expect(mockUpdateLiveActivity).toHaveBeenCalledTimes(cloudCount + 1);
+
+    await sample(200_000, 25.008);
+    expect(mockEnqueueLocation).toHaveBeenCalledTimes(2);
+    expect(mockUpdateLiveActivity).toHaveBeenCalledTimes(cloudCount + 2);
   });
 
   it('sends a changed personal receipt immediately inside the background throttle', async () => {
