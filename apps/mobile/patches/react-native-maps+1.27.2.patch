@@ -429,6 +429,24 @@ index f7da1e0..123fa1b 100644
  - (void)setUserInterfaceStyle:(NSString*)userInterfaceStyle
  {
          if([userInterfaceStyle isEqualToString:@"light"]) {
+@@ -836,16 +950,7 @@
+ 
+ - (void) listenToMemoryWarnings
+ {
+-    __weak __typeof(self) weakSelf = self;
+-    static dispatch_once_t onceToken;
+-    static dispatch_source_t source;
+-    dispatch_once(&onceToken, ^{
+-            source = dispatch_source_create(DISPATCH_SOURCE_TYPE_MEMORYPRESSURE, 0, DISPATCH_MEMORYPRESSURE_WARN|DISPATCH_MEMORYPRESSURE_CRITICAL, dispatch_get_main_queue());
+-            dispatch_source_set_event_handler(source, ^{
+-                [weakSelf handleMemoryWarning];
+-            });
+-            dispatch_resume(source);
+-    });
++    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(handleMemoryWarning) name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+ }
+ /*
+  hacky way to release all cache
 diff --git a/node_modules/react-native-maps/ios/AirMaps/AIRMapManager.m b/node_modules/react-native-maps/ios/AirMaps/AIRMapManager.m
 index d034034..86e0745 100644
 --- a/node_modules/react-native-maps/ios/AirMaps/AIRMapManager.m
