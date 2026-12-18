@@ -6,6 +6,7 @@ import { fetchSentInvites, inviteToSubgroup, selfMerge, selfSplit } from '../../
 import { isDemoGroup } from '../../../api/demo';
 import type { TranslationKey } from '../../../i18n';
 import { useSubgroupInvites } from '../../../state/useSubgroupInvites';
+import { useForegroundUi } from '../../../state/foregroundUi';
 import type { MemberLocation, Subgroup } from '../../../types';
 import { logError, logEvent } from '../../../utils/activityLog';
 import { mediumTap, selectionTick } from '../../../utils/haptics';
@@ -246,21 +247,27 @@ function SentSubgroupInvitesPoll({ mySubgroupId, sentInvites, refreshSentInvites
   refreshSentInvites: (subgroupId: string | undefined) => Promise<void>;
   members: MemberLocation[];
 }) {
-  const [sentSubgroupInvitesPollInputs, setSentSubgroupInvitesPollInputs] = useState(() => ({ generation: 0, mySubgroupId, refreshSentInvites, sentInvites_length: sentInvites.length, members_length: members.length }));
-  if (!(Object.is(sentSubgroupInvitesPollInputs.mySubgroupId, mySubgroupId) && Object.is(sentSubgroupInvitesPollInputs.refreshSentInvites, refreshSentInvites) && Object.is(sentSubgroupInvitesPollInputs.sentInvites_length, sentInvites.length) && Object.is(sentSubgroupInvitesPollInputs.members_length, members.length))) {
-    setSentSubgroupInvitesPollInputs({ generation: sentSubgroupInvitesPollInputs.generation + 1, mySubgroupId, refreshSentInvites, sentInvites_length: sentInvites.length, members_length: members.length });
+  const foreground = useForegroundUi();
+  const [sentSubgroupInvitesPollInputs, setSentSubgroupInvitesPollInputs] = useState(() => ({ generation: 0, mySubgroupId, refreshSentInvites, sentInvites_length: sentInvites.length, members_length: members.length, foreground, resumed: false }));
+  if (!(Object.is(sentSubgroupInvitesPollInputs.mySubgroupId, mySubgroupId) && Object.is(sentSubgroupInvitesPollInputs.refreshSentInvites, refreshSentInvites) && Object.is(sentSubgroupInvitesPollInputs.sentInvites_length, sentInvites.length) && Object.is(sentSubgroupInvitesPollInputs.members_length, members.length) && Object.is(sentSubgroupInvitesPollInputs.foreground, foreground))) {
+    setSentSubgroupInvitesPollInputs({ generation: sentSubgroupInvitesPollInputs.generation + 1, mySubgroupId, refreshSentInvites, sentInvites_length: sentInvites.length, members_length: members.length,
+      foreground, resumed: foreground && !sentSubgroupInvitesPollInputs.foreground });
   }
-  return createElement(SentSubgroupInvitesPollCommit, { key: sentSubgroupInvitesPollInputs.generation, mySubgroupId, sentInvites, refreshSentInvites, members });
+  return createElement(SentSubgroupInvitesPollCommit, { key: sentSubgroupInvitesPollInputs.generation, mySubgroupId, sentInvites, refreshSentInvites, members,
+    foreground, resumed: sentSubgroupInvitesPollInputs.resumed });
 }
 
-function SentSubgroupInvitesPollCommit({ mySubgroupId, sentInvites, refreshSentInvites, members }: {
+function SentSubgroupInvitesPollCommit({ mySubgroupId, sentInvites, refreshSentInvites, foreground, resumed }: {
   mySubgroupId: string | undefined;
   sentInvites: { id: string; inviteeName: string; }[];
   refreshSentInvites: (subgroupId: string | undefined) => Promise<void>;
   members: MemberLocation[];
+  foreground: boolean;
+  resumed: boolean;
 }) {
   useMountEffect(() => {
-    if (!mySubgroupId || sentInvites.length === 0) return;
+    if (!foreground || !mySubgroupId || sentInvites.length === 0) return;
+    if (resumed) void refreshSentInvites(mySubgroupId);
     const id = setInterval(() => {
       void refreshSentInvites(mySubgroupId);
     }, SENT_INVITES_POLL_MS);
