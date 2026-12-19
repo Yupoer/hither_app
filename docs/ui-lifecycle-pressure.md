@@ -34,6 +34,25 @@ restrict CPU further. These limits create a constrained host workload; they do
 not calibrate the host to a phone chip, emulate GPU work, or represent the phone's
 whole-app memory budget. The runner leaves other processes and host settings alone.
 
+## Resume benchmark (Release simulator)
+
+`apps/mobile/scripts/sim-verify/resume-bench.mjs` bundles
+`scripts/sim-verify/resume-entry.tsx` (the home map, D6 chrome and a probe) into a
+copy of a Release simulator `Hither.app` with expo-updates disabled, then
+alternates the app with Settings. Each return to `active` records native
+main-thread frames for one second (`HitherMetrics.samplePerformance`), process
+CPU in that second, JS frame gaps, whether the native map was rebuilt and how long
+`onMapReady` took. The host samples `phys_footprint` and live `AIRMap`,
+`VKMapView`, `RNMapsMapView` and `UIVisualEffectView` instances in the foreground
+and while backgrounded. `--record DIR` adds a visual-verify contact sheet of every
+return. CPU, GPU and memory are host numbers; compare runs on the same Mac only.
+
+```text
+cd apps/mobile
+node scripts/sim-verify/resume-bench.mjs --app <Release-iphonesimulator Hither.app> \
+  --udid <simulator> --label <name> [--cycles 10] [--record DIR]
+```
+
 ## Native acceptance (required to confirm thermal/frame targets)
 
 Use a compatible release binary, physical iPhone, and the native diagnostic
