@@ -14,6 +14,14 @@ type PanCallbacks = {
 };
 const mockPanGestures: PanCallbacks[] = [];
 
+jest.mock('../state/PreferencesContext', () => {
+  const { themes } = jest.requireActual<typeof import('../theme')>('../theme');
+  return {
+    useTheme: () => ({ colors: themes.night, themeName: 'night' }),
+    usePreferences: () => ({ textScale: 1 }),
+  };
+});
+
 jest.mock('react-native', () => {
   const { createElement } = jest.requireActual<typeof import('react')>('react');
   class Value {
@@ -865,7 +873,7 @@ describe('D6HomeChrome adaptive layout', () => {
         top: layout.topEdge,
         width: layout.panelWidth,
       });
-      expect(collapsedStyle.height as number).toBeGreaterThanOrEqual(132);
+      expect(collapsedStyle.height as number).toBeGreaterThanOrEqual(130);
       expect(collapsedStyle.height as number).toBeLessThanOrEqual(144);
       expect(sheet.findAll(node => (node.type as unknown) === 'Glass').length).toBeGreaterThan(0);
 

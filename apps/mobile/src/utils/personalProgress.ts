@@ -109,6 +109,7 @@ export function estimateRemainingFromGpsMove(opts: {
   const anchorStraightM = distanceMeters(opts.lastRouteAt, opts.targetCoords);
   const currentStraightM = distanceMeters(opts.currentGps, opts.targetCoords);
   if (!Number.isFinite(anchorStraightM) || !Number.isFinite(currentStraightM)) return remaining;
+  if (currentStraightM === anchorStraightM) return remaining;
   if (anchorStraightM > (opts.arrivalRadiusM ?? ARRIVAL_RADIUS_M)) {
     return remaining * currentStraightM / anchorStraightM;
   }

@@ -392,19 +392,17 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
       {visible && stop.meetAt && phase === 'ready' ? <MeetingClock key={stop.meetAt} onTick={setNow} /> : null}
       <View style={[styles.headerMain,
         !stacked && !going && hasTime && { maxWidth: titleMaxWidth }, stacked && styles.headerMainStacked]}>
-        <View style={styles.headerMainInner}>
-          {itineraryDay != null ? <Reanimated.View layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}>
-            <HitherText typeRole="caption" numberOfLines={1} style={styles.dayKicker}>
-              {zh ? `第 ${itineraryDay} 天` : `Day ${itineraryDay}`}
-            </HitherText>
-          </Reanimated.View> : null}
-          {!largeText && marqueeEnabled ? (
-            <OverflowMarquee text={label} style={titleStyle} containerStyle={styles.titleMarquee} active={visible} pixelsPerSecond={marqueeSpeed} />
-          ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
-            numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
-          <HeaderFacts phase={phase} travelMode={travelMode} travelText={travelText} distanceText={distanceText} arrived={arrived} total={total}
-            largeText={largeText} zh={zh} />
-        </View>
+        {itineraryDay != null ? <Reanimated.View layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}>
+          <HitherText typeRole="caption" numberOfLines={1} style={styles.dayKicker}>
+            {zh ? `第 ${itineraryDay} 天` : `Day ${itineraryDay}`}
+          </HitherText>
+        </Reanimated.View> : null}
+        {!largeText && marqueeEnabled ? (
+          <OverflowMarquee text={label} style={titleStyle} containerStyle={styles.titleMarquee} active={visible} pixelsPerSecond={marqueeSpeed} />
+        ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
+          numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
+        <HeaderFacts phase={phase} travelMode={travelMode} travelText={travelText} distanceText={distanceText} arrived={arrived} total={total}
+          largeText={largeText} zh={zh} />
       </View>
       {time.kind !== 'none' ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
         <HeaderMetric
@@ -475,14 +473,12 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
       <View style={[styles.headerRow, stacked && styles.headerRowStacked]}>
         <View style={[styles.headerMain,
           !stacked && !going && hasTime && { maxWidth: titleMaxWidth }, stacked && styles.headerMainStacked]}>
-          <View style={styles.headerMainInner}>
-            {!largeText && marqueeEnabled ? (
-              <OverflowMarquee text={label} style={titleStyle} containerStyle={styles.titleMarquee} active={visible} pixelsPerSecond={marqueeSpeed} />
-            ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
-              numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
-            <HeaderFacts phase={phase} travelMode={travelMode} travelText={travelText} distanceText={distanceText} arrived={arrived} total={total}
-              largeText={largeText} zh={zh} />
-          </View>
+          {!largeText && marqueeEnabled ? (
+            <OverflowMarquee text={label} style={titleStyle} containerStyle={styles.titleMarquee} active={visible} pixelsPerSecond={marqueeSpeed} />
+          ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
+            numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
+          <HeaderFacts phase={phase} travelMode={travelMode} travelText={travelText} distanceText={distanceText} arrived={arrived} total={total}
+            largeText={largeText} zh={zh} />
         </View>
         {time.kind !== 'none' ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
           <HeaderMetric
@@ -2728,8 +2724,7 @@ const styles = StyleSheet.create({
   headingButton: { flexShrink: 0, paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: 18, paddingBottom: 4 },
   headerRow: { flexDirection: 'row', alignItems: 'stretch', gap: 16, minHeight: 60 },
   headerRowStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 6 },
-  headerMain: { flex: 1, minWidth: 0, justifyContent: 'center', paddingStart: 1 },
-  headerMainInner: { gap: 10 },
+  headerMain: { flex: 1, minWidth: 0, gap: 10, justifyContent: 'center', paddingStart: 1 },
   headerMainStacked: { flex: 0 },
   titleMarquee: { flex: 0, minWidth: 0, alignSelf: 'stretch' },
   dayKicker: { color: '#ffffffb3', fontSize: APP_TEXT_SIZE.caption, lineHeight: APP_TEXT_LINE_HEIGHT.caption, fontWeight: '600' },
