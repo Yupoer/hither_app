@@ -6,6 +6,19 @@ export function navigationScopeMembers<T extends { subgroup_id?: string | null }
   return members.filter(member => (member.subgroup_id ?? null) === scopeSubgroupId);
 }
 
+/**
+ * Silent navigation-control wakes for events another member caused: an arrival or a
+ * leader correction changes the scope's arrival counts. The member who caused it
+ * already applied it locally.
+ */
+export function navigationControlRecipientIds<T extends { user_id: string; subgroup_id?: string | null; solo?: boolean }>(
+  senderId: string, members: T[], scopeSubgroupId: string | null,
+): string[] {
+  return navigationScopeMembers(members, scopeSubgroupId)
+    .filter(member => !member.solo && member.user_id !== senderId)
+    .map(member => member.user_id);
+}
+
 export function locationRefreshRecipientIds(
   payload: Pick<PushPayload, "category" | "sender_id" | "recipient_ids"> & Partial<Pick<PushPayload, "group_id">>,
 ): string[] {

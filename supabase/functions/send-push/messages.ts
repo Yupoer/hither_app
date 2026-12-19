@@ -21,7 +21,9 @@ export interface PushPayload {
     | "meet_warning"
     | "meet_due"
     | "meet_start_held"
-    | "gathering_request";
+    | "gathering_request"
+    | "subgroup_invite"
+    | "arrival_correction";
   group_id: string;
   sender_id: string;
   /** Durable commands are not delivered after their original offline TTL. */
@@ -217,6 +219,11 @@ export function buildMessage(p: PushPayload): { title: string; body: string } {
         body: `${waiting} 人還沒到，尚未自動前往${placeOr(p.title)}`,
       };
     }
+    case "subgroup_invite":
+      return {
+        title: "小隊邀請",
+        body: `${nameOr(p.sender_name, "隊友")} 邀請你加入 ${p.title?.trim() || "小隊"}`,
+      };
     case "gathering_request": {
       const count = typeof p.count === "number" ? p.count : 1;
       return {
@@ -283,6 +290,8 @@ export function prefColumn(category: PushPayload["category"]): "add_gathering" |
     case "meet_warning":
     case "meet_due":
     case "meet_start_held":
+    case "subgroup_invite":
+    case "arrival_correction":
       return "journey";
     case "gathering_request":
       return "follower_requests";

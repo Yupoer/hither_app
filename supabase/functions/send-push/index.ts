@@ -46,6 +46,7 @@ import {
 import {
   currentMemberRecipientIds,
   locationRefreshRecipientIds,
+  navigationControlRecipientIds,
   navigationScopeMembers,
   specialAlertRecipientIds,
 } from "./recipients.ts";
@@ -275,10 +276,11 @@ async function sendAlerts(
 async function sendBackgroundLocationRefreshes(
   tokenRows: DeviceTokenRow[],
   payload: PushPayload,
+  category: "navigation_session" | "location_refresh" =
+    payload.category === "navigation_session" ? "navigation_session" : "location_refresh",
 ): Promise<DeliveryReport> {
   if (tokenRows.length === 0) return emptyReport();
   const { ios, android } = splitByPlatform(tokenRows);
-  const category = payload.category === "navigation_session" ? "navigation_session" : "location_refresh";
 
   return mergeReports(...await Promise.all([
     deliverProvider("apns", ios, async () => {
@@ -365,6 +367,9 @@ Deno.serve(async (req) => {
         memberByUser,
       );
     }
+    if (payload.category === "arrival_correction") {
+      return await handleArrivalCorrection(payload, members);
+    }
 
     const inSenderScope = (member: MembershipRow) =>
       member.subgroup_id === (payload.category === "journey" ? null : sender.subgroup_id);
@@ -422,19 +427,26 @@ Deno.serve(async (req) => {
       payload.category,
     );
 
-    const [tokenResult, refreshTokenResult, liveSessionResult] = await Promise.allSettled([
+    const controlRecipients = payload.category === "arrival"
+      ? navigationControlRecipientIds(payload.sender_id, members, sender.subgroup_id ?? null)
+      : [];
+    const [tokenResult, refreshTokenResult, controlTokenResult, liveSessionResult] = await Promise.allSettled([
       loadCurrentMemberTokenRows(payload.group_id, allowedAlertUsers),
       loadCurrentMemberTokenRows(payload.group_id, locationRefreshRecipientIds(payload)),
+      loadCurrentMemberTokenRows(payload.group_id, controlRecipients),
       loadLiveSessions(payload, members, sender),
     ]);
     if (tokenResult.status === "rejected") throw tokenResult.reason;
     if (refreshTokenResult.status === "rejected") throw refreshTokenResult.reason;
+    if (controlTokenResult.status === "rejected") throw controlTokenResult.reason;
     if (liveSessionResult.status === "rejected") throw liveSessionResult.reason;
     const tokenRows = tokenResult.value;
     const refreshTokenRows = refreshTokenResult.value;
+    const controlTokenRows = controlTokenResult.value;
     const liveSessions = liveSessionResult.value;
 
-    if (tokenRows.length === 0 && refreshTokenRows.length === 0 && liveSessions.length === 0) {
+    if (tokenRows.length === 0 && refreshTokenRows.length === 0 && controlTokenRows.length === 0
+      && liveSessions.length === 0) {
       return json({
         sent: 0,
         apnsSent: 0,
@@ -445,12 +457,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    const [alertReport, refreshReport, liveReport] = await Promise.all([
+    const [alertReport, refreshReport, controlReport, liveReport] = await Promise.all([
       sendAlerts(tokenRows, payload, memberByUser),
       sendBackgroundLocationRefreshes(refreshTokenRows, payload),
+      sendBackgroundLocationRefreshes(controlTokenRows, payload, "navigation_session"),
       sendLiveActivities(liveSessions, members, memberByUser, payload),
     ]);
-    const deviceReport = mergeReports(alertReport, refreshReport);
+    const deviceReport = mergeReports(alertReport, refreshReport, controlReport);
 
     const deadDeviceTokens = deadTokens(deviceReport);
     if (deadDeviceTokens.length > 0) {
@@ -485,6 +498,8 @@ Deno.serve(async (req) => {
       total: tokenRows.length + refreshTokenRows.length,
       locationRefreshSent: summarizeDelivery(refreshReport).sent,
       locationRefreshTotal: refreshTokenRows.length,
+      controlSent: summarizeDelivery(controlReport).sent,
+      controlTotal: controlTokenRows.length,
       liveActivitySent: liveSummary.sent,
       liveActivityTotal: liveSessions.length,
       pruned: deadDeviceTokens.length + deadActivityTokens.length,
@@ -715,6 +730,34 @@ async function handleNavigationSession(
     pruned: deadActivityTokens.length,
     providerFailures: delivery.providerFailures,
   }, delivery.status);
+}
+
+async function handleArrivalCorrection(
+  payload: PushPayload,
+  members: MembershipRow[],
+): Promise<Response> {
+  if (!payload.session_id) return json({ error: "arrival correction payload is incomplete" }, 400);
+  const { data: session, error } = await supabase.from("navigation_sessions")
+    .select("scope_subgroup_id").eq("group_id", payload.group_id).eq("id", payload.session_id).maybeSingle();
+  if (error) throw error;
+  if (!session) return json({ sent: 0, ignored: "deleted_session" });
+  const controlTokens = await loadCurrentMemberTokenRows(payload.group_id,
+    navigationControlRecipientIds(payload.sender_id, members, session.scope_subgroup_id ?? null));
+  const report = await sendBackgroundLocationRefreshes(controlTokens, payload, "navigation_session");
+  const deadDeviceTokens = deadTokens(report);
+  if (deadDeviceTokens.length > 0) {
+    await supabase.from("push_tokens").delete().in("token", deadDeviceTokens);
+  }
+  const summary = summarizeDelivery(report);
+  return json({
+    sent: 0,
+    controlSent: summary.sent,
+    controlTotal: controlTokens.length,
+    rejected: summary.rejected,
+    failed: summary.failed,
+    pruned: deadDeviceTokens.length,
+    providerFailures: report.failures,
+  }, deliveryStatus(report));
 }
 
 async function filterNotificationPreferences(
