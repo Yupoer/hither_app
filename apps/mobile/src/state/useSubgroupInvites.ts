@@ -1,4 +1,5 @@
 import { useForegroundReconcile, useRealtimeRepairInterval } from './useForegroundReconcile';
+import { subscribeWhileVisible } from './visibleRealtime';
 import { replaceEqualDeep } from '../utils/structuralSharing';
 import { createElement, Fragment, useCallback, useRef, useState, type ReactElement, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { useMountEffect } from '../hooks/useMountEffect';
@@ -47,7 +48,11 @@ interface UseSubgroupInvitesResult {
 }
 interface InviteIdentity { groupId: string | null; myUserId: string | null }
 
-export function useSubgroupInvites(): UseSubgroupInvitesResult {
+/**
+ * `backgroundRealtime: false` leaves the channel while the app is in the background; use it only
+ * where another mounted instance keeps notifying about new invites.
+ */
+export function useSubgroupInvites({ backgroundRealtime = true }: { backgroundRealtime?: boolean } = {}): UseSubgroupInvitesResult {
   const { user, membership } = useSession();
   const { t } = useTranslation();
   const groupId = membership?.group.id ?? null;
@@ -135,13 +140,13 @@ export function useSubgroupInvites(): UseSubgroupInvitesResult {
     lifecycle: createElement(Fragment, null,
       createElement(Fragment, { key: 'invite-subscription' }, createElement(SubgroupInviteSubscription, {
         key: `subgroup-invites:${subscriptionIdentity.generation}`, groupId, myUserId, identityRef,
-        setInvites, initializedRef, seenIdsRef, load, debounceRef, onRealtimeStatus,
+        setInvites, initializedRef, seenIdsRef, load, debounceRef, onRealtimeStatus, backgroundRealtime,
       })),
       createElement(Fragment, { key: 'invite-foreground' }, foregroundLifecycle)),
   };
 }
 
-function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites, initializedRef, seenIdsRef, load, debounceRef, onRealtimeStatus }: {
+function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites, initializedRef, seenIdsRef, load, debounceRef, onRealtimeStatus, backgroundRealtime }: {
   groupId: string | null;
   myUserId: string | null;
   identityRef: RefObject<InviteIdentity | null>;
@@ -151,6 +156,7 @@ function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites
   load: () => Promise<void>;
   debounceRef: RefObject<ReturnType<typeof setTimeout> | null>;
   onRealtimeStatus: (status: string) => void;
+  backgroundRealtime: boolean;
 }) {
   useMountEffect(() => {
     setInvites([]);
@@ -170,9 +176,8 @@ function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites
       }, REALTIME_DEBOUNCE_MS);
     };
 
-    const subId = ++channelSeq;
-    const channel = supabase
-      .channel(`subgroup-invites:${myUserId}:${subId}`)
+    const build = () => supabase
+      .channel(`subgroup-invites:${myUserId}:${++channelSeq}`)
       .on(
         'postgres_changes',
         {
@@ -182,17 +187,24 @@ function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites
           filter: `invitee_id=eq.${myUserId}`,
         },
         scheduleReload,
-      )
-      .subscribe(status => {
-        onRealtimeStatus(status);
-        if (status === 'SUBSCRIBED') scheduleReload();
-      });
+      );
+    const onStatus = (status: string) => {
+      onRealtimeStatus(status);
+      if (status === 'SUBSCRIBED') scheduleReload();
+    };
+    let leave: () => void;
+    if (backgroundRealtime) {
+      const channel = build().subscribe(onStatus);
+      leave = () => { void supabase.removeChannel(channel); };
+    } else {
+      leave = subscribeWhileVisible(build, onStatus);
+    }
 
     return () => {
       active = false;
       if (identityRef.current === identity) identityRef.current = null;
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      supabase.removeChannel(channel);
+      leave();
     };
   });
   return null;

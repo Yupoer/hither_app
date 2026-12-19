@@ -1,3 +1,5 @@
+import { STORE_ENABLED } from '../config/paidContent';
+
 /** Local AsyncStorage key for one-time group feature tour completion. */
 export const GROUP_FEATURE_TOUR_STORAGE_KEY = 'hither.groupFeatureTour.v1';
 
@@ -83,6 +85,7 @@ export function buildTourSteps(
   return TOUR_STEPS.filter((step) => {
     if (step.id === 'navCommand' && !availability.navCommandVisible) return false;
     if (step.id === 'personalArrive' && !availability.personalArriveVisible) return false;
+    if (step.id === 'paneStore' && !STORE_ENABLED) return false;
     return true;
   });
 }

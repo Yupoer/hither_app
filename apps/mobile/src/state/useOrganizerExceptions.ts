@@ -8,6 +8,7 @@
  */
 
 import { useForegroundReconcile, useRealtimeRepairInterval } from './useForegroundReconcile';
+import { subscribeWhileVisible, whileVisible } from './visibleRealtime';
 import { replaceEqualDeep } from '../utils/structuralSharing';
 import { AppState } from 'react-native';
 import { createElement, Fragment, useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
@@ -255,6 +256,9 @@ export { buildRootCauseKey };
 
 type OrganizerOwner = ReturnType<typeof useOrganizerExceptionsOwner>;
 
+// A rejoin can start before the previous channel finishes leaving; a reused topic would return that channel.
+let helpChannelSequence = 0;
+
 function OrganizerSoftClock({ owner }: { owner: OrganizerOwner }) {
   const { enabled, groupId, nowMs, setNowTick } = owner;
   useMountEffect(() => {
@@ -308,41 +312,48 @@ function OrganizerNavigationStates({ owner }: { owner: OrganizerOwner }) {
       return;
     }
     let cancelled = false;
-    let unsubscribe: (() => void) | null = null;
     void refreshNavStates();
-    void subscribeSessionMemberStates(
-      navigationSessionId,
-      (state) => {
-        if (cancelled || sessionGenRef.current !== gen) return;
-        setNavStates((prev) => {
-          const idx = prev.findIndex((s) => s.userId === state.userId);
-          if (idx < 0) return [...prev, state];
-          const next = prev.slice();
-          next[idx] = state;
-          return next;
-        });
-      },
-      {
-        onReady: () => { if (!cancelled && sessionGenRef.current === gen) void refreshNavStates(); },
-        onStatus: (status) => { if (!cancelled && sessionGenRef.current === gen) onNavRealtimeStatus(status); },
-        onRemove: (userId) => {
+    const leave = whileVisible(() => {
+      let left = false;
+      let unsubscribe: (() => void) | null = null;
+      void subscribeSessionMemberStates(
+        navigationSessionId,
+        (state) => {
           if (cancelled || sessionGenRef.current !== gen) return;
-          setNavStates((prev) => prev.filter((s) => s.userId !== userId));
+          setNavStates((prev) => {
+            const idx = prev.findIndex((s) => s.userId === state.userId);
+            if (idx < 0) return [...prev, state];
+            const next = prev.slice();
+            next[idx] = state;
+            return next;
+          });
         },
-      },
-    )
-      .then((cleanup) => {
-        if (cancelled) cleanup();
-        else unsubscribe = cleanup;
-      })
-      .catch(() => undefined);
+        {
+          onReady: () => { if (!cancelled && sessionGenRef.current === gen) void refreshNavStates(); },
+          onStatus: (status) => { if (!cancelled && sessionGenRef.current === gen) onNavRealtimeStatus(status); },
+          onRemove: (userId) => {
+            if (cancelled || sessionGenRef.current !== gen) return;
+            setNavStates((prev) => prev.filter((s) => s.userId !== userId));
+          },
+        },
+      )
+        .then((cleanup) => {
+          if (left) cleanup();
+          else unsubscribe = cleanup;
+        })
+        .catch(() => undefined);
+      return () => {
+        left = true;
+        unsubscribe?.();
+      };
+    });
     return () => {
       cancelled = true;
       // Bump again on cleanup so a racing refresh from this generation dies.
       if (sessionGenRef.current === gen) {
         sessionGenRef.current += 1;
       }
-      unsubscribe?.();
+      leave();
     };
 
   });
@@ -388,8 +399,8 @@ function OrganizerHelpSignals({ owner }: { owner: OrganizerOwner }) {
     reloadHelpRef.current = reloadHelp;
     void reloadHelp();
 
-    const channel = supabase
-      .channel(`exception-help:${groupId}`)
+    const leave = subscribeWhileVisible(() => supabase
+      .channel(`exception-help:${groupId}:${++helpChannelSequence}`)
       .on(
         'postgres_changes',
         {
@@ -410,16 +421,15 @@ function OrganizerHelpSignals({ owner }: { owner: OrganizerOwner }) {
           const seenAt = row.created_at ?? new Date().toISOString();
           setHelpSignals(prev => mapHelpRows([{ sender_id: row.sender_id, created_at: seenAt }], leaderUserId, prev));
         },
-      )
-      .subscribe(status => {
-        if (cancelled) return;
-        onRealtimeStatus(status);
-        if (status === 'SUBSCRIBED') void reloadHelp();
-      });
+      ), status => {
+      if (cancelled) return;
+      onRealtimeStatus(status);
+      if (status === 'SUBSCRIBED') void reloadHelp();
+    });
     return () => {
       cancelled = true;
       reloadHelpRef.current = () => undefined;
-      void supabase.removeChannel(channel);
+      leave();
     };
 
   });

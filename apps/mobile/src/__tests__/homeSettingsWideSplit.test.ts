@@ -1,3 +1,4 @@
+jest.mock('../config/paidContent', () => ({ PAID_CONTENT_ENABLED: true, STORE_ENABLED: true }));
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
