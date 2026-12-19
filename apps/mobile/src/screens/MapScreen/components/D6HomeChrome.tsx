@@ -124,7 +124,6 @@ export function d6DayColor(day: number | null, colors: Readonly<Record<number, s
 }
 
 export const D6Surface = React.memo(function D6Surface({ radius, thick = false }: { radius: number; thick?: boolean }) {
-  const visible = useVisibleUi();
   const [reduced, setReduced] = useState(false);
   useMountEffect(() => {
     let mounted = true;
@@ -134,7 +133,6 @@ export const D6Surface = React.memo(function D6Surface({ radius, thick = false }
     const subscription = AccessibilityInfo.addEventListener?.('reduceTransparencyChanged', setReduced);
     return () => { mounted = false; subscription?.remove(); };
   });
-  if (!visible) return null;
   if (reduced) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: D6_SURFACE_SOLID_COLOR }]} />;
   const colors = D6_SURFACE_COLORS[thick ? 'thick' : 'thin'];
   if (NativeD6SurfaceView) {

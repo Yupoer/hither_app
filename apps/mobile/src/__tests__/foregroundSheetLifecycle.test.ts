@@ -172,7 +172,7 @@ it('cancels mid-dismiss on lock, retains child drafts, and completes the current
   expect(mockListeners.size).toBe(0);
 });
 
-it('releases native glass underlays while preserving both sibling form drafts across background', async () => {
+it('keeps the same native glass hosts and both sibling form drafts through inactive and background', async () => {
   const mounted = jest.fn();
   function Draft() {
     const [text, setText] = React.useState('');
@@ -184,14 +184,13 @@ it('releases native glass underlays while preserving both sibling form drafts ac
     React.createElement(GlassView, { tintColor: '#ffffff' }, React.createElement(Draft)),
     React.createElement(SwiftUIGlassSurface, {}, React.createElement(Draft)))); });
   await act(async () => { for (const draft of root.root.findAllByType('draft')) draft.props.setText('unsaved'); });
-  expect(root.root.findAllByType('NativeGlass')).toHaveLength(1);
-  expect(root.root.findAllByType('SwiftUIHost')).toHaveLength(1);
-  await act(async () => { transition('background'); });
-  expect(root.root.findAllByType('NativeGlass')).toHaveLength(0);
-  expect(root.root.findAllByType('SwiftUIHost')).toHaveLength(0);
-  await act(async () => { transition('active'); });
-  expect(root.root.findAllByType('NativeGlass')).toHaveLength(1);
-  expect(root.root.findAllByType('SwiftUIHost')).toHaveLength(1);
+  const glass = root.root.findByType('NativeGlass');
+  const host = root.root.findByType('SwiftUIHost');
+  for (const state of ['inactive', 'background', 'active']) {
+    await act(async () => { transition(state); });
+    expect(root.root.findByType('NativeGlass')).toBe(glass);
+    expect(root.root.findByType('SwiftUIHost')).toBe(host);
+  }
   expect(root.root.findAllByType('draft').every((draft: any) => draft.props.text === 'unsaved')).toBe(true);
   expect(mounted).toHaveBeenCalledTimes(2);
   await act(async () => { root.unmount(); });
