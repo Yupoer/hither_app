@@ -13,6 +13,10 @@ jest.mock('../components/SheetPresentation', () => ({
   default: 'SheetPresentation',
 }));
 jest.mock('../screens/MapScreen/components/QuickCommandGrid', () => ({ QuickCommandGrid: 'QuickCommandGrid' }));
+jest.mock('../state/PreferencesContext', () => {
+  const { themes } = jest.requireActual<typeof import('../theme')>('../theme');
+  return { useTheme: () => ({ colors: themes.night, themeName: 'night' }) };
+});
 
 Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, configurable: true });
 

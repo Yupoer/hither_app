@@ -1,4 +1,3 @@
-import { HITHER_ACCENT } from '../../../theme/brand';
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 import React, { useCallback, useState } from 'react';
 import {
@@ -369,7 +368,7 @@ const LegacySettingsOverlay = React.memo(function LegacySettingsOverlay({
           <NavRow
             title={t('feedback.title')}
             onPress={onOpenFeedback}
-            accent={HITHER_ACCENT}
+            accent={accent}
             styles={styles}
             accessibilityLabel={t('feedback.title')}
           />

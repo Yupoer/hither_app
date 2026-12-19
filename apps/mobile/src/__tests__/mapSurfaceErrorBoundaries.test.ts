@@ -104,6 +104,7 @@ jest.mock('../components/SheetPresentation', () => ({ __esModule: true, PRESENTE
   default: ({ visible, onDismiss, children }: { visible: boolean; onDismiss?: () => void; children: React.ReactNode }) =>
     visible ? require('react').createElement('sheet', { onDismiss }, children) : null }));
 jest.mock('../components/SheetHeaderAction', () => ({ __esModule: true, default: 'sheet-header-action' }));
+jest.mock('../components/ScrollEdgeFade', () => ({ EdgeFadeScrollView: 'EdgeFadeScrollView', ScrollEdgeFade: 'ScrollEdgeFade' }));
 jest.mock('../components/SystemToggle', () => ({ __esModule: true, default: 'system-toggle' }));
 jest.mock('@react-native-community/slider', () => ({ __esModule: true, default: 'slider' }));
 jest.mock('react-native-gesture-handler', () => ({ Gesture: {}, GestureDetector: 'gesture-detector' }));

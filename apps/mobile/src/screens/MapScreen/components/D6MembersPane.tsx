@@ -13,7 +13,7 @@ import { avatarColorForGroup, avatarForGroup, displayMemberAvatar } from '../../
 import { accentMix, memberColor } from '../../../glass';
 import { useTranslation, type TranslationKey } from '../../../i18n';
 import { NativeMenuHost, type NativeMenuItem } from '../../../native/menu';
-import { D6_TRIGGER_SHADOW_COLOR, MAP_ISLAND_BODY_FADE_HEIGHT, MAP_SHEET_ACTION_HIT_SIZE } from '../../../components/mapSheetChrome';
+import { accentShadowColor, MAP_ISLAND_BODY_FADE_HEIGHT, MAP_SHEET_ACTION_HIT_SIZE } from '../../../components/mapSheetChrome';
 import MemberStatusMenu from './MemberStatusMenu';
 import type { Group, MemberLocation, PendingInvite, Subgroup } from '../../../types';
 import { selectionTick } from '../../../utils/haptics';
@@ -691,7 +691,7 @@ const D6TeamInviteButton = React.memo(function D6TeamInviteButton({
   return (
     <Pressable
       motion="depth"
-      depthShadowColor={D6_TRIGGER_SHADOW_COLOR}
+      depthShadowColor={accentShadowColor(accent)}
       style={[styles.inviteButton, styles.teamInvite, { backgroundColor: accent }]}
       onPress={onPress}
       accessibilityRole="button"

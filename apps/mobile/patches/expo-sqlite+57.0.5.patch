@@ -1,0 +1,44 @@
+diff --git a/node_modules/expo-sqlite/build/SQLiteDatabase.js b/node_modules/expo-sqlite/build/SQLiteDatabase.js
+index 9fbd64d..b40d62b 100644
+--- a/node_modules/expo-sqlite/build/SQLiteDatabase.js
++++ b/node_modules/expo-sqlite/build/SQLiteDatabase.js
+@@ -159,12 +159,16 @@ export class SQLiteDatabase {
+         const transaction = await Transaction.createAsync(this);
+         let error;
+         try {
+-            await transaction.execAsync('BEGIN');
++            await transaction.execAsync('PRAGMA busy_timeout = 5000');
++            await transaction.execAsync('BEGIN IMMEDIATE');
+             await task(transaction);
+             await transaction.execAsync('COMMIT');
+         }
+         catch (e) {
+-            await transaction.execAsync('ROLLBACK');
++            try {
++                await transaction.execAsync('ROLLBACK');
++            }
++            catch { }
+             error = e;
+         }
+         finally {
+diff --git a/node_modules/expo-sqlite/src/SQLiteDatabase.ts b/node_modules/expo-sqlite/src/SQLiteDatabase.ts
+index 0733c88..20abb5a 100644
+--- a/node_modules/expo-sqlite/src/SQLiteDatabase.ts
++++ b/node_modules/expo-sqlite/src/SQLiteDatabase.ts
+@@ -181,11 +181,14 @@ export class SQLiteDatabase {
+     const transaction = await Transaction.createAsync(this);
+     let error;
+     try {
+-      await transaction.execAsync('BEGIN');
++      await transaction.execAsync('PRAGMA busy_timeout = 5000');
++      await transaction.execAsync('BEGIN IMMEDIATE');
+       await task(transaction);
+       await transaction.execAsync('COMMIT');
+     } catch (e) {
+-      await transaction.execAsync('ROLLBACK');
++      try {
++        await transaction.execAsync('ROLLBACK');
++      } catch {}
+       error = e;
+     } finally {
+       await transaction.closeAsync();

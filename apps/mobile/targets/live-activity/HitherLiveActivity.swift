@@ -19,6 +19,8 @@ struct HitherLiveActivityWidget: Widget {
       let presentation = context.state.presentation(groupName: context.attributes.groupName)
       LiveActivityCard(presentation: presentation, expanded: false)
         .widgetURL(presentation.url)
+        .activityBackgroundTint(ActivityPalette.cardTint)
+        .activitySystemActionForegroundColor(.white)
     } dynamicIsland: { context in
       let presentation = context.state.presentation(groupName: context.attributes.groupName)
       return DynamicIsland {
@@ -31,11 +33,11 @@ struct HitherLiveActivityWidget: Widget {
         if presentation.phase == .allArrived {
           Image(systemName: "checkmark")
             .font(.system(size: 15, weight: .bold))
-            .foregroundStyle(presentation.displayColor(light: false))
+            .foregroundStyle(presentation.displayColor)
         } else {
           Text(presentation.compactLabel)
             .font(ActivityTypography.number(20))
-            .foregroundStyle(presentation.displayColor(light: false))
+            .foregroundStyle(presentation.displayColor)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
         }
@@ -51,13 +53,11 @@ struct HitherLiveActivityWidget: Widget {
 private struct LiveActivityCard: View {
   let presentation: Presentation
   var expanded: Bool
-  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.isLuminanceReduced) private var reducedLuminance
 
   var body: some View {
-    let light = !expanded && colorScheme == .light
-    let color = presentation.displayColor(light: light)
-    VStack(alignment: .leading, spacing: 12) {
+    let color = presentation.displayColor
+    VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
         if expanded {
           StopBadge(presentation: presentation, size: 24, showsCheck: !presentation.isTraveling)
@@ -68,32 +68,24 @@ private struct LiveActivityCard: View {
             .frame(width: 20, height: 20)
             .accessibilityHidden(true)
         }
-        Text(presentation.title)
-          .font(.system(size: 17, weight: .bold))
-          .lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(presentation.title)
+            .font(.system(size: 17, weight: .bold))
+            .lineLimit(1)
+          if !presentation.detailLine.isEmpty {
+            Text(presentation.detailLine)
+              .font(.system(size: 13, weight: .medium).monospacedDigit())
+              .foregroundStyle(ActivityPalette.secondaryText)
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         Headline(presentation: presentation, color: color)
       }
       switch presentation.phase {
       case .enRoute, .late:
-        HStack(spacing: 12) {
-          RouteTrack(presentation: presentation, outline: light ? .white : .black)
-          if let meetTime = presentation.meetTime {
-            Label {
-              Text(meetTime, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-            } icon: {
-              Image(systemName: "clock")
-                .accessibilityHidden(true)
-            }
-            .labelStyle(.titleAndIcon)
-            .foregroundStyle(color)
-          } else {
-            Text(presentation.countLabel)
-              .foregroundStyle(.secondary)
-          }
-        }
-        .font(.system(size: 15, weight: .bold).monospacedDigit())
-        .lineLimit(1)
+        RouteTrack(presentation: presentation, outline: expanded ? .black : ActivityPalette.cardTint)
       case .arrivedWaiting:
         HStack(spacing: 6) {
           ForEach(Array(presentation.memberFaces.enumerated()), id: \.offset) { _, face in
@@ -106,7 +98,7 @@ private struct LiveActivityCard: View {
         EmptyView()
       }
     }
-    .foregroundStyle(expanded ? Color.white : Color.primary)
+    .foregroundStyle(Color.white)
     .padding(.horizontal, expanded ? 4 : 16)
     .padding(.vertical, expanded ? 2 : 14)
     .frame(maxWidth: .infinity, minHeight: expanded ? nil : 84)
@@ -152,24 +144,23 @@ private struct RouteTrack: View {
 
   var body: some View {
     GeometryReader { geometry in
-      let first: CGFloat = 12
-      let last = max(first, geometry.size.width - 13)
-      let length = last - first
-      let avatarX = first + length * presentation.progress
+      let radius: CGFloat = 12
+      let width = geometry.size.width
+      let avatarX = radius + max(0, width - radius * 2) * presentation.progress
       ZStack(alignment: .leading) {
         Capsule()
-          .fill(Color.gray.opacity(0.32))
-          .frame(width: length, height: 4)
-          .offset(x: first)
+          .fill(Color.white.opacity(0.22))
+          .frame(width: width, height: 4)
         Capsule()
           .fill(presentation.accent)
-          .frame(width: length * presentation.progress, height: 4)
-          .offset(x: first)
+          .frame(width: avatarX, height: 4)
+        Circle()
+          .fill(Color.white.opacity(0.7))
+          .frame(width: 8, height: 8)
+          .position(x: width - 4, y: 13)
         AvatarBadge(face: presentation.selfFace, size: 24)
           .background(Circle().stroke(outline, lineWidth: 4))
           .position(x: avatarX, y: 13)
-        StopBadge(presentation: presentation, size: 26)
-          .position(x: last, y: 13)
       }
       .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: presentation.progress)
     }
@@ -237,7 +228,7 @@ private struct MinimalActivity: View {
         Circle()
           .inset(by: 1.5)
           .trim(from: 0, to: progress)
-          .stroke(presentation.displayColor(light: false), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+          .stroke(presentation.displayColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
           .rotationEffect(.degrees(-90))
         if presentation.phase == .allArrived {
           Image(systemName: "checkmark")
@@ -256,6 +247,11 @@ private struct MinimalActivity: View {
     }
     .frame(idealWidth: 37, idealHeight: 37)
   }
+}
+
+private enum ActivityPalette {
+  static let cardTint = Color(rgb: 0x2C2C2E)
+  static let secondaryText = Color.white.opacity(0.65)
 }
 
 private enum ActivityTypography {
@@ -284,10 +280,18 @@ private extension Presentation {
     URL(string: phase == .arrivedWaiting ? "hither://live-activity/team" : "hither://live-activity/journey")
   }
 
-  func displayColor(light: Bool) -> Color {
-    if phase == .late { return Color(rgb: light ? 0xC26A00 : 0xFF9F0A) }
-    if light { return Color(hex: accentHex, brightness: 0.82) ?? Color(rgb: 0x3E5BD1) }
-    return accent
+  /// Always uses the active theme accent so Live Activity color never shifts mid-trip.
+  var displayColor: Color { accent }
+
+  var detailLine: String {
+    var parts: [String] = []
+    if total > 0 && phase != .arrivedWaiting { parts.append(english ? "\(countLabel) arrived" : "\(countLabel) 已到") }
+    if isTraveling { parts.append(progress.formatted(.percent.precision(.fractionLength(0)))) }
+    if let meetTime {
+      let time = meetTime.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+      parts.append(english ? "Meet \(time)" : "\(time) 集合")
+    }
+    return parts.joined(separator: " · ")
   }
 }
 

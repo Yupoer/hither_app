@@ -2,6 +2,7 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { MapJourneyBaselineResource, MapJourneyDepartedResource, MapJourneyStickyResource,
   useMapJourneyProgressPublication, type MapJourneyBaselineInput, type MapJourneyStickyInput } from '../screens/MapScreen/MapJourneyProgressResources';
+import { distanceMeters } from '../utils/geo';
 import { mapJourneyResourceInput } from './fixtures/mapJourneyResourceInput';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,6 +57,30 @@ describe('Map journey committed progress resources', () => {
     act(() => tree?.update(React.createElement(Owner, { baseline: { ...next, selfRouteGeneration: 2 } })));
     expect(input.setLastRouteDistanceM).toHaveBeenCalledTimes(3);
     expect(input.initialJourneyRef.current).toBe(anchor);
+  });
+
+  it('re-expresses the locked start in route metres when a route arrives mid-journey', () => {
+    const input = { ...mapJourneyResourceInput(), selfRoute: null, selfRouteGeneration: 0 };
+    function Owner({ baseline }: { baseline: MapJourneyBaselineInput }) {
+      const publish = useMapJourneyProgressPublication();
+      return React.createElement(MapJourneyBaselineResource, { input: baseline, publishBaseline: publish });
+    }
+    act(() => { tree = create(React.createElement(Owner, { baseline: input })); });
+    const departure = input.initialJourneyRef.current!;
+    expect(departure.source).toBe('fallback');
+    const midway = { latitude: 25.005, longitude: 121 };
+    const straightProgress = 1 - distanceMeters(midway, input.navTarget!.coordinates) / departure.distanceM;
+    const resetsBefore = jest.mocked(input.setProgressMaxSticky).mock.calls.length;
+    act(() => tree?.update(React.createElement(Owner, { baseline: { ...input, deviceCoords: midway,
+      selfRoute: { distanceMeters: 700 }, selfRouteGeneration: 1 } })));
+    const upgraded = input.initialJourneyRef.current!;
+    expect(upgraded).toMatchObject({ key: departure.key, source: 'route', startCoords: departure.startCoords });
+    expect(1 - 700 / upgraded.distanceM).toBeCloseTo(straightProgress, 6);
+    expect(input.setInitialDistanceM).toHaveBeenLastCalledWith(upgraded.distanceM);
+    expect(input.setDistanceSource).toHaveBeenLastCalledWith('route');
+    expect(input.setJourneyStartCoords).toHaveBeenCalledTimes(1);
+    expect(input.setProgressMaxSticky).toHaveBeenCalledTimes(resetsBefore);
+    expect(input.departedStartRef.current).toBe(false);
   });
 
   it('arbitrates baseline before departure and preserves sticky departure through unrelated updates', () => {

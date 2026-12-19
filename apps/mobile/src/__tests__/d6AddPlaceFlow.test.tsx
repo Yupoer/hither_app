@@ -1,0 +1,166 @@
+import React from 'react';
+import { Dimensions, Keyboard, StyleSheet, View } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { D6AddPlace } from '../screens/MapScreen/components/D6StopCards';
+
+const mockSheet = jest.fn();
+
+jest.mock('../components/SheetPresentation', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  return {
+    __esModule: true,
+    PRESENTED_SHEET_CONTENT_TOP: 0,
+    default: (props: { visible: boolean; children: React.ReactNode }) => {
+      mockSheet(props);
+      return props.visible ? createElement('SheetPresentation', null, props.children) : null;
+    },
+  };
+});
+jest.mock('../components/AppText', () => {
+  const { Text, TextInput } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { AppText: Text, AppTextInput: TextInput };
+});
+jest.mock('../components/HitherText', () => ({ HitherText: jest.requireActual<typeof import('react-native')>('react-native').Text }));
+jest.mock('../components/OverflowMarquee', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { __esModule: true, default: ({ text }: { text: string }) => createElement(Text, null, text) };
+});
+jest.mock('../state/PreferencesContext', () => {
+  const { themes } = jest.requireActual<typeof import('../theme')>('../theme');
+  return { useTheme: () => ({ colors: themes.night, themeName: 'night' }) };
+});
+jest.mock('../components/MotionView', () => ({ MotionView: jest.requireActual<typeof import('react-native')>('react-native').View }));
+jest.mock('../components/MotionPressable', () => ({ __esModule: true, default: jest.requireActual<typeof import('react-native')>('react-native').Pressable }));
+jest.mock('../components/SystemToggle', () => ({ __esModule: true, default: jest.requireActual<typeof import('react-native')>('react-native').View }));
+jest.mock('../components/SwiftUIGlassSurface', () => ({ __esModule: true, default: jest.requireActual<typeof import('react-native')>('react-native').View }));
+jest.mock('../components/SheetHeaderAction', () => ({ __esModule: true, default: jest.requireActual<typeof import('react-native')>('react-native').Pressable }));
+jest.mock('../components/ScrollEdgeFade', () => {
+  const { ScrollView } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { EdgeFadeScrollView: ScrollView, ScrollEdgeFade: 'ScrollEdgeFade' };
+});
+jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
+jest.mock('@react-native-community/slider', () => ({ __esModule: true, default: 'Slider' }));
+jest.mock('react-native-gesture-handler', () => {
+  const tap = { numberOfTaps: () => tap, runOnJS: () => tap, onEnd: () => tap };
+  return { Gesture: { Tap: () => tap }, GestureDetector: ({ children }: { children: React.ReactNode }) => children };
+});
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 47, right: 0, bottom: 34, left: 0 }) }));
+jest.mock('../native/d6Pane', () => ({ NativeD6SurfaceView: 'NativeD6SurfaceView' }));
+jest.mock('../native', () => ({ maps: { searchPlaces: jest.fn(async () => []) } }));
+jest.mock('../state/foregroundUi', () => ({ useVisibleUi: () => true }));
+jest.mock('../utils/haptics', () => ({ lightTap: jest.fn() }));
+jest.mock('../screens/MapScreen/components/D6HomeChrome', () => ({
+  D6_ACCENT: '#4C6FFF',
+  D6IconButton: 'D6IconButton',
+  D6Surface: 'D6Surface',
+  d6ChromeStyles: { text: {}, primary: {}, softButton: {} },
+}));
+
+const PLACE = { id: 'place-1', name: 'Coffee stop', address: '1 Long Address Road, A Very Long District, City', coordinates: { latitude: 25, longitude: 121 } };
+
+function renderAdd(overrides: Partial<React.ComponentProps<typeof D6AddPlace>> = {}) {
+  const props: React.ComponentProps<typeof D6AddPlace> = {
+    session: { day: 1, stay: false, placement: { kind: 'last' } },
+    place: PLACE, title: PLACE.name, favoritePlaces: [], tripDays: 2, stops: [], color: '#4C6FFF',
+    canEdit: true, canSetStay: false, quota: false, favorite: false, favoriteBusy: false, busy: false,
+    sheetVisible: true, onSheetDismiss: jest.fn(), zh: false, onClose: jest.fn(), onCenter: jest.fn(), onPick: jest.fn(),
+    onClearPlace: jest.fn(), onVisibleBand: jest.fn(), onTitle: jest.fn(), onDay: jest.fn(), onPlacement: jest.fn(),
+    onStay: jest.fn(), onFavorite: jest.fn(), onImport: jest.fn(), onCommit: jest.fn(),
+    ...overrides,
+  };
+  render(<D6AddPlace {...props} />);
+  return props;
+}
+
+function lastDetents(): readonly { height?: number; fraction?: number }[] {
+  return mockSheet.mock.calls.filter(([props]) => props.testID === 'd6-add-sheet').at(-1)![0].detents;
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockSheet.mockClear();
+  Dimensions.set({ window: { width: 390, height: 844, scale: 3, fontScale: 1 } });
+});
+afterEach(() => { jest.useRealTimers(); });
+
+describe('add place flow', () => {
+  it('fits the confirm sheet to the measured fields, hides the drag indicator, and caps height at half-screen', () => {
+    const props = renderAdd();
+    const opening = lastDetents()[0].height!;
+    const windowHeight = Dimensions.get('window').height;
+    expect(opening).toBe(Math.round(windowHeight * 0.42));
+    expect(mockSheet.mock.calls.filter(([p]) => p.testID === 'd6-add-sheet').at(-1)![0].dragIndicator).toBe('hidden');
+    const fields = screen.getByTestId('d6-add-fields-scroll');
+    const frame = screen.getByTestId('d6-add-fields');
+    act(() => {
+      frame.props.onLayout({ nativeEvent: { layout: { y: 80, height: 180, x: 0, width: 300 } } });
+      fields.props.onContentSizeChange(300, 210);
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastDetents()[0].height).toBe(opening + 30);
+    expect(props.onVisibleBand).toHaveBeenLastCalledWith({ top: expect.any(Number), bottom: windowHeight - (opening + 30) });
+  });
+
+  it('keeps the sheet height while the keyboard is up', () => {
+    const listeners = new Map<string, () => void>();
+    jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, listener: () => void) => {
+      listeners.set(event, listener);
+      return { remove: jest.fn() };
+    }) as unknown as typeof Keyboard.addListener);
+    renderAdd();
+    const opening = lastDetents()[0].height!;
+    const fields = screen.getByTestId('d6-add-fields-scroll');
+    const frame = screen.getByTestId('d6-add-fields');
+    act(() => {
+      listeners.get('keyboardWillShow')!();
+      frame.props.onLayout({ nativeEvent: { layout: { y: 120, height: 100, x: 0, width: 300 } } });
+      fields.props.onContentSizeChange(300, 360);
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastDetents()[0].height).toBe(opening);
+  });
+
+  it('shows at most four suggestion rows before the list scrolls', () => {
+    renderAdd({ place: null });
+    fireEvent(screen.getByTestId('map-search-input'), 'focus');
+    const list = screen.UNSAFE_getAllByType(View).find(node => StyleSheet.flatten(node.props.style)?.maxHeight != null);
+    expect(StyleSheet.flatten(list!.props.style).maxHeight).toBe(48 * 4 + 8);
+  });
+
+  it('dismisses the keyboard and suggestions when tapping outside the search field', () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    renderAdd({ place: null });
+    expect(screen.queryByTestId('d6-add-search-backdrop')).toBeNull();
+    fireEvent(screen.getByTestId('map-search-input'), 'focus');
+    fireEvent.press(screen.getByTestId('d6-add-search-backdrop'));
+    expect(dismiss).toHaveBeenCalled();
+    expect(screen.queryByTestId('d6-add-search-backdrop')).toBeNull();
+  });
+
+  it('starts a new search from the search bar while a place sheet is showing', () => {
+    const props = renderAdd();
+    fireEvent(screen.getByTestId('map-search-input'), 'focus');
+    expect(props.onClearPlace).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the centered icon picker modal with expanded options when tapping the place icon and reports the chosen emoji', () => {
+    const onEmoji = jest.fn();
+    renderAdd({ onEmoji });
+    expect(screen.queryByTestId('d6-add-icon-menu')).toBeNull();
+    fireEvent.press(screen.getByTestId('d6-add-icon'));
+    expect(screen.getByTestId('d6-add-icon-menu')).toBeTruthy();
+    expect(screen.getByTestId('d6-add-icon-✈️')).toBeTruthy();
+    expect(screen.getByTestId('d6-add-icon-♨️')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('d6-add-icon-🍜'));
+    expect(onEmoji).toHaveBeenCalledWith('🍜');
+    expect(screen.queryByTestId('d6-add-icon-menu')).toBeNull();
+  });
+
+  it('opens inline name editing from the dedicated edit button', () => {
+    renderAdd();
+    expect(screen.queryByTestId('confirm-place-name')).toBeNull();
+    fireEvent.press(screen.getByTestId('d6-place-edit-button'));
+    expect(screen.getByTestId('confirm-place-name')).toBeTruthy();
+  });
+});

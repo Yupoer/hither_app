@@ -29,6 +29,7 @@ jest.mock('../components/NotificationPreferencesCard', () => 'Notifications');
 jest.mock('../components/SystemToggle', () => 'Toggle');
 jest.mock('../components/PrefSlider', () => 'Slider');
 jest.mock('../components/SheetHeaderAction', () => 'HeaderAction');
+jest.mock('../components/ScrollEdgeFade', () => ({ EdgeFadeScrollView: 'EdgeFadeScrollView', ScrollEdgeFade: 'ScrollEdgeFade' }));
 jest.mock('../api/services/_helpers', () => ({ requireUserId: jest.fn() }));
 jest.mock('../api/services/GroupService', () => ({ updateGroupIdentity: jest.fn() }));
 jest.mock('../api/services/NotificationService', () => ({ setNotificationPreferences: jest.fn() }));

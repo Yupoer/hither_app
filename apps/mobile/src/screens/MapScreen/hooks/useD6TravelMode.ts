@@ -33,6 +33,8 @@ interface TravelModeState {
   setTravelMode: (mode: TravelMode | 'auto') => void;
   etaByMode: Record<TravelMode, number | null>;
   etaSeconds: number | null;
+  /** Latest MapKit ETA for travelMode and the origin it was measured from. */
+  etaSample: { seconds: number; from: Coordinates; targetId: string } | null;
   lifecycle: ReactElement;
 }
 
@@ -51,6 +53,8 @@ interface ETAPath {
 
 interface ETAResult {
   key: string;
+  targetKey: string;
+  from: Coordinates;
   seconds: number | null;
   expiresAt: number;
 }
@@ -111,13 +115,19 @@ export function useD6TravelMode({
     const result = results[mode];
     return result && result.key === activePath?.key ? result : undefined;
   };
+  // An answer from an earlier origin still describes this target until the moved origin's answer lands.
+  const latestETA = (mode: TravelMode): ETAResult | undefined => {
+    const result = results[mode];
+    return result && result.targetKey === activePath?.targetKey ? result : undefined;
+  };
   const meetAt = target?.meetAt ? Date.parse(target.meetAt) : NaN;
   const remainingSeconds = Number.isFinite(meetAt) ? (meetAt - now - serverTimeOffsetMs) / 1_000 : undefined;
   const walkETA = readETA('walk')?.seconds;
   const transitETA = readETA('transit')?.seconds;
   const probeTransit = !appliedOverride && !detectedMode && distanceM != null && needsTransitETA({ distanceM, walkETA, remainingSeconds });
   const travelMode = lane ? resolveAutomaticTravelMode({
-    override: appliedOverride?.mode ?? null, detected: detectedMode, distanceM, walkETA, remainingSeconds, transitAvailable: transitETA != null,
+    override: appliedOverride?.mode ?? null, detected: detectedMode, distanceM, walkETA, remainingSeconds,
+    transitAvailable: latestETA('transit')?.seconds != null,
   }) : fallbackMode;
 
   const etaByMode = { ...EMPTY_ETAS };
@@ -147,7 +157,10 @@ export function useD6TravelMode({
     canRequest && activePath && createElement(TravelETAClock, { key: activePath.key, setNow }),
     ...requests,
   );
-  return { travelMode, selectedMode, setTravelMode, etaByMode, etaSeconds: etaByMode[travelMode], lifecycle };
+  const travelResult = latestETA(travelMode);
+  const etaSample = target && travelResult?.seconds != null
+    ? { seconds: travelResult.seconds, from: travelResult.from, targetId: target.id } : null;
+  return { travelMode, selectedMode, setTravelMode, etaByMode, etaSeconds: etaByMode[travelMode], etaSample, lifecycle };
 }
 
 function TravelMotionResource() {
@@ -192,7 +205,8 @@ function TravelETAResource({ cache, mode, path, setResults }: {
       void getTravelETA({ from: path.from, to: path.to, travelMode: mode, signal: request.signal }).then(seconds => {
         if (request.signal.aborted) return;
         const now = Date.now();
-        const result = { key: path.key, seconds, expiresAt: now + (seconds == null ? ETA_RETRY_MS : ETA_REFRESH_MS) };
+        const result = { key: path.key, targetKey: path.targetKey, from: path.from, seconds,
+          expiresAt: now + (seconds == null ? ETA_RETRY_MS : ETA_REFRESH_MS) };
         for (const [key, entry] of cache) {
           if (entry.expiresAt <= now) cache.delete(key);
         }

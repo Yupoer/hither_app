@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Pressable from './MotionPressable';
 import { Ionicons } from '@expo/vector-icons';
 import { glass } from '../glass';
+import { MAP_RECENTER_CAPSULE_WIDTH } from './mapSheetChrome';
 import type { MapRecenterControlProps } from './MapRecenterControl';
 import SwiftUIGlassSurface from './SwiftUIGlassSurface';
 
@@ -12,10 +13,11 @@ export default function MapRecenterControl({
   fitAllLabel,
   locateLabel,
   style,
+  surface,
 }: MapRecenterControlProps) {
   return (
-    <View style={[styles.root, style]}>
-      <SwiftUIGlassSurface shape="capsule" style={StyleSheet.absoluteFill} />
+    <View style={[styles.root, surface == null && styles.border, style]}>
+      {surface ?? <SwiftUIGlassSurface shape="capsule" style={StyleSheet.absoluteFill} />}
       <Pressable
         style={styles.button}
         onPress={onFitAll}
@@ -41,13 +43,12 @@ export default function MapRecenterControl({
 
 const styles = StyleSheet.create({
   root: {
-    width: 50,
+    width: MAP_RECENTER_CAPSULE_WIDTH,
     height: 96,
-    borderRadius: 25,
+    borderRadius: MAP_RECENTER_CAPSULE_WIDTH / 2,
     overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: glass.hairlineSoft,
   },
+  border: { borderWidth: StyleSheet.hairlineWidth, borderColor: glass.hairlineSoft },
   button: { width: 50, height: 47, alignItems: 'center', justifyContent: 'center' },
   locateIcon: { transform: [{ translateX: -1.5 }, { translateY: 2 }] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: glass.hairlineStrong },

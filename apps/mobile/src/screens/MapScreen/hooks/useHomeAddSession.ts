@@ -3,7 +3,7 @@ import type { StopPlacement } from '../components/D6StopCards';
 
 export type HomeAddDismissal = 'close' | 'store';
 
-export type HomeAddDraft = { day: number; stay: boolean; placement: StopPlacement };
+export type HomeAddDraft = { day: number; stay: boolean; placement: StopPlacement; emoji?: string };
 
 export type HomeAddSession = HomeAddDraft & { id: number; dismissal?: HomeAddDismissal };
 

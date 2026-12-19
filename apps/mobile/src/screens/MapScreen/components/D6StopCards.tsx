@@ -1,9 +1,11 @@
-import { APP_TEXT_SIZE } from '../../../theme/typeScale';
+import { APP_TEXT_LINE_HEIGHT, APP_TEXT_SIZE } from '../../../theme/typeScale';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
+  Modal,
   Platform,
+  Pressable as BackdropPressable,
   ScrollView,
   StyleSheet,
   View,
@@ -18,14 +20,17 @@ import { HitherText } from '../../../components/HitherText';
 import { MotionView } from '../../../components/MotionView';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { maps, type MapRegion, type PlaceResult } from '../../../native';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useVisibleUi } from '../../../state/foregroundUi';
+import { useTheme } from '../../../state/PreferencesContext';
+import OverflowMarquee from '../../../components/OverflowMarquee';
 import SystemToggle from '../../../components/SystemToggle';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
 import SheetPresentation, { PRESENTED_SHEET_CONTENT_TOP, type SheetDetent } from '../../../components/SheetPresentation';
+import { EdgeFadeScrollView } from '../../../components/ScrollEdgeFade';
+import type { VisibleBand } from '../../../components/mapCameraMath';
 import {
   D6_SURFACE_COLORS,
   MAP_FLOATING_EDGE_INSET,
@@ -43,14 +48,22 @@ import { dateForTripDay, localDayKey } from '../../../utils/tripDay';
 import type { FavoritePlace } from '../../../api/client';
 import type { TravelMode } from '../../../utils/geo';
 import type { Destination } from '../../../types';
-import { D6_ACCENT, D6IconButton, D6Surface, d6ChromeStyles } from './D6HomeChrome';
+import { D6IconButton, D6Surface, d6ChromeStyles } from './D6HomeChrome';
 import AddPlaceChoice, { AddPlaceChoiceMenu, type PlaceChoiceOption } from './D6AddPlaceChoice';
-import { computeAdaptiveLayout } from '../../../utils/adaptiveLayout';
+import { computeAdaptiveLayout, MODAL_SUPPORTED_ORIENTATIONS } from '../../../utils/adaptiveLayout';
 
 const STOP_DETENTS = ['medium', { fraction: 0.87 }] satisfies readonly SheetDetent[];
-const ADD_COORDINATE_DETENTS = [{ height: 140 }] satisfies readonly SheetDetent[];
-const ADD_IDENTITY_TOP = 28;
-const ADD_CONFIRM_DETENTS = [{ fraction: 0.55 }] satisfies readonly SheetDetent[];
+const ADD_COORDINATE_SHEET_HEIGHT = 140;
+const ADD_COORDINATE_DETENTS = [{ height: ADD_COORDINATE_SHEET_HEIGHT }] satisfies readonly SheetDetent[];
+/** The confirm popup opens comfortably below half-screen and caps at 46% before scrolling. */
+const ADD_CONFIRM_INITIAL_FRACTION = 0.42;
+const ADD_CONFIRM_MAX_FRACTION = 0.46;
+/** Layout reports arrive every frame while a sheet resizes; the fit waits for them to stop. */
+const SHEET_FIT_SETTLE_MS = 120;
+const SEARCH_BAR_MIN_HEIGHT = 68;
+const RESULT_ROW_MIN_HEIGHT = 48;
+const RESULTS_VERTICAL_PADDING = 4;
+const MAX_VISIBLE_RESULT_ROWS = 4;
 
 /** iOS 26 sheets draw their own material and tint behind the content. */
 const SYSTEM_SHEET_SURFACE = Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26;
@@ -58,6 +71,16 @@ const SYSTEM_SHEET_SURFACE = Platform.OS === 'ios' && Number.parseInt(String(Pla
 const DETAIL_TIMING = { duration: 280, easing: Easing.inOut(Easing.cubic) };
 
 const STOP_ICONS = ['🚩', '📍', '🛏️', '🍜', '🍣', '☕', '🛍️', '⛩️', '🗼', '🎡', '🏯', '🌳', '🚉', '📸', '⭐'];
+const ADD_PLACE_ICONS = [
+  '🚩', '📍', '⭐', '🏠', '🏨',
+  '🛏️', '🛍️', '🍽️', '🍜', '🍣',
+  '☕', '🍰', '🍺', '🧋', '⛩️',
+  '🗼', '🏯', '🏰', '🏛️', '🎡',
+  '🎢', '🚉', '🚌', '✈️', '🚕',
+  '⛴️', '🌳', '⛰️', '🏖️', '🌊',
+  '🌸', '📷', '🎫', '🎵', '♨️',
+] as const;
+const ICON_MODAL_ORIENTATIONS = [...MODAL_SUPPORTED_ORIENTATIONS];
 const TRAVEL_OPTIONS: readonly ('auto' | TravelMode)[] = ['auto', 'transit', 'walk', 'drive', 'bicycle'];
 const MODES: Record<'auto' | TravelMode, readonly [string, string]> = {
   auto: ['自動', 'Automatic'], transit: ['大眾運輸', 'Transit'], walk: ['步行', 'Walking'],
@@ -71,9 +94,10 @@ function Label({ children }: { children: React.ReactNode }) {
 function Action({ title, onPress, primary = false, destructive = false, disabled = false, testID, style }: {
   title: string; onPress: () => void; primary?: boolean; destructive?: boolean; disabled?: boolean; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
+  const { colors: themeColors } = useTheme();
   return <Pressable testID={testID} motion={primary ? 'depth' : 'scale'} accessibilityRole="button" accessibilityLabel={title} disabled={disabled} onPress={onPress}
-    style={[primary ? d6ChromeStyles.primary : d6ChromeStyles.softButton, styles.action, disabled && styles.disabled, style]}>
-    <HitherText style={[styles.actionText, destructive && styles.destructive]}>{title}</HitherText>
+    style={[primary ? [d6ChromeStyles.primary, { backgroundColor: themeColors.accent }] : d6ChromeStyles.softButton, styles.action, disabled && styles.disabled, style]}>
+    <HitherText style={[styles.actionText, primary && { color: themeColors.accentText }, destructive && styles.destructive]}>{title}</HitherText>
   </Pressable>;
 }
 
@@ -275,7 +299,7 @@ function DetailEditor({ open, children, style }: { open: boolean; children: Reac
 export type StopPlacement = { kind: 'first' } | { kind: 'after'; stopId: string } | { kind: 'last' };
 
 type AddCardProps = {
-  session: { day: number; stay: boolean; placement: StopPlacement };
+  session: { day: number; stay: boolean; placement: StopPlacement; emoji?: string };
   place: PlaceResult | null;
   title: string;
   favoritePlaces: readonly FavoritePlace[];
@@ -298,10 +322,14 @@ type AddCardProps = {
   onClose: () => void;
   onCenter: () => void;
   onPick: (place: PlaceResult) => void;
+  onClearPlace: () => void;
+  /** The map rows left uncovered by the search bar and the confirm sheet, or null once the flow ends. */
+  onVisibleBand: (band: VisibleBand | null) => void;
   onTitle: (title: string) => void;
   onDay: (day: number) => void;
   onPlacement: (placement: StopPlacement) => void;
   onStay: (stay: boolean) => void;
+  onEmoji?: (emoji: string) => void;
   onFavorite: () => void;
   onImport: () => void;
   onCommit: () => void;
@@ -324,30 +352,139 @@ function SearchPlaces({ query, region, onResult }: {
   return null;
 }
 
-function PlaceTitle({ title, name, zh, onTitle }: {
-  title: string; name: string; zh: boolean; onTitle: (title: string) => void;
+function AddPlaceHeader({
+  place,
+  title,
+  emoji,
+  stay,
+  color,
+  busy,
+  iconPickerOpen,
+  zh,
+  onTitle,
+  onToggleIconPicker,
+  onStartEditing,
+}: {
+  place: PlaceResult;
+  title: string;
+  emoji?: string;
+  stay: boolean;
+  color: string;
+  busy: boolean;
+  iconPickerOpen: boolean;
+  zh: boolean;
+  onTitle: (title: string) => void;
+  onToggleIconPicker: () => void;
+  onStartEditing: () => void;
 }) {
+  const { colors: themeColors } = useTheme();
   const [editing, setEditing] = useState(false);
-  const edit = () => setEditing(true);
-  const doubleTap = useMemo(() => Gesture.Tap().numberOfTaps(2).runOnJS(true)
-    .onEnd((_event, success) => { if (success) setEditing(true); }), []);
-  if (editing) return <TextInput testID="confirm-place-name" accessibilityLabel={zh ? '集合點名稱' : 'Place name'}
-    autoFocus selectTextOnFocus value={title} onChangeText={onTitle} placeholder={name} placeholderTextColor="#ffffff80" returnKeyType="done"
-    onEndEditing={({ nativeEvent }) => {
-      onTitle(nativeEvent.text.trim() || name);
-      setEditing(false);
-    }} style={styles.editName} />;
-  return <>
-    <GestureDetector gesture={doubleTap}>
-      <View collapsable={false}><HitherText typeRole="title" style={styles.name} numberOfLines={2}>{title}</HitherText></View>
-    </GestureDetector>
-    <Pressable testID="d6-place-rename" accessibilityRole="button" accessibilityLabel={zh ? '修改集合點名稱' : 'Edit place name'} onPress={edit} style={styles.rename}>
-      <Ionicons name="pencil-outline" size={13} color="#A9BCFF" />
-      <HitherText style={styles.renameText}>{zh ? '點兩下名稱可修改' : 'Double tap name to edit'}</HitherText>
-    </Pressable>
-  </>;
+  const beginEdit = () => {
+    onStartEditing();
+    setEditing(true);
+  };
+  const finishEdit = (nextText?: string) => {
+    const resolved = (nextText ?? title).trim() || place.name;
+    onTitle(resolved);
+    setEditing(false);
+  };
+  return (
+    <View style={[styles.cardHead, styles.addHead]}>
+      <View style={styles.addIdentity}>
+        <Pressable
+          testID="d6-add-icon"
+          accessibilityRole="button"
+          accessibilityLabel={zh ? '更改地點圖示' : 'Change place icon'}
+          accessibilityState={{ expanded: iconPickerOpen }}
+          disabled={busy || stay}
+          onPress={onToggleIconPicker}
+          style={[styles.placeIcon, { backgroundColor: color }]}
+        >
+          {emoji ? (
+            <Text allowFontScaling={false} style={styles.tileEmoji}>{emoji}</Text>
+          ) : (
+            <Ionicons name={stay ? 'bed-outline' : 'location-outline'} size={24} color="#fff" />
+          )}
+        </Pressable>
+        <View style={styles.addHeaderText}>
+          {editing ? (
+            <TextInput
+              testID="confirm-place-name"
+              accessibilityLabel={zh ? '集合點名稱' : 'Place name'}
+              autoFocus
+              selectTextOnFocus
+              value={title}
+              onChangeText={onTitle}
+              placeholder={place.name}
+              placeholderTextColor="#ffffff80"
+              returnKeyType="done"
+              onEndEditing={({ nativeEvent }) => finishEdit(nativeEvent.text)}
+              style={[styles.editName, { borderBottomColor: themeColors.accent }]}
+            />
+          ) : (
+            <Pressable
+              testID="d6-place-rename"
+              accessibilityRole="button"
+              accessibilityLabel={zh ? '修改集合點名稱' : 'Edit place name'}
+              onPress={beginEdit}
+              style={styles.titleField}
+            >
+              <OverflowMarquee
+                text={title}
+                enabled
+                style={styles.name}
+                containerStyle={styles.placeTitleMarquee}
+              />
+            </Pressable>
+          )}
+          {place.address ? (
+            <OverflowMarquee
+              text={place.address.replace(/\s*\n+\s*/g, ' · ').trim()}
+              enabled
+              style={styles.placeAddress}
+              containerStyle={styles.placeAddressMarquee}
+            />
+          ) : null}
+        </View>
+        <Pressable
+          testID="d6-place-edit-button"
+          accessibilityRole="button"
+          accessibilityLabel={editing ? (zh ? '完成修改名稱' : 'Done editing name') : (zh ? '修改集合點名稱' : 'Edit place name')}
+          onPress={() => {
+            if (editing) {
+              Keyboard.dismiss();
+              finishEdit();
+            } else {
+              beginEdit();
+            }
+          }}
+          style={[styles.editBadge, editing && { backgroundColor: themeColors.accent }]}
+        >
+          <Ionicons
+            name={editing ? 'checkmark' : 'create-outline'}
+            size={24}
+            color={editing ? themeColors.accentText : '#ffffffeb'}
+            style={!editing ? styles.editIconOptical : undefined}
+          />
+        </Pressable>
+      </View>
+    </View>
+  );
 }
 
+
+function FadedFields({ onFrame, onContent, children }: {
+  onFrame: (frame: { y: number; height: number }) => void;
+  onContent: (height: number) => void;
+  children: React.ReactNode;
+}) {
+  return <View testID="d6-add-fields" style={styles.addFieldsScroll} onLayout={event => onFrame(event.nativeEvent.layout)}>
+    <EdgeFadeScrollView testID="d6-add-fields-scroll" keyboardShouldPersistTaps="handled" nestedScrollEnabled contentContainerStyle={styles.addFields}
+      onContentSizeChange={(_width, height) => onContent(height)}>
+      {children}
+    </EdgeFadeScrollView>
+  </View>;
+}
 
 /** Without a presented sheet there is no native onDismiss, so a hidden add flow finishes its dismissal on mount. */
 function FinishWithoutSheet({ onFinish }: { onFinish: () => void }) {
@@ -357,15 +494,17 @@ function FinishWithoutSheet({ onFinish }: { onFinish: () => void }) {
 
 export function D6AddPlace(props: AddCardProps) {
   const { session, place, title, favoritePlaces, biasRegion, departureDate, stops, canEdit, canSetStay, quota,
-    favorite, favoriteBusy, busy, sheetVisible, onSheetDismiss, nestedSheets, zh, color, onClose, onCenter, onPick, onTitle, onDay, onPlacement,
-    onStay, onFavorite, onImport, onCommit, error } = props;
+    favorite, favoriteBusy, busy, sheetVisible, onSheetDismiss, nestedSheets, zh, color, onClose, onCenter, onPick, onClearPlace, onVisibleBand,
+    onTitle, onDay, onPlacement, onStay, onEmoji, onFavorite, onImport, onCommit, error } = props;
   const [query, setQuery] = useState('');
   const [response, setResponse] = useState<{ key: string; results: PlaceResult[] | null } | null>(null);
   const [pinCoordinates, setPinCoordinates] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [selector, setSelector] = useState<'day' | 'placement' | null>(null);
+  const [selector, setSelector] = useState<'day' | 'placement' | 'icon' | null>(null);
   const [fieldsTop, setFieldsTop] = useState(112);
+  const [searchBarHeight, setSearchBarHeight] = useState(SEARCH_BAR_MIN_HEIGHT);
   const visible = useVisibleUi();
+  const { colors: themeColors } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = insets;
@@ -377,6 +516,42 @@ export function D6AddPlace(props: AddCardProps) {
     }),
     [width, height, insetTop, insetRight, insetBottom, insetLeft],
   );
+  const searchBottom = (layout.wide ? layout.topEdge : Math.max(56, insets.top)) + searchBarHeight;
+  const maxSheetHeight = Math.min(
+    Math.max(ADD_COORDINATE_SHEET_HEIGHT, Math.round(height - searchBottom - MAP_FLOATING_EDGE_INSET)),
+    Math.round(height * ADD_CONFIRM_MAX_FRACTION),
+  );
+  const [sheetHeight, setSheetHeight] = useState(() => Math.round(height * ADD_CONFIRM_INITIAL_FRACTION));
+  const sheetHeightRef = useRef(sheetHeight);
+  const fieldsSize = useRef({ viewport: 0, content: 0 });
+  const keyboardUp = useRef(false);
+  const fitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reportBand = (nextSheetHeight: number) => onVisibleBand(layout.wide ? null : { top: searchBottom, bottom: height - nextSheetHeight });
+  const fitSheet = () => {
+    const { viewport, content } = fieldsSize.current;
+    if (keyboardUp.current || viewport <= 0 || content <= 0) return;
+    const fitted = Math.min(maxSheetHeight, Math.max(ADD_COORDINATE_SHEET_HEIGHT, Math.ceil(sheetHeightRef.current + content - viewport)));
+    if (fitted === sheetHeightRef.current) return;
+    sheetHeightRef.current = fitted;
+    setSheetHeight(fitted);
+    reportBand(fitted);
+  };
+  const fitSheetWhenSettled = () => {
+    if (fitTimer.current) clearTimeout(fitTimer.current);
+    fitTimer.current = setTimeout(fitSheet, SHEET_FIT_SETTLE_MS);
+  };
+  useMountEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => { keyboardUp.current = true; });
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => { keyboardUp.current = false; });
+    reportBand(sheetHeightRef.current);
+    return () => {
+      show.remove();
+      hide.remove();
+      if (fitTimer.current) clearTimeout(fitTimer.current);
+      onVisibleBand(null);
+    };
+  });
   const search = query.trim();
   const localized = session.stay ? `${search} ${zh ? '飯店' : 'hotel'}` : search;
   const searchKey = JSON.stringify([localized, biasRegion]);
@@ -426,7 +601,7 @@ export function D6AddPlace(props: AddCardProps) {
         onPress: () => choosePlacement({ kind: 'last' }) },
     ]
     : [];
-  const toggleSelector = (value: 'day' | 'placement') => {
+  const toggleSelector = (value: 'day' | 'placement' | 'icon') => {
     Keyboard.dismiss();
     setSelector(current => current === value ? null : value);
   };
@@ -439,9 +614,13 @@ export function D6AddPlace(props: AddCardProps) {
     setWasPresented(sheetPresented);
     if (sheetPresented) setSheetGone(false);
   }
-  const detents = place ? ADD_CONFIRM_DETENTS : ADD_COORDINATE_DETENTS;
+  const confirmDetents = useMemo(() => [{ height: sheetHeight }] satisfies readonly SheetDetent[], [sheetHeight]);
+  const detents = place ? confirmDetents : ADD_COORDINATE_DETENTS;
+  const dismissSearch = () => { Keyboard.dismiss(); setShowSuggestions(false); };
   return (
     <View pointerEvents="box-none" style={styles.addLayer}>
+      {sheetVisible && showSuggestions ? <BackdropPressable testID="d6-add-search-backdrop" accessible={false} style={StyleSheet.absoluteFill}
+        onPress={dismissSearch} /> : null}
       {!sheetVisible && (!needsSheet || sheetGone) ? <FinishWithoutSheet onFinish={onSheetDismiss} /> : null}
       <View collapsable={false} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
         {sheetVisible && !needsSheet ? <MotionView enter="fade" exit="fade"
@@ -469,7 +648,7 @@ export function D6AddPlace(props: AddCardProps) {
         /> : null}
         <View collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
           {!place && !pinCoordinates ? <MotionView enter="fade" exit="fade" style={styles.crosshair}>
-            <Ionicons name="location" size={30} color={D6_ACCENT} />
+            <Ionicons name="location" size={30} color={themeColors.accent} />
           </MotionView> : null}
         </View>
         <View style={[
@@ -478,18 +657,18 @@ export function D6AddPlace(props: AddCardProps) {
             ? { top: layout.topEdge, left: layout.leftEdge, right: undefined, width: layout.panelWidth }
             : { top: Math.max(56, insets.top) },
         ]}>
-          <View style={styles.searchBar}>
+          <View style={styles.searchBar} onLayout={event => setSearchBarHeight(event.nativeEvent.layout.height)}>
             <SwiftUIGlassSurface shape="capsule" fallbackTintColor="#26302E99" style={StyleSheet.absoluteFill} />
             <View style={styles.searchIcon}><Ionicons name="search" size={20} color="#ffffffb0" /></View>
             <TextInput testID="map-search-input" accessibilityLabel={zh ? '搜尋地點' : 'Search places'}
               placeholder={session.stay ? (zh ? '搜尋住宿' : 'Search accommodation') : (zh ? '搜尋地點' : 'Search places')}
-              placeholderTextColor="#ffffff80" value={query} onFocus={() => { setPinCoordinates(false); setShowSuggestions(true); }}
+              placeholderTextColor="#ffffff80" value={query} onFocus={() => { setPinCoordinates(false); setShowSuggestions(true); if (place) onClearPlace(); }}
               onChangeText={value => { setQuery(value); setResponse(null); }} style={styles.searchInput} returnKeyType="search" />
             <SheetHeaderAction action="close" accessibilityLabel={zh ? '關閉搜尋' : 'Close search'} onPress={onClose} testID="d6-add-close" />
           </View>
           {showSuggestions && !place ? (
-            <MotionView exit="fade" style={[styles.results, { maxHeight: height * .40 }]}>
-              <D6Surface radius={24} />
+            <MotionView exit="fade" style={styles.results}>
+              <SwiftUIGlassSurface shape="roundedRectangle" cornerRadius={24} fallbackTintColor="#26302E99" style={StyleSheet.absoluteFill} />
               {/* Only the rows rise in: native glass under an ancestor fading up from 0 stays see-through. */}
               <MotionView enter="rise" style={styles.resultsContent}>
               <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -514,7 +693,7 @@ export function D6AddPlace(props: AddCardProps) {
       </>}
       <SheetPresentation testID="d6-add-sheet" visible={sheetPresented} detents={detents} selection={detents[0]} onClose={onClose}
         onDismiss={() => { setSheetGone(true); onSheetDismiss(); }}
-        backgroundColor="transparent" useSystemBackground surfaceTint={D6_SURFACE_COLORS.thin} allowBackgroundInteraction>
+        dragIndicator="hidden" backgroundColor="transparent" useSystemBackground surfaceTint={D6_SURFACE_COLORS.thin} allowBackgroundInteraction>
         {SYSTEM_SHEET_SURFACE ? null : <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />}
         <View testID="d6-add-card" style={[styles.addSheetBody, place && styles.addPlaceBody]}>
           <View collapsable={false} style={[styles.addSwap, !place && styles.addSwapHint]}>
@@ -522,23 +701,30 @@ export function D6AddPlace(props: AddCardProps) {
             <Text style={styles.pinTitle}>{zh ? '長按地圖選擇位置' : 'Touch and hold a spot on the map'}</Text>
             <Text style={styles.rowValue}>{zh ? '放下圖釘後，就能用該位置新增集合點。' : 'Drop a pin to use that location for your new stop.'}</Text>
           </MotionView> : <MotionView key={place.id} enter="fade" exit="fade" style={styles.addSwap}>
-            <View style={[styles.cardHead, styles.addHead]}>
-              <View style={styles.addIdentity}>
-                <View style={[styles.placeIcon, { backgroundColor: color }]}>
-                  <Ionicons name="location-outline" size={23} color="#fff" />
-                </View>
-                <View style={styles.grow}>
-                  <PlaceTitle key={place.id} title={title} name={place.name} zh={zh} onTitle={onTitle} />
-                  {place.address ? <HitherText style={styles.placeAddress} numberOfLines={2}>{place.address}</HitherText> : null}
-                </View>
-              </View>
-            </View>
-            <ScrollView
-              style={styles.addFieldsScroll}
-              keyboardShouldPersistTaps="handled"
-              nestedScrollEnabled
-              contentContainerStyle={styles.addFields}
-              onLayout={({ nativeEvent: { layout: { y } } }) => setFieldsTop(y)}
+            <AddPlaceHeader
+              key={place.id}
+              place={place}
+              title={title}
+              emoji={session.emoji}
+              stay={session.stay}
+              color={color}
+              busy={busy}
+              iconPickerOpen={selector === 'icon'}
+              zh={zh}
+              onTitle={onTitle}
+              onToggleIconPicker={() => toggleSelector('icon')}
+              onStartEditing={() => setSelector(null)}
+            />
+            <FadedFields
+              onFrame={({ y, height: viewport }) => {
+                setFieldsTop(y);
+                fieldsSize.current.viewport = viewport;
+                fitSheetWhenSettled();
+              }}
+              onContent={content => {
+                fieldsSize.current.content = content;
+                fitSheetWhenSettled();
+              }}
             >
               <AddPlaceChoice label={zh ? '行程日期' : 'Trip date'} value={dayDate(session.day) ?? dayName(session.day)}
                 options={dates} expanded={selector === 'day'} onToggle={() => toggleSelector('day')} testID="d6-place-day" />
@@ -546,23 +732,27 @@ export function D6AddPlace(props: AddCardProps) {
                 <AddPlaceChoice label={zh ? '加入哪一站' : 'Place in itinerary'} value={placementLabel}
                   options={positions} expanded={selector === 'placement'} onToggle={() => toggleSelector('placement')} testID="d6-place-position" />
               ) : null}
-              {canSetStay ? <View style={styles.stayRow}>
-                <View style={styles.grow}>
-                  <HitherText style={styles.choiceLabel}>{zh ? '設為住宿' : 'Set as accommodation'}</HitherText>
-                  {session.stay ? <HitherText style={styles.optionDetail}>{zh ? '住宿會顯示在獨立區塊。' : 'Shown in a separate accommodation section.'}</HitherText> : null}
+              {canSetStay ? (
+                <View style={styles.stayRow}>
+                  <View style={styles.grow}>
+                    <HitherText style={styles.choiceLabel}>{zh ? '設為住宿' : 'Set as accommodation'}</HitherText>
+                    {session.stay ? <HitherText style={styles.optionDetail}>{zh ? '住宿會顯示在獨立區塊。' : 'Shown in a separate accommodation section.'}</HitherText> : null}
+                  </View>
+                  <SystemToggle testID="d6-add-stay" accessibilityLabel={zh ? '設為住宿' : 'Set as accommodation'} value={session.stay}
+                    disabled={busy} onValueChange={stay => { setSelector(null); onStay(stay); }} />
                 </View>
-                <SystemToggle testID="d6-add-stay" accessibilityLabel={zh ? '設為住宿' : 'Set as accommodation'} value={session.stay}
-                  disabled={busy} onValueChange={stay => { setSelector(null); onStay(stay); }} />
-              </View> : null}
+              ) : null}
               <View style={styles.stayRow}>
                 <HitherText style={[styles.choiceLabel, styles.grow]}>{zh ? '加到我的最愛' : 'Add to favorites'}</HitherText>
                 <SystemToggle testID="d6-place-favorite" accessibilityLabel={zh ? '加到我的最愛' : 'Add to favorites'} value={favorite}
                   disabled={favoriteBusy} onValueChange={next => { if (next !== favorite) onFavorite(); }} />
               </View>
-            </ScrollView>
+            </FadedFields>
             {error ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.destructive}>{error}</Text></MotionView> : null}
-            <Action testID="confirm-place-add" title={quota ? (zh ? '解鎖更多集合點' : 'Unlock more stops') : canEdit ? (zh ? '加入' : 'Add') : (zh ? '建議' : 'Suggest')}
-              primary style={[styles.footerAction, styles.commitAction]} disabled={busy || !title.trim()} onPress={() => { if (!quota) lightTap(); onCommit(); }} />
+            <View style={styles.commitFooter}>
+              <Action testID="confirm-place-add" title={quota ? (zh ? '解鎖更多集合點' : 'Unlock more stops') : canEdit ? (zh ? '加入' : 'Add') : (zh ? '建議' : 'Suggest')}
+                primary style={[styles.footerAction, styles.commitAction]} disabled={busy || !title.trim()} onPress={() => { if (!quota) lightTap(); onCommit(); }} />
+            </View>
           </MotionView>}
           </View>
           {needsSheet ? nestedSheets : null}
@@ -573,7 +763,7 @@ export function D6AddPlace(props: AddCardProps) {
               onClose={() => setSelector(null)}
               anchor="top"
               insetRight={SHEET_CORNER_ACTION_INSET}
-              offset={SHEET_CORNER_ACTION_INSET + fieldsTop + 62}
+              offset={SHEET_CORNER_ACTION_INSET + fieldsTop + 50}
             />
           ) : null}
           {place && selector === 'placement' ? (
@@ -585,6 +775,66 @@ export function D6AddPlace(props: AddCardProps) {
               insetRight={SHEET_CORNER_ACTION_INSET}
               offset={60}
             />
+          ) : null}
+          {place && selector === 'icon' ? (
+            <Modal
+              visible
+              transparent
+              animationType="fade"
+              statusBarTranslucent
+              supportedOrientations={ICON_MODAL_ORIENTATIONS}
+              onRequestClose={() => setSelector(null)}
+            >
+              <View style={styles.iconModalOverlay}>
+                <BackdropPressable
+                  accessibilityRole="button"
+                  accessibilityLabel={zh ? '關閉圖示選擇器' : 'Dismiss icon picker'}
+                  onPress={() => setSelector(null)}
+                  style={StyleSheet.absoluteFill}
+                />
+                <View
+                  testID="d6-add-icon-menu"
+                  style={[styles.iconModalCard, { width: Math.min(340, width - 36) }]}
+                >
+                  <D6Surface radius={24} thick />
+                  <View style={styles.iconModalHeader}>
+                    <HitherText style={styles.iconModalTitle}>{zh ? '選擇地點圖示' : 'Choose place icon'}</HitherText>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={zh ? '關閉圖示選擇器' : 'Close icon picker'}
+                      onPress={() => setSelector(null)}
+                      style={styles.iconModalClose}
+                    >
+                      <Ionicons name="close" size={18} color="#ffffffd8" />
+                    </Pressable>
+                  </View>
+                  <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    style={styles.iconModalScroll}
+                    contentContainerStyle={styles.iconModalGrid}
+                  >
+                    {ADD_PLACE_ICONS.map(emoji => (
+                      <Pressable
+                        key={emoji}
+                        testID={`d6-add-icon-${emoji}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={emoji}
+                        accessibilityState={{ selected: session.emoji === emoji }}
+                        disabled={busy}
+                        onPress={() => {
+                          lightTap();
+                          onEmoji?.(emoji);
+                          setSelector(null);
+                        }}
+                        style={[styles.iconModalChoice, session.emoji === emoji && { backgroundColor: color }]}
+                      >
+                        <Text allowFontScaling={false} style={styles.emojiText}>{emoji}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                </View>
+              </View>
+            </Modal>
           ) : null}
         </View>
       </SheetPresentation>
@@ -616,19 +866,46 @@ const styles = StyleSheet.create({
   footerAction: { flexGrow: 0, flexShrink: 0 },
   centerAction: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET, right: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET,
     boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
+  commitFooter: { paddingTop: 11, paddingBottom: 19 },
   commitAction: { width: '66.67%', alignSelf: 'center' },
-  addPlaceBody: { justifyContent: 'flex-start', paddingBottom: 0 },
+  addPlaceBody: { justifyContent: 'flex-start', paddingTop: 18, paddingHorizontal: 14, paddingBottom: 0 },
   addSwap: { flex: 1, minHeight: 0 },
   addSwapHint: { justifyContent: 'flex-end' },
-  /** With no corner action, the place identity spans the header and clears the grabber by a fixed gap. */
-  addHead: { marginTop: ADD_IDENTITY_TOP - PRESENTED_SHEET_CONTENT_TOP - SHEET_CORNER_ACTION_INSET, marginRight: 0 },
+  addHead: { marginTop: 0, marginRight: 0, marginLeft: 0, marginBottom: 16, paddingHorizontal: 6, paddingTop: 4 },
   editorClip: { overflow: 'hidden' },
   editorMeasure: { position: 'absolute', top: 0, left: 0, right: 0 },
   cardIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MAP_SHEET_ACTION_HIT_SIZE },
   tile: { width: MAP_SHEET_ACTION_HIT_SIZE, height: MAP_SHEET_ACTION_HIT_SIZE, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   tileEmoji: { fontSize: 25, color: '#fff' },
-  name: { color: '#fff', fontSize: APP_TEXT_SIZE.heading, fontWeight: '800' },
-  editName: { color: '#fff', fontSize: APP_TEXT_SIZE.title, fontWeight: '800', minHeight: 44, paddingVertical: 2 },
+  name: { color: '#fff', fontSize: APP_TEXT_SIZE.title + 1, lineHeight: APP_TEXT_LINE_HEIGHT.title + 1, fontWeight: '800' },
+  titleField: {
+    alignSelf: 'stretch',
+    paddingBottom: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255,255,255,0.28)',
+  },
+  placeTitleMarquee: { flex: 0, minWidth: 0, alignSelf: 'stretch' },
+  editBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  // Ionicons `create-outline` places its heavy square lower-left while the pencil juts upper-right;
+  // nudging up-right centers its visual weight inside the square tile.
+  editIconOptical: { transform: [{ translateX: 1.5 }, { translateY: -1.5 }] },
+  editName: {
+    color: '#fff',
+    fontSize: APP_TEXT_SIZE.title + 1,
+    fontWeight: '800',
+    minHeight: 34,
+    paddingVertical: 1,
+    paddingBottom: 6,
+    borderBottomWidth: 1.5,
+  },
   softIcon: { backgroundColor: '#ffffff1f' },
   soft: { backgroundColor: '#ffffff1f' },
   row: { minHeight: 58, paddingVertical: 8, paddingRight: 8, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#ffffff25' },
@@ -636,7 +913,7 @@ const styles = StyleSheet.create({
   automatic: { width: '50%', alignSelf: 'center', flexGrow: 0, marginTop: 8 },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   detailActions: { paddingHorizontal: 8, flexWrap: 'wrap' },
-  action: { flexGrow: 1, minHeight: 52 },
+  action: { flexGrow: 1, minHeight: 50 },
   rowLabel: { color: '#fff', fontSize: APP_TEXT_SIZE.body, fontWeight: '600' },
   rowValue: { color: '#ffffffba', fontSize: APP_TEXT_SIZE.body, flexShrink: 1, fontVariant: ['tabular-nums'] },
   actionText: { color: '#fff', fontSize: APP_TEXT_SIZE.body, fontWeight: '700', textAlign: 'center' },
@@ -653,21 +930,58 @@ const styles = StyleSheet.create({
   addLayer: { ...StyleSheet.absoluteFill, zIndex: 83 },
   crosshair: { position: 'absolute', left: '50%', top: '50%', marginLeft: -15, marginTop: -30 },
   search: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET, right: MAP_FLOATING_EDGE_INSET },
-  searchBar: { minHeight: 68, flexDirection: 'row', alignItems: 'center', borderRadius: 34, gap: 6, paddingVertical: 12, paddingLeft: 18, paddingRight: 12, backgroundColor: 'transparent', boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
+  searchBar: { minHeight: SEARCH_BAR_MIN_HEIGHT, flexDirection: 'row', alignItems: 'center', borderRadius: 34, gap: 6, paddingVertical: 12, paddingLeft: 18, paddingRight: 12, backgroundColor: 'transparent', boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
   searchIcon: { height: MAP_SHEET_ACTION_HIT_SIZE, justifyContent: 'center' },
   searchInput: { flex: 1, minHeight: MAP_SHEET_ACTION_HIT_SIZE, fontSize: APP_TEXT_SIZE.body, color: '#fff' },
   resultsContent: { flexShrink: 1 },
-  results: { marginTop: 8, borderRadius: 24, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: '#26302E99' },
-  result: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#ffffff1a' },
+  results: { marginTop: 8, borderRadius: 24, paddingHorizontal: 12, paddingVertical: RESULTS_VERTICAL_PADDING, backgroundColor: 'transparent',
+    overflow: 'hidden', boxShadow: '0 5px 18px rgba(0,0,0,.24)',
+    maxHeight: RESULT_ROW_MIN_HEIGHT * MAX_VISIBLE_RESULT_ROWS + RESULTS_VERTICAL_PADDING * 2 },
+  result: { minHeight: RESULT_ROW_MIN_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#ffffff1a' },
   lastResult: { borderBottomWidth: 0 },
-  addIdentity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  placeIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  placeAddress: { color: '#ffffffa6', fontSize: APP_TEXT_SIZE.caption, marginTop: 3 },
-  rename: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 23 },
-  renameText: { color: '#BDCAFA', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
-  addFieldsScroll: { flex: 1, minHeight: 0, marginBottom: 6 },
+  addIdentity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  addHeaderText: { flex: 1, minWidth: 0 },
+  placeIcon: { width: 48, height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  placeAddressMarquee: { flex: 0, minWidth: 0, marginTop: 7, alignSelf: 'stretch' },
+  placeAddress: { color: '#ffffffa6', fontSize: APP_TEXT_SIZE.caption, lineHeight: 18 },
+  iconModalOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingHorizontal: 18,
+  },
+  iconModalCard: {
+    borderRadius: 24,
+    overflow: 'hidden',
+    maxHeight: '72%',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.22)',
+    boxShadow: '0 16px 36px rgba(0,0,0,0.48)',
+  },
+  iconModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 10,
+  },
+  iconModalTitle: { color: '#fff', fontSize: APP_TEXT_SIZE.body, fontWeight: '700' },
+  iconModalClose: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconModalScroll: { flexGrow: 0 },
+  iconModalGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10, paddingBottom: 14, rowGap: 4 },
+  iconModalChoice: { width: '20%', minHeight: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  addFieldsScroll: { flex: 1, minHeight: 0, marginBottom: 0 },
   addFields: { gap: 10 },
   choiceLabel: { color: '#fff', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600', flexShrink: 1 },
   optionDetail: { color: '#C1C8DA', fontSize: APP_TEXT_SIZE.caption, marginTop: 2 },
-  stayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, minHeight: 48 },
+  stayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, minHeight: 42 },
 });

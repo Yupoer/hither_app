@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dimensions, Modal, StyleSheet, Text } from 'react-native';
+import { Dimensions, Modal, Platform, StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import SheetPresentationIos from '../components/SheetPresentation.ios';
 import SettingsChildSheetIos from '../screens/MapScreen/components/SettingsChildSheet.ios';
@@ -33,12 +33,14 @@ jest.mock('@expo/ui/swift-ui', () => {
   };
 });
 
+const mockPresentationCornerRadius = jest.fn((..._args: unknown[]) => ({ type: 'presentationCornerRadius' }));
+
 jest.mock('@expo/ui/swift-ui/modifiers', () => ({
   interactiveDismissDisabled: () => ({}),
   onAppear: () => ({}),
   presentationBackground: () => ({}),
   presentationBackgroundInteraction: () => ({}),
-  presentationCornerRadius: () => ({}),
+  presentationCornerRadius: (...args: unknown[]) => mockPresentationCornerRadius(...args),
   presentationDetents: () => ({}),
   presentationDragIndicator: () => ({}),
   foregroundStyle: () => ({}),
@@ -302,5 +304,32 @@ describe('SheetPresentation adaptive dialog presentation', () => {
     });
     expect(screen.queryByTestId('settings-root-close')).toBeNull();
     expect(screen.getByText('Split Body')).toBeTruthy();
+  });
+
+  describe('floating sheet corners on iOS 26', () => {
+    beforeEach(() => {
+      mockPresentationCornerRadius.mockClear();
+      jest.spyOn(Platform, 'Version', 'get').mockReturnValue('26.2');
+      setWindow(402, 874);
+    });
+
+    it('omits presentationCornerRadius so the floating sheet stays concentric with the physical display bezel', () => {
+      render(
+        <SheetPresentationIos visible onClose={jest.fn()} testID="commands-sheet" useSystemBackground surfaceTint={['#000', '#111']}>
+          <Text>Commands</Text>
+        </SheetPresentationIos>,
+      );
+      expect(mockPresentationCornerRadius).not.toHaveBeenCalled();
+      const surfaces = screen.UNSAFE_getAllByProps({ accessibilityHint: 'ConcentricRectangle' });
+      expect(surfaces.length).toBeGreaterThan(0);
+      for (const surface of surfaces) {
+        expect(surface.props.corners).toEqual({
+          topLeadingCorner: { concentric: true },
+          topTrailingCorner: { concentric: true },
+          bottomLeadingCorner: { concentric: true },
+          bottomTrailingCorner: { concentric: true },
+        });
+      }
+    });
   });
 });

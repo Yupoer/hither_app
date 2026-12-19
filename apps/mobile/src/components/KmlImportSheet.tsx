@@ -7,7 +7,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import SettingsChildSheet from '../screens/MapScreen/components/SettingsChildSheet';
 import { useTranslation, type TranslationKey } from '../i18n';
 import { glass } from '../glass';
-import { HITHER_ACCENT } from '../theme/brand';
+import { useTheme } from '../state/PreferencesContext';
 import { kmlIo } from '../native';
 import type { KmlPlacemark } from '../utils/kml';
 import {
@@ -59,8 +59,9 @@ export default React.memo(function KmlImportSheet({
   onUpgrade: () => void;
 }) {
   const { t } = useTranslation();
-  const accent = HITHER_ACCENT;
-  const accentText = '#fff';
+  const { colors: themeColors } = useTheme();
+  const accent = themeColors.accent;
+  const accentText = themeColors.accentText;
   const [step, setStep] = useState<Step>({ kind: 'intro' });
 
   const reset = useCallback(() => {

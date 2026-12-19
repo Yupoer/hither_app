@@ -94,6 +94,7 @@ jest.mock('../screens/MapScreen/components/D6HomeChrome', () => ({
 jest.mock('../components/SheetPresentation', () => ({ __esModule: true, PRESENTED_SHEET_CONTENT_TOP: 0,
   default: ({ visible, children }: { visible: boolean; children: React.ReactNode }) => visible ? require('react').createElement('sheet', null, children) : null }));
 jest.mock('../components/SheetHeaderAction', () => ({ __esModule: true, default: 'sheet-header-action' }));
+jest.mock('../components/ScrollEdgeFade', () => ({ EdgeFadeScrollView: 'EdgeFadeScrollView', ScrollEdgeFade: 'ScrollEdgeFade' }));
 jest.mock('../components/SystemToggle', () => ({ __esModule: true, default: 'system-toggle' }));
 jest.mock('@react-native-community/slider', () => ({ __esModule: true, default: 'slider' }));
 jest.mock('react-native-gesture-handler', () => ({ Gesture: {}, GestureDetector: 'gesture-detector' }));

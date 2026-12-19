@@ -2559,7 +2559,7 @@
     "file": "src/components/FeedbackSheet.tsx",
     "kind": "export",
     "name": "FeedbackSheet",
-    "hash": "7d9d6d0e2cffc2ee24eadfd066ac53dd3a004bc12180810b5c1a6e19f826b9fa"
+    "hash": "90c4fdf4c73572c2e0097edb9332879045bddb81d01a4607f3363ea58ca56eda"
   },
   {
     "file": "src/components/FeedbackSheet.tsx",
@@ -2739,7 +2739,7 @@
     "file": "src/components/HitherText.tsx",
     "kind": "export",
     "name": "HitherText",
-    "hash": "2d2ab4c05b40c26c5f9ff8974055710d3cd3b7aed55d5bc45720f99a1a3ad3a6"
+    "hash": "9cc37718cc4860c4c86b4c51b4b9173dc7c0baa2a70e372be4f341cb3989049d"
   },
   {
     "file": "src/components/HitherText.tsx",
@@ -2835,7 +2835,7 @@
     "file": "src/components/MapRecenterControl.ios.tsx",
     "kind": "export",
     "name": "MapRecenterControl",
-    "hash": "daf88168cf13da9f82d0af9582dd25c936364c5349f4c351b54eae71c51d41a7"
+    "hash": "e03bdfa916ce578b07c31511458d8ab65fee10cd3ac3f71b236df3bea13e8c7d"
   },
   {
     "file": "src/components/MapRecenterControl.ios.tsx",
@@ -3075,7 +3075,7 @@
     "file": "src/components/OdometerText.tsx",
     "kind": "export",
     "name": "OdometerText",
-    "hash": "acc3ece12d64bdc0e2a1428626603cc84ade6127ebc7ebce6203b991f37566c4"
+    "hash": "83920e4c07e50840434b9e67c708e53739e62ecb2aba62470bc3163a3b212910"
   },
   {
     "file": "src/components/OdometerText.tsx",
@@ -3504,6 +3504,30 @@
     "hash": "c41d847dc28cacce13740ce8a5f7fa0a25b1225782b66eb7ef38d5d12f7bef13"
   },
   {
+    "file": "src/components/ScrollEdgeFade.tsx",
+    "kind": "export",
+    "name": "ScrollEdgeFade",
+    "hash": "90b073ada6428513da9cab51b3ef8131c6b211471d28087b562d35272b6cffe5"
+  },
+  {
+    "file": "src/components/ScrollEdgeFade.tsx",
+    "kind": "export",
+    "name": "EdgeFadeScrollView",
+    "hash": "789665bf4bc1319b4b1ebf4cac97023bebb9c4b3454d00fcc75b01c750783fc4"
+  },
+  {
+    "file": "src/components/ScrollEdgeFade.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "de759acfb35bb237cb3dc1ff6bf6c5b2eb7ad261a6692347a5d4b8b163047ad8"
+  },
+  {
+    "file": "src/components/ScrollEdgeFade.tsx",
+    "kind": "callback",
+    "name": "onContentSizeChange",
+    "hash": "313229c817d8cf2256134583cf60dff4ac3f570843bd91f1fd62f1c81051b2e3"
+  },
+  {
     "file": "src/components/SectionErrorBoundary.tsx",
     "kind": "export",
     "name": "SectionErrorBoundary",
@@ -3603,7 +3627,7 @@
     "file": "src/components/SheetPresentation.ios.tsx",
     "kind": "export",
     "name": "SheetPresentation",
-    "hash": "bc3118b82a4e0fbbdea40d1b61b3c1308c131b8321b5672972f7d83cb7396b1b"
+    "hash": "92ba663d8b789f516373842c25666fc5ea46cb1e7df2858600c4d3ef7004a03a"
   },
   {
     "file": "src/components/SheetPresentation.ios.tsx",
@@ -3828,6 +3852,24 @@
     "hash": "b819c03f7c0e339f34886bf079eef55ff69c724f515343d154cb0f4a84234ac2"
   },
   {
+    "file": "src/components/mapCameraMath.ts",
+    "kind": "export",
+    "name": "visibleBandCenterY",
+    "hash": "a601f0dd34d0806b1bc5580345c1c2c6500a617fc3bff0eb978c560d051a2c2f"
+  },
+  {
+    "file": "src/components/mapCameraMath.ts",
+    "kind": "export",
+    "name": "cameraScaleRatio",
+    "hash": "afe12ec09e49de64b6770d74c251fc0bb26be9b6dc632ad64d6986b577a5ed82"
+  },
+  {
+    "file": "src/components/mapCameraMath.ts",
+    "kind": "export",
+    "name": "cameraCenterForScreenOffset",
+    "hash": "271ec9a89ca66e93ea9a79dbc78d6910c464a5565c1ebf8b57c788d2a22e1ff8"
+  },
+  {
     "file": "src/components/mapSheetChrome.ts",
     "kind": "export",
     "name": "sheetCornerHeaderInset",
@@ -3838,6 +3880,12 @@
     "kind": "export",
     "name": "D6_SURFACE_COLORS",
     "hash": "ac9e22ef59112515bb8a9e7ad627a19ddde377d5f0b250b63351b2f9e031309e"
+  },
+  {
+    "file": "src/components/mapSheetChrome.ts",
+    "kind": "export",
+    "name": "accentShadowColor",
+    "hash": "9bbb365c798807426315ec62eee78e5a9d3fee9fd066d702c33dff9b87751df5"
   },
   {
     "file": "src/components/mapSheetChrome.ts",
@@ -6363,7 +6411,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "33777d0869ad726635fc6236768ddef72283c127d585db49588455228aaf553b"
+    "hash": "1c7661455358357b971ed053af621f65605c392376f48acd171203bad93be55e"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -7070,6 +7118,18 @@
   {
     "file": "src/screens/MapScreen.tsx",
     "kind": "callback",
+    "name": "onClearPlace",
+    "hash": "aae3dd922d48951d25cf2dd26fa119375f015d9e2b8270666e3371f4f4b2b206"
+  },
+  {
+    "file": "src/screens/MapScreen.tsx",
+    "kind": "callback",
+    "name": "onVisibleBand",
+    "hash": "8ad79012494c72212818e3287614dfe9308005079a397c463c1cdf931e600f5c"
+  },
+  {
+    "file": "src/screens/MapScreen.tsx",
+    "kind": "callback",
     "name": "onTitle",
     "hash": "c0ac3657f43a68724284959933742b182040724463e234237091bcb2ef646e00"
   },
@@ -7090,6 +7150,12 @@
     "kind": "callback",
     "name": "onStay",
     "hash": "b15bd2c608297ed36b5e2f31178ea8ab95111f59bd5a353975b58ee577e47a57"
+  },
+  {
+    "file": "src/screens/MapScreen.tsx",
+    "kind": "callback",
+    "name": "onEmoji",
+    "hash": "b7383da0a7f25aeb34fc170cdbc55f4a6313d86a23b1ed5ec93dab2963e1764e"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -8085,7 +8151,7 @@
     "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
     "kind": "export",
     "name": "AddPlaceChoice",
-    "hash": "36aa0d0ac19519552643b77e3822b5c96c7ff2aaab5f986f99822ee9b6c0c2dc"
+    "hash": "bb145c6b48eac9119d3cf7878c85be25c041b6863199ed643e10ed02e9bb2fbf"
   },
   {
     "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
@@ -8097,7 +8163,7 @@
     "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
     "kind": "export",
     "name": "AddPlaceChoiceMenu",
-    "hash": "c0bd13c549ef360a9498d5f0624a22dae28e05b8e47bc23c1a4771cc0bf9fb70"
+    "hash": "8f71aee0b42b9306e1b181d832b64758f537168956982834412b42c04029806b"
   },
   {
     "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
@@ -8115,7 +8181,7 @@
     "file": "src/screens/MapScreen/components/D6CommandsSheet.tsx",
     "kind": "export",
     "name": "D6CommandsSheet",
-    "hash": "c70a843d90214b5c34fe17e74d25adf9741c61cdfa92ec6cbbdf41e67c9e04a3"
+    "hash": "5deae1fb4b53dbdb287a7586cd4a9b5e8b54f6af01ef5ceb0b7e887f59d496e5"
   },
   {
     "file": "src/screens/MapScreen/components/D6CommandsSheet.tsx",
@@ -8133,7 +8199,7 @@
     "file": "src/screens/MapScreen/components/D6CommandsSheet.tsx",
     "kind": "callback",
     "name": "onAccent",
-    "hash": "197dc9fb51dd1bca5ee73026ec99c143dddb89a7aefe718fce2846a4e992336d"
+    "hash": "0b89037787d8979dcdadb6a5fc82900ef968f6d042ded4996cb03f93ff4226a1"
   },
   {
     "file": "src/screens/MapScreen/components/D6FootprintReview.tsx",
@@ -8284,6 +8350,12 @@
     "kind": "export",
     "name": "D6HomeChrome",
     "hash": "f5654ef6a0b65e3ec3736b74c0764e040aef6c5db746580d26f0107aa3daf984"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "callback",
+    "name": "onFolded",
+    "hash": "2909b5ada39f6baa20f62d95c27320179a3d116246e231c90e774509471e9665"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -8812,6 +8884,12 @@
     "kind": "lifecycle",
     "name": "useMountEffect",
     "hash": "4131101c8e2de0e51c8cb8f66b3b138264de2526967c9908830894fcc382287d"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "2043b26b90937cdbff01c30f0490a70bb246ec6f135794ef77dcddb86f1c82df"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -9782,6 +9860,12 @@
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
+    "name": "onPress",
+    "hash": "7a719c42e3a77e1786fc747a7cd323ac97e3f7436c1567745aa4ba9c71255a62"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
     "name": "onChangeText",
     "hash": "0d2b48214c0531c89dc44b80d73e363df3c7504efc3b7a663e3450f60314dc47"
   },
@@ -9789,13 +9873,31 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
     "name": "onEndEditing",
-    "hash": "b478e71263c8ca64f6b4ec5a51740b9aea426a6385a64cb305da489716dd3afe"
+    "hash": "e3c062a54dc7fd93e534d7240d2c4e6d7a9e49a231fe8c6254c78069dc00e46d"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
     "name": "onPress",
-    "hash": "1a6285b3f5b229b1eb0d2d10beca7fe753e8f7b0af0f54d25d2ee42750454252"
+    "hash": "1c158955ceb4cf0493ceca8ab7b8ab37d758bd3739e05cf0b31c47f56b166d99"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "207356122b9adedb4a8154e10e30f98d289b71f947c6115f0df2d6894066d632"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "8503fef561d9b014be46821e82993ed6bc0de46601f4cc380dec5b67f01759ab"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onContentSizeChange",
+    "hash": "72d3d7dd724ff485061be46fd0edb6bea8a1b3e4ba48dfea1b9920a0a129df6f"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -9807,7 +9909,31 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "export",
     "name": "D6AddPlace",
-    "hash": "0784a6e03f6b9ca816d1e03c49f5b3a8116316314499d5d8c661ea697dae6f61"
+    "hash": "232513eb7686732396d1bc271a6a229993a2ac66f6df02eb306fcd113d049391"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "a7c4f39d00abc9c9ece8bbfc33a49ef30bf521cc6f36c1fabe93de96bb888836"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "lifecycle",
+    "name": "Keyboard.addListener",
+    "hash": "ee498fa63f79522fcd6675205a56d277c0f810cd427f32e08d182afc0a579dee"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "lifecycle",
+    "name": "Keyboard.addListener",
+    "hash": "6fe5947d658cbf6efc2a1c1576d8bb502839d5518a7fde625e29620f46fce820"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "b6d2d701cab74046d80ebc62d48da395f5aae9e8676ce42aab392ddac75fafe6"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -9830,8 +9956,14 @@
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
+    "name": "onLayout",
+    "hash": "284960cc26047c8b129f7524dbbd3a76bff563214a18ab8f8885002409616fac"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
     "name": "onFocus",
-    "hash": "0ddd92f9ab0ebc155487d2e5c417ceaf6d32de949ab93fa0daa43bafda42da2e"
+    "hash": "f7b16ab106d3d2c3b4bf43f553b1d211a532cceb22fb81f823c23ac893069e5e"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -9890,8 +10022,26 @@
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
-    "name": "onLayout",
-    "hash": "8944a2ee68539ffa55d8ce589517efff09f517704511b1dce3aa5b7185b239e2"
+    "name": "onToggleIconPicker",
+    "hash": "c3d5a483c8070e53755a8a4b30ba37f972df93d92ac7f9afbb990d6e75621e29"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onStartEditing",
+    "hash": "2d19af0643e662cd276e22fcf3c1a88fe63d27d246b8012a89c4e753956f4d5e"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onFrame",
+    "hash": "653ac894b03e904c94595c6c9ab8913ef3940c8293eab3e912fbe1853543a21c"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onContent",
+    "hash": "a20683625513661ea6bef84d8812743314c78d63624e16bcafd1c413788dc533"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -9934,6 +10084,30 @@
     "kind": "callback",
     "name": "onClose",
     "hash": "f4b1860d177272f3b348b0f13af68f7d5510b5333241b992db4fa4e848e7551a"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onRequestClose",
+    "hash": "ace85fa680b6e9d8a10acbafbe186e71774df1a8cd9c75085a90c4d825268357"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "255b186ff3d9fa43cf86f3a101f722253c0bad502424e7330c38be4d19af8226"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "255b186ff3d9fa43cf86f3a101f722253c0bad502424e7330c38be4d19af8226"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "5266dc2a577647bb16c5f4c3aab78792b7e7c345c253afd17341aed2763305c9"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -11427,7 +11601,7 @@
     "file": "src/screens/MapScreen/components/SettingsChildSheet.ios.tsx",
     "kind": "export",
     "name": "SettingsChildSheet",
-    "hash": "bf980c470bc2a344359baf3438828a08193c125003edf89b06d1db0c912d72eb"
+    "hash": "ea3d0967f86fa255e4b346c020b29b7d3f42e38c4edbfdb005339973ae0b4cef"
   },
   {
     "file": "src/screens/MapScreen/components/SettingsChildSheet.ios.tsx",
@@ -11751,7 +11925,7 @@
     "file": "src/screens/MapScreen/components/SettingsPageStack.tsx",
     "kind": "export",
     "name": "SettingsPageStack",
-    "hash": "7e97b9003607b9d72b381c9e69ab2720e655abf253f8c43caafc137602b3a24e"
+    "hash": "6f22abb646532ac840cd4c453155be58d18fb082d9cf683afd66591e5bc125e7"
   },
   {
     "file": "src/screens/MapScreen/components/SettingsPageStack.tsx",
@@ -12267,7 +12441,7 @@
     "file": "src/screens/MapScreen/hooks/useD6TravelMode.ts",
     "kind": "export",
     "name": "useD6TravelMode",
-    "hash": "0df04b4e0a80c38ed9f9d4ba690a962d05157c21e15dee2f69887eb58623ee1b"
+    "hash": "cff7e82317b874cfbd783a66d8f7c390970256966cc100d1e7d0b917ecc9e665"
   },
   {
     "file": "src/screens/MapScreen/hooks/useD6TravelMode.ts",
@@ -12285,7 +12459,7 @@
     "file": "src/screens/MapScreen/hooks/useD6TravelMode.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "d515be26ab598bca0d5d0ab55cde6877f32eb9a028406a8beb27190a27eaf72b"
+    "hash": "8d6fcbd69a62a8fbef9902a63b99f78f77c0ea3c8605848ae66a41b1fc9d0b17"
   },
   {
     "file": "src/screens/MapScreen/hooks/useDeviceLocation.ts",
@@ -13305,7 +13479,7 @@
     "file": "src/state/backgroundJourney.ts",
     "kind": "export",
     "name": "startBackgroundJourney",
-    "hash": "8f168dd152800710946263c662eb10b32d831243485bda2925b5e0d5c8e541e6"
+    "hash": "a6b890d42f46a8b4436c7abb018358c2057289cae84bdbfc58ca19c35bb1d671"
   },
   {
     "file": "src/state/backgroundJourney.ts",
@@ -13317,7 +13491,7 @@
     "file": "src/state/backgroundJourney.ts",
     "kind": "export",
     "name": "stopBackgroundJourney",
-    "hash": "a4de1afae11f11c8a6573d79a38ae2b68b65cf065ac840361756fb335f9bd369"
+    "hash": "7c86f1d959adaf11db92d0cb74e9c88df10a305c0a4f0bdc2066edeca8b1237a"
   },
   {
     "file": "src/state/backgroundJourney.ts",
@@ -13341,7 +13515,7 @@
     "file": "src/state/backgroundJourneyController.ts",
     "kind": "export",
     "name": "backgroundPresenceConfig",
-    "hash": "51c349124fc83d0a6d86d16983e9b92dd45dedf505aea4dc80de6671f90c7fc3"
+    "hash": "b2b4acda2ab878b8cb2ebfe2f7a36ff2bab7dd23d03458f4673cbbe822937bf9"
   },
   {
     "file": "src/state/backgroundJourneyController.ts",
@@ -15069,7 +15243,7 @@
     "file": "src/theme.ts",
     "kind": "export",
     "name": "themes",
-    "hash": "8242d1ff88e841315a1ac600a51a4122b5affeefae0800cd3d20a64e2026b961"
+    "hash": "342408affff7aacd6a95bc04293e064abbe3f21b6c19afccd36b5a0b18dad65d"
   },
   {
     "file": "src/theme.ts",
@@ -16569,7 +16743,7 @@
     "file": "src/utils/mapCameraFlow.ts",
     "kind": "export",
     "name": "cameraOnLongPress",
-    "hash": "10960ca5740de13f54c987b115fc40700320d5d1eb052c771d8354325f0e0005"
+    "hash": "1cf78816eefbbeeddd7e0bf54cfd3bf856d5318cd9c62274fe7f193c72dc7df5"
   },
   {
     "file": "src/utils/mapCameraFlow.ts",
@@ -16581,7 +16755,7 @@
     "file": "src/utils/mapCameraFlow.ts",
     "kind": "export",
     "name": "cameraOnSearchPick",
-    "hash": "5228a0b065fe566ac363bfb754ed439dd2f9a369fd2a664f60c8277b3f99b685"
+    "hash": "5322da892afa507b12ade0a0745d38000ff15138910d7ac8fba4768f0aabed76"
   },
   {
     "file": "src/utils/mapChromeLayout.ts",
@@ -16857,7 +17031,7 @@
     "file": "src/utils/operationError.ts",
     "kind": "export",
     "name": "getOperationErrorMessage",
-    "hash": "4c6379427d9e17ae88297348a790d05e35c0f51faec9ed692a6f43e65aa6a224"
+    "hash": "725c4b7579f66ab287402e377ba9e97058c7fb5434b48a6de8b4e3632352b096"
   },
   {
     "file": "src/utils/organizerExceptions.ts",
@@ -17067,7 +17241,7 @@
     "file": "src/utils/personalProgress.ts",
     "kind": "export",
     "name": "estimateRemainingFromGpsMove",
-    "hash": "a03658b87ec5cf471966dd3a285e3e1c03560420e3f298e4cc11dd1a53da208d"
+    "hash": "095ed4bc03d623597bca61537f54a0b935380505fe47ba6b4b2a23c8ec6e6cf0"
   },
   {
     "file": "src/utils/personalProgress.ts",
@@ -17079,7 +17253,7 @@
     "file": "src/utils/personalProgress.ts",
     "kind": "export",
     "name": "derivePersonalProgress",
-    "hash": "356ffb463e9218632fa77716bcfa585951261f3477baf74585f7c0ac1ecd91be"
+    "hash": "66d6edf08ba10f1f40ccd908fb7b774ca6e4a7a303496ff22a0d6721804ad538"
   },
   {
     "file": "src/utils/placeIdentity.ts",

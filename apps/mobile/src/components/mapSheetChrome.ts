@@ -6,6 +6,7 @@ export const MAP_SHEET_EDGE_INSET = 16;
 export const MAP_SHEET_CORNER_RADIUS = 26;
 export const SHEET_CORNER_ACTION_INSET = MAP_SHEET_EDGE_INSET - (MAP_SHEET_ACTION_HIT_SIZE - MAP_SHEET_ACTION_VISUAL_SIZE) / 2;
 export const MAP_FLOATING_EDGE_INSET = 12;
+export const MAP_RECENTER_CAPSULE_WIDTH = 50;
 /** iOS 26 system sheets place their 44pt toolbar buttons 16pt from the sheet's top and side edges. */
 export const SHEET_CORNER_BUTTON_INSET = 16;
 
@@ -40,6 +41,16 @@ export const D6_SURFACE_COLORS = {
 export const D6_SURFACE_BORDER_COLOR = '#ffffff67';
 export const D6_SURFACE_SOLID_COLOR = '#26302E';
 export const D6_TRIGGER_SHADOW_COLOR = '#354FC5';
+/** Darkens an accent hex color for raised 3D button ledges so every theme gets a matching shadow. */
+export function accentShadowColor(accent: string): string {
+  const clean = accent.trim();
+  if (clean.toUpperCase() === '#4C6FFF') return D6_TRIGGER_SHADOW_COLOR;
+  const match = /^#([0-9a-f]{6})$/i.exec(clean);
+  if (!match) return D6_TRIGGER_SHADOW_COLOR;
+  const n = Number.parseInt(match[1], 16);
+  const darken = (channel: number) => Math.round(channel * 0.68).toString(16).padStart(2, '0');
+  return `#${darken((n >> 16) & 255)}${darken((n >> 8) & 255)}${darken(n & 255)}`;
+}
 export const MAP_SHEET_COMPACT_GRABBER_HEIGHT = 9;
 export const SETTINGS_SHEET_CONTENT_INSET = 24;
 export const SETTINGS_CHEVRON_SIZE = 17;

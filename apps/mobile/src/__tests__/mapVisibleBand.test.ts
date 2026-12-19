@@ -1,6 +1,9 @@
 import {
   DEFAULT_LATITUDE_DELTA,
+  cameraCenterForScreenOffset,
+  cameraScaleRatio,
   latOffsetForVisibleBand,
+  visibleBandCenterY,
 } from '../components/mapCameraMath';
 
 describe('latOffsetForVisibleBand', () => {
@@ -45,5 +48,34 @@ describe('latOffsetForVisibleBand', () => {
     // Default toBeCloseTo precision (2) is too coarse for these small deltas.
     expect(offset).not.toBeCloseTo(bottomOnly, 6);
     expect(offset).toBeCloseTo((delta * (bottomPad - topPad)) / (2 * H), 10);
+  });
+});
+
+describe('visible band framing', () => {
+  it('centers between the search bar bottom and the sheet top', () => {
+    expect(visibleBandCenterY({ top: 124, bottom: 480 })).toBe(302);
+  });
+
+  it('moves the camera center north of a target that must appear below the screen center', () => {
+    const target = { latitude: 25, longitude: 121 };
+    const center = cameraCenterForScreenOffset(target, 100, -0.00001);
+    expect(center.latitude).toBeCloseTo(25.001, 8);
+    expect(center.longitude).toBe(121);
+  });
+
+  it('moves the camera center south of a target that must appear above the screen center', () => {
+    const center = cameraCenterForScreenOffset({ latitude: 25, longitude: 121 }, -150, -0.00001);
+    expect(center.latitude).toBeCloseTo(24.9985, 8);
+  });
+
+  it('scales a screen point by altitude on Apple Maps', () => {
+    expect(cameraScaleRatio({ altitude: 1600 }, { altitude: 4000, zoom: 13 }, { current: 25, next: 25 }, 'altitude')).toBe(2.5);
+    expect(cameraScaleRatio({}, { altitude: 4000, zoom: 13 }, { current: 25, next: 25 }, 'altitude')).toBe(1);
+  });
+
+  it('scales a screen point by zoom and latitude on Google Maps', () => {
+    expect(cameraScaleRatio({ zoom: 15 }, { altitude: 4000, zoom: 13 }, { current: 25, next: 25 }, 'zoom')).toBeCloseTo(4);
+    const poleward = cameraScaleRatio({ zoom: 13 }, { altitude: 4000, zoom: 13 }, { current: 0, next: 60 }, 'zoom');
+    expect(poleward).toBeCloseTo(0.5);
   });
 });
