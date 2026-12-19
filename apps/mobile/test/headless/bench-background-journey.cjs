@@ -15,38 +15,144 @@ const METERS_PER_DEGREE_LATITUDE = 111_320;
 const destination = { latitude: 25.04, longitude: 121.53 };
 const starts = { leader: { latitude: 24.951, longitude: 121.531 }, member: { latitude: 24.95, longitude: 121.53 } };
 
+const HEARTBEAT_MS = 25_000;
+const SILENT_PUSH_TASK = 'hither-background-location-refresh';
+const MIGRATIONS = path.resolve(__dirname, '../../../../supabase/migrations');
+const PUSH_KINDS = ['alert', 'silent', 'liveActivity'];
+
 const has = (observation, testId) => observation.presentation.hosts.some(host => host.testId === testId);
-const increment = (counts, key) => { counts[key] = (counts[key] ?? 0) + 1; };
+const increment = (counts, key, by = 1) => { counts[key] = (counts[key] ?? 0) + by; };
 const sorted = counts => Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
-const sum = counts => Object.values(counts).reduce((total, value) => total + value, 0);
-const windowsOf = (times, originMs) => new Set(times.map(at => Math.floor((at - originMs) / RADIO_WINDOW_MS))).size;
-function socketWindows(counts, fromMs, toMs) {
-  const windows = new Set();
-  const cover = (startMs, endMs) => {
-    for (let at = startMs; at < Math.min(endMs, toMs); at += RADIO_WINDOW_MS) windows.add(Math.floor((at - fromMs) / RADIO_WINDOW_MS));
-    if (endMs > startMs && endMs <= toMs) windows.add(Math.floor((endMs - 1 - fromMs) / RADIO_WINDOW_MS));
-  };
-  const prior = counts.filter(entry => entry.at < fromMs).at(-1);
-  let openSince = prior?.open > 0 ? fromMs : null;
-  if (prior?.open === 0) cover(fromMs, prior.at + REALTIME_EMPTY_DISCONNECT_MS);
-  for (const { at, open } of counts.filter(entry => entry.at >= fromMs && entry.at < toMs)) {
-    if (open > 0 && openSince === null) openSince = at;
-    if (open === 0 && openSince !== null) { cover(openSince, at + REALTIME_EMPTY_DISCONNECT_MS); openSince = null; }
+const inRanges = (ranges, at) => ranges.some(range => at >= range.from && at < range.to);
+const durationOf = ranges => ranges.reduce((total, range) => total + range.to - range.from, 0);
+const perHour = (value, durationMs) => Math.round(value * 3_600_000 / durationMs * 10) / 10;
+const radioWindows = (times, originMs) => new Set(times.map(at => Math.floor((at - originMs) / RADIO_WINDOW_MS))).size;
+
+/** The SDK socket stays connected while a channel is open and for its 50 s empty-channel disconnect delay. */
+function socketIntervals(counts, toMs) {
+  const intervals = [];
+  let start = null;
+  let closeAt = null;
+  for (const { at, open } of counts) {
+    if (closeAt !== null && at >= closeAt) { intervals.push({ from: start, to: closeAt }); start = null; closeAt = null; }
+    if (open > 0) { start ??= at; closeAt = null; } else if (start !== null) closeAt = at + REALTIME_EMPTY_DISCONNECT_MS;
   }
-  if (openSince !== null) cover(openSince, toMs);
-  return windows;
+  if (start !== null) intervals.push({ from: start, to: closeAt ?? toMs });
+  return intervals;
+}
+function socketHeartbeats(counts, fromMs, toMs) {
+  const beats = [];
+  for (const { from, to } of socketIntervals(counts, toMs)) {
+    for (let at = from + HEARTBEAT_MS; at < Math.min(to, toMs); at += HEARTBEAT_MS) if (at >= fromMs) beats.push(at);
+  }
+  return beats;
 }
 const channelLabel = name => name.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>').replace(/:\d+$/, '');
+
+/**
+ * Server push model (inferred from the checkout's send-push triggers; the fixture backend runs none).
+ * Silent pushes are delivered to the device's real notification task; alert and Live Activity pushes are only counted.
+ */
+function createPushModel(world, deviceByUser) {
+  const backgroundBeatServer = fs.readdirSync(MIGRATIONS).some(name => name.endsWith('_background_beat.sql'));
+  const pushes = [];
+  const pendingSilent = [];
+  const liveRows = new Map();
+  const b = world.backend;
+  const scopeOf = (groupId, userId) => b.memberships.find(m => m.group_id === groupId && m.user_id === userId)?.subgroup_id ?? null;
+  const scopeMembers = (groupId, scope) => b.memberships.filter(m => m.group_id === groupId && !m.solo && (m.subgroup_id ?? null) === scope);
+  const send = (kind, userIds, groupId, reason) => {
+    for (const userId of new Set(userIds)) {
+      const deviceId = deviceByUser[userId];
+      if (!deviceId) continue;
+      pushes.push({ at: b.now, deviceId, kind, reason });
+      if (kind === 'silent') pendingSilent.push({ deviceId, groupId, category: 'navigation_session' });
+    }
+  };
+  const liveActivityRecipients = (groupId, userIds) => b.tables.live_activity_sessions
+    .filter(row => row.group_id === groupId && row.push_token && userIds.includes(row.user_id)).map(row => row.user_id);
+  const observe = event => {
+    const row = event.new ?? {};
+    if (event.table === 'live_activity_sessions' && event.eventType === 'UPDATE') {
+      const before = liveRows.get(row.id);
+      liveRows.set(row.id, structuredClone(row));
+      const moved = !before || before.last_progress_bucket !== row.last_progress_bucket
+        || Math.abs((row.current_distance_m ?? 0) - (before.current_distance_m ?? 0)) >= 50
+        || Math.abs((row.eta_seconds ?? 0) - (before.eta_seconds ?? 0)) >= 60;
+      if (moved && !backgroundBeatServer && row.push_token) send('liveActivity', [row.user_id], row.group_id, 'live_activity_progress');
+      return;
+    }
+    if (event.eventType !== 'INSERT' && !(event.table === 'navigation_sessions' || event.table === 'navigation_session_history')) return;
+    if (event.table === 'destination_arrivals') {
+      const scope = scopeOf(row.group_id, row.user_id);
+      const members = scopeMembers(row.group_id, scope);
+      send('alert', [row.user_id, ...members.filter(m => m.role === 'leader' && m.user_id !== row.user_id).map(m => m.user_id)], row.group_id, 'arrival');
+      send('liveActivity', liveActivityRecipients(row.group_id, members.map(m => m.user_id)), row.group_id, 'arrival');
+      if (backgroundBeatServer) send('silent', members.filter(m => m.user_id !== row.user_id).map(m => m.user_id), row.group_id, 'arrival_control');
+    } else if (event.table === 'navigation_sessions') {
+      const sender = row.started_by;
+      const members = scopeMembers(row.group_id, row.scope_subgroup_id ?? null);
+      send('silent', members.filter(m => m.user_id !== sender).map(m => m.user_id), row.group_id, 'navigation_session');
+      if (event.eventType === 'UPDATE') send('liveActivity', liveActivityRecipients(row.group_id, members.map(m => m.user_id)), row.group_id, 'navigation_session');
+    } else if (event.table === 'navigation_session_history' && row.corrected_at && backgroundBeatServer) {
+      const session = b.sessions.get(row.navigation_session_id);
+      send('silent', scopeMembers(row.group_id, session?.scope_subgroup_id ?? null).map(m => m.user_id), row.group_id, 'arrival_correction');
+    } else if (event.table === 'group_alerts') {
+      const members = scopeMembers(row.group_id, scopeOf(row.group_id, row.sender_id));
+      send('alert', members.map(m => m.user_id), row.group_id, row.kind);
+      if (row.kind === 'straggler') send('liveActivity', liveActivityRecipients(row.group_id, members.map(m => m.user_id)), row.group_id, row.kind);
+    } else if (event.table === 'subgroup_invites' && backgroundBeatServer) {
+      send('alert', [row.invitee_id], row.group_id, 'subgroup_invite');
+    } else if (event.table === 'commands' || event.table === 'itinerary_items') {
+      const sender = row.sender_id ?? row.created_by;
+      send('alert', scopeMembers(row.group_id, scopeOf(row.group_id, sender)).filter(m => m.user_id !== sender).map(m => m.user_id), row.group_id, event.table);
+    }
+  };
+  const emit = b.emit;
+  b.emit = event => { observe(event); emit(event); };
+  for (const row of b.tables.live_activity_sessions) liveRows.set(row.id, structuredClone(row));
+  return {
+    backgroundBeatServer, pushes,
+    snapshotLiveRows() { for (const row of b.tables.live_activity_sessions) liveRows.set(row.id, structuredClone(row)); },
+    async deliver(devices, isBackground) {
+      for (const push of pendingSilent.splice(0)) {
+        if (!isBackground(push.deviceId)) continue;
+        await devices[push.deviceId].input({ kind: 'task', name: SILENT_PUSH_TASK,
+          value: { data: { category: push.category, groupId: push.groupId } } });
+      }
+    },
+  };
+}
 
 function callKind(operation) {
   if (operation.kind === 'table') {
     const write = operation.steps.some(([method]) => ['insert', 'update', 'upsert', 'delete'].includes(method));
     return `table.${write ? 'write' : 'read'}:${operation.name}`;
   }
-  if (operation.kind === 'rpc' && operation.name === 'sync_group') {
-    return operation.args.p_location_events?.length ? 'rpc:sync_group(location)' : 'rpc:sync_group(no location)';
+  if (operation.kind === 'rpc' && ['sync_group', 'background_beat'].includes(operation.name)) {
+    return `rpc:${operation.name}(${operation.args.p_location_events?.length ? 'location' : 'no location'})`;
   }
   return `${operation.kind}:${operation.name}`;
+}
+
+/**
+ * The App-level Live Activity owner upserts this device's row with its ActivityKit token; the Map screen
+ * mounted here does not, so the row is seeded on the first progress write that targets it.
+ */
+function seedLiveActivityRow(b, operation) {
+  const filter = column => operation.steps?.find(([method, key]) => method === 'eq' && key === column)?.[2];
+  const target = operation.kind === 'table' && operation.name === 'live_activity_sessions' && operation.steps.some(([method]) => method === 'update')
+    ? { userId: filter('user_id'), deviceId: filter('device_id'), groupId: filter('group_id'), destinationId: filter('destination_id') }
+    : operation.kind === 'rpc' && operation.name === 'background_beat' && operation.args.p_live_activity
+      ? { userId: operation.userId, deviceId: operation.args.p_live_activity.device_id, groupId: operation.args.p_group_id,
+        destinationId: operation.args.p_live_activity.destination_id }
+      : null;
+  if (!target?.deviceId || b.tables.live_activity_sessions.some(row => row.user_id === target.userId && row.device_id === target.deviceId
+    && row.group_id === target.groupId)) return;
+  b.tables.live_activity_sessions.push({ id: `seeded-${target.userId}`, user_id: target.userId, device_id: target.deviceId,
+    activity_id: `activity-${target.userId}`, group_id: target.groupId, destination_id: target.destinationId,
+    push_token: `fixture-activity-${target.userId}`, initial_distance_m: 10_000, current_distance_m: 10_000, eta_seconds: null,
+    travel_mode: 'walk', last_progress_bucket: 0, updated_at: new Date(b.now).toISOString() });
 }
 
 function receiptKind(receipt) {
@@ -82,6 +188,7 @@ async function runBackgroundJourneyBenchmark({ output, sampleIntervalMs = MINUTE
   const calls = [];
   const execute = world.execute.bind(world);
   world.execute = (device, operation, requestedAt) => {
+    seedLiveActivityRow(world.backend, operation);
     const result = execute(device, operation, requestedAt);
     calls.push({ deviceId: device.spec.id, kind: callKind(operation), at: requestedAt, operation, failed: Boolean(result?.error) });
     return result;
@@ -117,40 +224,62 @@ async function runBackgroundJourneyBenchmark({ output, sampleIntervalMs = MINUTE
       assert.equal(Boolean(config.highAccuracy), false, `${id} tracking mode is teamNavigation, not navigationMax`);
     }
 
+    const pushModel = createPushModel(world, { [LEADER]: 'leader', [PEER]: 'member' });
+    pushModel.snapshotLiveRows();
+    const appStates = Object.fromEntries(Object.keys(devices).map(id => [id, 'background']));
     const mark = async () => {
       const observations = {};
       for (const [id, device] of Object.entries(devices)) observations[id] = await device.observe();
       return { calls: calls.length, realtime: world.realtimeTrace.length, now: world.now, observations };
     };
-    const bucket = (from, to) => Object.fromEntries(Object.keys(devices).map(id => {
-      const deviceCalls = calls.slice(from.calls, to.calls).filter(call => call.deviceId === id);
+    const measure = (id, from, to, ranges) => {
+      const durationMs = durationOf(ranges);
+      const deviceCalls = calls.slice(from.calls, to.calls).filter(call => call.deviceId === id && inRanges(ranges, call.at));
       const backend = {};
       for (const call of deviceCalls) increment(backend, call.kind);
-      const realtime = {};
-      for (const entry of world.realtimeTrace.slice(from.realtime, to.realtime)) {
-        if (entry.deviceId === id) increment(realtime, `${entry.event.table}.${entry.event.eventType}`);
-      }
+      const [before, after] = [from.observations[id].external, to.observations[id].external];
+      const received = after.io.realtimeMessages.slice(before.io.realtimeMessages.length).filter(message => inRanges(ranges, message.at));
+      const receivedByChannel = {};
+      for (const message of received) increment(receivedByChannel, `${channelLabel(message.channel)} ${message.table}`);
+      const pushes = pushModel.pushes.filter(push => push.deviceId === id && push.at >= from.now && push.at < to.now && inRanges(ranges, push.at));
+      const pushCounts = Object.fromEntries(PUSH_KINDS.map(kind => [kind, pushes.filter(push => push.kind === kind).length]));
+      const pushReasons = {};
+      for (const push of pushes) increment(pushReasons, `${push.kind}:${push.reason}`);
+      const heartbeats = socketHeartbeats(after.io.realtimeChannelCounts, from.now, to.now).filter(at => inRanges(ranges, at));
+      const traffic = [...deviceCalls.map(call => call.at), ...received.map(message => message.at), ...pushes.map(push => push.at)];
+      const counts = {
+        backendCalls: deviceCalls.length,
+        exchanges: traffic.length,
+        radioWakeWindowsWithoutSocket: radioWindows(traffic, from.now),
+        radioWakeWindowsWithSocket: radioWindows([...traffic, ...heartbeats], from.now),
+        socketHeartbeats: heartbeats.length,
+        realtimeReceived: received.length,
+        pushes: pushes.length,
+        ...Object.fromEntries(PUSH_KINDS.map(kind => [`pushes.${kind}`, pushCounts[kind]])),
+      };
+      return {
+        minutes: durationMs / MINUTE,
+        perHour: Object.fromEntries(Object.entries(counts).map(([key, value]) => [key, perHour(value, durationMs)])),
+        counts,
+        backendPerHour: sorted(Object.fromEntries(Object.entries(backend).map(([key, value]) => [key, perHour(value, durationMs)]))),
+        backendErrors: deviceCalls.filter(call => call.failed).length,
+        realtimeReceivedByChannel: sorted(receivedByChannel),
+        pushReasons: sorted(pushReasons),
+      };
+    };
+    const bucket = (from, to, phases = { all: [{ from: from.now, to: to.now }] }) => Object.fromEntries(Object.keys(devices).map(id => {
       const native = {};
       for (const receipt of to.observations[id].native.receipts.slice(from.observations[id].native.receipts.length)) increment(native, receiptKind(receipt));
       const maps = {};
       for (const receipt of to.observations[id].maps.receipts.slice(from.observations[id].maps.receipts.length)) increment(maps, receiptKind(receipt));
-      const uploads = deviceCalls.filter(call => call.kind === 'rpc:sync_group(location)');
+      const deviceCalls = calls.slice(from.calls, to.calls).filter(call => call.deviceId === id);
       const [before, after] = [from.observations[id].external, to.observations[id].external];
-      const received = after.io.realtimeMessages.slice(before.io.realtimeMessages.length);
-      const receivedByChannel = {};
-      for (const message of received) increment(receivedByChannel, `${channelLabel(message.channel)} ${message.table}`);
-      const outboundAt = deviceCalls.map(call => call.at);
-      const heartbeat = socketWindows(after.io.realtimeChannelCounts, from.now, to.now);
-      const traffic = [...outboundAt, ...received.map(message => message.at)].map(at => Math.floor((at - from.now) / RADIO_WINDOW_MS));
+      const backend = {};
+      for (const call of deviceCalls) increment(backend, call.kind);
       return [id, {
-        backendTotal: sum(backend), backendErrors: deviceCalls.filter(call => call.failed).length, backend: sorted(backend),
-        wakeWindows: windowsOf(outboundAt, from.now),
-        realtimeSocketWindows: heartbeat.size,
-        radioWindows: new Set([...traffic, ...heartbeat]).size,
-        realtimeReceived: received.length,
-        realtimeReceivedByChannel: sorted(receivedByChannel),
+        ...Object.fromEntries(Object.entries(phases).map(([phase, ranges]) => [phase, measure(id, from, to, ranges)])),
+        backend: sorted(backend),
         openChannelsAtEnd: after.openChannels.map(channel => `${channelLabel(channel.name)} (${channel.tables.join(', ')})`).sort(),
-        realtimeDelivered: sorted(realtime),
         liveActivity: sorted(Object.fromEntries(Object.entries(native).filter(([key]) => key.startsWith('live.')))),
         nativeOther: sorted(Object.fromEntries(Object.entries(native).filter(([key]) => !key.startsWith('live.')))),
         maps: sorted(maps),
@@ -159,42 +288,49 @@ async function runBackgroundJourneyBenchmark({ output, sampleIntervalMs = MINUTE
         asyncStorageWrites: after.io.storageWrites.async - before.io.storageWrites.async,
         secureStoreWrites: after.io.storageWrites.secure - before.io.storageWrites.secure,
         sqliteWriteStatements: after.io.sqliteWrites - before.io.sqliteWrites,
-        locationEventsUploaded: uploads.reduce((total, call) => total + call.operation.args.p_location_events.length, 0),
+        locationEventsUploaded: deviceCalls.reduce((total, call) => total + (call.operation.args?.p_location_events?.length ?? 0), 0),
       }];
     }));
 
     const start = await mark();
+    const phaseRanges = { moving: [], stationary: [] };
     const timeline = { leader: [], member: [] };
     for (let tick = 0; tick < BACKGROUND_MINUTES * MINUTE / sampleIntervalMs; tick++) {
       const before = calls.length;
       const minute = tick * sampleIntervalMs / MINUTE;
       const stationary = minute > STATIONARY_MINUTES[0] && minute <= STATIONARY_MINUTES[1];
+      phaseRanges[stationary ? 'stationary' : 'moving'].push({ from: world.now, to: world.now + sampleIntervalMs });
       for (const [id, device] of Object.entries(devices)) {
         const coords = walkedPosition(starts[id], minute);
         await device.input({ kind: 'nativeLocation', sample: { timestamp: world.now,
           coords: { ...coords, accuracy: 10, altitude: null, altitudeAccuracy: null, heading: null, speed: stationary ? 0 : 1.4 }, stationary } });
       }
       await world.settle();
+      await pushModel.deliver(devices, id => appStates[id] === 'background');
       await world.advance(sampleIntervalMs);
+      await pushModel.deliver(devices, id => appStates[id] === 'background');
       for (const id of Object.keys(devices)) {
         timeline[id][Math.floor(minute)] = (timeline[id][Math.floor(minute)] ?? 0) + calls.slice(before).filter(call => call.deviceId === id).length;
       }
     }
     const end = await mark();
+    appStates.member = 'active';
     await devices.member.input({ kind: 'appState', value: 'active' });
     await world.settle();
     await world.advance(RESUME_WINDOW_MS);
     const resumed = await mark();
-    const background = bucket(start, end);
+    const background = bucket(start, end, { all: [{ from: start.now, to: end.now }], ...phaseRanges });
     const accepted = [...world.backend.locationEvents.values()].filter(event => event.source === 'background_task'
       && event.capturedAt >= start.now && event.capturedAt < end.now);
     summary = {
-      formatVersion: 2,
+      formatVersion: 3,
       command: `node test/headless/bench-background-journey.cjs ${output} ${sampleIntervalMs / 1000}`,
       scenario: { platform: 'ios', screen: 'Map', devices: { leader: LEADER, member: PEER },
         backgroundMinutes: BACKGROUND_MINUTES, sampleIntervalMs, walkMetersPerMinute: WALK_METERS_PER_MINUTE,
         stationaryMinutes: STATIONARY_MINUTES, starts, destination, resumeWindowMs: RESUME_WINDOW_MS, radioWindowMs: RADIO_WINDOW_MS,
-        realtimeSocketModel: { heartbeatMs: 25_000, emptyDisconnectMs: REALTIME_EMPTY_DISCONNECT_MS }, trackingMode: 'teamNavigation',
+        realtimeSocketModel: { heartbeatMs: HEARTBEAT_MS, emptyDisconnectMs: REALTIME_EMPTY_DISCONNECT_MS },
+        pushModel: { backgroundBeatServer: pushModel.backgroundBeatServer, source: 'inferred from send-push triggers' },
+        trackingMode: 'teamNavigation',
         backgroundConfig: Object.fromEntries(Object.entries(configs).map(([id, config]) => [id,
           { powerMode: config.powerMode, highAccuracy: Boolean(config.highAccuracy), teamNavigationActive: config.teamNavigationActive,
             requiresLeaderCompletion: config.requiresLeaderCompletion, travelMode: config.travelMode,
