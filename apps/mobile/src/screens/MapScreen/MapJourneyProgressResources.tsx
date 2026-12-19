@@ -95,25 +95,30 @@ function commitMapJourneyBaseline(input: MapJourneyBaselineInput, committed: Rea
       accuracyM: deviceAccuracyM,
     });
     const current = initialJourneyRef.current;
-    if (
-      canLockProgress &&
-      (!current || current.key !== key || (current.source === 'fallback' && source === 'route'))
-    ) {
-      initialJourneyRef.current = {
-        key,
-        distanceM,
-        source,
-        startCoords: deviceCoords,
-      };
-      departedStartRef.current = false;
-      presentationStickyRef.current.progressMax = null;
-      setProgressMaxSticky(null);
-      setInitialDistanceM(distanceM);
+    if (!canLockProgress) return;
+    if (current?.key === key) {
+      // A route arriving mid-journey re-expresses the locked start in route
+      // metres at the current detour ratio, so progress continues from here.
+      if (current.source !== 'fallback' || source !== 'route' || !(deviceStraightM > 0)) return;
+      const routeInitialM = current.distanceM * distanceM / deviceStraightM;
+      initialJourneyRef.current = { ...current, distanceM: routeInitialM, source };
+      setInitialDistanceM(routeInitialM);
       setDistanceSource(source);
-      setProgressDepartedStart(false);
-      setJourneyStartCoords(deviceCoords);
+      return;
     }
-
+    initialJourneyRef.current = {
+      key,
+      distanceM,
+      source,
+      startCoords: deviceCoords,
+    };
+    departedStartRef.current = false;
+    presentationStickyRef.current.progressMax = null;
+    setProgressMaxSticky(null);
+    setInitialDistanceM(distanceM);
+    setDistanceSource(source);
+    setProgressDepartedStart(false);
+    setJourneyStartCoords(deviceCoords);
 }
 export function useMapJourneyProgressPublication(): PublishMapJourneyBaseline {
   const committed = useRef<MapJourneyBaselineInput | null>(null);

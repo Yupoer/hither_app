@@ -8,6 +8,7 @@ const mockSpring = jest.fn();
 const mockTiming = jest.fn();
 const mockImpact = jest.fn(async () => undefined);
 const mockReactions = new Set<() => void>();
+const mockTimingDone: ((finished: boolean) => void)[] = [];
 const mockCancelled = { value: false, get() { return this.value; }, set(value: boolean) { this.value = value; } };
 jest.mock('react-native', () => {
   class Value {
@@ -33,6 +34,14 @@ jest.mock('react-native', () => {
     useWindowDimensions: () => ({ height: 900, width: 390, fontScale: 1 }),
   };
 });
+let mockThemeName: 'night' | 'day' | 'dusk' | 'forest' = 'night';
+jest.mock('../state/PreferencesContext', () => {
+  const { themes } = jest.requireActual<typeof import('../theme')>('../theme');
+  return {
+    useTheme: () => ({ colors: themes[mockThemeName], themeName: mockThemeName }),
+    usePreferences: () => ({ textScale: 1 }),
+  };
+});
 jest.mock('react-native-reanimated', () => {
   const { useRef, useState } = jest.requireActual<typeof import('react')>('react');
   const { useMountEffect } = jest.requireActual<typeof import('../hooks/useMountEffect')>('../hooks/useMountEffect');
@@ -50,7 +59,12 @@ jest.mock('react-native-reanimated', () => {
       const shared = { value: initial, get: () => shared.value, set: (next: unknown) => { shared.value = next; } };
       return shared;
     })[0],
-    withTiming: (value: number) => value,
+    withTiming: (value: number, _config?: unknown, done?: (finished: boolean) => void) => {
+      if (done) mockTimingDone.push(done);
+      return value;
+    },
+    withDelay: (_delay: number, value: number) => value,
+    ReduceMotion: { Never: 'never' },
     withSequence: (...values: number[]) => values[values.length - 1],
     useAnimatedReaction: (prepare: () => boolean, reaction: (current: boolean, previous: boolean | null) => void) => {
       const callbacks = useRef({ prepare, reaction });
@@ -134,7 +148,7 @@ async function render(overrides: Partial<typeof props> = {}) {
   };
   return { tree, button, shadow, depth };
 }
-beforeEach(() => { jest.clearAllMocks(); mockCancelled.set(false); });
+beforeEach(() => { jest.clearAllMocks(); mockCancelled.set(false); mockTimingDone.length = 0; });
 
 it.each(['ready', 'empty'] as const)('renders the %s press shadow and release spring through the home action', async phase => {
   const { tree, button, shadow, depth } = await render({ phase });
@@ -252,9 +266,50 @@ it('covers the visible expanded sheet with the completion cue and charges the �
   const cue = tree.root.findByProps({ testID: 'home-gathering-celebration' });
   const itineraryFrame = tree.root.findByProps({ direction: 1 });
   expect(itineraryFrame.props.open).toBe(true);
+  expect(cue.parent).toBe(itineraryFrame.parent);
   expect(Object.assign({}, ...cue.props.style)).toMatchObject({
-    top: 56, height: itineraryFrame.props.panel.height.get(), alignItems: 'center', justifyContent: 'center',
+    opacity: 1, alignItems: 'center', justifyContent: 'center',
   });
+  await act(async () => { tree.unmount(); });
+});
+
+function flatten(node: ReactTestInstance) {
+  return Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean));
+}
+
+it('folds a completed last stop, check included, into the itinerary button instead of dropping the card', async () => {
+  const arrived = { ...props, stop: gatheringStop, phase: 'arrived' as const, celebration: sharedProgress(1) };
+  const { tree } = await render(arrived);
+  const card = () => tree.root.findByProps({ direction: 1 }).parent!;
+  const header = () => tree.root.findAll(node => String(node.type) === 'Pressable' && node.props.testID === 'home-itinerary-toggle');
+  const cue = () => tree.root.findByProps({ testID: 'home-gathering-celebration' });
+  const button = () => tree.root.findByProps({ testID: 'home-itinerary-button' }).parent!;
+  expect(tree.root.findAllByProps({ testID: 'home-itinerary-button' })).toHaveLength(0);
+
+  await settle(tree, { ...arrived, stop: null, phase: 'empty' });
+  expect(header()).toHaveLength(1);
+  expect(header()[0].findAll(node => node.props.children === '全員到齊')).not.toHaveLength(0);
+  expect(cue().parent).toBe(card());
+  expect(card().props.pointerEvents).toBe('none');
+  const folded = flatten(card());
+  expect(folded.transform[0].scale * folded.height).toBeCloseTo(52);
+  expect(flatten(cue()).opacity).toBe(0);
+  expect(button().props.pointerEvents).toBe('none');
+  expect(flatten(button()).opacity).toBe(1);
+
+  await act(async () => { for (const done of mockTimingDone.splice(0)) done(true); });
+  expect(header()).toHaveLength(0);
+  expect(button().props.pointerEvents).toBe('auto');
+  expect(flatten(cue()).opacity).toBe(0);
+  await act(async () => { tree.unmount(); });
+});
+
+it('drops the card at once when the itinerary is open as the last stop completes', async () => {
+  const open = { ...props, pane: 'itinerary' as const, stop: gatheringStop, phase: 'arrived' as const };
+  const { tree } = await render(open);
+  await settle(tree, { ...open, stop: null, phase: 'empty' });
+  expect(tree.root.findAllByProps({ testID: 'home-itinerary-toggle' })).toHaveLength(0);
+  expect(mockTimingDone).toHaveLength(0);
   await act(async () => { tree.unmount(); });
 });
 
@@ -306,7 +361,7 @@ it('replaces the island with floating selection actions while they are present',
 });
 
 it.each([
-  ['going', undefined, 70],
+  ['going', undefined, 74],
   ['ready', 10, 62.5],
   ['ready', 60, 50],
 ] as const)('scales only the remaining time in phase %s at %s minutes', async (phase, minutes, fontSize) => {
@@ -354,5 +409,48 @@ it('keys the island and presence transitions apart so both remount when commands
     await act(async () => { tree.unmount(); });
   } finally {
     errors.mockRestore();
+  }
+});
+
+it('draws the recenter capsule with the same surface as the gathering card and the island', async () => {
+  const { tree } = await render({ stop: gatheringStop });
+  const capsule = tree.root.find(node => String(node.type) === 'RecenterControl');
+  const card = tree.root.findByProps({ direction: 1 });
+  const island = tree.root.findByProps({ direction: -1 });
+  expect(capsule.props.surface.type).toBe(island.props.surface.type);
+  expect(capsule.props.surface.type).toBe(card.props.surface.type);
+  expect(capsule.props.surface.props.radius).toBe(25);
+  await act(async () => { tree.unmount(); });
+});
+
+it('updates the primary CTA and progress fill when the active theme changes', async () => {
+  try {
+    const faceColorOf = (tree: ReactTestRenderer) => {
+      const action = tree.root.findByProps({ testID: 'home-journey-action' });
+      const face = action.find(node => String(node.type) === 'AnimatedView');
+      const styles = [face.props.style].flat(Infinity).filter(Boolean) as Record<string, unknown>[];
+      return styles.map(entry => entry.backgroundColor).filter(Boolean).at(-1);
+    };
+    const shadowColorOf = (tree: ReactTestRenderer) => {
+      const action = tree.root.findByProps({ testID: 'home-journey-action' });
+      const styles = [action.props.style].flat(Infinity).filter(Boolean) as { boxShadow?: { color?: string }[] }[];
+      return styles.flatMap(entry => entry.boxShadow ?? []).map(entry => entry.color).filter(Boolean).at(-1);
+    };
+    mockThemeName = 'night';
+    const night = await render({ phase: 'empty', stop: null });
+    expect(faceColorOf(night.tree)).toBe('#4C6FFF');
+    expect(shadowColorOf(night.tree)).toBe('#354FC5');
+    await act(async () => { night.tree.unmount(); });
+
+    mockThemeName = 'dusk';
+    const dusk = await render({ phase: 'empty', stop: null });
+    expect(faceColorOf(dusk.tree)).toBe('#F08FB0');
+    expect(shadowColorOf(dusk.tree)).toBe('#a36178');
+    await settle(dusk.tree, { phase: 'going', stop: gatheringStop, progress: 0.5 });
+    const fill = dusk.tree.root.find(node => String(node.type) === 'JourneyProgressFill');
+    expect(fill.props.color).toBe('#F08FB0');
+    await act(async () => { dusk.tree.unmount(); });
+  } finally {
+    mockThemeName = 'night';
   }
 });

@@ -59,3 +59,36 @@ export function latOffsetForVisibleBand(
   if (windowHeight <= 0) return 0;
   return (latitudeDelta * (bottomPad - topPad)) / (2 * windowHeight);
 }
+
+/** Screen rows (points from the window top) that no sheet or search bar covers. */
+export type VisibleBand = { top: number; bottom: number };
+
+export function visibleBandCenterY(band: VisibleBand): number {
+  return (band.top + band.bottom) / 2;
+}
+
+export type CameraScale = { altitude?: number; zoom?: number };
+
+/**
+ * How many times more ground one screen point spans after moving from `current` to `next`.
+ * Apple Maps scales with altitude; Google zoom halves the span per level and shrinks it toward the poles.
+ */
+export function cameraScaleRatio(
+  current: CameraScale,
+  next: Required<CameraScale>,
+  latitudes: { current: number; next: number },
+  unit: 'altitude' | 'zoom',
+): number {
+  if (unit === 'altitude') return current.altitude && current.altitude > 0 ? next.altitude / current.altitude : 1;
+  if (current.zoom == null) return 1;
+  const toRadians = Math.PI / 180;
+  return 2 ** (current.zoom - next.zoom) * Math.cos(latitudes.next * toRadians) / Math.cos(latitudes.current * toRadians);
+}
+
+/**
+ * Camera center that shows `target` `offsetDown` points below the screen position of the camera center.
+ * `latitudePerPointDown` is the signed latitude change per point moved down the screen, negative north-up.
+ */
+export function cameraCenterForScreenOffset(target: Coordinates, offsetDown: number, latitudePerPointDown: number): Coordinates {
+  return { latitude: target.latitude - offsetDown * latitudePerPointDown, longitude: target.longitude };
+}

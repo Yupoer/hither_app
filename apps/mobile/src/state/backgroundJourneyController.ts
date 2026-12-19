@@ -62,8 +62,10 @@ export interface BackgroundJourneyConfig {
   hasDepartedStart?: boolean;
   previousProgressMax?: number;
   etaSeconds?: number;
-  /** Anchor ETA to the pin, before removing the configured radius segment. */
+  /** Anchor ETA to the pin at routeAnchorGps, before removing the configured radius segment. */
   etaToPinSeconds?: number;
+  /** Sample time of a background MapKit etaToPinSeconds; unset after a foreground handoff. */
+  etaAnchorAtMs?: number;
   etaTargetAtMs?: number;
   etaSampledAtMs?: number;
   lastEtaDistanceM?: number;
@@ -113,7 +115,8 @@ export function backgroundPresenceConfig(config: BackgroundJourneyConfig): Backg
     manualUndoOperationId: undefined, manualUndoOccurredAt: undefined,
     manualUndoSuppressed: undefined,
     previousProgressMax: undefined, routeAnchorGps: undefined, routeAnchorRemainingM: undefined,
-    startCoords: undefined, hasDepartedStart: false, etaSeconds: undefined };
+    startCoords: undefined, hasDepartedStart: false, etaSeconds: undefined,
+    etaToPinSeconds: undefined, etaAnchorAtMs: undefined };
 }
 
 interface PermissionResult {

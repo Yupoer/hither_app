@@ -68,6 +68,7 @@ export type SheetPresentationProps = {
   surfaceTint?: readonly string[];
   allowBackgroundInteraction?: boolean;
   dismissDisabled?: boolean;
+  dragIndicator?: 'visible' | 'hidden';
   wideWidth?: number;
   wideHeight?: number;
   wideFlushContent?: boolean;

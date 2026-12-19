@@ -6,7 +6,7 @@ import { AppText as Text, AppTextInput as TextInput } from './AppText';
 import Pressable from './MotionPressable';
 import SettingsChildSheet from '../screens/MapScreen/components/SettingsChildSheet';
 import { useTranslation, type TranslationKey } from '../i18n';
-import { HITHER_ACCENT } from '../theme/brand';
+import { useTheme } from '../state/PreferencesContext';
 import { SETTINGS_SHEET_CONTENT_INSET } from './mapSheetChrome';
 import { glass, accentMix } from '../glass';
 import { submitFeedback } from '../api/feedback';
@@ -38,6 +38,7 @@ export default function FeedbackSheet({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const { colors: themeColors } = useTheme();
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<Category>('bug');
   const [status, setStatus] = useState<Status>('form');
@@ -139,7 +140,7 @@ export default function FeedbackSheet({
                 accessibilityState={{ selected }}
                 style={[
                   styles.categoryChip,
-                  selected && styles.categoryChipSelected,
+                  selected && { backgroundColor: accentMix(themeColors.accent, 26), borderColor: themeColors.accent },
                 ]}
               >
                 <Text style={[styles.categoryChipText, selected && { color: '#fff' }]}>
@@ -173,6 +174,7 @@ export default function FeedbackSheet({
         <Pressable
           style={[
             styles.cta,
+            { backgroundColor: themeColors.accent, borderColor: themeColors.accent },
             (!description.trim() || status === 'sending') && styles.ctaDisabled,
           ]}
           testID="feedback-submit"
@@ -181,9 +183,9 @@ export default function FeedbackSheet({
           accessibilityRole="button"
         >
           {status === 'sending' ? (
-            <ActivityIndicator accessibilityRole="progressbar" color="#fff" />
+            <ActivityIndicator accessibilityRole="progressbar" color={themeColors.accentText} />
           ) : (
-            <Text style={styles.ctaText}>{t('feedback.send')}</Text>
+            <Text style={[styles.ctaText, { color: themeColors.accentText }]}>{t('feedback.send')}</Text>
           )}
         </Pressable>
       </ScrollView>
@@ -205,7 +207,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: glass.hairline,
   },
-  categoryChipSelected: { backgroundColor: accentMix(HITHER_ACCENT, 26), borderColor: HITHER_ACCENT },
   categoryChipText: { fontSize: APP_TEXT_SIZE.caption, fontWeight: '600', color: glass.textSecondary },
   input: {
     minHeight: 128,
@@ -220,8 +221,6 @@ const styles = StyleSheet.create({
   error: { fontSize: APP_TEXT_SIZE.caption, color: glass.danger },
   success: { fontSize: APP_TEXT_SIZE.caption, color: glass.ok },
   cta: {
-    backgroundColor: HITHER_ACCENT,
-    borderColor: HITHER_ACCENT,
     minHeight: 56,
     borderRadius: 28,
     paddingHorizontal: 16,

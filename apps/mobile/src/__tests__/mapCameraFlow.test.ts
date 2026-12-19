@@ -43,6 +43,16 @@ describe('mapCameraFlow', () => {
     expect(map.centerOn).not.toHaveBeenCalled();
   });
 
+  it('frames a long-pressed or searched place inside the same visible band', () => {
+    const coords = { latitude: 25.03, longitude: 121.56 };
+    const band = { top: 124, bottom: 480 };
+    const map = mockMap();
+    expect(cameraOnLongPress(map, coords, false, band)).toBe(true);
+    expect(cameraOnSearchPick(map, coords, true, band)).toBe(true);
+    expect(map.centerOn).toHaveBeenCalledWith(coords, { zoom: PLACE_ZOOM, altitude: PLACE_ALTITUDE, visibleBand: band });
+    expect(map.focusOblique).toHaveBeenCalledWith(coords, { zoom: PLACE_ZOOM, altitude: PLACE_ALTITUDE, visibleBand: band });
+  });
+
   it('ignores invalid long-press coords', () => {
     const map = mockMap();
     expect(cameraOnLongPress(map, { latitude: 99, longitude: 0 })).toBe(false);

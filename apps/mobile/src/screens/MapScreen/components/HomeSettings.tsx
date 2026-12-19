@@ -24,6 +24,7 @@ import type { UseCoordinationRequestsResult } from '../hooks/useCoordinationRequ
 import type { SettingsOverlayProps } from './SettingsOverlay';
 import SettingsChildSheet from './SettingsChildSheet';
 import { SettingsPageStack, type SettingsStackPage } from './SettingsPageStack';
+import { EdgeFadeScrollView } from '../../../components/ScrollEdgeFade';
 import SectionErrorBoundary from '../../../components/SectionErrorBoundary';
 import { AvatarColors, EmojiCarousel } from './IdentityPicker';
 import { ProfileEditor } from './ProfileEditor';
@@ -34,6 +35,7 @@ import { MAP_SHEET_CORNER_RADIUS, SETTINGS_CHEVRON_COLOR, SETTINGS_CHEVRON_SIZE,
 import MarqueeSpeedSlider from './MarqueeSpeedSlider';
 import { useSettingsUpdate } from './useSettingsUpdate';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
+import { themes } from '../../../theme';
 import { HITHER_ACCENT } from '../../../theme/brand';
 import { formatInviteCode } from '../../../utils/inviteCode';
 import { computeAdaptiveLayout } from '../../../utils/adaptiveLayout';
@@ -85,11 +87,12 @@ function Row({ label, value, action, divider, icon, destructive, accent, testID 
   accent?: boolean;
   testID?: string;
 }) {
+  const { colors: palette } = useTheme();
   const content = (
     <>
-      <HitherText style={[styles.rowLabel, styles.fillRow, destructive && styles.destructive, accent && { color: HITHER_ACCENT }]}>{label}</HitherText>
+      <HitherText style={[styles.rowLabel, styles.fillRow, destructive && styles.destructive, accent && { color: palette.accent }]}>{label}</HitherText>
       {value ? <HitherText style={styles.rowValue}>{value}</HitherText> : null}
-      {icon || (action && !destructive) ? <Ionicons name={icon ?? 'chevron-forward'} size={SETTINGS_CHEVRON_SIZE} color={accent ? HITHER_ACCENT : icon === 'checkmark' ? colors.success : colors.secondary} /> : null}
+      {icon || (action && !destructive) ? <Ionicons name={icon ?? 'chevron-forward'} size={SETTINGS_CHEVRON_SIZE} color={accent ? palette.accent : icon === 'checkmark' ? colors.success : colors.secondary} /> : null}
     </>
   );
   const style = [styles.row, divider && styles.divider];
@@ -506,7 +509,7 @@ function HomeSettingsContent({
                 accessibilityLabel={t('common.close')}
               />
             </View>
-            <ScrollView
+            <EdgeFadeScrollView
               key={activeWidePage}
               style={styles.wideDetailScroll}
               contentContainerStyle={[styles.wideDetailContent, activeWidePage === 'teams' && styles.wideDetailFill]}
@@ -520,7 +523,7 @@ function HomeSettingsContent({
                 </SectionErrorBoundary>
                 {mounted ? renderStore(activeWidePage === 'store' ? 'shop' : 'hidden', openRegistration) : null}
               </View>
-            </ScrollView>
+            </EdgeFadeScrollView>
             {teamsOverlay(activeWidePage)}
           </View>
         </View>
@@ -530,7 +533,7 @@ function HomeSettingsContent({
   }
 
   const pages: SettingsStackPage<SettingsPage>[] = [
-    { key: basePage, fill: basePage === 'teams', content: <View testID="settings-slide-page" style={basePage === 'teams' ? styles.fillPage : undefined}>
+    { key: basePage, fill: basePage === 'teams', hasTitle: Boolean(title[basePage]), content: <View testID="settings-slide-page" style={basePage === 'teams' ? styles.fillPage : undefined}>
       <SectionErrorBoundary source={`settings_${basePage}`}>{renderPage(basePage)}</SectionErrorBoundary>
       {mounted && !stack.includes('store') ? renderStore(basePage === 'store' ? 'shop' : 'hidden', openRegistration) : null}
     </View> },
@@ -614,6 +617,7 @@ function HomeTeamSettings({ group, isLeader, refresh, share, showCode, coordinat
 
 function CoordinationForm({ create, onCancel, onCreated }: { create: UseCoordinationRequestsResult['createRequest']; onCancel: () => void; onCreated: () => void }) {
   const { t } = useTranslation();
+  const { colors: palette } = useTheme();
   const [subject, setSubject] = useState('');
   const [policy, setPolicy] = useState<CoordinationPolicy>('majority');
   const [busy, setBusy] = useState(false);
@@ -662,11 +666,11 @@ function CoordinationForm({ create, onCancel, onCreated }: { create: UseCoordina
         <Pressable style={styles.cancel} onPress={onCancel} disabled={busy} accessibilityRole="button">
           <HitherText style={styles.primaryText}>{t('common.cancel')}</HitherText>
         </Pressable>
-        <Pressable style={[styles.primary, (busy || !subject.trim()) && styles.disabled]}
+        <Pressable style={[styles.primary, { backgroundColor: palette.accent }, (busy || !subject.trim()) && styles.disabled]}
           onPress={() => { void submit(); }}
           accessibilityRole="button" accessibilityState={{ busy, disabled: busy || !subject.trim() }}
           disabled={busy || !subject.trim()} testID="coordination-create-submit">
-          <HitherText style={styles.primaryText}>{t('coordination.submit')}</HitherText>
+          <HitherText style={[styles.primaryText, { color: palette.accentText }]}>{t('coordination.submit')}</HitherText>
         </Pressable>
       </View>
     </View>
@@ -681,11 +685,13 @@ const TEXT_SCALE_LABELS = {
 
 function Appearance() {
   const { t, language } = useTranslation();
+  const { colors: palette } = useTheme();
   const { themeName, setThemeName, textScale, setTextScale, followSystemTextSize, setFollowSystemTextSize } = usePreferences();
-  const themes = [
+  const themeOptions = [
     { val: 'night', label: t('settings.themeNight') },
     { val: 'day', label: t('settings.themeDay') },
     { val: 'dusk', label: t('settings.themeDusk') },
+    { val: 'forest', label: t('settings.themeForest') },
   ] as const;
   const textScaleLabel = t(TEXT_SCALE_LABELS[textScale]);
   return (
@@ -693,10 +699,11 @@ function Appearance() {
       <Box style={styles.noTopMargin}>
         <HitherText style={styles.sectionLabel}>{language === 'zh' ? '主題' : 'Theme'}</HitherText>
         <View style={styles.chips}>
-          {themes.map(option => <Pressable key={option.val}
+          {themeOptions.map(option => <Pressable key={option.val}
             style={[styles.chip, themeName === option.val && styles.chipSelected]}
             onPress={() => setThemeName(option.val)} accessibilityRole="button"
             accessibilityState={{ selected: themeName === option.val }} testID={`settings-theme-${option.val}`}>
+            <View style={[styles.themeSwatch, { backgroundColor: themes[option.val].accent }]} />
             <HitherText style={styles.chipLabel}>{option.label}</HitherText>
           </Pressable>)}
         </View>
@@ -711,7 +718,7 @@ function Appearance() {
         </View>
         <View testID="settings-text-scale" style={[styles.textScale, followSystemTextSize && styles.textScaleFollowing]}>
           <HitherText allowFontScaling={false} style={styles.textScaleSmall}>A</HitherText>
-          <PrefSlider accent={HITHER_ACCENT} values={TEXT_SCALES} value={textScale} style={styles.flex}
+          <PrefSlider accent={palette.accent} values={TEXT_SCALES} value={textScale} style={styles.flex}
             onChange={value => setTextScale(value as TextScalePref)} accessibilityLabel={t('settings.textSize')} />
           <HitherText allowFontScaling={false} style={styles.textScaleLarge}>A</HitherText>
         </View>
@@ -852,6 +859,7 @@ function AppLanguage() {
 
 function Support({ visible, onFeedback }: { visible: boolean; onFeedback: () => void }) {
   const { t } = useTranslation();
+  const { colors: palette } = useTheme();
   const { appVersion, showOtaApply, applyingOta, handleApplyOta, otaSummary, check } = useSettingsUpdate(visible);
   return <>
     {check}
@@ -859,9 +867,9 @@ function Support({ visible, onFeedback }: { visible: boolean; onFeedback: () => 
       <HitherText style={styles.sectionLabel}>{t('settings.aboutApp')}</HitherText>
       <Row label={t('settings.version', { version: appVersion })} />
       <Row label={t('settings.otaLabel', { detail: otaSummary })} divider />
-      {showOtaApply ? <Pressable style={[styles.primary, styles.updateAction, applyingOta && styles.disabled]}
+      {showOtaApply ? <Pressable style={[styles.primary, { backgroundColor: palette.accent }, styles.updateAction, applyingOta && styles.disabled]}
         accessibilityRole="button" disabled={applyingOta} onPress={() => void handleApplyOta()} testID="settings-apply-ota">
-        <HitherText style={styles.primaryText}>{t(applyingOta ? 'settings.applyingOta' : 'settings.applyOta')}</HitherText>
+        <HitherText style={[styles.primaryText, { color: palette.accentText }]}>{t(applyingOta ? 'settings.applyingOta' : 'settings.applyOta')}</HitherText>
       </Pressable> : null}
     </Box>
     <Box><Row label={t('feedback.title')} action={onFeedback} icon="chatbubble-ellipses-outline" accent testID="settings-feedback" /></Box>
@@ -902,7 +910,8 @@ const styles = StyleSheet.create({
   textScaleLarge: { color: colors.white, fontSize: 22, fontWeight: '600' },
   textScaleValue: { paddingBottom: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 12 },
-  chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'transparent' },
+  chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 12, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'transparent' },
+  themeSwatch: { width: 12, height: 12, borderRadius: 6 },
   chipSelected: { backgroundColor: 'rgba(255,255,255,0.15)', borderColor: 'rgba(255,255,255,0.66)' },
   chipLabel: { color: colors.white, fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
   policyChoices: { marginTop: 12, paddingBottom: 0 },

@@ -16,7 +16,6 @@ import {
   onAppear,
   presentationBackground,
   presentationBackgroundInteraction,
-  presentationCornerRadius,
   presentationDetents,
   presentationDragIndicator,
   foregroundStyle,
@@ -72,9 +71,13 @@ function WideDialogMotion({
   return null;
 }
 
+/**
+ * On iOS 26, omitting `presentationCornerRadius` lets the system floating sheet stay concentric with the physical
+ * display bezel on every iPhone model; all four corners follow that native concentric container.
+ */
 const SHEET_CORNERS = {
-  topLeadingCorner: EdgeCornerStyle.fixed(MAP_SHEET_CORNER_RADIUS),
-  topTrailingCorner: EdgeCornerStyle.fixed(MAP_SHEET_CORNER_RADIUS),
+  topLeadingCorner: EdgeCornerStyle.concentric(),
+  topTrailingCorner: EdgeCornerStyle.concentric(),
   bottomLeadingCorner: EdgeCornerStyle.concentric(),
   bottomTrailingCorner: EdgeCornerStyle.concentric(),
 };
@@ -97,6 +100,7 @@ export default function SheetPresentation({
   surfaceTint,
   allowBackgroundInteraction = false,
   dismissDisabled = false,
+  dragIndicator,
   wideWidth,
   wideHeight,
   wideFlushContent = false,
@@ -180,6 +184,8 @@ export default function SheetPresentation({
   }
 
   const usesSystemInsets = Number.parseInt(String(Platform.Version), 10) >= 26;
+  const indicator = dragIndicator ?? (dismissDisabled && detents.length === 1 ? 'hidden' : 'visible');
+  const hideIndicatorInset = usesSystemInsets && indicator === 'hidden';
   const surfaceLayers: ShapeStyle[] = useSystemBackground
     ? [SYSTEM_MATERIAL, ...(surfaceTint ? [{ type: 'linearGradient' as const, colors: [...surfaceTint], startPoint: { x: 0.5, y: 0 }, endPoint: { x: 0.5, y: 1 } }] : [])]
     : [backgroundColor];
@@ -198,14 +204,13 @@ export default function SheetPresentation({
       >
         <Group modifiers={[
           presentationDetents([...detents], { selection, onSelectionChange: onSelectionChange ? handleSelectionChange : undefined }),
-          presentationDragIndicator(dismissDisabled && detents.length === 1 ? 'hidden' : 'visible'),
+          presentationDragIndicator(indicator),
           presentationBackground('transparent'),
-          ...(usesSystemInsets ? [presentationCornerRadius(MAP_SHEET_CORNER_RADIUS)] : []),
           presentationBackgroundInteraction(allowBackgroundInteraction ? 'enabled' : 'disabled'),
           interactiveDismissDisabled(dismissDisabled),
           ...(onOpenComplete ? [onAppear(onOpenComplete)] : []),
         ]}>
-          <ZStack>
+          <ZStack modifiers={hideIndicatorInset ? [ignoreSafeArea({ edges: 'bottom' })] : undefined}>
           {usesSystemInsets ? surfaceLayers.map((style, index) => (
             <ConcentricRectangle key={index} corners={SHEET_CORNERS} modifiers={[foregroundStyle(style), ignoreSafeArea({ edges: 'bottom' })]} />
           )) : null}
@@ -214,6 +219,7 @@ export default function SheetPresentation({
               <View testID={testID} style={[
                 styles.content,
                 usesSystemInsets ? styles.systemContent : [styles.insetSurface, { backgroundColor }],
+                hideIndicatorInset && styles.noIndicatorContent,
               ]}>
                 {children}
               </View>
@@ -232,6 +238,7 @@ const styles = StyleSheet.create({
   inset: { paddingHorizontal: MAP_FLOATING_EDGE_INSET, paddingBottom: 8 },
   content: { flex: 1, paddingTop: PRESENTED_SHEET_CONTENT_TOP },
   systemContent: { paddingBottom: 8 },
+  noIndicatorContent: { paddingTop: 0, paddingBottom: 0 },
   insetSurface: {
     borderRadius: MAP_SHEET_CORNER_RADIUS,
     overflow: 'hidden',

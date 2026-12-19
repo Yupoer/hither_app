@@ -7,6 +7,8 @@ import { MotionView } from '../../../components/MotionView';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
 import { D6_SURFACE_BORDER_COLOR, D6_SURFACE_COLORS, D6_SURFACE_SOLID_COLOR } from '../../../components/mapSheetChrome';
 import { NativeD6SurfaceView } from '../../../native/d6Pane';
+import { accentMix } from '../../../glass';
+import { useTheme } from '../../../state/PreferencesContext';
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
 
 export type PlaceChoiceOption = {
@@ -36,13 +38,14 @@ export type AddPlaceChoiceMenuProps = {
 };
 
 export default function AddPlaceChoice({ label, value, testID, options, expanded, onToggle }: AddPlaceChoiceProps) {
+  const { colors: themeColors } = useTheme();
   const selectable = options.length > 0;
   const content = (
     <>
       <HitherText style={styles.label} numberOfLines={1}>{label}</HitherText>
       <HitherText style={styles.value} numberOfLines={1} ellipsizeMode="middle">{value}</HitherText>
       {selectable ? (
-        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color="#C2CCEF" />
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color="#ffffff88" />
       ) : null}
     </>
   );
@@ -57,7 +60,7 @@ export default function AddPlaceChoice({ label, value, testID, options, expanded
       accessibilityValue={{ text: value }}
       accessibilityState={{ expanded }}
       onPress={() => { Keyboard.dismiss(); onToggle(); }}
-      style={[styles.choice, expanded && styles.expanded]}
+      style={[styles.choice, expanded && { backgroundColor: accentMix(themeColors.accent, 22) }]}
     >
       {content}
     </Pressable>
@@ -65,6 +68,7 @@ export default function AddPlaceChoice({ label, value, testID, options, expanded
 }
 
 export function AddPlaceChoiceMenu({ testID, options, onClose, anchor, insetRight, offset }: AddPlaceChoiceMenuProps) {
+  const { colors: themeColors } = useTheme();
   if (!options.length) return null;
   const position = anchor === 'top' ? { top: offset } : { bottom: offset };
   return (
@@ -111,7 +115,7 @@ export function AddPlaceChoiceMenu({ testID, options, onClose, anchor, insetRigh
                   accessibilityRole="button"
                   accessibilityState={{ selected: option.selected }}
                   onPress={() => { Keyboard.dismiss(); option.onPress(); }}
-                  style={[styles.option, option.selected && styles.selected]}
+                  style={[styles.option, option.selected && { backgroundColor: accentMix(themeColors.accent, 18) }]}
                 >
                   <View style={styles.optionText}>
                     <HitherText style={[styles.optionTitle, option.selected && styles.optionTitleSelected]} numberOfLines={1}>
@@ -122,7 +126,7 @@ export function AddPlaceChoiceMenu({ testID, options, onClose, anchor, insetRigh
                     ) : null}
                   </View>
                   <View style={styles.mark}>
-                    {option.selected ? <Ionicons name="checkmark" size={18} color="#B4C4FF" /> : null}
+                    {option.selected ? <Ionicons name="checkmark" size={18} color={themeColors.accent} /> : null}
                   </View>
                 </Pressable>
               ))}
@@ -134,7 +138,7 @@ export function AddPlaceChoiceMenu({ testID, options, onClose, anchor, insetRigh
   );
 }
 
-const CHOICE_ROW_HEIGHT = 56;
+const CHOICE_ROW_HEIGHT = 48;
 const DROPDOWN_RADIUS = 18;
 
 const styles = StyleSheet.create({
@@ -143,14 +147,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: CHOICE_ROW_HEIGHT,
     gap: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 15,
     borderRadius: 14,
     backgroundColor: '#ffffff12',
   },
-  expanded: { backgroundColor: '#879DFF2b' },
   label: { color: '#fff', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600', flexShrink: 0 },
-  value: { color: '#D7DFFD', fontSize: APP_TEXT_SIZE.caption, flex: 1, textAlign: 'right' },
+  value: { color: '#ffffffc8', fontSize: APP_TEXT_SIZE.caption, flex: 1, textAlign: 'right' },
   overlay: { ...StyleSheet.absoluteFill, zIndex: 20 },
   dropdownWrap: {
     position: 'absolute',
@@ -169,7 +172,6 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 14,
   },
-  selected: { backgroundColor: '#879DFF24' },
   optionText: { flex: 1, minWidth: 0 },
   optionTitle: { color: '#fff', fontSize: APP_TEXT_SIZE.caption, fontWeight: '500' },
   optionTitleSelected: { fontWeight: '700' },

@@ -8,6 +8,6 @@
   "outDir": "~/Desktop/Hither/journey-verify",
   "hashPaths": ["src", "assets", "scripts/sim-verify/journey-entry.tsx", "package.json", "babel.config.js", "metro.config.js", "app.config.ts"],
   "launchArg": "-HitherJourneyMode",
-  "scenarios": ["going", "cold-going", "trail"],
-  "outputs": { "going": "01-going-header-button.mp4", "cold-going": "02-cold-going.mp4", "trail": "03-footprints-review.mp4" }
+  "scenarios": ["going", "cold-going", "trail", "complete-last"],
+  "outputs": { "going": "01-going-header-button.mp4", "cold-going": "02-cold-going.mp4", "trail": "03-footprints-review.mp4", "complete-last": "04-complete-last-fold.mp4" }
 }

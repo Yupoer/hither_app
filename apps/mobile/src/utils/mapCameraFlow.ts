@@ -4,18 +4,14 @@
  */
 
 import type { Coordinates } from '../types';
-import { PLACE_ALTITUDE, PLACE_ZOOM } from '../components/mapCameraMath';
+import { PLACE_ALTITUDE, PLACE_ZOOM, type VisibleBand } from '../components/mapCameraMath';
+
+type PlaceCameraOptions = { zoom?: number; altitude?: number; visibleBand?: VisibleBand };
 
 export interface MapCameraAdapter {
-  centerOn: (
-    coordinates: Coordinates,
-    options?: { zoom?: number; altitude?: number },
-  ) => void;
+  centerOn: (coordinates: Coordinates, options?: PlaceCameraOptions) => void;
   fitRoute: (coordinates: Coordinates[]) => void;
-  focusOblique?: (
-    coordinates: Coordinates,
-    options?: { zoom?: number; altitude?: number },
-  ) => void;
+  focusOblique?: (coordinates: Coordinates, options?: PlaceCameraOptions) => void;
 }
 
 export function isValidMapCoordinate(c: Coordinates | null | undefined): c is Coordinates {
@@ -37,16 +33,19 @@ export function neighborhoodCameraOptions(): { zoom: number; altitude: number } 
 
 /**
  * On valid long-press: exactly one neighborhood zoom (same scale as search pick).
+ * A `visibleBand` puts the place at the middle of the map rows the add sheet and search bar leave free.
  * Invalid coords → no camera call.
  */
 export function cameraOnLongPress(
   map: MapCameraAdapter | null | undefined,
   coordinates: Coordinates,
   oblique = false,
+  visibleBand?: VisibleBand | null,
 ): boolean {
   if (!map || !isValidMapCoordinate(coordinates)) return false;
-  if (oblique && map.focusOblique) map.focusOblique(coordinates, neighborhoodCameraOptions());
-  else map.centerOn(coordinates, neighborhoodCameraOptions());
+  const options = visibleBand ? { ...neighborhoodCameraOptions(), visibleBand } : neighborhoodCameraOptions();
+  if (oblique && map.focusOblique) map.focusOblique(coordinates, options);
+  else map.centerOn(coordinates, options);
   return true;
 }
 
@@ -75,6 +74,7 @@ export function cameraOnSearchPick(
   map: MapCameraAdapter | null | undefined,
   coordinates: Coordinates,
   oblique = false,
+  visibleBand?: VisibleBand | null,
 ): boolean {
-  return cameraOnLongPress(map, coordinates, oblique);
+  return cameraOnLongPress(map, coordinates, oblique, visibleBand);
 }

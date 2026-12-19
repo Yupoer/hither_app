@@ -84,7 +84,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { D6_ACCENT, D6HomeChrome, d6ChromeStyles, d6DayColor, useD6Numbers, type D6Journey, type D6Pane } from './MapScreen/components/D6HomeChrome';
+import { D6HomeChrome, d6ChromeStyles, d6DayColor, useD6Numbers, type D6Journey, type D6Pane } from './MapScreen/components/D6HomeChrome';
 import { D6RoutePane, type D6RoutePaneProps, type D6RouteSelection } from './MapScreen/components/D6RoutePane';
 import { D6AddPlace, D6StopCard, defaultD6Departure, type D6StopEditor } from './MapScreen/components/D6StopCards';
 import { createSelfSampleSource, D6MembersPane, type D6MembersPaneProps } from './MapScreen/components/D6MembersPane';
@@ -104,7 +104,7 @@ import { useVisibleUi, isForegroundUi, subscribeForegroundUi } from '../state/fo
 import { useNearMeeting } from '../state/useNearMeeting';
 import GroupMap, { type GroupMapHandle, type GroupMapCameraState } from '../components/GroupMap';
 import { createArrivalRadiusPreview } from '../components/arrivalRadiusPreview';
-import { PLACE_ALTITUDE, PLACE_ZOOM } from '../components/mapCameraMath';
+import { PLACE_ALTITUDE, PLACE_ZOOM, type VisibleBand } from '../components/mapCameraMath';
 import { D6_SURFACE_SOLID_COLOR, MAP_ISLAND_ACTION_HEIGHT, MAP_ISLAND_BOTTOM_INSET, MAP_ISLAND_HEIGHT, MAP_SHEET_PANE_TABS_HEIGHT } from '../components/mapSheetChrome';
 import {
   cameraAfterSuccessfulAdd,
@@ -312,6 +312,8 @@ if (
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Map'>;
 
+/** The confirmed place re-centers when the add sheet settles this many points away from where it was first framed. */
+const ADD_BAND_RECENTER_THRESHOLD = 8;
 const EMPTY_DESTINATIONS: Destination[] = [];
 const EMPTY_DAILY_ACCOMMODATIONS: DailyAccommodation[] = [];
 const EMPTY_HOME_SUGGESTIONS: D6RoutePaneProps['suggestions'] = [];
@@ -489,7 +491,7 @@ export default function MapScreen({ route, navigation }: Props) {
     resumeAutoCollapse,
   } = useGatherCardExpansion(gatherCardDefaultExpanded);
   const { colors } = useTheme();
-  const accent = d6Enabled ? D6_ACCENT : colors.accent;
+  const accent = colors.accent;
   const { t, language } = useTranslation();
   const tourTargetRefs = useRef<Partial<Record<TourTargetId, View | null>>>({});
   const setTourTargetRef = useCallback((id: TourTargetId, node: View | null) => {
@@ -955,6 +957,8 @@ export default function MapScreen({ route, navigation }: Props) {
   const [searchVisible, setSearchVisible] = useState(false);
   // A place picked in search, awaiting the bottom "add / cancel" confirm card.
   const [pendingPlace, setPendingPlace] = useState<PlaceResult | null>(null);
+  const addVisibleBand = useRef<VisibleBand | null>(null);
+  const placedFraming = useRef<{ coordinates: Coordinates; band: VisibleBand | null } | undefined>(undefined);
   const [favoritePlaces, setFavoritePlaces] = useState<FavoritePlace[]>([]);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [confirmPlaceBusy, setConfirmPlaceBusy] = useState(false);
@@ -1136,6 +1140,7 @@ export default function MapScreen({ route, navigation }: Props) {
     setPendingPlaceTitle('');
     setConfirmKeyboardHeight(0);
     pendingPlaceSourceRef.current = null;
+    placedFraming.current = undefined;
   }
 
   const [paywallTrigger, setPaywallTrigger] = useState<TranslationKey | undefined>(undefined);
@@ -2368,6 +2373,7 @@ export default function MapScreen({ route, navigation }: Props) {
     () => getLearnedWalkingSpeedMps(user?.id),
     () => DEFAULT_WALKING_SPEED_MPS,
   );
+  const travelEtaSample = homeTravel.etaSample?.targetId === navTarget?.id ? homeTravel.etaSample : null;
   const progressSurfaces = usePersonalProgressSurfaces({
     resetKey: journeyActive && groupId && navTarget
       ? `${groupId}:${navTarget.id}:${navigationSessionState.session?.id ?? state?.group.journeyStartedAt ?? ''}`
@@ -2381,7 +2387,8 @@ export default function MapScreen({ route, navigation }: Props) {
     // Same-render sticky: gatedProgress.departed may flip before state commits.
     hasDepartedStart: progressDepartedStart || Boolean(gatedProgress?.departed),
     travelMode,
-    routeEtaSeconds: selfRoute?.expectedTravelTimeSeconds,
+    routeEtaSeconds: selfRoute?.expectedTravelTimeSeconds ?? travelEtaSample?.seconds,
+    etaAnchorGps: selfRoute ? undefined : travelEtaSample?.from,
     routeDistanceM: selfRoute?.distanceMeters,
     distanceSource: distanceSource ?? null,
     lastRouteDistanceM,
@@ -2968,7 +2975,8 @@ export default function MapScreen({ route, navigation }: Props) {
       // Same confirm card for leaders and members: editable name, then Add.
       // Members only notify the leader when they tap Add (handlePickDestination).
       // One neighborhood zoom (same scale as search pick) so the pin is confirmable.
-      cameraOnLongPress(mapRef.current, coordinates, obliqueLocate);
+      placedFraming.current = { coordinates, band: addVisibleBand.current };
+      cameraOnLongPress(mapRef.current, coordinates, obliqueLocate, addVisibleBand.current);
       const defaultName = t('map.droppedPin');
       const place: PlaceResult = {
         id: `drop-${coordinates.latitude.toFixed(5)}-${coordinates.longitude.toFixed(5)}-${Date.now()}`,
@@ -4384,7 +4392,16 @@ export default function MapScreen({ route, navigation }: Props) {
     setPendingPlace(place);
     setPendingPlaceTitle(place.name);
     setLocalActionError(null);
-    cameraOnSearchPick(mapRef.current, place.coordinates, obliqueLocate);
+    placedFraming.current = { coordinates: place.coordinates, band: addVisibleBand.current };
+    cameraOnSearchPick(mapRef.current, place.coordinates, obliqueLocate, addVisibleBand.current);
+  };
+  const changeHomeAddBand = (band: VisibleBand | null) => {
+    addVisibleBand.current = band;
+    const placed = placedFraming.current;
+    if (!band || !placed) return;
+    if (placed.band && Math.abs(band.bottom - placed.band.bottom) < ADD_BAND_RECENTER_THRESHOLD) return;
+    placedFraming.current = { coordinates: placed.coordinates, band };
+    cameraOnSearchPick(mapRef.current, placed.coordinates, obliqueLocate, band);
   };
   const stageHomeCenter = () => {
     const center = mapCameraState.current.camera?.center
@@ -4424,6 +4441,13 @@ export default function MapScreen({ route, navigation }: Props) {
           providerPlaceId: place.providerPlaceId,
           ...(placement.kind === 'first' ? { placement: 'firstStop' } : {}),
         }, myScopeId);
+        if (id && homeAdd.emoji && isCurrent()) {
+          try {
+            await updateDestinationEmojiColor(groupId, id, { emoji: homeAdd.emoji });
+          } catch (reason) {
+            if (isCurrent()) showOperationFailure(t('map.setFailedTitle'), getOperationErrorMessage(reason));
+          }
+        }
         if (id && placement.kind === 'after' && isCurrent()) {
           const open = openDestinationsForReorder(allScopedDestinations);
           const at = open.findIndex(stop => stop.id === placement.stopId && stop.day === homeAdd.day);
@@ -4599,14 +4623,14 @@ export default function MapScreen({ route, navigation }: Props) {
   const homeFooter = homeSplit && homePane === 'team' ? (
     <View style={d6MapStyles.footer}>
       <Pressable accessibilityRole="button" accessibilityLabel={t('common.cancel')} testID="d6-team-split-cancel" style={d6MapStyles.footerButton} disabled={homeSplitBusy} onPress={() => setHomeSplit(null)}><Text style={d6ChromeStyles.text}>{t('common.cancel')}</Text></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('d6.team.createSubgroupCount', { count: homeSplit.length })} testID="d6-team-split-create" style={[d6MapStyles.footerButton, d6ChromeStyles.primary]} disabled={homeSplitBusy || !user?.id || !homeSplit.includes(user.id)}
+      <Pressable accessibilityRole="button" accessibilityLabel={t('d6.team.createSubgroupCount', { count: homeSplit.length })} testID="d6-team-split-create" style={[d6MapStyles.footerButton, d6ChromeStyles.primary, { backgroundColor: accent }]} disabled={homeSplitBusy || !user?.id || !homeSplit.includes(user.id)}
         onPress={() => {
           setHomeSplitBusy(true);
           void createSubgroup(homeSplit, user?.id).then(success => { if (success) setHomeSplit(null); })
             .catch(error => showOperationFailure(t('map.setFailedTitle'), getOperationErrorMessage(error)))
             .finally(() => setHomeSplitBusy(false));
         }}>
-        <Text style={d6ChromeStyles.text}>{t('d6.team.createSubgroupCount', { count: homeSplit.length })}</Text>
+        <Text style={[d6ChromeStyles.text, { color: colors.accentText }]}>{t('d6.team.createSubgroupCount', { count: homeSplit.length })}</Text>
       </Pressable>
     </View>
   ) : undefined;
@@ -5111,7 +5135,7 @@ export default function MapScreen({ route, navigation }: Props) {
             selfColor={homeSelf.color ?? '#F3C443'}
             statusColor={homeStatusColor}
             teamEmoji={group ? (group.avatar ?? avatarForGroup(group.id)) : '👥'}
-            teamColor={group ? (group.avatarColor ?? avatarColorForGroup(group.id)) : D6_ACCENT}
+            teamColor={group ? (group.avatarColor ?? avatarColorForGroup(group.id)) : accent}
             suspended={Boolean(homeDetail) || Boolean(homeAdd && homeAdd.dismissal !== 'close')}
             commandsPresented={commandSheet?.phase === 'open'}
             celebration={homeCelebration}
@@ -5224,10 +5248,13 @@ export default function MapScreen({ route, navigation }: Props) {
             onClose={closeHomeAdd}
             onCenter={stageHomeCenter}
             onPick={stageHomePlace}
+            onClearPlace={dismissConfirmCard}
+            onVisibleBand={changeHomeAddBand}
             onTitle={setPendingPlaceTitle}
             onDay={day => homeAddFlow.update(current => current.day === day ? current : { ...current, day, placement: { kind: 'last' } })}
             onPlacement={placement => homeAddFlow.update(current => ({ ...current, placement }))}
             onStay={stay => homeAddFlow.update(current => ({ ...current, stay }))}
+            onEmoji={emoji => homeAddFlow.update(current => ({ ...current, emoji }))}
             onFavorite={() => void togglePendingFavorite()}
             onImport={() => openKmlImportForScope(myScopeId)}
             onCommit={() => void commitHomePlace()}

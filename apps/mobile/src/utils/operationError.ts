@@ -352,7 +352,23 @@ export function getOperationErrorMessage(
   language: Language = getActiveLanguage(),
 ): string {
   const classification = classifyOperationError(error);
+  if (classification.kind === 'storage') recordLocalStorageFailure(error);
   return translate(language, OPERATION_ERROR_MESSAGE_KEYS[classification.kind]);
+}
+
+/** The localized storage message hides the SQLite cause, so keep the raw error for diagnosis. */
+function recordLocalStorageFailure(error: unknown): void {
+  try {
+    // Lazy require keeps the classifier free of SQLite-backed telemetry until a failure is shown.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { recordClassifiedError } = require('../state/performance') as {
+      recordClassifiedError: (operation: string, error: unknown, extra?: Record<string, unknown>) => Promise<void>;
+    };
+    void recordClassifiedError('error.local_storage', error, { subsystem: 'storage', outcome: 'failed' })
+      .catch(() => undefined);
+  } catch {
+    // Telemetry must never replace the user-facing failure.
+  }
 }
 
 export const operationErrorMessage = getOperationErrorMessage;
