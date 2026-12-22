@@ -5,13 +5,14 @@
   "boundedRowLifetime": "All modeled/replayed GPS rows remain unexpired throughout the run. Intentional removal after local TTL expiry, including pruneExpired before authentication, is outside the ACK/deletion invariant and is verified by the owning outbox tests.",
   "excludedRetryScheduling": "Replay fixes the external AppState boundary to background and invokes a second sync explicitly after advancing its controlled clock. scheduleLocationOutboxRetry, timer firing, foreground retry cadence and delivery liveness are outside this bound; internal queue selection/settlement algorithms remain real.",
   "excludedOwners": {
-    "apps/mobile/src/api/services/GroupSyncService.ts": "exchangeGroup serializes the captured p_actor_id. Mocked by this replay; verify in owning adapter tests.",
+    "apps/mobile/src/api/services/GroupSyncService.ts": "exchangeGroup serializes the captured p_actor_id. Mocked by this replay; verify in owning adapter tests. It calls background_beat when a beat is supplied and repeats the same envelope through sync_group when that RPC does not exist (PGRST202).",
     "supabase/migrations/20261102152359_group_sync_exchange.sql": "sync_group compares p_actor_id with auth.uid() before core, GPS or refresh effects. Not executed by this replay or proved by this model; verify actual SQL mismatch cases.",
-    "supabase/migrations/20261110153359_optional_snapshot_group_sync_receipts.sql": "Maintains the captured actor check and skips only the snapshot for opt-in receipt replies; see the database regression for the actual SQL behavior."
+    "supabase/migrations/20261110153359_optional_snapshot_group_sync_receipts.sql": "Maintains the captured actor check and skips only the snapshot for opt-in receipt replies; see the database regression for the actual SQL behavior.",
+    "supabase/migrations/20261219000000_background_beat.sql": "background_beat delegates every core, GPS and refresh effect to sync_group with the same p_actor_id, then adds the Live Activity write and control read; see background_beat.test.sql and background_beat_regression.mjs."
   },
   "sources": {
     "apps/mobile/src/state/groupSync.ts": {
-      "sha256": "f4ce070aa53643251b5159733b43b11606caa72bcf9452b201da3f6b732d76cd",
+      "sha256": "8a02bd93240658c51051d8da41245a062f0b6e741d70278ac7d90c6e5c81a202",
       "functions": [
         "syncGroup",
         "subscribeGroupSyncSnapshots"
@@ -23,13 +24,13 @@
         "Publish",
         "Finish"
       ],
-      "contract": "One actor/group mixed exchange in recovery or receipt-only mode. Both modes retain ACK-only settlement and final actor fencing. Recovery-kind replies synchronously publish their snapshot and pendingRefreshes exactly once per successful call; receipt-only replies publish nothing. Replay checks both modes across partial/lost replies, retries and account-switch boundaries, including recovery-guard mutation. Command execution, sample freshness, concurrent coalescing and cross-mode transitions remain outside this bound. Reviewed coalescing change: a caller joins only a flight that has not started its run (the key is released when the run begins), so a caller arriving mid-exchange queues one shared follow-up; the actor check, exchange, final actor fence and recovery-kind publication inside each run are unchanged.",
+      "contract": "One actor/group mixed exchange in recovery or receipt-only mode. Both modes retain ACK-only settlement and final actor fencing. Recovery-kind replies synchronously publish their snapshot and pendingRefreshes exactly once per successful call; receipt-only replies publish nothing. Replay checks both modes across partial/lost replies, retries and account-switch boundaries, including recovery-guard mutation. Command execution, sample freshness, concurrent coalescing and cross-mode transitions remain outside this bound. Reviewed coalescing change: a caller joins only a flight that has not started its run (the key is released when the run begins), so a caller arriving mid-exchange queues one shared follow-up; the actor check, exchange, final actor fence and recovery-kind publication inside each run are unchanged. Reviewed background beat: syncGroup forwards an optional beat to exchangeGroup and adds it to the coalescing key, so two different beats never share a flight; batch selection, ACK settlement, the actor fence and the publication guard do not read it.",
       "modelParameters": [
         "IncludeSnapshot"
       ]
     },
     "apps/mobile/src/state/locationOutbox.ts": {
-      "sha256": "5f6a0e970f21f46c3462d8a1b0157631d463dc5b19152cf2502df4693bf37f94",
+      "sha256": "1be0cdf72ef4f7054b6ffb94622f68708a7f81ca91f1f60cb8240a4cd3647f98",
       "functions": [
         "createLocationOutbox.runFlush",
         "createLocationOutbox.exchange",
@@ -41,7 +42,7 @@
         "Settle(Gps)",
         "SwitchAccount"
       ],
-      "contract": "Actor/group selection, consent/access and post-upload actor fencing; accepted IDs settle together while omitted/lost results retain unexpired rows. Scoped count/nextDue use the same actor/group. Reviewed pre-auth TTL pruning, the queue-owned retry scheduling call and getDue discarding rows whose stored payload is unreadable JSON (such rows never enter an envelope, so settlement is unchanged) do not change this settlement mapping. TTL pruning, retry timer execution, permanent rejects, denied consent, background refresh consumption and demo uploads remain outside this bounded target. Reviewed queue split: selection runs under the write queue, the upload runs outside it, and resolveBatch settles in its own write-queue step as one transaction; flushes and exchanges are serialized on a separate queue so a row is never in two uploads. The post-upload access/actor fence in exchangeLocationOutbox still throws before settlement, and purge waits for an in-flight upload; settlement of IDs purged meanwhile changes nothing."
+      "contract": "Actor/group selection, consent/access and post-upload actor fencing; accepted IDs settle together while omitted/lost results retain unexpired rows. Scoped count/nextDue use the same actor/group. Reviewed pre-auth TTL pruning, the queue-owned retry scheduling call and getDue discarding rows whose stored payload is unreadable JSON (such rows never enter an envelope, so settlement is unchanged) do not change this settlement mapping. TTL pruning, retry timer execution, permanent rejects, denied consent, background refresh consumption and demo uploads remain outside this bounded target. Reviewed queue split: selection runs under the write queue, the upload runs outside it, and resolveBatch settles in its own write-queue step as one transaction; flushes and exchanges are serialized on a separate queue so a row is never in two uploads. The post-upload access/actor fence in exchangeLocationOutbox still throws before settlement, and purge waits for an in-flight upload; settlement of IDs purged meanwhile changes nothing. Reviewed background beat: flushLocationOutbox passes the beat through and returns its reply beside the unchanged location result."
     },
     "apps/mobile/src/state/coreOperationOutbox.ts": {
       "sha256": "88c64c144b00e6bfcc97025f1deb629e772c9605ce70e37697733d575c906c2d",
