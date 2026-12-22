@@ -27,7 +27,7 @@
     "file": "App.tsx",
     "kind": "lifecycle",
     "name": "useEffect",
-    "hash": "1185f5a7e4c1006e8a2e69bdbb85e58146f642afc5a3fc886dbd7a8a6a46a45f"
+    "hash": "5e2e77f556f7d0a010ed703894089d6eba2b00940d5d99bce54d345296274bf8"
   },
   {
     "file": "App.tsx",
@@ -2703,13 +2703,31 @@
     "file": "src/components/GroupMap.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "6d588dd8c4262214ddc006248c76c286a7348d8425361bec376e48f048caf64c"
+    "hash": "71462f87010b91c9c9605f00d343c4579bd65e7780988a01f0edbe148df4d9dc"
+  },
+  {
+    "file": "src/components/GroupMap.tsx",
+    "kind": "lifecycle",
+    "name": "AppState.addEventListener",
+    "hash": "4cf7993106178f86bfa6ed79c98b31b7b4a47f81cd5f7077cfea5fd5bd044e10"
   },
   {
     "file": "src/components/GroupMap.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "ab78a3950451262b99b9273b37d333f944f104350f0eb8eeca9d31b51507ba42"
+    "hash": "93bfdccd1b4498385cf35647808e8a1eb604af14590edf748e1094497d63a9ef"
+  },
+  {
+    "file": "src/components/GroupMap.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "094414cf7f3e3c271c13efd9e79580e25054a7bcd03a32e31780379ffcde2b2a"
+  },
+  {
+    "file": "src/components/GroupMap.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "40e1cbeebd5ca64abc63a0104fc701ecb632e76f08fc63ae65b12223612067de"
   },
   {
     "file": "src/components/GroupMap.tsx",
@@ -2764,6 +2782,18 @@
     "kind": "callback",
     "name": "onHomeStopPress",
     "hash": "d385bbadcbfb32132021c92c24af17bf5eb7debb5bfd3b0d0f61a6eef0d899f7"
+  },
+  {
+    "file": "src/components/GroupMap.tsx",
+    "kind": "callback",
+    "name": "onReveal",
+    "hash": "f695d056c0fdc3ef5081bca625694746748bba4f76f8e9fdae2dca659cf35300"
+  },
+  {
+    "file": "src/components/GroupMap.tsx",
+    "kind": "callback",
+    "name": "onRelease",
+    "hash": "0a2f9b81f443883bc100039b5927aa698fb7c9509df415bcee5fcb826d6f47b4"
   },
   {
     "file": "src/components/HitherText.tsx",
@@ -3225,7 +3255,7 @@
     "file": "src/components/OverlaySheet.tsx",
     "kind": "export",
     "name": "OverlaySheet",
-    "hash": "e1d9c3fb019287dac0bb674609ef347c9d90a4cdcfaa0002adc0a6203de9cd57"
+    "hash": "af77f23c69f484684d036d3050b2e053694db61bf5de79e081ca2aaad64ce21f"
   },
   {
     "file": "src/components/OverlaySheet.tsx",
@@ -3759,7 +3789,7 @@
     "file": "src/components/SwiftUIGlassSurface.ios.tsx",
     "kind": "export",
     "name": "SwiftUIGlassSurface",
-    "hash": "cd9f56200d5447f47918eb9822eb52967af44d1aabcb16e5a838326f449e15b0"
+    "hash": "22843475e560956f6513ed63f06ffa9ee2cc1ccaf85ccb99bd2bff88416d857f"
   },
   {
     "file": "src/components/SwiftUIGlassSurface.tsx",
@@ -5241,7 +5271,7 @@
     "file": "src/native/maps.ts",
     "kind": "export",
     "name": "platformizedMapViewProps",
-    "hash": "e9c6b5c0935e48c0e0c21b6b256cc7cadaa28ad7edce3e90f3c5d2602ba95ebc"
+    "hash": "809b04162b5c05790749dc1b768c7f85497f07e46627245179d4f2e02aa32ce1"
   },
   {
     "file": "src/native/maps.ts",
@@ -6441,7 +6471,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "1c7661455358357b971ed053af621f65605c392376f48acd171203bad93be55e"
+    "hash": "176b67f3cff19bbc467c17021c69836f025f4e2bdde5ab937531dba341f723cb"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -7808,20 +7838,14 @@
   {
     "file": "src/screens/MapScreen/MapScreenResources.tsx",
     "kind": "export",
-    "name": "MapForegroundNavigationResource",
-    "hash": "e643d7bcb14fff5539cf6aba0b5c6f5aeebe8ee1ccd6a733e53b26ee23a4af6d"
+    "name": "MapPendingRefreshResource",
+    "hash": "438cd2f9c65fb79bd288f25ac9a4f2da0d8d1dfc7f2a6f3baee2d94fc4d794b7"
   },
   {
     "file": "src/screens/MapScreen/MapScreenResources.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "2cac9bf283598ec46b1991b14b61a003bc2cacaa0740b9d1b6045399fec35eb1"
-  },
-  {
-    "file": "src/screens/MapScreen/MapScreenResources.tsx",
-    "kind": "lifecycle",
-    "name": "AppState.addEventListener",
-    "hash": "f9837b5d41b824ba063d73295c42023186069e387f59fef3fd0457900c832d41"
+    "hash": "d6b81107baf2098568583c86c8332e39aab672d3c5c2b80788f079361cefe866"
   },
   {
     "file": "src/screens/MapScreen/MapScreenResources.tsx",
@@ -14853,13 +14877,13 @@
     "file": "src/state/useForegroundReconcile.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "0bac735beaad99344c819c1f03009a828003ebf0132fe1815cca01aaf525dd33"
+    "hash": "c285af78fceb46cf8ec53ad7a9af5cca591eba2fafb0e2751f610a0ed0ff40ec"
   },
   {
     "file": "src/state/useForegroundReconcile.ts",
     "kind": "lifecycle",
     "name": "AppState.addEventListener",
-    "hash": "5f3c3b57ef59e9097aaebd23e2fda4ac08956782f8762c714d892e757d215d4f"
+    "hash": "1a9e05680ff2d8cf8c44c35b2f12b241fa49efb0fed42f40a2305257efec6625"
   },
   {
     "file": "src/state/useForegroundReconcile.ts",
@@ -14919,13 +14943,13 @@
     "file": "src/state/useGroupState.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "33c1dd6d56395e8cf00d1099e6bb96531e366ae54d9a3e75d288d92514e10d99"
+    "hash": "1c1f8d14305a9ef2e32a263a5abaa16a311b50b605d00a9f939a4da7a208e0df"
   },
   {
     "file": "src/state/useGroupState.ts",
     "kind": "lifecycle",
     "name": "AppState.addEventListener",
-    "hash": "25a80bff9dff04441bee8d8995b914f47ea20bd988a1a04b59f9d836f0939687"
+    "hash": "61f6fb611e758d7969397ea0377c603c3a1f2b0cb51b209ce2ba2fb87cf45d4b"
   },
   {
     "file": "src/state/useGroupState.ts",
@@ -15177,7 +15201,7 @@
     "file": "src/state/visibleRealtime.ts",
     "kind": "export",
     "name": "whileVisible",
-    "hash": "9c047e39a990810acf257e6987cb582c3236111392abf13b6cffc4106d11b880"
+    "hash": "fe1b655df5ed8b213a317cfbb5ceb1feebafb972a64ed8b7f696253761d92fd0"
   },
   {
     "file": "src/state/visibleRealtime.ts",
