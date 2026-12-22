@@ -195,7 +195,6 @@ function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites
       if (status === 'SUBSCRIBED') scheduleReload();
     };
     const leave = whileVisible(() => {
-      // Invites that arrived while no channel was open were already announced by push.
       initializedRef.current = false;
       const channel = build().subscribe(onStatus);
       return () => { void supabase.removeChannel(channel); };

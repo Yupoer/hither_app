@@ -230,7 +230,6 @@ export interface BackgroundNavigationContext {
   navigationMemberIds?: string[]; arrivedMemberIds?: string[]; leaderId?: string;
   arrivalCorrections?: EffectiveArrival[];
 }
-/** A control read plus the session it resolved for `knownSessionId`, including terminal status. */
 export interface BackgroundNavigationControl {
   context: BackgroundNavigationContext;
   knownSessionId: string | null;
@@ -250,7 +249,6 @@ function controlIds(value: unknown): string[] {
   return value;
 }
 
-/** Parse background_beat's control read into the shape the background reconciler consumes. */
 export function mapBackgroundNavigationControl(
   row: Record<string, unknown>, actorId: string, knownSessionId: string | null,
 ): BackgroundNavigationControl {
@@ -270,7 +268,6 @@ export function mapBackgroundNavigationControl(
     knownSession: knownSessionId && row.knownSession ? mapNavigationSession(row.knownSession as NavigationSessionRow) : null };
 }
 
-/** Minimal background control data; never downloads teammates' positions. */
 export async function getBackgroundNavigationContext(groupId: string, scopeSubgroupId?: string | null): Promise<BackgroundNavigationContext> {
   const actorId = await requireUserId();
   const [rosterResult, sharingEnabled] = await Promise.all([

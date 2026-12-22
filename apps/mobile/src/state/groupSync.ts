@@ -12,7 +12,6 @@ export type GroupSyncResult = ExchangeReply & { core: CoreOutboxFlushResult; loc
 type GroupSyncInput = {
   groupId: string; refresh?: GroupRefreshExchange; maxCoreEntries?: number; maxLocationEntries?: number;
   includeSnapshot?: boolean;
-  /** Carry background work in the same exchange. */
   beat?: BackgroundBeat;
 };
 /** A caller joins only a flight that has not read the outboxes yet, so rows it enqueued first are in the batch. */

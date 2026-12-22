@@ -538,8 +538,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
 
         const controlIntervalMs = (config.powerMode === 'journey' ? 15_000 : 150_000)
           * syncTimingScale(Boolean(config.highAccuracy), config.powerMode ?? 'journey');
-        // Control rides an upload beat whenever waiting for the next heartbeat upload
-        // would exceed the interval; alone it waits the full interval.
         const dueSince = (sinceMs: number, nextUploadWithinMs: number | null) => {
           const elapsed = Date.now() - sinceMs;
           return elapsed >= controlIntervalMs
@@ -556,7 +554,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           config.sharingEnabled && trackingMode !== 'hidden';
         if (!uploadAllowed) {
           refreshEta(false);
-          // Durable local arrival first; uploads must never hold up the local surface.
           if (personalArrivalConfirmed) void flushCoreOperationOutbox().catch(() => undefined);
           if (dueSince(lastControlSyncAt, null)) void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
           await timeBackgroundStage(stages, 'outbox_flush', () => purgeLocationOutbox());
@@ -590,7 +587,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           motionState.cadence,
         );
         const uploading = shouldUpload || arrival.status !== previousArrival.status;
-        // A saved personal arrival leaves in the next beat's core operations.
         const coreDue = personalArrivalConfirmed
           && (await getCoreOperationOutbox().pendingGroupIds()).includes(config.groupId);
         const exchanging = uploading || coreDue;
@@ -824,7 +820,6 @@ export function loadBackgroundJourney(): Promise<BackgroundJourneyConfig | null>
   return controller.load();
 }
 
-/** One control-only beat; separate reads only on a server without background_beat. */
 async function readBackgroundControl(groupId: string, config: BackgroundJourneyConfig): Promise<BackgroundNavigationControl> {
   if (isBackgroundBeatAvailable()) {
     const { beat } = await syncGroup({ groupId, includeSnapshot: false, beat: { control: {
@@ -834,10 +829,6 @@ async function readBackgroundControl(groupId: string, config: BackgroundJourneyC
   return { context: await getBackgroundNavigationContext(groupId, config.scopeSubgroupId), knownSessionId: null, knownSession: null };
 }
 
-/**
- * Push + piggyback recovery only. No background timer or teammate-location reads.
- * `supplied` is the control read an upload beat already returned.
- */
 export function reconcileBackgroundNavigation(groupId: string, fromLocationTask = false,
   supplied?: BackgroundNavigationControl): Promise<void> {
   if (processing && !fromLocationTask) {

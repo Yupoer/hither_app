@@ -194,7 +194,6 @@ async function settle(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
 }
-/** Let the detached beat reply handling finish. */
 async function drain(): Promise<void> {
   for (let i = 0; i < 20; i += 1) await Promise.resolve();
 }

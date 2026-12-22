@@ -27,7 +27,6 @@ function schedule(delay: number): void {
   }, delay);
 }
 
-/** Sends a batch that came due in the background; call when the radio is already awake. */
 export function flushDueLogBatch(): void {
   if (due) void runFlush();
 }

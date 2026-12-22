@@ -18,13 +18,11 @@ export interface GroupRefreshExchange {
   requestedAt?: string;
   acknowledgements?: { requestedAt: string; eventId: string }[];
 }
-/** Work that rides one background upload beat instead of its own request. */
 export interface BackgroundBeat {
   liveActivity?: {
     deviceId: string; destinationId: string; currentDistanceM: number; etaSeconds: number | null;
     progressBucket: number; accentHex?: string; updatedAt: string;
   };
-  /** Absent scope means the membership default; null is the main team. */
   control?: { scopeSubgroupId?: string | null; knownSessionId?: string | null };
 }
 export interface BackgroundBeatReply {
