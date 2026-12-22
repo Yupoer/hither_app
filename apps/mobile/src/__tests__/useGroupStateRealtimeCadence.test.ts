@@ -246,6 +246,7 @@ describe('useGroupState realtime cadence', () => {
     const resume = async () => {
       await setAppState('background');
       await setAppState('active');
+      await advance(RESUME_SETTLE_MS);
     };
 
     let calls = mockRecovery.mock.calls.length;

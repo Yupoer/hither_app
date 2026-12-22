@@ -255,7 +255,6 @@ it('mounts real resources through every MapScreen return and preserves the nativ
     await act(async () => { tree = create(React.createElement(MapScreen, props)); });
     assertLifecycles();
     expect(mockOutboxListeners.size).toBe(1);
-    expect(mockAppListeners.size).toBe(1);
     expect(mockNotificationListeners.size).toBe(1);
     expect(mockWorkload).toHaveBeenCalledTimes(1);
     mockGroup.loading = false;

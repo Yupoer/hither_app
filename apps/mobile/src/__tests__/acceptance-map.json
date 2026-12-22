@@ -1958,9 +1958,9 @@
     {
       "parent": 281,
       "child": 281,
-      "acceptance": "Native map surface and display projection stop during background updates and restore camera once",
+      "acceptance": "The mounted native map ignores background updates and reprojects its route once on return",
       "testFile": "foregroundMapLifecycle.test.ts",
-      "testNamePattern": "releases the actual map subtree"
+      "testNamePattern": "keeps the same native map frozen in background"
     },
     {
       "parent": 281,
@@ -1972,9 +1972,9 @@
     {
       "parent": 281,
       "child": 281,
-      "acceptance": "Native glass underlays release while sibling form drafts remain mounted",
+      "acceptance": "Native glass underlays and sibling form drafts stay mounted through background",
       "testFile": "foregroundSheetLifecycle.test.ts",
-      "testNamePattern": "releases native glass underlays"
+      "testNamePattern": "keeps the same native glass hosts"
     },
     {
       "parent": 281,

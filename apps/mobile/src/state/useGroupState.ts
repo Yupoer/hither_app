@@ -8,6 +8,7 @@ import { getGroupRecoverySnapshot } from '../api/client';
 import type { GroupRecoverySnapshot } from '../api/services/GroupService';
 import { subscribeGroupSyncSnapshots } from './groupSync';
 import { holdGroupRealtimeHealthy } from './syncTiming';
+import { RESUME_SETTLE_MS } from './foregroundUi';
 import { replaceEqualDeep } from '../utils/structuralSharing';
 import { energyObservability } from './energyObservability';
 import { syncLocationSharing } from './locationSharingSync';
@@ -674,8 +675,13 @@ function GroupOutboxProjection({ owner }: { owner: GroupStateOwner }) {
 function GroupAppStateSubscription({ owner }: { owner: GroupStateOwner }) {
   const { setAppState } = owner;
   useMountEffect(() => {
-    const sub = AppState.addEventListener('change', setAppState);
-    return () => sub.remove();
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const sub = AppState.addEventListener('change', next => {
+      clearTimeout(settle);
+      if (next === 'active') settle = setTimeout(() => setAppState(next), RESUME_SETTLE_MS);
+      else setAppState(next);
+    });
+    return () => { clearTimeout(settle); sub.remove(); };
 
   });
   return null;

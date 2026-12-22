@@ -13,7 +13,7 @@ import { MapForegroundArrivalResource } from './MapScreen/MapForegroundArrivalRe
 import { MapAccessLossResource, MapRouteOpenResource, HomeRadiusPreferences, HomeTransientNotice, HomeChromeLinks } from './MapScreen/MapScreenChromeResources';
 import {
   MapArrivalOutboxResource,
-  MapForegroundNavigationResource,
+  MapPendingRefreshResource,
   MapCardWorkloadResource,
   MapKmlQuotaResource,
   MapConfirmKeyboardResource,
@@ -634,13 +634,10 @@ export default function MapScreen({ route, navigation }: Props) {
     return members.filter(member => eligible.has(member.userId));
   }, [members, navigationSessionState.session, localNavigationSessionId]);
   const hasNavigationSession = navigationSessionId !== null;
-  // Cold start / return from background: re-pull the scoped flock session so
-  // members immediately enter nav mode without tapping「路徑」.
-  const foregroundNavigationLifecycle = (
-    <MapForegroundNavigationResource
+  const pendingRefreshLifecycle = (
+    <MapPendingRefreshResource
       groupId={groupId}
       actorId={user?.id ?? null}
-      navigationSessionState={navigationSessionState}
     />
   );
 
@@ -4725,7 +4722,7 @@ export default function MapScreen({ route, navigation }: Props) {
     <React.Fragment key="map-owner-accessLossLifecycle">{accessLossLifecycle}</React.Fragment>
     <React.Fragment key="map-owner-routeOpenLifecycle">{routeOpenLifecycle}</React.Fragment>
     <React.Fragment key="map-owner-arrivalOutboxLifecycle">{arrivalOutboxLifecycle}</React.Fragment>
-    <React.Fragment key="map-owner-foregroundNavigationLifecycle">{foregroundNavigationLifecycle}</React.Fragment>
+    <React.Fragment key="map-owner-pendingRefreshLifecycle">{pendingRefreshLifecycle}</React.Fragment>
     <React.Fragment key="map-owner-cardWorkloadLifecycle">{cardWorkloadLifecycle}</React.Fragment>
     <React.Fragment key="map-owner-kmlQuotaLifecycle">{kmlQuotaLifecycle}</React.Fragment>
     <React.Fragment key="map-owner-confirmKeyboardLifecycle">{confirmKeyboardLifecycle}</React.Fragment>

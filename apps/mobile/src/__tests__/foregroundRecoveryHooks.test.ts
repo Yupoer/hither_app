@@ -34,7 +34,7 @@ jest.mock('../i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null, setItem: async () => {} }));
 import { useOrganizerExceptions } from '../state/useOrganizerExceptions';
 import { useSubgroupInvites } from '../state/useSubgroupInvites';
-import { REPAIR_INTERVAL_MS, REPAIR_SUBSCRIBED_INTERVAL_MS, RESUME_REPAIR_STAGGER_MS } from '../state/useForegroundReconcile';
+import { REPAIR_INTERVAL_MS, REPAIR_SUBSCRIBED_INTERVAL_MS, RESUME_REPAIR_DELAY_MS, RESUME_REPAIR_STAGGER_MS } from '../state/useForegroundReconcile';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 beforeEach(() => { mockNavRows.mockReset(); mockNavRows.mockResolvedValue([]); mockSubscribe.mockClear(); jest.useFakeTimers(); jest.setSystemTime(new Date('2026-09-30T00:10:00Z')); jest.clearAllMocks(); mockChannels.length = 0; mockListeners.clear(); mockApp.currentState = 'active'; });
@@ -64,7 +64,7 @@ test('organizer recovery retains older unhandled help, follows navigation, resum
   await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
   expect(mockHelp).toHaveBeenCalledTimes(reads);
   await appState('active');
-  await act(async () => { await jest.advanceTimersByTimeAsync(RESUME_REPAIR_STAGGER_MS * 8); });
+  await act(async () => { await jest.advanceTimersByTimeAsync(RESUME_REPAIR_DELAY_MS + RESUME_REPAIR_STAGGER_MS * 8); });
   expect(mockHelp.mock.calls.length).toBeGreaterThan(reads);
   await act(async () => { helpChannel.ready('SUBSCRIBED'); mockNavHandlers.onReady(); mockNavHandlers.onRemove('B'); });
   mockHelp.mockResolvedValue({ data: [], error: null });

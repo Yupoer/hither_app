@@ -1,28 +1,31 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { AppState } from 'react-native';
 import { supabase } from '../api/supabase';
-import { subscribeForegroundUi } from './foregroundUi';
+import { RESUME_SETTLE_MS, subscribeForegroundUi } from './foregroundUi';
 
 /**
  * Runs `start` while the app is not in the background and its cleanup whenever the app moves to
- * the background, starting again on return. Brief inactive covers (Control Center, system
+ * the background, starting again once a return has settled. Brief inactive covers (Control Center, system
  * prompts) keep it running, and so does `keepInBackground` when it returns true.
  */
 export function whileVisible(start: () => () => void, keepInBackground = () => false): () => void {
   let stop: (() => void) | null = null;
+  let settle: ReturnType<typeof setTimeout> | undefined;
+  const isVisible = () => AppState.currentState !== 'background';
   const sync = () => {
-    const visible = AppState.currentState !== 'background';
-    if (visible && !stop) {
-      stop = start();
-    } else if (!visible && stop && !keepInBackground()) {
+    clearTimeout(settle);
+    if (isVisible() && !stop) {
+      settle = setTimeout(() => { stop = start(); }, RESUME_SETTLE_MS);
+    } else if (!isVisible() && stop && !keepInBackground()) {
       const leave = stop;
       stop = null;
       leave();
     }
   };
   const stopListening = subscribeForegroundUi(sync);
-  sync();
+  if (isVisible()) stop = start();
   return () => {
+    clearTimeout(settle);
     stopListening();
     const leave = stop;
     stop = null;

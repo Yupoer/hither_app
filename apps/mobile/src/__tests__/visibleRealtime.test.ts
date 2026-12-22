@@ -1,4 +1,5 @@
 import { subscribeWhileVisible } from '../state/visibleRealtime';
+import { RESUME_SETTLE_MS } from '../state/foregroundUi';
 
 type FakeChannel = { topic: string; subscribe: (onStatus?: (status: string) => void) => FakeChannel };
 
@@ -32,6 +33,7 @@ const appState: { currentState: string; emitChange(): void } = jest.requireMock(
 function moveTo(state: string) {
   appState.currentState = state;
   appState.emitChange();
+  jest.advanceTimersByTime(RESUME_SETTLE_MS);
 }
 
 let sequence = 0;
@@ -49,6 +51,7 @@ function build() {
 
 describe('subscribeWhileVisible', () => {
   beforeEach(() => {
+    jest.useFakeTimers();
     mockJoined.clear();
     mockRemoved.length = 0;
     appState.currentState = 'active';
@@ -75,6 +78,17 @@ describe('subscribeWhileVisible', () => {
     moveTo('background');
     moveTo('active');
     expect(mockJoined.size).toBe(0);
+  });
+
+  it('stays closed when the app leaves again before the return settles', () => {
+    const leave = subscribeWhileVisible(build);
+    moveTo('background');
+    appState.currentState = 'active';
+    appState.emitChange();
+    jest.advanceTimersByTime(RESUME_SETTLE_MS - 1);
+    moveTo('background');
+    expect(mockJoined.size).toBe(0);
+    leave();
   });
 
   it('waits for the foreground when started in the background', () => {

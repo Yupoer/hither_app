@@ -55,6 +55,7 @@ jest.mock('../state/coreDataSync', () => ({
 jest.mock('../state/useForegroundReconcile', () => ({ useForegroundReconcile: jest.fn(() => null) , useRealtimeRepairInterval: () => [30_000, () => undefined] }));
 
 import { useGatheringWorkflow, type UseGatheringWorkflowInput } from '../screens/MapScreen/hooks/useGatheringWorkflow';
+import { RESUME_SETTLE_MS } from '../state/foregroundUi';
 import { projectArrivals } from '../state/arrivalSync';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -150,6 +151,7 @@ describe('useGatheringWorkflow', () => {
     await moveTo('background');
     expect(mockRemoved).toHaveLength(1);
     await moveTo('active');
+    await act(async () => { jest.advanceTimersByTime(RESUME_SETTLE_MS); });
     expect(mockChannels).toHaveLength(2);
     const reads = mockFetchArrivals.mock.calls.length;
     await act(async () => {

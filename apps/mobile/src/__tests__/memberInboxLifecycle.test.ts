@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
+import { RESUME_SETTLE_MS } from '../state/foregroundUi';
 import type { PendingStartRequest } from '../api/services/NotificationService';
 import { useMemberInbox } from '../screens/MapScreen/hooks/useMemberInbox';
 
@@ -58,6 +59,8 @@ it('keeps the new team inbox when a response from the previous team arrives late
   expect(mockRemoveChannel).toHaveBeenCalledTimes(2);
 });
 
+afterEach(() => { jest.useRealTimers(); });
+
 it('leaves the inbox channel in the background, keeps the list and reloads once it rejoins', async () => {
   mockRemoveChannel.mockClear();
   mockJoins.length = 0;
@@ -70,6 +73,7 @@ it('leaves the inbox channel in the background, keeps the list and reloads once 
     return inbox.lifecycle;
   }
 
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
   let root!: ReturnType<typeof create>;
   await act(async () => { root = create(React.createElement(Team)); });
   try {
@@ -81,6 +85,7 @@ it('leaves the inbox channel in the background, keeps the list and reloads once 
     expect(requests.map(request => request.title)).toEqual(['Station']);
 
     await act(async () => { mockAppState.currentState = 'active'; mockAppState.emitChange(); });
+    await act(async () => { jest.advanceTimersByTime(RESUME_SETTLE_MS); });
     expect(mockJoins).toHaveLength(2);
     expect(mockJoins[1]!.topic).not.toBe(mockJoins[0]!.topic);
     const reads = mockFetchRequests.mock.calls.length;

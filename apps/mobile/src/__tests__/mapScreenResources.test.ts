@@ -5,7 +5,7 @@ import type { CoreOperation } from '../types/coreData';
 import {
   MapArrivalOutboxResource,
   MapCardWorkloadResource,
-  MapForegroundNavigationResource,
+  MapPendingRefreshResource,
   MapNavigationStartFrameResource,
   MapPermissionRecoveryResource,
   MapProgressDeadlineResource,
@@ -20,11 +20,6 @@ const mockOutboxSubscribe = jest.fn((listener: () => void) => {
   mockOutboxListeners.add(listener);
   listener();
   return () => { mockOutboxListeners.delete(listener); };
-});
-const mockAppListeners = new Set<(state: string) => void>();
-const mockAppSubscribe = jest.fn((_event: string, listener: (state: string) => void) => {
-  mockAppListeners.add(listener);
-  return { remove: () => { mockAppListeners.delete(listener); } };
 });
 type GroupSyncListener = Parameters<typeof import('../state/groupSync').subscribeGroupSyncSnapshots>[0];
 const mockGroupSyncListeners = new Set<GroupSyncListener>();
@@ -41,7 +36,6 @@ const mockLeaseRelease = jest.fn();
 const mockMountWorkload = jest.fn((_input: { mountedCardCount: number }) => mockLeaseRelease);
 
 jest.mock('react-native', () => ({
-  AppState: { addEventListener: (...args: Parameters<typeof mockAppSubscribe>) => mockAppSubscribe(...args) },
   Keyboard: { addListener: jest.fn(() => ({ remove: jest.fn() })) },
   Platform: { OS: 'ios' },
 }));
@@ -105,7 +99,6 @@ describe('MapScreen named resources', () => {
     mockOutboxLoads.length = 0;
     mockSharingLoads.length = 0;
     mockOutboxListeners.clear();
-    mockAppListeners.clear();
     mockGroupSyncListeners.clear();
   });
   afterEach(() => {
@@ -213,29 +206,8 @@ describe('MapScreen named resources', () => {
     expect(publish).toHaveBeenCalledTimes(1);
   });
 
-  it('replaces foreground subscriptions for callback identity and balances Strict replay', () => {
-    const sessionRefresh = jest.fn(async () => null);
-    const nextSessionRefresh = jest.fn(async () => null);
-    const props = { groupId: 'a', actorId: 'alice', navigationSessionState: { refresh: sessionRefresh } };
-    act(() => { tree = create(React.createElement(React.StrictMode, null, React.createElement(MapForegroundNavigationResource, props))); });
-    expect(mockAppSubscribe).toHaveBeenCalledTimes(2);
-    expect(mockAppListeners.size).toBe(1);
-    act(() => tree?.update(React.createElement(React.StrictMode, null, React.createElement(MapForegroundNavigationResource, { ...props, navigationSessionState: { refresh: sessionRefresh } }))));
-    expect(mockAppSubscribe).toHaveBeenCalledTimes(2);
-    act(() => tree?.update(React.createElement(React.StrictMode, null, React.createElement(MapForegroundNavigationResource, { ...props, navigationSessionState: { refresh: nextSessionRefresh } }))));
-    for (const listener of mockAppListeners) listener('active');
-    expect(sessionRefresh).not.toHaveBeenCalled();
-    expect(nextSessionRefresh).toHaveBeenCalledTimes(1);
-    act(() => tree?.unmount());
-    tree = undefined;
-    expect(mockAppListeners.size).toBe(0);
-  });
-
   it('consumes supplied refresh commands only for the mounted actor and group and releases the listener', () => {
-    const sessionRefresh = jest.fn(async () => null);
-    const render = (actorId: string | null, groupId: string) => React.createElement(MapForegroundNavigationResource, {
-      actorId, groupId, navigationSessionState: { refresh: sessionRefresh },
-    });
+    const render = (actorId: string | null, groupId: string) => React.createElement(MapPendingRefreshResource, { actorId, groupId });
     const recovery = (groupId: string): Parameters<GroupSyncListener>[1] => ({
       state: {
         group: { id: groupId, name: 'Flock', inviteCode: 'INVITE', createdBy: 'alice', journeyStatus: 'paused',
@@ -281,7 +253,6 @@ describe('MapScreen named resources', () => {
     nextGroupListener('bob', recovery('b'), nextPending);
     expect(mockRecoverPending).toHaveBeenCalledTimes(3);
     expect(mockGroupSyncListeners.size).toBe(0);
-    expect(mockAppListeners.size).toBe(0);
   });
 
   it('preserves Object.is coordinates and callback identity without resetting owner drafts', () => {
@@ -311,28 +282,23 @@ describe('MapScreen named resources', () => {
 
   it('isolates two domain generations during the same A to B commit and disposes both old jobs', async () => {
     const publish = jest.fn();
-    const firstRefresh = jest.fn(async () => null);
-    const secondRefresh = jest.fn(async () => null);
-    function Owner({ group, refresh }: { group: string; refresh: typeof firstRefresh }) {
+    function Owner({ group }: { group: string }) {
       return React.createElement(React.Fragment, null,
         React.createElement(React.Fragment, { key: 'map-owner-arrival-outbox' },
           React.createElement(MapArrivalOutboxResource, { groupId: group, user: { id: 'alice' }, setArrivalOperations: publish })),
-        React.createElement(React.Fragment, { key: 'map-owner-foreground-navigation' },
-          React.createElement(MapForegroundNavigationResource, { groupId: group, actorId: 'alice', navigationSessionState: { refresh } })));
+        React.createElement(React.Fragment, { key: 'map-owner-pending-refresh' },
+          React.createElement(MapPendingRefreshResource, { groupId: group, actorId: 'alice' })));
     }
-    act(() => { tree = create(React.createElement(Owner, { group: 'a', refresh: firstRefresh })); });
-    act(() => tree?.update(React.createElement(Owner, { group: 'b', refresh: secondRefresh })));
+    act(() => { tree = create(React.createElement(Owner, { group: 'a' })); });
+    act(() => tree?.update(React.createElement(Owner, { group: 'b' })));
     expect(mockOutboxListeners.size).toBe(1);
-    expect(mockAppListeners.size).toBe(1);
-    for (const listener of mockAppListeners) listener('active');
-    expect(firstRefresh).not.toHaveBeenCalled();
-    expect(secondRefresh).toHaveBeenCalledTimes(1);
+    expect(mockGroupSyncListeners.size).toBe(1);
     await act(async () => { mockOutboxLoads[0].finish([]); mockOutboxLoads[1].finish([]); });
     expect(publish).not.toHaveBeenCalled();
     act(() => tree?.unmount());
     tree = undefined;
     expect(mockOutboxListeners.size).toBe(0);
-    expect(mockAppListeners.size).toBe(0);
+    expect(mockGroupSyncListeners.size).toBe(0);
   });
 
   it('uses card count rather than array identity and releases only the replaced workload lease', () => {

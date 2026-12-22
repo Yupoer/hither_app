@@ -134,6 +134,7 @@ exports.run = async function run(jest) {
   const watches = new Map();
   const retiredWatches = new Set();
   const channels = new Set();
+  const channelStatus = new Map();
   const handles = new Map();
   const permission = { status: 'granted', canAskAgain: true, granted: true };
   let holdNextPermissionRead = false;
@@ -306,13 +307,13 @@ exports.run = async function run(jest) {
           },
           subscribe(callback) {
             io.realtimeSubscribes++; channels.add(this); io.realtimeChannelCounts.push({ at: Date.now(), open: channels.size });
-            callback?.('SUBSCRIBED'); return this;
+            channelStatus.set(name, callback); callback?.('SUBSCRIBED'); return this;
           },
         };
         return strict('channel', channel);
       },
       removeChannel: async channel => {
-        io.realtimeRemovals++; channels.delete(channel); io.realtimeChannelCounts.push({ at: Date.now(), open: channels.size }); return 'ok';
+        io.realtimeRemovals++; channels.delete(channel); io.realtimeChannelCounts.push({ at: Date.now(), open: channels.size }); channelStatus.get(channel.name)?.('CLOSED'); return 'ok';
       },
     });
     return sdk;
