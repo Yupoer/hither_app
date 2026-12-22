@@ -9,6 +9,7 @@ const BACKGROUND_MINUTES = 60;
 const STATIONARY_MINUTES = [25, 35];
 const WALK_METERS_PER_MINUTE = 84;
 const RESUME_WINDOW_MS = 10_000;
+const RESUME_STEP_MS = 200;
 const RADIO_WINDOW_MS = 30_000;
 const REALTIME_EMPTY_DISCONNECT_MS = 50_000;
 const METERS_PER_DEGREE_LATITUDE = 111_320;
@@ -319,7 +320,7 @@ async function runBackgroundJourneyBenchmark({ output, sampleIntervalMs = MINUTE
     appStates.member = 'active';
     await devices.member.input({ kind: 'appState', value: 'active' });
     await world.settle();
-    await world.advance(RESUME_WINDOW_MS);
+    for (let elapsed = 0; elapsed < RESUME_WINDOW_MS; elapsed += RESUME_STEP_MS) await world.advance(RESUME_STEP_MS);
     const resumed = await mark();
     const background = bucket(start, end, { all: [{ from: start.now, to: end.now }], ...phaseRanges });
     const accepted = [...world.backend.locationEvents.values()].filter(event => event.source === 'background_task'

@@ -324,7 +324,6 @@ const ANCHOR_COMMAND = { x: 0.5, y: 1.6 } as const;
 const DEST_Z_ACTIVE = { zIndex: 3 } as const;
 const DEST_Z_IDLE = { zIndex: 1 } as const;
 const MAP_CONTAINER_STYLE = [StyleSheet.absoluteFill, { overflow: 'hidden' as const }];
-/** Base land colour of the MapKit/Google style, shown while a released map rebuilds out of sight. */
 const MAP_REVEAL_COVER = { dark: '#4D5B78', light: '#F2EFE9' } as const;
 const MAP_REVEAL_TIMEOUT_MS = 1_500;
 /** Above this crowd size, snap markers directly instead of running N concurrent 30fps CADisplayLinks. */
@@ -705,11 +704,6 @@ function GroupMapAccessibility({ setReduceMotion }: { setReduceMotion: (reduced:
   return null;
 }
 
-/**
- * Background keeps the native map mounted. The subtree captured on the last
- * render before background stays on screen, so data that arrives meanwhile
- * reaches no native view until the app is visible again.
- */
 const FrozenWhileHidden = React.memo(
   function FrozenWhileHidden({ children }: { frozen: boolean; children: ReactNode }) {
     return <>{children}</>;
@@ -897,7 +891,6 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   const visible = useVisibleUi();
   const appActive = visible && active;
   const hidden = active && !visible;
-  // shown -> released (memory warning in background) -> revealing (rebuilt under a cover) -> shown (first full render)
   const [surface, setSurface] = useState<'shown' | 'released' | 'revealing'>('shown');
   if (surface === 'released' && appActive) setSurface('revealing');
   const mapMounted = active && surface !== 'released';

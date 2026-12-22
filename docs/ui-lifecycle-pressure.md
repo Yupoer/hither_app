@@ -17,6 +17,13 @@ releases the map as before; the rebuilt map stays under a cover in the map's bas
 colour until its first full render (`onMapLoaded`, iOS `mapViewDidFinishRenderingMap`
 fully rendered) or 1.5 s, whichever is first, and logs `map_background_release`.
 
+Work that changes nothing on screen starts 600 ms after a return
+(`RESUME_SETTLE_MS`): realtime rejoins, the group reload, log and performance
+uploads. The group is read once per return, when its channel joins or after the join
+wait expires; location exchanges in that window skip their own snapshot. Periodic
+repairs wait 3 s more (`RESUME_REPAIR_DELAY_MS`), and a channel that rejoins first
+cancels its repair because the rejoin already reloaded that data.
+
 Local executable checks:
 
 ```text

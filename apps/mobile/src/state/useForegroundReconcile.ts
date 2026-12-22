@@ -6,7 +6,6 @@ type RepairCallback = () => unknown;
 
 /** A resume this soon after the same repair ran adds nothing the last run missed. */
 export const RESUME_REPAIR_SKIP_MS = 15_000;
-/** Realtime rejoins within this window and hydrates its owner, which restarts the repair timer and drops the resume repair. */
 export const RESUME_REPAIR_DELAY_MS = 3_000;
 /** Spacing between repairs started by one resume so they do not land in the same frame. */
 export const RESUME_REPAIR_STAGGER_MS = 250;

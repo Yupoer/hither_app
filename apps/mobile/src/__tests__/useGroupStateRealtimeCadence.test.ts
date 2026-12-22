@@ -247,6 +247,7 @@ describe('useGroupState realtime cadence', () => {
     const resume = async () => {
       await setAppState('background');
       await setAppState('active');
+      expect(repairSnapshotRequest('group-1')).toBe(false);
       await advance(RESUME_SETTLE_MS);
     };
 

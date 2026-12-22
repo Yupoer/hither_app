@@ -3,7 +3,6 @@ import { useMountEffect } from '../hooks/useMountEffect';
 import { AppState, Platform } from 'react-native';
 import { usePowerAllowsOptionalVisuals } from './runtimePowerState';
 
-/** Work that changes nothing on screen waits this long after a return so the first frames stay free. */
 export const RESUME_SETTLE_MS = 600;
 
 // UI only: background location, navigation and sync never subscribe here.

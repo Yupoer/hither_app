@@ -152,7 +152,7 @@ exports.run = async function run(jest) {
   const appState = {
     currentState: 'active',
     addEventListener: (event, fn) => {
-      assert(['change', 'blur', 'focus'].includes(event));
+      assert(['change', 'blur', 'focus', 'memoryWarning'].includes(event));
       const listener = { event, fn, stack: new Error().stack }; appListeners.add(listener);
       return { remove: () => appListeners.delete(listener) };
     },

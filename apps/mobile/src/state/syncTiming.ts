@@ -20,7 +20,12 @@ export function holdGroupRealtimeHealthy(groupId: string): () => void {
   };
 }
 
-/** Foreground exchanges skip the recovery snapshot while realtime already streams the group. */
+const hydrateDueUntil = new Map<string, number>();
+
+export function promiseGroupHydrate(groupId: string, withinMs: number): void {
+  hydrateDueUntil.set(groupId, Date.now() + withinMs);
+}
+
 export function repairSnapshotRequest(groupId: string): false | undefined {
-  return healthyRealtime.has(groupId) ? false : undefined;
+  return healthyRealtime.has(groupId) || Date.now() < (hydrateDueUntil.get(groupId) ?? 0) ? false : undefined;
 }

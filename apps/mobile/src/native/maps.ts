@@ -283,7 +283,6 @@ export type PlatformizedMapViewOptions = {
   headingEnabled?: boolean;
   chrome?: MapChromeLayout;
   onMapReady?: () => void;
-  /** First frame drawn with loaded map data (iOS didFinishRenderingMap fully rendered, Android onMapLoaded). */
   onMapRendered?: () => void;
   onAndroidMapReady?: () => void;
   onAndroidMapLoaded?: () => void;
