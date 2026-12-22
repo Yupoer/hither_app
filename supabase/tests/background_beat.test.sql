@@ -55,7 +55,7 @@ begin
    'trackingMode', 'foreground', 'source', 'foreground', 'sequence', 1)), '{"includeSnapshot": false}',
    jsonb_build_object('device_id', 'beat-device', 'destination_id', d, 'current_distance_m', 4000, 'eta_seconds', 300,
      'last_progress_bucket', 4, 'updated_at', now()),
-   null, jsonb_build_object('known_session_id', r));
+   jsonb_build_object('known_session_id', r));
  assert result#>'{locationResult,acceptedIds}' = jsonb_build_array(e), result::text;
  assert result->'snapshot' = 'null', 'a receipts-only refresh skips the snapshot';
  assert result->'liveActivity' = '{"updated": 1}', result::text;

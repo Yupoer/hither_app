@@ -114,8 +114,9 @@ export default function SettingsChildSheet({
   }
 
   const suppressWideHeader = hideWideHeader && layout.wide;
+  const overlayHeader = Boolean(home && !wrapContentInScrollView);
   const header = suppressWideHeader || (navigation === 'root' && !title && !home) ? null : (
-    <View style={styles.header}
+    <View pointerEvents={overlayHeader ? 'box-none' : 'auto'} style={[styles.header, overlayHeader && styles.headerOverlay]}
       onLayout={fitContent ? event => setHeaderHeight(event.nativeEvent.layout.height) : undefined}>
       {isChild && onBack ? (
         <SheetHeaderAction
@@ -165,7 +166,7 @@ export default function SettingsChildSheet({
       wideFlushContent={suppressWideHeader}
     >
       <View style={styles.body} onAccessibilityEscape={onBack ?? requestClose}>
-        {header}
+        {overlayHeader ? null : header}
         {wrapContentInScrollView ? (
           <ScrollView
             ref={scrollRef}
@@ -185,6 +186,7 @@ export default function SettingsChildSheet({
             {mainContent}
           </ScrollView>
         ) : <View style={styles.body}>{mainContent}</View>}
+        {overlayHeader ? header : null}
         {visible && scrollResetKey != null ? <ResetSettingsScroll key={scrollResetKey} scrollRef={scrollRef} /> : null}
         {splitChildren && nestedSheets.length > 0 ? (
           <View pointerEvents="box-none" style={styles.nestedLayer}>
@@ -204,6 +206,7 @@ const styles = StyleSheet.create({
   compactScrollContent: { paddingBottom: 14 },
   fillScrollContent: { flexGrow: 1 },
   header: { flexDirection: 'row', alignItems: 'center', ...sheetCornerHeaderInset(PRESENTED_SHEET_CONTENT_TOP, 0, 'both') },
+  headerOverlay: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
   headerActionSlot: { width: MAP_SHEET_ACTION_HIT_SIZE, height: MAP_SHEET_ACTION_HIT_SIZE },
   title: { flex: 1, textAlign: 'center', color: '#fff', fontSize: 17, fontWeight: '700' },
   nestedLayer: { ...StyleSheet.absoluteFill, zIndex: 2 },

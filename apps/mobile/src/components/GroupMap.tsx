@@ -37,12 +37,17 @@ import {
   LOCATE_ALTITUDE,
   LOCATE_ZOOM,
   initialRegionFor,
+  cameraCenterForScreenOffset,
   cameraCenterForTarget,
+  cameraScaleRatio,
   latOffsetForVisibleBand,
+  visibleBandCenterY,
+  type VisibleBand,
 } from './mapCameraMath';
 import { logError, logEvent } from '../utils/activityLog';
 import { useTranslation } from '../i18n';
 import {
+  MAP_CAMERA_SCALE_UNIT,
   platformizedMapLifecycle,
   platformizedMapViewProps,
 } from '../native/maps';
@@ -135,7 +140,14 @@ export type CenterOnOptions = {
   altitude?: number;
   /** Start navigation can snap to a newly selected point without camera travel. */
   animated?: boolean;
+  /** Puts the target at the middle of the screen rows no sheet or search bar covers. */
+  visibleBand?: VisibleBand;
 };
+
+const BAND_PROBE_POINTS = 100;
+const BAND_SETTLE_TOLERANCE_POINTS = 6;
+const BAND_SETTLE_DELAY_MS = 60;
+const BAND_SETTLE_DURATION_MS = 180;
 
 /** Google Maps-style dotted footprint trail: crisp small sky-blue dots with a subtle dark halo. */
 const FOOTPRINT_COLOR = '#8AB4F8';
@@ -1108,6 +1120,62 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     [insetBottom],
   );
 
+  /**
+   * Flat top-down centerOn uses pitch 0 so a prior oblique view is left cleanly; place picks pass wider
+   * zoom/altitude while locate keeps street-level defaults. The pitched focus shares this path.
+   */
+  const frameCamera = useCallback((coordinates: Coordinates, { pitch, duration }: { pitch: number; duration: number }, options: CenterOnOptions | undefined, intent: number) => {
+    const surface = mapRef.current;
+    if (!surface) return;
+    const zoom = options?.zoom ?? LOCATE_ZOOM;
+    const altitude = options?.altitude ?? LOCATE_ALTITUDE;
+    const camera = {
+      center: { latitude: coordinates.latitude - latOffset, longitude: coordinates.longitude },
+      pitch,
+      heading: 0,
+      zoom,
+      altitude,
+    };
+    const apply = (next: typeof camera) => {
+      if (options?.animated === false) surface.setCamera(next);
+      else surface.animateCamera(next, { duration });
+    };
+    const band = options?.visibleBand;
+    if (!band || options?.animated === false) {
+      apply(camera);
+      return;
+    }
+    const screenPoint = { x: windowWidth / 2, y: visibleBandCenterY(band) };
+    const isStale = () => intent !== cameraIntent.current || mapRef.current !== surface || !isVisibleUi();
+    const settle = async (framed: typeof camera) => {
+      if (isStale()) return;
+      const [shown, under] = await Promise.all([surface.pointForCoordinate(coordinates), surface.coordinateForPoint(screenPoint)]);
+      if (isStale() || Math.hypot(shown.x - screenPoint.x, shown.y - screenPoint.y) <= BAND_SETTLE_TOLERANCE_POINTS) return;
+      surface.animateCamera({ ...framed, center: cameraCenterForTarget(framed.center, coordinates, under) }, { duration: BAND_SETTLE_DURATION_MS });
+    };
+    void (async () => {
+      const current = await surface.getCamera();
+      const middle = await surface.pointForCoordinate(current.center);
+      const [above, below] = await Promise.all([
+        surface.coordinateForPoint({ x: middle.x, y: middle.y - BAND_PROBE_POINTS }),
+        surface.coordinateForPoint({ x: middle.x, y: middle.y + BAND_PROBE_POINTS }),
+      ]);
+      if (isStale()) return;
+      const latitudePerPointDown = (below.latitude - above.latitude) / (2 * BAND_PROBE_POINTS);
+      const ratio = cameraScaleRatio(current, { altitude, zoom }, { current: current.center.latitude, next: coordinates.latitude },
+        MAP_CAMERA_SCALE_UNIT);
+      const framed = {
+        ...camera,
+        center: cameraCenterForScreenOffset(coordinates, screenPoint.y - middle.y, latitudePerPointDown * ratio),
+      };
+      surface.animateCamera(framed, { duration });
+      setTimeout(() => { void settle(framed).catch(error => logError('map_focus_failed', error)); }, duration + BAND_SETTLE_DELAY_MS);
+    })().catch(error => {
+      logError('map_focus_failed', error);
+      if (!isStale()) apply(camera);
+    });
+  }, [latOffset, windowWidth]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -1135,46 +1203,12 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
             .catch(error => logError('map_focus_failed', error));
           return;
         }
-        // Flat top-down: animateCamera with pitch 0 so we leave any prior
-        // oblique view cleanly (animateToRegion alone can leave pitch).
-        // Place picks pass wider zoom/altitude; locate keeps street-level defaults.
-        const camera = {
-          center: {
-            latitude: coordinates.latitude - latOffset,
-            longitude: coordinates.longitude,
-          },
-          pitch: 0,
-          heading: 0,
-          zoom: options?.zoom ?? LOCATE_ZOOM,
-          altitude: options?.altitude ?? LOCATE_ALTITUDE,
-        };
-        if (options?.animated === false) {
-          mapRef.current?.setCamera(camera);
-        } else {
-          mapRef.current?.animateCamera(camera, { duration: 280 });
-        }
+        frameCamera(coordinates, { pitch: 0, duration: 280 }, options, intent);
       },
       focusOblique: (coordinates, options) => {
-        cameraIntent.current += 1;
+        const intent = ++cameraIntent.current;
         centeredModeRef.current = 'user';
-        // Same visible-band lat shift as centerOn so the pin sits in the
-        // strip between carousel and sheet while pitched to 30°.
-        // Set zoom (Android) + altitude (iOS); pitch needs pitchEnabled on MapView.
-        const camera = {
-          center: {
-            latitude: coordinates.latitude - latOffset,
-            longitude: coordinates.longitude,
-          },
-          pitch: 30,
-          heading: 0,
-          zoom: options?.zoom ?? LOCATE_ZOOM,
-          altitude: options?.altitude ?? LOCATE_ALTITUDE,
-        };
-        if (options?.animated === false) {
-          mapRef.current?.setCamera(camera);
-        } else {
-          mapRef.current?.animateCamera(camera, { duration: 320 });
-        }
+        frameCamera(coordinates, { pitch: 30, duration: 320 }, options, intent);
       },
       fitRoute: (coordinates) => {
         cameraIntent.current += 1;
@@ -1208,7 +1242,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
         }
       },
     }),
-    [latOffset, topOverlap, bottomOverlap, leftOverlap, rightOverlap, windowHeight, windowWidth],
+    [frameCamera, latOffset, topOverlap, bottomOverlap, leftOverlap, rightOverlap, windowHeight, windowWidth],
   );
 
   const handleMapSubtreeError = useCallback(() => {

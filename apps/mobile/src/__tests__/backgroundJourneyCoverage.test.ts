@@ -44,7 +44,7 @@ const mockFlushCore = jest.fn(async () => undefined);
 const mockComplete = jest.fn(async (...args: any[]): Promise<any> =>
   args[0].isCurrent() ? { status: 'pending', id: 'complete-1' } : null);
 const mockEnqueueLocation = jest.fn(async () => undefined);
-const mockFlushLocation = jest.fn(async () => ({ retryScheduled: 0, discarded: 0, remaining: 0 }));
+const mockFlushLocation = jest.fn(async (): Promise<any> => ({ retryScheduled: 0, discarded: 0, remaining: 0 }));
 const mockPurgeLocation = jest.fn(async () => undefined);
 const mockNotifyApproach = jest.fn(async () => undefined);
 const mockUpdateLiveActivity = jest.fn(async (..._args: unknown[]) => undefined);
@@ -57,7 +57,6 @@ const mockLiveActivity = {
   endAllGroupActivities: jest.fn(async () => undefined),
   observeExistingActivities: jest.fn(async () => undefined),
 };
-const mockAckNavigation = jest.fn(async () => undefined);
 const mockKnownSession = jest.fn(async (): Promise<any> => null);
 const mockNavigationContext = jest.fn(async (..._args: unknown[]): Promise<any> => ({
   actorId: 'actor-1',
@@ -125,7 +124,6 @@ jest.mock('../api/services/GroupSyncService', () => ({ isBackgroundBeatAvailable
 jest.mock('../state/groupSync', () => ({ syncGroup: forward(mockSyncGroup) }));
 jest.mock('../api/services/NavigationService', () => ({
   getNavigationSessionById: forward(mockKnownSession),
-  ackNavigationSession: forward(mockAckNavigation),
   getBackgroundNavigationContext: forward(mockNavigationContext),
 }));
 jest.mock('../native', () => ({ liveActivity: mockLiveActivity }));
@@ -730,13 +728,13 @@ describe('background journey lifecycle and callback gate', () => {
     expect(mockNavigationContext).toHaveBeenCalledTimes(3);
   });
 
-  it('carries Live Activity progress, the arriving ACK and control in one beat and reconciles from its reply', async () => {
+  it('carries Live Activity progress and control in one beat and reconciles from its reply', async () => {
     await startCurrent();
     mockBeatAvailable.current = true;
     const target = { ...baseConfig.target, id: 'destination-2', coordinates: { latitude: 25.003, longitude: 121 } };
     mockKnownSession.mockResolvedValue({ id: baseConfig.navigationSessionId, status: 'active' });
     mockFlushLocation.mockResolvedValue({ retryScheduled: 0, discarded: 0, remaining: 0, beat: {
-      liveActivityUpdated: true, arrivingAckAccepted: true, control: {
+      liveActivityUpdated: true, control: {
         context: { actorId: baseConfig.actorId, hasMembership: true, sharingEnabled: true,
           session: { id: 'session-2', destination: { arrivalRadiusMeters: 50 } }, target },
         knownSessionId: baseConfig.navigationSessionId,
@@ -748,11 +746,9 @@ describe('background journey lifecycle and callback gate', () => {
     expect(mockFlushLocation).toHaveBeenCalledTimes(1);
     expect(mockFlushLocation).toHaveBeenCalledWith(undefined, undefined, {
       liveActivity: expect.objectContaining({ deviceId: 'device-1', destinationId: baseConfig.destinationId }),
-      arrivingAck: { sessionId: baseConfig.navigationSessionId, detail: expect.objectContaining({ accuracyM: 60 }) },
       control: { scopeSubgroupId: undefined, knownSessionId: baseConfig.navigationSessionId },
     });
     expect(mockUpdateLiveActivity).not.toHaveBeenCalled();
-    expect(mockAckNavigation).not.toHaveBeenCalled();
     expect(mockNavigationContext).not.toHaveBeenCalled();
     expect(mockKnownSession).not.toHaveBeenCalled();
     expect(await loadBackgroundJourney()).toMatchObject({ navigationSessionId: 'session-2', destinationId: target.id });
@@ -766,15 +762,13 @@ describe('background journey lifecycle and callback gate', () => {
     expect(mockFlushLocation).toHaveBeenCalledTimes(1);
     expect(mockUpdateLiveActivity).toHaveBeenCalledWith(baseConfig.groupId,
       expect.objectContaining({ destinationId: baseConfig.destinationId }));
-    expect(mockAckNavigation).toHaveBeenCalledWith(baseConfig.navigationSessionId, 'arriving',
-      expect.objectContaining({ accuracyM: 60 }));
     expect(mockNavigationContext).toHaveBeenCalledWith(baseConfig.groupId, undefined);
   });
 
   it('reads pushed control with one control-only beat', async () => {
     await startCurrent();
     mockBeatAvailable.current = true;
-    mockSyncGroup.mockResolvedValue({ beat: { liveActivityUpdated: false, arrivingAckAccepted: false, control: {
+    mockSyncGroup.mockResolvedValue({ beat: { liveActivityUpdated: false, control: {
       context: { actorId: baseConfig.actorId, hasMembership: true, sharingEnabled: true,
         session: { id: baseConfig.navigationSessionId }, target: baseConfig.target },
       knownSessionId: baseConfig.navigationSessionId, knownSession: null } } });

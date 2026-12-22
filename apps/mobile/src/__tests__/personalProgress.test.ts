@@ -492,3 +492,31 @@ it('fallback GPS ETA updates from its own metric rather than a sticky MapKit dur
   expect(model.etaToPinSeconds).toBe(etaSecondsFor(model.distanceMeters!, 'walk'));
   expect(model.etaSeconds).toBeCloseTo(model.etaToPinSeconds! * (model.distanceMeters! - 50) / model.distanceMeters!);
 });
+
+describe('between provider samples', () => {
+  const target = { latitude: 25, longitude: 121 };
+  const metresNorth = (metres: number) => ({ latitude: 25 + metres / 111_194.93, longitude: 121 });
+
+  it('keeps the route detour ratio instead of treating the rest of the route as straight', () => {
+    const model = derivePersonalProgress({ deviceCoords: metresNorth(500), targetCoords: target,
+      distanceSource: 'route', initialDistanceM: 1500, routeAnchorGps: metresNorth(1000), routeAnchorRemainingM: 1500,
+      travelMode: 'transit', arrivalRadiusM: 50 });
+    expect(model.distanceMeters).toBeCloseTo(750, 0);
+    expect(model.progress).toBeCloseTo(1 - 700 / 1450, 3);
+  });
+
+  it('counts metres moved when the route sample was taken inside the arrival radius', () => {
+    const model = derivePersonalProgress({ deviceCoords: metresNorth(10), targetCoords: target,
+      distanceSource: 'route', initialDistanceM: 1500, routeAnchorGps: metresNorth(40), routeAnchorRemainingM: 60,
+      travelMode: 'walk', arrivalRadiusM: 50 });
+    expect(model.distanceMeters).toBeCloseTo(30, 0);
+  });
+
+  it('scales a MapKit ETA that has no route geometry from where it was measured', () => {
+    const model = derivePersonalProgress({ deviceCoords: metresNorth(500), targetCoords: target,
+      distanceSource: 'fallback', initialDistanceM: 1000, routeEtaSeconds: 1200, etaAnchorGps: metresNorth(1000),
+      travelMode: 'transit', arrivalRadiusM: 50 });
+    expect(model.etaToPinSeconds).toBeCloseTo(600, 0);
+    expect(model.etaSeconds).toBeCloseTo(600 * 450 / 500, 0);
+  });
+});

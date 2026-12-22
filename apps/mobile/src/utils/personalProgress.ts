@@ -36,8 +36,13 @@ export interface PersonalProgressInput {
   travelMode: TravelMode;
   /** Optional device-local learned walking speed (m/s) for this traveller. */
   walkingSpeedMps?: number | null;
-  /** Prefer route ETA when available; otherwise straight-line model. */
+  /**
+   * Provider ETA to the pin (route or MapKit ETA), sampled at etaAnchorGps.
+   * Between samples it scales with the straight-line distance left.
+   */
   routeEtaSeconds?: number | null;
+  /** Where routeEtaSeconds was sampled; defaults to routeAnchorGps. */
+  etaAnchorGps?: Coordinates | null;
   /** Prefer route remaining distance when same metric as baseline. */
   routeDistanceM?: number | null;
   /** Distance source locked with initial baseline. */
@@ -84,21 +89,31 @@ export interface PersonalProgressInput {
 
 /**
  * Between throttled MapKit/network route results, estimate remaining route
- * metres from ground movement since the last route sample.
+ * metres from ground movement since the last route sample. The route keeps
+ * its detour ratio over the straight line, so remaining route metres shrink in
+ * proportion to the straight-line distance to the target.
  */
 export function estimateRemainingFromGpsMove(opts: {
   lastRouteRemainingM: number;
   lastRouteAt: Coordinates;
   currentGps: Coordinates;
   targetCoords?: Coordinates;
+  arrivalRadiusM?: number;
 }): number {
   const remaining = opts.lastRouteRemainingM;
   if (!Number.isFinite(remaining) || remaining < 0) return 0;
-  const moved = opts.targetCoords
-    ? distanceMeters(opts.lastRouteAt, opts.targetCoords) - distanceMeters(opts.currentGps, opts.targetCoords)
-    : distanceMeters(opts.lastRouteAt, opts.currentGps);
-  if (!Number.isFinite(moved)) return remaining;
-  return Math.max(0, remaining - moved);
+  if (!opts.targetCoords) {
+    const moved = distanceMeters(opts.lastRouteAt, opts.currentGps);
+    return Number.isFinite(moved) ? Math.max(0, remaining - moved) : remaining;
+  }
+  const anchorStraightM = distanceMeters(opts.lastRouteAt, opts.targetCoords);
+  const currentStraightM = distanceMeters(opts.currentGps, opts.targetCoords);
+  if (!Number.isFinite(anchorStraightM) || !Number.isFinite(currentStraightM)) return remaining;
+  if (currentStraightM === anchorStraightM) return remaining;
+  if (anchorStraightM > (opts.arrivalRadiusM ?? ARRIVAL_RADIUS_M)) {
+    return remaining * currentStraightM / anchorStraightM;
+  }
+  return Math.max(0, remaining - (anchorStraightM - currentStraightM));
 }
 
 /** GPS + remaining metres + directions generation for between-route estimates. */
@@ -214,6 +229,8 @@ export function derivePersonalProgress(
   const straightM = hasDevice
     ? distanceMeters(input.deviceCoords as Coordinates, target)
     : null;
+  const radius = input.arrivalRadiusM != null && Number.isFinite(input.arrivalRadiusM)
+    ? Math.max(0, input.arrivalRadiusM) : ARRIVAL_RADIUS_M;
 
   // Local GPS estimate between throttled route results (before correction).
   // Always compute when we have an anchor — production keeps a finite stale
@@ -231,6 +248,7 @@ export function derivePersonalProgress(
       lastRouteAt: input.routeAnchorGps,
       currentGps: input.deviceCoords as Coordinates,
       targetCoords: target,
+      arrivalRadiusM: radius,
     });
   }
 
@@ -288,16 +306,6 @@ export function derivePersonalProgress(
     ?? routeMFinite
     ?? gpsEstimatedRemaining
     ?? straightM;
-
-  const usedGpsLocalEstimate =
-    gpsEstimatedRemaining != null
-    && input.routeAnchorRemainingM != null
-    // A newly accepted route result re-anchors at the current GPS sample.
-    // Until the next sample moves from that anchor, keep the route ETA rather
-    // than replacing it with a generic mode estimate for zero movement.
-    && Math.abs(gpsEstimatedRemaining - input.routeAnchorRemainingM) > 0.01
-    && distanceMetersValue === gpsEstimatedRemaining
-    && !routeIsFreshSnap;
 
   // No live sample: retain last valid presentation (no zero / regress).
   if (
@@ -374,34 +382,38 @@ export function derivePersonalProgress(
       && gpsEstimatedRemaining == null
     );
 
-  // Between-route GPS estimate: recompute ETA from distance (stale route ETA lies).
-  // Fresh route snap may keep routeEtaSeconds when provided (scaled to learned walk pace).
+  // Provider ETA (scaled to learned walk pace) holds at its sample point and
+  // shrinks with the straight-line distance left, the same ratio that scales
+  // remaining route metres. An unanchored ETA only applies to route metres.
   const adjustedRouteEta = input.routeEtaSeconds != null && Number.isFinite(input.routeEtaSeconds)
     ? (input.travelMode === 'walk' && input.walkingSpeedMps != null
       ? scaleWalkRouteEta(input.routeEtaSeconds, input.walkingSpeedMps)
       : Math.max(0, input.routeEtaSeconds))
     : null;
+  const etaAnchorGps = input.etaAnchorGps ?? input.routeAnchorGps;
+  const etaAnchorStraightM = etaAnchorGps != null ? distanceMeters(etaAnchorGps, target) : null;
+  const providerEtaToPin =
+    adjustedRouteEta == null
+      ? null
+      : routeIsFreshSnap || etaAnchorGps == null
+        ? input.distanceSource === 'fallback' ? null : adjustedRouteEta
+        : straightM != null && etaAnchorStraightM != null
+          && Number.isFinite(etaAnchorStraightM) && etaAnchorStraightM > radius
+          ? adjustedRouteEta * straightM / etaAnchorStraightM
+          : null;
   const etaToPinSeconds =
     distanceMetersValue == null
       ? input.lastValidEtaSeconds != null && Number.isFinite(input.lastValidEtaSeconds)
         ? Math.max(0, input.lastValidEtaSeconds)
         : null
-      : usedGpsLocalEstimate
-        ? adjustedRouteEta != null
-          && input.routeAnchorRemainingM != null && input.routeAnchorRemainingM > 0
-          ? Math.max(0, adjustedRouteEta * distanceMetersValue / input.routeAnchorRemainingM)
-          : etaSecondsFor(distanceMetersValue, input.travelMode, input.walkingSpeedMps)
-        : input.distanceSource !== 'fallback' && adjustedRouteEta != null
-          ? Math.max(0, adjustedRouteEta)
-          : usedStickyDistance
-            && input.lastValidEtaSeconds != null
-            && Number.isFinite(input.lastValidEtaSeconds)
-            && distanceMetersValue === input.lastValidDistanceM
-            ? Math.max(0, input.lastValidEtaSeconds)
-            : etaSecondsFor(distanceMetersValue, input.travelMode, input.walkingSpeedMps);
+      : providerEtaToPin
+        ?? (usedStickyDistance
+          && input.lastValidEtaSeconds != null
+          && Number.isFinite(input.lastValidEtaSeconds)
+          && distanceMetersValue === input.lastValidDistanceM
+          ? Math.max(0, input.lastValidEtaSeconds)
+          : etaSecondsFor(distanceMetersValue, input.travelMode, input.walkingSpeedMps));
 
-  const radius = input.arrivalRadiusM != null && Number.isFinite(input.arrivalRadiusM)
-    ? Math.max(0, input.arrivalRadiusM) : ARRIVAL_RADIUS_M;
   // Last-valid ETA is already measured to the boundary, so never subtract twice.
   const etaSeconds = etaToPinSeconds == null ? null
     : usedStickyDistance && etaToPinSeconds === input.lastValidEtaSeconds

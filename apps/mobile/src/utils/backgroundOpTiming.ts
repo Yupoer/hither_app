@@ -10,7 +10,6 @@ export type BackgroundOpStage =
   | 'diagnostics_write'
   | 'outbox_enqueue'
   | 'outbox_flush'
-  | 'session_ack'
   | 'clear_live_activities'
   | 'callback_total';
 

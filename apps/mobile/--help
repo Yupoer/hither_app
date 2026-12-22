@@ -1,0 +1,557 @@
+{
+  "formatVersion": 3,
+  "command": "node test/headless/bench-background-journey.cjs --help 60",
+  "scenario": {
+    "platform": "ios",
+    "screen": "Map",
+    "devices": {
+      "leader": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "member": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    },
+    "backgroundMinutes": 60,
+    "sampleIntervalMs": 60000,
+    "walkMetersPerMinute": 84,
+    "stationaryMinutes": [
+      25,
+      35
+    ],
+    "starts": {
+      "leader": {
+        "latitude": 24.951,
+        "longitude": 121.531
+      },
+      "member": {
+        "latitude": 24.95,
+        "longitude": 121.53
+      }
+    },
+    "destination": {
+      "latitude": 25.04,
+      "longitude": 121.53
+    },
+    "resumeWindowMs": 10000,
+    "radioWindowMs": 30000,
+    "realtimeSocketModel": {
+      "heartbeatMs": 25000,
+      "emptyDisconnectMs": 50000
+    },
+    "pushModel": {
+      "backgroundBeatServer": true,
+      "source": "inferred from send-push triggers"
+    },
+    "trackingMode": "teamNavigation",
+    "backgroundConfig": {
+      "leader": {
+        "powerMode": "journey",
+        "highAccuracy": false,
+        "teamNavigationActive": true,
+        "requiresLeaderCompletion": true,
+        "travelMode": "walk",
+        "nativeStartOptions": {
+          "accuracy": 4,
+          "activityType": 1,
+          "distanceInterval": 10,
+          "timeInterval": 60000,
+          "deferredUpdatesDistance": 0,
+          "deferredUpdatesInterval": 0,
+          "pausesUpdatesAutomatically": false,
+          "showsBackgroundLocationIndicator": false,
+          "foregroundService": {
+            "notificationTitle": "Hithera 導航中",
+            "notificationBody": "持續更新你與集合點的距離"
+          }
+        }
+      },
+      "member": {
+        "powerMode": "journey",
+        "highAccuracy": false,
+        "teamNavigationActive": true,
+        "requiresLeaderCompletion": true,
+        "travelMode": "walk",
+        "nativeStartOptions": {
+          "accuracy": 4,
+          "activityType": 1,
+          "distanceInterval": 10,
+          "timeInterval": 60000,
+          "deferredUpdatesDistance": 0,
+          "deferredUpdatesInterval": 0,
+          "pausesUpdatesAutomatically": false,
+          "showsBackgroundLocationIndicator": false,
+          "foregroundService": {
+            "notificationTitle": "Hithera 導航中",
+            "notificationBody": "持續更新你與集合點的距離"
+          }
+        }
+      }
+    },
+    "startDistanceM": 10019
+  },
+  "backgroundHour": {
+    "leader": {
+      "all": {
+        "minutes": 60,
+        "perHour": {
+          "backendCalls": 31,
+          "exchanges": 31,
+          "radioWakeWindowsWithoutSocket": 30,
+          "radioWakeWindowsWithSocket": 120,
+          "socketHeartbeats": 144,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "counts": {
+          "backendCalls": 31,
+          "exchanges": 31,
+          "radioWakeWindowsWithoutSocket": 30,
+          "radioWakeWindowsWithSocket": 120,
+          "socketHeartbeats": 144,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "backendPerHour": {
+          "rpc:background_beat(location)": 26,
+          "rpc:background_beat(no location)": 4,
+          "rpc:report_straggler": 1
+        },
+        "backendErrors": 0,
+        "realtimeReceivedByChannel": {},
+        "pushReasons": {}
+      },
+      "moving": {
+        "minutes": 50,
+        "perHour": {
+          "backendCalls": 31.2,
+          "exchanges": 31.2,
+          "radioWakeWindowsWithoutSocket": 30,
+          "radioWakeWindowsWithSocket": 120,
+          "socketHeartbeats": 144,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "counts": {
+          "backendCalls": 26,
+          "exchanges": 26,
+          "radioWakeWindowsWithoutSocket": 25,
+          "radioWakeWindowsWithSocket": 100,
+          "socketHeartbeats": 120,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "backendPerHour": {
+          "rpc:background_beat(location)": 30,
+          "rpc:report_straggler": 1.2
+        },
+        "backendErrors": 0,
+        "realtimeReceivedByChannel": {},
+        "pushReasons": {}
+      },
+      "stationary": {
+        "minutes": 10,
+        "perHour": {
+          "backendCalls": 30,
+          "exchanges": 30,
+          "radioWakeWindowsWithoutSocket": 30,
+          "radioWakeWindowsWithSocket": 120,
+          "socketHeartbeats": 144,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "counts": {
+          "backendCalls": 5,
+          "exchanges": 5,
+          "radioWakeWindowsWithoutSocket": 5,
+          "radioWakeWindowsWithSocket": 20,
+          "socketHeartbeats": 24,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "backendPerHour": {
+          "rpc:background_beat(location)": 6,
+          "rpc:background_beat(no location)": 24
+        },
+        "backendErrors": 0,
+        "realtimeReceivedByChannel": {},
+        "pushReasons": {}
+      },
+      "backend": {
+        "rpc:background_beat(location)": 26,
+        "rpc:background_beat(no location)": 4,
+        "rpc:report_straggler": 1
+      },
+      "openChannelsAtEnd": [
+        "gathering-workflow:<id> (destination_arrivals, navigation_session_history, gather_point_requests)",
+        "subgroup-invites:<id> (subgroup_invites)"
+      ],
+      "liveActivity": {
+        "live.updateAllGroupActivities": 60
+      },
+      "nativeOther": {
+        "nativeLocation.sample": 60
+      },
+      "maps": {
+        "maps.getTravelETA": 60
+      },
+      "realtimeSubscribes": 0,
+      "realtimeRemovals": 0,
+      "asyncStorageWrites": 142,
+      "secureStoreWrites": 0,
+      "sqliteWriteStatements": 168,
+      "locationEventsUploaded": 26
+    },
+    "member": {
+      "all": {
+        "minutes": 60,
+        "perHour": {
+          "backendCalls": 30,
+          "exchanges": 30,
+          "radioWakeWindowsWithoutSocket": 30,
+          "radioWakeWindowsWithSocket": 120,
+          "socketHeartbeats": 144,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "counts": {
+          "backendCalls": 30,
+          "exchanges": 30,
+          "radioWakeWindowsWithoutSocket": 30,
+          "radioWakeWindowsWithSocket": 120,
+          "socketHeartbeats": 144,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "backendPerHour": {
+          "rpc:background_beat(location)": 26,
+          "rpc:background_beat(no location)": 4
+        },
+        "backendErrors": 0,
+        "realtimeReceivedByChannel": {},
+        "pushReasons": {}
+      },
+      "moving": {
+        "minutes": 50,
+        "perHour": {
+          "backendCalls": 30,
+          "exchanges": 30,
+          "radioWakeWindowsWithoutSocket": 30,
+          "radioWakeWindowsWithSocket": 120,
+          "socketHeartbeats": 144,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "counts": {
+          "backendCalls": 25,
+          "exchanges": 25,
+          "radioWakeWindowsWithoutSocket": 25,
+          "radioWakeWindowsWithSocket": 100,
+          "socketHeartbeats": 120,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "backendPerHour": {
+          "rpc:background_beat(location)": 30
+        },
+        "backendErrors": 0,
+        "realtimeReceivedByChannel": {},
+        "pushReasons": {}
+      },
+      "stationary": {
+        "minutes": 10,
+        "perHour": {
+          "backendCalls": 30,
+          "exchanges": 30,
+          "radioWakeWindowsWithoutSocket": 30,
+          "radioWakeWindowsWithSocket": 120,
+          "socketHeartbeats": 144,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "counts": {
+          "backendCalls": 5,
+          "exchanges": 5,
+          "radioWakeWindowsWithoutSocket": 5,
+          "radioWakeWindowsWithSocket": 20,
+          "socketHeartbeats": 24,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "backendPerHour": {
+          "rpc:background_beat(location)": 6,
+          "rpc:background_beat(no location)": 24
+        },
+        "backendErrors": 0,
+        "realtimeReceivedByChannel": {},
+        "pushReasons": {}
+      },
+      "backend": {
+        "rpc:background_beat(location)": 26,
+        "rpc:background_beat(no location)": 4
+      },
+      "openChannelsAtEnd": [
+        "gathering-workflow:<id> (destination_arrivals, navigation_session_history, gather_point_requests)",
+        "subgroup-invites:<id> (subgroup_invites)"
+      ],
+      "liveActivity": {
+        "live.updateAllGroupActivities": 60
+      },
+      "nativeOther": {
+        "nativeLocation.sample": 60
+      },
+      "maps": {
+        "maps.getTravelETA": 60
+      },
+      "realtimeSubscribes": 0,
+      "realtimeRemovals": 0,
+      "asyncStorageWrites": 142,
+      "secureStoreWrites": 0,
+      "sqliteWriteStatements": 168,
+      "locationEventsUploaded": 26
+    }
+  },
+  "backgroundTimeline": {
+    "leader": [
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      2,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0
+    ],
+    "member": [
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0
+    ]
+  },
+  "serverAcceptedBackgroundEvents": {
+    "leader": 26,
+    "member": 26
+  },
+  "foregroundResume": {
+    "member": {
+      "all": {
+        "minutes": 0.16666666666666666,
+        "perHour": {
+          "backendCalls": 10080,
+          "exchanges": 10080,
+          "radioWakeWindowsWithoutSocket": 360,
+          "radioWakeWindowsWithSocket": 360,
+          "socketHeartbeats": 0,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "counts": {
+          "backendCalls": 28,
+          "exchanges": 28,
+          "radioWakeWindowsWithoutSocket": 1,
+          "radioWakeWindowsWithSocket": 1,
+          "socketHeartbeats": 0,
+          "realtimeReceived": 0,
+          "pushes": 0,
+          "pushes.alert": 0,
+          "pushes.silent": 0,
+          "pushes.liveActivity": 0
+        },
+        "backendPerHour": {
+          "auth:refreshSession": 3240,
+          "rpc:sync_group(no location)": 1080,
+          "table.read:commands": 720,
+          "table.read:coordination_requests": 720,
+          "table.read:destination_arrivals": 360,
+          "table.read:navigation_member_states": 360,
+          "table.read:navigation_session_history": 360,
+          "table.read:navigation_sessions": 1080,
+          "table.read:profiles": 1080,
+          "table.read:subgroup_invites": 1080
+        },
+        "backendErrors": 6,
+        "realtimeReceivedByChannel": {},
+        "pushReasons": {}
+      },
+      "backend": {
+        "auth:refreshSession": 9,
+        "rpc:sync_group(no location)": 3,
+        "table.read:commands": 2,
+        "table.read:coordination_requests": 2,
+        "table.read:destination_arrivals": 1,
+        "table.read:navigation_member_states": 1,
+        "table.read:navigation_session_history": 1,
+        "table.read:navigation_sessions": 3,
+        "table.read:profiles": 3,
+        "table.read:subgroup_invites": 3
+      },
+      "openChannelsAtEnd": [
+        "coordination-requests:<id> (coordination_requests, coordination_responses)",
+        "gathering-workflow:<id> (destination_arrivals, navigation_session_history, gather_point_requests)",
+        "group-profiles:<id> (public_profiles)",
+        "group:<id> (member_locations, memberships, itinerary_items, daily_accommodations, groups)",
+        "member-inbox:<id> (commands)",
+        "navigation-session:<id>:<id> (navigation_sessions, navigation_member_states)",
+        "subgroup-invites:<id> (subgroup_invites)",
+        "subgroup-invites:<id> (subgroup_invites)"
+      ],
+      "liveActivity": {},
+      "nativeOther": {
+        "nativeLocation.hasStarted": 2,
+        "nativeLocation.prepare": 1,
+        "nativeLocation.stop": 1
+      },
+      "maps": {},
+      "realtimeSubscribes": 6,
+      "realtimeRemovals": 0,
+      "asyncStorageWrites": 2,
+      "secureStoreWrites": 6,
+      "sqliteWriteStatements": 6,
+      "locationEventsUploaded": 0
+    }
+  }
+}

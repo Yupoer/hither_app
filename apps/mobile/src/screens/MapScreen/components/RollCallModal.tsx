@@ -25,7 +25,7 @@ import { glass } from '../../../glass';
 import { useAdaptiveLayout } from '../../../hooks/useAdaptiveLayout';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import type { TranslationKey } from '../../../i18n';
-import { HITHER_ACCENT } from '../../../theme/brand';
+import { useTheme } from '../../../state/PreferencesContext';
 import { motionLayout } from '../../../theme/motion';
 import { MODAL_SUPPORTED_ORIENTATIONS } from '../../../utils/adaptiveLayout';
 import { formatDistance } from '../../../utils/geo';
@@ -472,18 +472,19 @@ export function RollCallModal(props: RollCallModalProps) {
   );
 }
 
-/** Secondary actions use clear glass; the one primary action is brand-blue prominent glass. */
+/** Secondary actions use clear glass; the one primary action uses theme-accent prominent glass. */
 function FooterButton({ title, primary, onPress, testID }: {
   title: string;
   primary?: boolean;
   onPress: () => void;
   testID: string;
 }) {
+  const { colors: themeColors } = useTheme();
   return (
     <View style={styles.button}>
       <NativeGlassButton label={title} accessibilityLabel={title} onPress={onPress} testID={testID}
         layout="fill" height={BUTTON_HEIGHT} shape="capsule" fontWeight="semibold" centerText
-        variant={primary ? 'glassProminent' : 'glass'} tintColor={primary ? HITHER_ACCENT : undefined} foregroundColor={glass.textPrimary} />
+        variant={primary ? 'glassProminent' : 'glass'} tintColor={primary ? themeColors.accent : undefined} foregroundColor={primary ? themeColors.accentText : glass.textPrimary} />
     </View>
   );
 }

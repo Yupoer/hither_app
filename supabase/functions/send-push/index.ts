@@ -649,7 +649,7 @@ async function handleNavigationSession(
               etaSeconds: 0,
               gatheredCount: memberArrived.filter(Boolean).length,
               memberCount: visibleMembers.length,
-              accentHex: row.accent_hex ?? "#F5B142",
+              accentHex: row.accent_hex ?? "#4C6FFF",
               memberEmojis,
               memberArrived,
             },
@@ -908,7 +908,7 @@ async function sendLiveActivities(
         ),
         gatheredCount: visibleMembers.filter(member => arrivedKeys.has(`${session.destination_id}:${member.user_id}`)).length,
         memberCount: visibleMembers.length,
-        accentHex: session.accent_hex ?? "#F5B142",
+        accentHex: session.accent_hex ?? "#4C6FFF",
         travelMode: session.travel_mode,
         memberEmojis: visibleMembers.map(
           (member) => avatarByUser.get(member.user_id) ?? "🙂",

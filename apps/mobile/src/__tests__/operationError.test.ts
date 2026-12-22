@@ -8,6 +8,8 @@ import {
 } from '../api/authRecovery';
 import { withAuthenticatedTransport } from '../api/authenticatedTransport';
 
+jest.mock('../state/performance', () => ({ recordClassifiedError: jest.fn(async () => undefined) }));
+
 const session = (id: string, expiresAt = Math.floor(Date.now() / 1000) + 3_600): AuthSessionLike => ({
   access_token: `access-${id}`,
   refresh_token: `refresh-${id}`,
@@ -230,5 +232,24 @@ describe('auth recovery single-flight and guarded transport', () => {
     expect(builder.select).toHaveBeenCalledWith('*');
     expect(builder.maybeSingle).toHaveBeenCalledTimes(1);
     expect(builder.throwOnError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('storage failures shown to the user', () => {
+  const { recordClassifiedError } = jest.requireMock('../state/performance') as { recordClassifiedError: jest.Mock };
+
+  beforeEach(() => recordClassifiedError.mockClear());
+
+  it('keeps the raw SQLite cause that the localized message hides', () => {
+    const error = Object.assign(new Error('Error code 5: database is locked'), { code: 'ERR_INTERNAL_SQLITE_ERROR' });
+
+    expect(getOperationErrorMessage(error, 'zh')).toBe('裝置儲存空間目前無法使用，請檢查後再試。');
+    expect(recordClassifiedError).toHaveBeenCalledWith('error.local_storage', error, { subsystem: 'storage', outcome: 'failed' });
+  });
+
+  it('does not record ordinary transport failures as storage', () => {
+    getOperationErrorMessage({ message: 'Network request failed' }, 'zh');
+
+    expect(recordClassifiedError).not.toHaveBeenCalled();
   });
 });

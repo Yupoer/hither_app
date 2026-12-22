@@ -24,13 +24,11 @@ export interface BackgroundBeat {
     deviceId: string; destinationId: string; currentDistanceM: number; etaSeconds: number | null;
     progressBucket: number; accentHex?: string; updatedAt: string;
   };
-  arrivingAck?: { sessionId: string; detail: Record<string, unknown> };
   /** Absent scope means the membership default; null is the main team. */
   control?: { scopeSubgroupId?: string | null; knownSessionId?: string | null };
 }
 export interface BackgroundBeatReply {
   liveActivityUpdated: boolean | null;
-  arrivingAckAccepted: boolean | null;
   control: BackgroundNavigationControl | null;
 }
 
@@ -45,22 +43,16 @@ function beatArgs(beat: BackgroundBeat) {
     p_live_activity: live ? { device_id: live.deviceId, destination_id: live.destinationId,
       current_distance_m: live.currentDistanceM, eta_seconds: live.etaSeconds, last_progress_bucket: live.progressBucket,
       ...(live.accentHex ? { accent_hex: live.accentHex } : {}), updated_at: live.updatedAt } : null,
-    p_ack: beat.arrivingAck ? { session_id: beat.arrivingAck.sessionId, status: 'arriving', detail: beat.arrivingAck.detail } : null,
     p_control: control ? { ...(control.scopeSubgroupId !== undefined ? { scope_subgroup_id: control.scopeSubgroupId } : {}),
       ...(control.knownSessionId ? { known_session_id: control.knownSessionId } : {}) } : null,
   };
 }
 
 function beatReply(payload: Record<string, unknown>, beat: BackgroundBeat, actorId: string): BackgroundBeatReply {
-  const flag = (value: unknown, key: string): boolean | null => {
-    if (value == null) return null;
-    const row = record(value);
-    if (typeof row[key] !== (key === 'updated' ? 'number' : 'boolean')) throw new Error('background_beat_invalid_reply');
-    return key === 'updated' ? (row[key] as number) > 0 : row[key] as boolean;
-  };
+  const updated = beat.liveActivity ? record(payload.liveActivity).updated : null;
+  if (updated !== null && typeof updated !== 'number') throw new Error('background_beat_invalid_reply');
   return {
-    liveActivityUpdated: beat.liveActivity ? flag(payload.liveActivity, 'updated') : null,
-    arrivingAckAccepted: beat.arrivingAck ? flag(payload.ack, 'accepted') : null,
+    liveActivityUpdated: updated === null ? null : updated > 0,
     control: beat.control ? mapBackgroundNavigationControl(record(payload.control), actorId, beat.control.knownSessionId ?? null) : null,
   };
 }

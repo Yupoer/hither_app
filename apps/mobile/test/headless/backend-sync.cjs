@@ -70,12 +70,12 @@ function execute(b, { args: a, userId }) {
     refreshRequest, pendingRefreshes, acknowledgedIds, refreshAcknowledgements });
 }
 
-/** background_beat: the sync exchange plus the caller's progress row, arriving ACK and control read. */
+/** background_beat: the sync exchange plus the caller's progress row and control read. */
 function executeBeat(b, { args: a, userId }) {
-  keys(a, 'p_group_id p_actor_id p_core_operations p_location_events p_refresh p_live_activity p_ack p_control');
+  keys(a, 'p_group_id p_actor_id p_core_operations p_location_events p_refresh p_live_activity p_control');
   if (!userId) return fail('not authenticated', '28000');
   if (a.p_actor_id !== userId) return fail('account_changed', '28000');
-  for (const value of [a.p_live_activity, a.p_ack, a.p_control]) {
+  for (const value of [a.p_live_activity, a.p_control]) {
     assert(value === null || (typeof value === 'object' && !Array.isArray(value)), 'Beat envelope contract');
   }
   assert(Buffer.byteLength(JSON.stringify(a)) <= 262144, 'Beat envelope byte limit');
@@ -96,15 +96,7 @@ function executeBeat(b, { args: a, userId }) {
     }
     liveActivity = { updated: rows.length };
   }
-  let ack = null;
-  if (a.p_ack) {
-    keys(a.p_ack, 'session_id status detail');
-    assert.equal(a.p_ack.status, 'arriving', 'Beat ACK contract');
-    const result = require('./backend-domain.cjs').execute(b, { kind: 'rpc', name: 'ack_navigation_session', steps: [], userId,
-      args: { p_session_id: a.p_ack.session_id, p_status: 'arriving', p_detail: a.p_ack.detail } });
-    ack = { sessionId: a.p_ack.session_id, accepted: !result.error, ...(result.error ? { code: result.error.code } : {}) };
-  }
-  return ok({ ...reply, liveActivity, ack, control: a.p_control ? control(b, a.p_group_id, userId, a.p_control) : null });
+  return ok({ ...reply, liveActivity, control: a.p_control ? control(b, a.p_group_id, userId, a.p_control) : null });
 }
 
 function control(b, groupId, userId, request) {

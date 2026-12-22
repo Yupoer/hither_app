@@ -15,11 +15,15 @@ import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { liveActivityBeatRow, liveActivityProgressRow, updateLiveActivityProgress } from '../api/services/LiveActivityService';
-import { ackNavigationSession, getBackgroundNavigationContext, getNavigationSessionById, type BackgroundNavigationControl } from '../api/services/NavigationService';
+import { getBackgroundNavigationContext, getNavigationSessionById, type BackgroundNavigationControl } from '../api/services/NavigationService';
 import { isBackgroundBeatAvailable, type BackgroundBeat } from '../api/services/GroupSyncService';
 import { syncGroup } from './groupSync';
 import { liveActivity } from '../native';
+import { getTravelETA } from '../native/maps';
+import type { Coordinates } from '../types';
 import { distanceMeters } from '../utils/geo';
+import { scaleWalkRouteEta } from '../utils/walkingPace';
+import { getLearnedWalkingSpeedMps } from './walkingPace';
 import { canEvaluateSynchronizedArrival } from '../utils/synchronizedArrival';
 import {
   compactBackgroundTimeline,
@@ -141,6 +145,44 @@ let lastControlSyncAt = 0;
 let controlSync: Promise<void> | null = null;
 let latestSample: { epoch: number; timestamp: number } | null = null;
 let trackingGeneration = 0;
+let etaRefresh: AbortController | null = null;
+let lastEtaRefreshAt = 0;
+const ETA_REFRESH_INTERVAL_MS = 60_000;
+const ETA_REFRESH_MAX_AGE_MS = 180_000;
+const ETA_REFRESH_MOVED_M = 150;
+
+function cancelEtaRefresh(): void {
+  etaRefresh?.abort();
+  etaRefresh = null;
+}
+
+/**
+ * Re-anchors the stored provider ETA from MapKit while the screen is locked,
+ * so later samples scale a fresh estimate instead of the departure one. The
+ * request never blocks the location callback; a late or failed answer is dropped.
+ */
+function refreshJourneyEta(config: BackgroundJourneyConfig, from: Coordinates, remainingM: number, sampledAtMs: number, now: number): void {
+  if (etaRefresh || now - lastEtaRefreshAt < ETA_REFRESH_INTERVAL_MS) return;
+  const anchorAgeMs = config.etaAnchorAtMs == null ? Infinity : sampledAtMs - config.etaAnchorAtMs;
+  const movedM = config.routeAnchorGps ? distanceMeters(config.routeAnchorGps, from) : Infinity;
+  if (anchorAgeMs < ETA_REFRESH_INTERVAL_MS || (anchorAgeMs < ETA_REFRESH_MAX_AGE_MS && movedM < ETA_REFRESH_MOVED_M)) return;
+  const request = new AbortController();
+  etaRefresh = request;
+  lastEtaRefreshAt = now;
+  void getTravelETA({ from, to: config.destination, travelMode: config.travelMode, signal: request.signal })
+    .then(seconds => seconds == null || request.signal.aborted ? undefined : withLocalState(async () => {
+      const current = await controller.load();
+      if (!current || !controller.isCurrent(current) || current.trackingEpoch !== config.trackingEpoch
+        || current.navigationSessionId !== config.navigationSessionId || current.destinationId !== config.destinationId
+        || current.travelMode !== config.travelMode) return;
+      await controller.update(current, { ...current,
+        etaToPinSeconds: config.travelMode === 'walk'
+          ? scaleWalkRouteEta(seconds, getLearnedWalkingSpeedMps(config.actorId)) : seconds,
+        routeAnchorGps: from, routeAnchorRemainingM: remainingM, etaAnchorAtMs: sampledAtMs });
+    }))
+    .catch(() => undefined)
+    .finally(() => { if (etaRefresh === request) etaRefresh = null; });
+}
 
 /**
  * Fire-and-forget timeline write. `totalMs` is wall clock for callback work only
@@ -420,6 +462,10 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
         );
         if (!stored || !controller.isCurrent(config) || !isLocationAccessCurrent(access)) return;
         latestSample = { epoch: config.trackingEpoch ?? 0, timestamp: latest.timestamp };
+        if (config.powerMode === 'journey' && !personalArrivalConfirmed && progress.distanceMeters != null
+          && progress.distanceMeters > config.arrivalRadiusMeters) {
+          refreshJourneyEta(config, coords, progress.distanceMeters, latest.timestamp, now);
+        }
         const meetTimeMs = config.target?.meetAt ? Date.parse(config.target.meetAt) : null;
         const displaySignature = JSON.stringify([config.navigationSessionId, config.destinationId,
           arrival.status, personalArrivalConfirmed, personalArrivalAtMs, personalArrivalSequence, personalArrivalCorrectionAtMs,
@@ -596,9 +642,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
             config.accentHex, etaSnapshot?.sampledAtMs ?? latest.timestamp)
           : null;
         const beat: BackgroundBeat = {
-          // The durable arrival RPC owns the final arrived ACK.
-          arrivingAck: config.navigationSessionId && arrival.status !== previousArrival.status && arrival.status === 'arriving'
-            ? { sessionId: config.navigationSessionId, detail: { distanceM, accuracyM, sequence } } : undefined,
           control: controlDue ? { scopeSubgroupId: config.scopeSubgroupId, knownSessionId: config.navigationSessionId ?? null } : undefined,
         };
         if (controlDue) lastControlSyncAt = Date.now();
@@ -610,10 +653,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
         } else {
           if (progressRow) void updateLiveActivityProgress(config.groupId, progressRow).catch(() => undefined);
           if (beat.control) void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
-          if (beat.arrivingAck && controller.isCurrent(config)) {
-            await timeBackgroundStage(stages, 'session_ack', () =>
-              ackNavigationSession(beat.arrivingAck!.sessionId, 'arriving', beat.arrivingAck!.detail));
-          }
         }
         if (controller.isCurrent(config) && isLocationAccessCurrent(access)
           && (upload.pendingRefreshes !== undefined || await AsyncStorage.getItem('@hither/pending-location-refresh'))) {
@@ -741,6 +780,8 @@ export async function startBackgroundJourney(
     latestSample = null;
     lastLocalProgressSignature = '';
     lastLocalProgressAt = 0;
+    cancelEtaRefresh();
+    lastEtaRefreshAt = 0;
   }
   if (!isLocationAccessCurrent(access)) return 'cancelled';
   return controller.start(effectiveConfig);
@@ -768,6 +809,7 @@ export async function stopBackgroundJourney(expected?: BackgroundJourneyConfig):
   ++trackingGeneration;
   uploadGate = { lastCoords: null, lastAtMs: 0 };
   motionState = createMotionState();
+  cancelEtaRefresh();
   await controller.stop(expected);
 }
 
