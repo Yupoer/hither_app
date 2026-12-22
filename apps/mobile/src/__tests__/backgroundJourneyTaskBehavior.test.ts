@@ -2,7 +2,10 @@ jest.mock('../state/journeyNotifications', () => ({ notifyJourneyApproach: jest.
 const mockAppState = { currentState: 'background' };
 jest.mock('react-native', () => ({ AppState: mockAppState, Platform: { OS: 'ios' } }));
 jest.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }));
-jest.mock('../api/services/LiveActivityService', () => ({ updateLiveActivityProgress: jest.fn(async () => undefined) }));
+jest.mock('../api/services/LiveActivityService', () => ({ liveActivityProgressRow: jest.fn(() => null),
+  liveActivityBeatRow: jest.fn(async () => undefined), updateLiveActivityProgress: jest.fn(async () => undefined) }));
+jest.mock('../api/services/GroupSyncService', () => ({ isBackgroundBeatAvailable: () => false }));
+jest.mock('../state/groupSync', () => ({ syncGroup: jest.fn() }));
 const mockStore = new Map<string, string>();
 const mockAsyncStorage = {
   getItem: jest.fn(async (key: string) => mockStore.get(key) ?? null),
@@ -34,7 +37,6 @@ const mockEnqueue = jest.fn(async (..._args: unknown[]) => undefined);
 const mockFlush = jest.fn(async (..._args: unknown[]): Promise<import('../state/locationOutbox').LocationFlushResult> => ({ sent: 0, retryScheduled: 0, discarded: 0, remaining: 0 }));
 const mockRecoverFromSample = jest.fn(async (..._args: unknown[]) => undefined);
 const mockPurge = jest.fn(async (..._args: unknown[]) => undefined);
-const mockAckNavigation = jest.fn(async (..._args: unknown[]) => undefined);
 const mockClearLiveActivities = jest.fn(async (..._args: unknown[]) => undefined);
 const mockArrivalRows = jest.fn(async (): Promise<unknown[]> => []);
 let mockTaskCallback: ((payload: unknown) => Promise<void>) | undefined;
@@ -53,7 +55,6 @@ jest.mock('expo-task-manager', () => ({
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'background-event-1') }));
 jest.mock('../api/services/NavigationService', () => ({
   getNavigationSessionById: jest.fn(async () => null),
-  ackNavigationSession: (...args: unknown[]) => mockAckNavigation(...args),
 }));
 jest.mock('../native', () => ({ liveActivity: mockLiveActivity }));
 jest.mock('../state/diagnostics', () => ({ diagnostics: mockDiagnostics }));
@@ -137,7 +138,7 @@ describe('background journey native task wiring', () => {
     );
   });
 
-  it('handles error/no-op, hidden sharing, upload, arrival ACK, and timeline paths', async () => {
+  it('handles error/no-op, hidden sharing, upload, arrival, and timeline paths', async () => {
     if (!mockTaskCallback) throw new Error('background journey task was not registered');
     const task = mockTaskCallback;
 
@@ -173,7 +174,6 @@ describe('background journey native task wiring', () => {
       trackingMode: expect.any(String),
     }));
     expect(mockFlush).toHaveBeenCalled();
-    expect(mockAckNavigation).not.toHaveBeenCalledWith('session-1', 'arrived', expect.anything());
     expect(require('../state/arrivalSync').enqueueAutomaticArrival).toHaveBeenCalled();
     expect(mockClearLiveActivities).not.toHaveBeenCalled();
     expect(mockDiagnostics.write).toHaveBeenCalledWith(expect.objectContaining({
@@ -225,7 +225,6 @@ describe('background journey native task wiring', () => {
     mockAppState.currentState = 'inactive';
     await mockTaskCallback!({ data: { locations: [{ ...locationSample, timestamp: Date.now() }] } });
     expect(mockEnqueue).not.toHaveBeenCalled();
-    expect(mockAckNavigation).not.toHaveBeenCalled();
     expect(mockLiveActivity.updateAllGroupActivities).not.toHaveBeenCalled();
     expect(require('../state/arrivalSync').enqueueAutomaticArrival).not.toHaveBeenCalled();
   });
@@ -304,7 +303,7 @@ jest.mock('../state/arrivalSync', () => ({
   })),
 }));
 jest.mock('../api/services/GatheringWorkflowService', () => ({ fetchDestinationArrivals: jest.fn(async () => []) }));
-jest.mock('../state/coreDataSync', () => ({ readLocalJourneyProjection: jest.fn(async () => null), getCoreOperationOutbox: () => ({ listByGroup: () => mockArrivalRows() }), flushCoreOperationOutbox: jest.fn(async () => undefined) }));
+jest.mock('../state/coreDataSync', () => ({ readLocalJourneyProjection: jest.fn(async () => null), getCoreOperationOutbox: () => ({ listByGroup: () => mockArrivalRows(), pendingGroupIds: async () => [] }), flushCoreOperationOutbox: jest.fn(async () => undefined) }));
 
 
 it('stops background acquisition while access hydrates and purges only after confirmed revocation', async () => {

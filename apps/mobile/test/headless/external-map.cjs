@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { Buffer } = require('node:buffer');
 
-exports.createExternalMap = function createExternalMap({ strict = (_name, value) => value, spec = {} } = {}) {
+exports.createExternalMap = function createExternalMap({ strict = (_name, value) => value, spec = {}, onTravelETA = () => {} } = {}) {
   const React = require('react');
   const receipts = [];
   const pending = new Map();
@@ -47,6 +47,7 @@ exports.createExternalMap = function createExternalMap({ strict = (_name, value)
       assert(from && to && ['walk', 'drive', 'bicycle', 'transit'].includes(mode));
       const key = `maps-eta-${id}`;
       record('maps.getTravelETA', { id: key, from, to, mode });
+      onTravelETA();
       const response = state.etaByMode[mode] ?? null;
       if (!state.holdTravelETA) return Promise.resolve(response);
       return new Promise((resolve, reject) => pending.set(key, { resolve, reject, response }));

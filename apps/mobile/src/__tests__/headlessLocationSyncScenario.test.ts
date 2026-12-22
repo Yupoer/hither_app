@@ -236,7 +236,7 @@ describe.each(['ios', 'android'])('changed location exchange on %s', platform =>
       });
       const upload = world.backend.trace.filter((entry: {
         name: string; args?: { p_location_events?: { id: string }[] };
-      }) => entry.name === 'sync_group'
+      }) => entry.name === 'background_beat'
         && entry.args?.p_location_events?.some(event => event.id === acceptedEventId));
       expect(upload).toHaveLength(1);
       expect(upload[0]).toMatchObject({

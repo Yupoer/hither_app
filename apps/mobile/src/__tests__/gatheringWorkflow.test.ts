@@ -11,7 +11,18 @@ const mockFetchArrivals = jest.fn(async (): Promise<DestinationArrival[]> => [])
 const mockFetchRequests = jest.fn(async (): Promise<GatherPointRequest[]> => []);
 const mockRemoveArrival = jest.fn(async (_id: string) => undefined);
 
-jest.mock('react-native', () => ({ Alert: { alert: (...args: unknown[]) => mockAlert(...args) } }));
+const mockAppListeners = new Set<() => void>();
+const mockAppState = {
+  currentState: 'active',
+  addEventListener: (_event: string, listener: () => void) => {
+    mockAppListeners.add(listener);
+    return { remove: () => mockAppListeners.delete(listener) };
+  },
+};
+jest.mock('react-native', () => ({
+  Alert: { alert: (...args: unknown[]) => mockAlert(...args) },
+  get AppState() { return mockAppState; },
+}));
 jest.mock('../api/client', () => ({
   fetchDestinationArrivals: () => mockFetchArrivals(),
   fetchPendingGatherPointRequests: () => mockFetchRequests(),
@@ -128,6 +139,24 @@ describe('useGatheringWorkflow', () => {
     expect(mockChannels.map((channel) => channel.name)).toHaveLength(2);
     expect(new Set(mockChannels.map((channel) => channel.name)).size).toBe(2);
     expect(mockRemoved).toHaveLength(1);
+  });
+
+  it('leaves its channel in the background and reloads what it missed on return', async () => {
+    await render(input());
+    const moveTo = async (state: string) => act(async () => {
+      mockAppState.currentState = state;
+      mockAppListeners.forEach(listener => listener());
+    });
+    await moveTo('background');
+    expect(mockRemoved).toHaveLength(1);
+    await moveTo('active');
+    expect(mockChannels).toHaveLength(2);
+    const reads = mockFetchArrivals.mock.calls.length;
+    await act(async () => {
+      mockChannels[1].subscribed?.('SUBSCRIBED');
+      jest.advanceTimersByTime(3_000);
+    });
+    expect(mockFetchArrivals).toHaveBeenCalledTimes(reads + 1);
   });
 
   it('alerts a leader about a new request in their own scope from someone else', async () => {

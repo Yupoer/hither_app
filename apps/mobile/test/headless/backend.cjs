@@ -69,6 +69,11 @@ class Backend {
         trace.result = structuredClone(result);
         return result;
       }
+      if (name === 'background_beat') {
+        const result = require('./backend-sync.cjs').executeBeat(this, operation);
+        trace.result = structuredClone(result);
+        return result;
+      }
       if (name === 'ingest_location_batch') return ok(require('./backend-location.cjs').ingest(this, operation));
       if (name === 'apply_core_operation_v3') return require('./backend-core.cjs').apply(this, operation);
       throw new Error(`Unsupported backend RPC ${name}`);

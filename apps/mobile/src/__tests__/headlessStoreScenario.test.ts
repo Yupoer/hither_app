@@ -418,11 +418,10 @@ describe.each(['ios', 'android'])('mounted Store and Premium scenarios on %s', p
       expect(await updates()).toBe(updatesBefore);
       await world.advance(5000);
       expect(await updates()).toBe(updatesBefore + 1);
-      await device.perform('live.service.updateLiveActivityProgress', { args: [GROUP_ID, DESTINATION, { distanceMeters: 70, etaSeconds: 42.6, progress: 0.5 }] });
+      await device.perform('live.service.updateLiveActivityProgress', { args: [GROUP_ID, {
+        destinationId: DESTINATION, currentDistanceM: 70, etaSeconds: 43, progressBucket: 10, updatedAt: new Date(world.now).toISOString(),
+      }] });
       expect(world.backend.tables.live_activity_sessions[0]).toMatchObject({ current_distance_m: 70, eta_seconds: 43, last_progress_bucket: 10 });
-      const progressWrites = world.backend.trace.filter((call: any) => call.name === 'live_activity_sessions').length;
-      await device.perform('live.service.updateLiveActivityProgress', { args: [GROUP_ID, DESTINATION, { distanceMeters: null, etaSeconds: null, progress: 0.5 }] });
-      expect(world.backend.trace.filter((call: any) => call.name === 'live_activity_sessions')).toHaveLength(progressWrites);
       await device.perform('live.clear', { args: [{ localOnly: true }] });
       expect((await device.observe()).native.activities).toEqual([]);
       expect(world.backend.tables.live_activity_sessions).toHaveLength(1);

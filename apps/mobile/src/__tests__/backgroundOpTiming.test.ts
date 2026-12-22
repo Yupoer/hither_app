@@ -70,8 +70,6 @@ describe('background op timing helpers', () => {
     // Budget headroom does not mark completed callbacks as success:false.
     expect(src).toContain('success: true');
     expect(src).toMatch(/void diagnostics[\s\S]*background_op/);
-    // Semantics preserved — still ack / outbox / Live Activity.
-    expect(src).toContain('ackNavigationSession');
     expect(src).toContain('flushLocationOutbox');
     expect(src).toContain('updateAllGroupActivities');
     expect(src).toContain("timeBackgroundStage(stages, 'outbox_flush', () => purgeLocationOutbox())");

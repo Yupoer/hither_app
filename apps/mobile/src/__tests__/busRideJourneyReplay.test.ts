@@ -41,10 +41,12 @@ jest.mock('expo-task-manager', () => ({
 }));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'replay-event') }));
 jest.mock('../native', () => ({ liveActivity: mockLiveActivity }));
-jest.mock('../api/services/LiveActivityService', () => ({ updateLiveActivityProgress: jest.fn(async () => undefined) }));
+jest.mock('../api/services/LiveActivityService', () => ({ liveActivityProgressRow: jest.fn(() => null),
+  liveActivityBeatRow: jest.fn(async () => undefined), updateLiveActivityProgress: jest.fn(async () => undefined) }));
+jest.mock('../api/services/GroupSyncService', () => ({ isBackgroundBeatAvailable: () => false }));
+jest.mock('../state/groupSync', () => ({ syncGroup: jest.fn() }));
 jest.mock('../api/services/NavigationService', () => ({
   getNavigationSessionById: jest.fn(async () => null),
-  ackNavigationSession: jest.fn(async () => undefined),
   getBackgroundNavigationContext: jest.fn(async () => { throw new Error('offline'); }),
 }));
 jest.mock('../api/services/GatheringWorkflowService', () => ({ fetchDestinationArrivals: jest.fn(async () => []) }));
@@ -62,7 +64,7 @@ jest.mock('../state/backgroundLocationRefresh', () => ({
 }));
 jest.mock('../state/coreDataSync', () => ({
   readLocalJourneyProjection: jest.fn(async () => null),
-  getCoreOperationOutbox: () => ({ listByGroup: async () => [] }),
+  getCoreOperationOutbox: () => ({ listByGroup: async () => [], pendingGroupIds: async () => [] }),
   flushCoreOperationOutbox: jest.fn(async () => undefined),
 }));
 jest.mock('../state/arrivalSync', () => ({

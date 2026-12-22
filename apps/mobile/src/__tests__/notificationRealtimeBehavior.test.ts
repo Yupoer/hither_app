@@ -61,6 +61,10 @@ const mockSupabase = {
   removeChannel: jest.fn(),
 };
 
+jest.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
+}));
 jest.mock('../api/supabase', () => ({ supabase: mockSupabase }));
 jest.mock('../api/client', () => ({ getNotificationPreferences: () => mockGetPreferences() }));
 jest.mock('../native', () => ({ notifications: mockNotifications }));

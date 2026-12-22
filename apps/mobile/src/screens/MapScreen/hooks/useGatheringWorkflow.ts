@@ -9,6 +9,7 @@ import { fetchArrivalCorrections } from '../../../api/services/GatheringWorkflow
 import { effectiveArrivalForOperation, serverTimestampMs, type EffectiveArrival } from '../../../state/arrivalSync';
 import { getCoreOperationOutbox } from '../../../state/coreDataSync';
 import { useForegroundReconcile, useRealtimeRepairInterval } from '../../../state/useForegroundReconcile';
+import { subscribeWhileVisible } from '../../../state/visibleRealtime';
 import { replaceEqualDeep } from '../../../utils/structuralSharing';
 import type { Destination, DestinationArrival, GatherPointRequest } from '../../../types';
 import type { CoreOperation } from '../../../types/coreData';
@@ -359,7 +360,7 @@ function GatheringWorkflowChannelCommit({ setDestinationArrivals, setGatherPoint
     // Mount / group change only — not on every render or translator identity.
     workflowLastLoadAtRef.current = 0;
     void loadGatheringWorkflow().catch(() => undefined);
-    const channel = supabase
+    const leave = subscribeWhileVisible(() => supabase
       .channel(`gathering-workflow:${groupId}:${++workflowChannelSeqRef.current}`)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'destination_arrivals', filter: `group_id=eq.${groupId}`,
@@ -386,15 +387,14 @@ function GatheringWorkflowChannelCommit({ setDestinationArrivals, setGatherPoint
             tRef.current('gatherRequest.newBody'),
           );
         }
-      })
-      .subscribe(status => {
+      }), status => {
         onRealtimeStatus(status);
         if (status === 'SUBSCRIBED') scheduleWorkflowReload();
       });
     return () => {
       if (workflowReloadRef.current) clearTimeout(workflowReloadRef.current);
       workflowReloadRef.current = null;
-      supabase.removeChannel(channel);
+      leave();
     };
   });
   return null;

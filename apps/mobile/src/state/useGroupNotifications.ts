@@ -1,5 +1,7 @@
 import { createElement, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useMountEffect } from '../hooks/useMountEffect';
+import { isRemotePushRegistered } from './usePushRegistration';
+import { subscribeWhileVisible } from './visibleRealtime';
 import { supabase } from '../api/supabase';
 import { getNotificationPreferences } from '../api/client';
 import { notifications } from '../native';
@@ -26,8 +28,9 @@ import {
  * Each device subscribes to the group's realtime changes and, when an event
  * arrives from SOMEONE ELSE, fires a local notification — gated by THIS user's
  * per-category preference. Shares the same recipient policy matrix and dual-path
- * event identity as remote send-push (Ticket 02). Keep Realtime even when a
- * push token exists; shouldDeliverOnce suppresses true duplicates.
+ * event identity as remote send-push (Ticket 02). shouldDeliverOnce suppresses
+ * true duplicates while visible; in the background the channel stays open only
+ * on devices the server cannot reach by push.
  *
  * Limitation vs APNs: local notifications only fire while the app is running
  * (foreground / briefly background) — true background delivery needs APNs.
@@ -250,9 +253,8 @@ function GroupNotificationSubscription({ groupId, myUserId, tRef, isLeaderRef, i
     const groupFilter = `group_id=eq.${groupId}`;
     const idFilter = `id=eq.${groupId}`;
 
-    const subId = ++channelSeq;
-    const channel = supabase
-      .channel(`notif:${groupId}:${subId}`)
+    const leave = subscribeWhileVisible(() => supabase
+      .channel(`notif:${groupId}:${++channelSeq}`)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'commands', filter: groupFilter },
@@ -482,13 +484,12 @@ function GroupNotificationSubscription({ groupId, myUserId, tRef, isLeaderRef, i
             });
           })().catch(reportFailure('destination_arrivals'));
         },
-      )
-      .subscribe();
+      ), undefined, () => !isRemotePushRegistered());
 
     return () => {
       active = false;
       unsubPush();
-      supabase.removeChannel(channel);
+      leave();
     };
   });
   return null;
