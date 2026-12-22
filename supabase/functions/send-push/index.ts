@@ -495,7 +495,7 @@ Deno.serve(async (req) => {
       fcmSent: deviceSummary.fcmSent,
       rejected: deviceSummary.rejected + liveSummary.rejected,
       failed: deviceSummary.failed + liveSummary.failed,
-      total: tokenRows.length + refreshTokenRows.length,
+      total: tokenRows.length + refreshTokenRows.length + controlTokenRows.length,
       locationRefreshSent: summarizeDelivery(refreshReport).sent,
       locationRefreshTotal: refreshTokenRows.length,
       controlSent: summarizeDelivery(controlReport).sent,
