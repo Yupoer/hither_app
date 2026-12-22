@@ -28,7 +28,6 @@ export interface LocationFlushResult {
   sent: number;
   acceptedIds?: string[];
   pendingRefreshes?: PendingLocationRefresh[];
-  /** The beat's reply; null when the server ran the plain exchange. */
   beat?: BackgroundBeatReply | null;
   nextRetryAt?: number;
   discarded: number;

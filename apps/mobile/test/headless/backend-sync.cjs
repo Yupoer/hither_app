@@ -70,7 +70,6 @@ function execute(b, { args: a, userId }) {
     refreshRequest, pendingRefreshes, acknowledgedIds, refreshAcknowledgements });
 }
 
-/** background_beat: the sync exchange plus the caller's progress row and control read. */
 function executeBeat(b, { args: a, userId }) {
   keys(a, 'p_group_id p_actor_id p_core_operations p_location_events p_refresh p_live_activity p_control');
   if (!userId) return fail('not authenticated', '28000');

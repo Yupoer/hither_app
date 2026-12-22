@@ -262,7 +262,6 @@ export async function updateDeviceActivityAccent(deviceId: string, accentHex: st
 
 export type LiveActivityProgressRow = Omit<NonNullable<BackgroundBeat['liveActivity']>, 'deviceId'>;
 
-/** The cloud progress snapshot ActivityKit pushes render; null when there is no progress to show. */
 export function liveActivityProgressRow(destinationId: string, state: {
   distanceMeters: number | null; etaSeconds: number | null; progress: number | null; etaTargetAtMs?: number;
 }, accentHex?: string, sampledAtMs = Date.now()): LiveActivityProgressRow | null {
@@ -279,13 +278,11 @@ export function liveActivityProgressRow(destinationId: string, state: {
   };
 }
 
-/** Bind the row to this installation, or undefined while installation capabilities are revoked. */
 export async function liveActivityBeatRow(row: LiveActivityProgressRow): Promise<BackgroundBeat['liveActivity'] | undefined> {
   const deviceId = await writeInstallationCapability(await requireUserId(), async id => id);
   return deviceId ? { ...row, deviceId } : undefined;
 }
 
-/** Separate-request write for a server without background_beat. */
 export async function updateLiveActivityProgress(groupId: string, row: LiveActivityProgressRow): Promise<void> {
   const uid = await requireUserId();
   await writeInstallationCapability(uid, async deviceId => {

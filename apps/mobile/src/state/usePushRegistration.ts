@@ -9,7 +9,6 @@ export type PushPlatform = 'ios' | 'android';
 
 let remotePushRegistered = false;
 
-/** Whether the server can reach this device by push for the signed-in user. */
 export const isRemotePushRegistered = () => remotePushRegistered;
 
 /**
