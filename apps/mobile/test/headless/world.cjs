@@ -30,11 +30,11 @@ class World {
     }, null, 2));
   }
   check() { assert.equal(this.fatals.length, 0, this.fatals.join('\n')); }
-  async device({ id, userId, platform = 'ios', mode, screen, capabilities, authFixtures, updatesFixtures }) {
+  async device({ id, userId, platform = 'ios', mode, screen, capabilities, authFixtures, updatesFixtures, sessionNotifications }) {
     assert(!this.closed, 'World is closed');
     assert(/^[a-zA-Z0-9_-]+$/.test(id), 'Safe device id required');
     assert(!this.devices.has(id), `Duplicate device ${id}`);
-    const device = new Device(this, { id, userId, platform, mode, screen, capabilities, authFixtures, updatesFixtures });
+    const device = new Device(this, { id, userId, platform, mode, screen, capabilities, authFixtures, updatesFixtures, sessionNotifications });
     this.devices.set(id, device);
     await device.boot();
     return device;

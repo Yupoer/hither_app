@@ -198,7 +198,7 @@ async function runBackgroundJourneyBenchmark({ output, sampleIntervalMs = MINUTE
   try {
     Object.assign(world.backend.itinerary[0], destination);
     for (const [id, userId] of [['leader', LEADER], ['member', PEER]]) {
-      const device = await world.device({ id, userId, platform: 'ios', capabilities: { nativeLocation: true },
+      const device = await world.device({ id, userId, platform: 'ios', capabilities: { nativeLocation: true }, sessionNotifications: true,
         screen: { name: 'Map', params: { groupId: GROUP_ID } } });
       devices[id] = device;
       await world.waitFor(device, observation => has(observation, 'home-journey-action'), `${id} mounted Map destination`);
@@ -246,7 +246,8 @@ async function runBackgroundJourneyBenchmark({ output, sampleIntervalMs = MINUTE
       const pushReasons = {};
       for (const push of pushes) increment(pushReasons, `${push.kind}:${push.reason}`);
       const heartbeats = socketHeartbeats(after.io.realtimeChannelCounts, from.now, to.now).filter(at => inRanges(ranges, at));
-      const traffic = [...deviceCalls.map(call => call.at), ...received.map(message => message.at), ...pushes.map(push => push.at)];
+      const travelEtaRequests = after.io.travelEtaRequests.slice(before.io.travelEtaRequests.length).filter(at => inRanges(ranges, at));
+      const traffic = [...deviceCalls.map(call => call.at), ...received.map(message => message.at), ...pushes.map(push => push.at), ...travelEtaRequests];
       const counts = {
         backendCalls: deviceCalls.length,
         exchanges: traffic.length,
@@ -254,6 +255,7 @@ async function runBackgroundJourneyBenchmark({ output, sampleIntervalMs = MINUTE
         radioWakeWindowsWithSocket: radioWindows([...traffic, ...heartbeats], from.now),
         socketHeartbeats: heartbeats.length,
         realtimeReceived: received.length,
+        travelEtaRequests: travelEtaRequests.length,
         pushes: pushes.length,
         ...Object.fromEntries(PUSH_KINDS.map(kind => [`pushes.${kind}`, pushCounts[kind]])),
       };

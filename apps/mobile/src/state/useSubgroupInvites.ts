@@ -1,5 +1,7 @@
 import { useForegroundReconcile, useRealtimeRepairInterval } from './useForegroundReconcile';
-import { subscribeWhileVisible } from './visibleRealtime';
+import { whileVisible } from './visibleRealtime';
+import { isRemotePushRegistered } from './usePushRegistration';
+import { buildAlignedNotificationEventId } from '../utils/notificationDeliveryPolicy';
 import { replaceEqualDeep } from '../utils/structuralSharing';
 import { createElement, Fragment, useCallback, useRef, useState, type ReactElement, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { useMountEffect } from '../hooks/useMountEffect';
@@ -48,11 +50,7 @@ interface UseSubgroupInvitesResult {
 }
 interface InviteIdentity { groupId: string | null; myUserId: string | null }
 
-/**
- * `backgroundRealtime: false` leaves the channel while the app is in the background; use it only
- * where another mounted instance keeps notifying about new invites.
- */
-export function useSubgroupInvites({ backgroundRealtime = true }: { backgroundRealtime?: boolean } = {}): UseSubgroupInvitesResult {
+export function useSubgroupInvites(): UseSubgroupInvitesResult {
   const { user, membership } = useSession();
   const { t } = useTranslation();
   const groupId = membership?.group.id ?? null;
@@ -89,7 +87,12 @@ export function useSubgroupInvites({ backgroundRealtime = true }: { backgroundRe
                 name: inv.inviterName,
                 team: inv.subgroupName,
               }),
-              data: { subgroupInviteId: inv.id },
+              data: {
+                subgroupInviteId: inv.id,
+                eventId: buildAlignedNotificationEventId({
+                  category: 'subgroup_invite', groupId: inv.groupId, senderId: inv.inviterId, entityId: inv.id,
+                }),
+              },
             })
             .catch(() => {
               // best-effort
@@ -140,13 +143,13 @@ export function useSubgroupInvites({ backgroundRealtime = true }: { backgroundRe
     lifecycle: createElement(Fragment, null,
       createElement(Fragment, { key: 'invite-subscription' }, createElement(SubgroupInviteSubscription, {
         key: `subgroup-invites:${subscriptionIdentity.generation}`, groupId, myUserId, identityRef,
-        setInvites, initializedRef, seenIdsRef, load, debounceRef, onRealtimeStatus, backgroundRealtime,
+        setInvites, initializedRef, seenIdsRef, load, debounceRef, onRealtimeStatus,
       })),
       createElement(Fragment, { key: 'invite-foreground' }, foregroundLifecycle)),
   };
 }
 
-function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites, initializedRef, seenIdsRef, load, debounceRef, onRealtimeStatus, backgroundRealtime }: {
+function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites, initializedRef, seenIdsRef, load, debounceRef, onRealtimeStatus }: {
   groupId: string | null;
   myUserId: string | null;
   identityRef: RefObject<InviteIdentity | null>;
@@ -156,7 +159,6 @@ function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites
   load: () => Promise<void>;
   debounceRef: RefObject<ReturnType<typeof setTimeout> | null>;
   onRealtimeStatus: (status: string) => void;
-  backgroundRealtime: boolean;
 }) {
   useMountEffect(() => {
     setInvites([]);
@@ -192,13 +194,12 @@ function SubgroupInviteSubscription({ groupId, myUserId, identityRef, setInvites
       onRealtimeStatus(status);
       if (status === 'SUBSCRIBED') scheduleReload();
     };
-    let leave: () => void;
-    if (backgroundRealtime) {
+    const leave = whileVisible(() => {
+      // Invites that arrived while no channel was open were already announced by push.
+      initializedRef.current = false;
       const channel = build().subscribe(onStatus);
-      leave = () => { void supabase.removeChannel(channel); };
-    } else {
-      leave = subscribeWhileVisible(build, onStatus);
-    }
+      return () => { void supabase.removeChannel(channel); };
+    }, () => !isRemotePushRegistered());
 
     return () => {
       active = false;

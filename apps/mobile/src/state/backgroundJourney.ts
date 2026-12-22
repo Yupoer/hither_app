@@ -57,6 +57,7 @@ import {
   type BackgroundJourneyConfig,
 } from './backgroundJourneyController';
 import { diagnostics } from './diagnostics';
+import { flushDueLogBatch } from './logBatchScheduler';
 import {
   enqueueLocationOutbox,
   flushLocationOutbox,
@@ -160,9 +161,10 @@ function cancelEtaRefresh(): void {
  * Re-anchors the stored provider ETA from MapKit while the screen is locked,
  * so later samples scale a fresh estimate instead of the departure one. The
  * request never blocks the location callback; a late or failed answer is dropped.
+ * It shares the radio window of a beat and goes out alone only once the anchor is too old.
  */
-function refreshJourneyEta(config: BackgroundJourneyConfig, from: Coordinates, remainingM: number, sampledAtMs: number, now: number): void {
-  if (etaRefresh || now - lastEtaRefreshAt < ETA_REFRESH_INTERVAL_MS) return;
+function refreshJourneyEta(config: BackgroundJourneyConfig, from: Coordinates, remainingM: number, sampledAtMs: number, now: number, ridesBeat: boolean): void {
+  if (etaRefresh || now - lastEtaRefreshAt < (ridesBeat ? ETA_REFRESH_INTERVAL_MS : ETA_REFRESH_MAX_AGE_MS)) return;
   const anchorAgeMs = config.etaAnchorAtMs == null ? Infinity : sampledAtMs - config.etaAnchorAtMs;
   const movedM = config.routeAnchorGps ? distanceMeters(config.routeAnchorGps, from) : Infinity;
   if (anchorAgeMs < ETA_REFRESH_INTERVAL_MS || (anchorAgeMs < ETA_REFRESH_MAX_AGE_MS && movedM < ETA_REFRESH_MOVED_M)) return;
@@ -462,10 +464,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
         );
         if (!stored || !controller.isCurrent(config) || !isLocationAccessCurrent(access)) return;
         latestSample = { epoch: config.trackingEpoch ?? 0, timestamp: latest.timestamp };
-        if (config.powerMode === 'journey' && !personalArrivalConfirmed && progress.distanceMeters != null
-          && progress.distanceMeters > config.arrivalRadiusMeters) {
-          refreshJourneyEta(config, coords, progress.distanceMeters, latest.timestamp, now);
-        }
         const meetTimeMs = config.target?.meetAt ? Date.parse(config.target.meetAt) : null;
         const displaySignature = JSON.stringify([config.navigationSessionId, config.destinationId,
           arrival.status, personalArrivalConfirmed, personalArrivalAtMs, personalArrivalSequence, personalArrivalCorrectionAtMs,
@@ -548,9 +546,16 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
             || (nextUploadWithinMs !== null && elapsed + nextUploadWithinMs > controlIntervalMs);
         };
 
+        const refreshEta = (ridesBeat: boolean) => {
+          if (config.powerMode === 'journey' && !personalArrivalConfirmed && progress.distanceMeters != null
+            && progress.distanceMeters > config.arrivalRadiusMeters) {
+            refreshJourneyEta(config, coords, progress.distanceMeters, latest.timestamp, now, ridesBeat);
+          }
+        };
         const uploadAllowed =
           config.sharingEnabled && trackingMode !== 'hidden';
         if (!uploadAllowed) {
+          refreshEta(false);
           // Durable local arrival first; uploads must never hold up the local surface.
           if (personalArrivalConfirmed) void flushCoreOperationOutbox().catch(() => undefined);
           if (dueSince(lastControlSyncAt, null)) void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
@@ -591,6 +596,7 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
         const exchanging = uploading || coreDue;
         const controlDue = dueSince(lastControlSyncAt,
           exchanging ? uploadHeartbeatForCadence(policy, motionState.cadence) : null);
+        refreshEta(exchanging || controlDue);
         if (!exchanging) {
           if (await AsyncStorage.getItem('@hither/pending-location-refresh')) {
             const { recoverPendingLocationRefreshFromSample } = await import('./backgroundLocationRefresh');
@@ -654,6 +660,7 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           if (progressRow) void updateLiveActivityProgress(config.groupId, progressRow).catch(() => undefined);
           if (beat.control) void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
         }
+        flushDueLogBatch();
         if (controller.isCurrent(config) && isLocationAccessCurrent(access)
           && (upload.pendingRefreshes !== undefined || await AsyncStorage.getItem('@hither/pending-location-refresh'))) {
           const { recoverPendingLocationRefreshFromSample } = await import('./backgroundLocationRefresh');

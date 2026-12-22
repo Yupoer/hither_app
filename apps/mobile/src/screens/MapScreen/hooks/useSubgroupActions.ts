@@ -44,7 +44,7 @@ export function useSubgroupActions(input: UseSubgroupActionsInput) {
     decline: declineInvite,
     refresh: refreshInvites,
     lifecycle: invitesLifecycle,
-  } = useSubgroupInvites({ backgroundRealtime: false });
+  } = useSubgroupInvites();
 
   // Invites I've sent for my subgroup that are still pending — shown on the
   // card so "I invited someone" doesn't just look like nothing happened while
