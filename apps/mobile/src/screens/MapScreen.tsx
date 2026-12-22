@@ -5223,7 +5223,7 @@ export default function MapScreen({ route, navigation }: Props) {
                 onOpenMemberInbox={homeActions.openMemberInbox}
               />}
           /> : null}
-      {d6Enabled && uiVisible && showDenseChrome ? (
+      {d6Enabled && mapFocused && showDenseChrome ? (
         <>
           {homeAdd ? <SheetErrorBoundary key={homeAdd.id} source="d6_add_place" visible={!settingsPresented && !homeAdd.dismissal}
             onClose={closeHomeAdd} onDismiss={finishHomeAddDismiss}><D6AddPlace
