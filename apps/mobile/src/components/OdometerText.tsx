@@ -14,6 +14,7 @@ export const ODOMETER_DURATION_MS = 420;
 interface OdometerTextProps {
   value: string | number;
   typeRole?: OdometerTextRole;
+  scaleWithAppText?: boolean;
   allowFontScaling?: boolean;
   reduceMotion?: boolean;
   testID?: string;
@@ -32,7 +33,7 @@ interface Transition {
  * value changes. Falls back to static text on initial mount and under Reduce Motion.
  */
 export function OdometerText({
-  value, typeRole = 'metric', allowFontScaling, reduceMotion = false, testID, style, accessibilityLabel,
+  value, typeRole = 'metric', scaleWithAppText = true, allowFontScaling, reduceMotion = false, testID, style, accessibilityLabel,
 }: OdometerTextProps) {
   const textValue = String(value);
   const [lastValue, setLastValue] = useState(textValue);
@@ -55,6 +56,7 @@ export function OdometerText({
     return (
       <HitherText
         typeRole={typeRole}
+        scaleWithAppText={scaleWithAppText}
         allowFontScaling={allowFontScaling}
         testID={testID}
         numberOfLines={1}
@@ -95,6 +97,7 @@ export function OdometerText({
     >
       <HitherText
         typeRole={typeRole}
+        scaleWithAppText={scaleWithAppText}
         allowFontScaling={allowFontScaling}
         numberOfLines={1}
         accessibilityElementsHidden
@@ -110,6 +113,7 @@ export function OdometerText({
         to={transition.to}
         slotHeight={slotHeight}
         typeRole={typeRole}
+        scaleWithAppText={scaleWithAppText}
         allowFontScaling={allowFontScaling}
         textStyle={innerTextStyle}
         onSettled={handleSettled}
@@ -119,13 +123,14 @@ export function OdometerText({
 }
 
 function OdometerRoll({
-  id, from, to, slotHeight, typeRole, allowFontScaling, textStyle, onSettled,
+  id, from, to, slotHeight, typeRole, scaleWithAppText, allowFontScaling, textStyle, onSettled,
 }: {
   id: number;
   from: string;
   to: string;
   slotHeight: number;
   typeRole: OdometerTextRole;
+  scaleWithAppText: boolean;
   allowFontScaling?: boolean;
   textStyle: TextStyle;
   onSettled: (id: number) => void;
@@ -157,6 +162,7 @@ function OdometerRoll({
           slotHeight={slotHeight}
           progress={progress}
           typeRole={typeRole}
+          scaleWithAppText={scaleWithAppText}
           allowFontScaling={allowFontScaling}
           textStyle={textStyle}
         />
@@ -166,12 +172,13 @@ function OdometerRoll({
 }
 
 function OdometerColumnView({
-  column, slotHeight, progress, typeRole, allowFontScaling, textStyle,
+  column, slotHeight, progress, typeRole, scaleWithAppText, allowFontScaling, textStyle,
 }: {
   column: OdometerColumn;
   slotHeight: number;
   progress: SharedValue<number>;
   typeRole: OdometerTextRole;
+  scaleWithAppText: boolean;
   allowFontScaling?: boolean;
   textStyle: TextStyle;
 }) {
@@ -195,6 +202,7 @@ function OdometerColumnView({
           <HitherText
             key={index}
             typeRole={typeRole}
+            scaleWithAppText={scaleWithAppText}
             allowFontScaling={allowFontScaling}
             numberOfLines={1}
             style={[textStyle, { height: slotHeight }]}

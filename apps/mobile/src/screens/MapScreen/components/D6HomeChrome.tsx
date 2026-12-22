@@ -22,7 +22,7 @@ import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Reanimated, { cancelAnimation, Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, ReduceMotion, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useD6PaneDrag, type D6PaneContentPart } from './useD6PaneDrag';
 import { cardMorphFrame, cardMorphProgress, nextCardMorph, type CardMorph } from './d6CardMorph';
 import { D6PaneFrame } from './D6PaneFrame';
@@ -32,9 +32,10 @@ import JourneyProgressFill from '../../../components/JourneyProgressFill';
 import { OdometerText } from '../../../components/OdometerText';
 import OverflowMarquee from '../../../components/OverflowMarquee';
 import { HitherText } from '../../../components/HitherText';
-import { MAP_FLOATING_EDGE_INSET, MAP_FLOATING_GRABBER_HEIGHT, MAP_GATHERING_CORNER_RADIUS, MAP_ISLAND_ACTION_HEIGHT,
+import { usePreferences, useTheme } from '../../../state/PreferencesContext';
+import { MAP_FLOATING_EDGE_INSET, MAP_FLOATING_GRABBER_HEIGHT, MAP_RECENTER_CAPSULE_WIDTH, MAP_GATHERING_CORNER_RADIUS, MAP_ISLAND_ACTION_HEIGHT,
   MAP_ISLAND_BOTTOM_INSET, MAP_ISLAND_CORNER_RADIUS, MAP_ISLAND_GRABBER_HEIGHT, MAP_ISLAND_HEIGHT,
-  MAP_ISLAND_SIDE_INSET, SHEET_CORNER_ACTION_INSET, D6_SURFACE_COLORS, D6_SURFACE_BORDER_COLOR, D6_SURFACE_SOLID_COLOR, D6_TRIGGER_SHADOW_COLOR } from '../../../components/mapSheetChrome';
+  MAP_ISLAND_SIDE_INSET, SHEET_CORNER_ACTION_INSET, D6_SURFACE_COLORS, D6_SURFACE_BORDER_COLOR, D6_SURFACE_SOLID_COLOR, accentShadowColor } from '../../../components/mapSheetChrome';
 import MapRecenterControl from '../../../components/MapRecenterControl';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useForegroundUi, useVisibleUi } from '../../../state/foregroundUi';
@@ -77,7 +78,7 @@ const TOP_HIDE_OVERSHOOT = 32;
 const COMPACT_ISLAND_HIDE_SPAN = 180;
 const COMPACT_TOP_HIDE_THRESHOLD = 0.5;
 const COMPACT_TOP_HIDE_SPAN = 160;
-const TOP_GRABBER_HEIGHT = 22;
+const TOP_GRABBER_HEIGHT = 14;
 const WIDE_DEFAULT_HEADER_HEIGHT = 116;
 const WIDE_PANEL_SPRING = { damping: 28, stiffness: 280, mass: 0.8, overshootClamping: true } as const;
 const WIDE_SWAP_PHASE1_MS = 150;
@@ -97,11 +98,43 @@ const WIDE_MORPH_FADE_END = 0.28;
 /** Share of the compact card's open progress over which it fades in from the calendar button. */
 const COMPACT_FADE_START = 0.03;
 const COMPACT_FADE_SPAN = 0.2;
+/** The completed last stop holds long enough for its check to read, then folds before the check's own fade-out. */
+const CARD_FOLD_HOLD_MS = 900;
+const CARD_FOLD_MS = 480;
 const CONTROLS_ISLAND_GAP = 16;
 /** Matching the island gap keeps the controls opaque at rest and starts their fade as soon as the island rises. */
 const CONTROLS_FADE_BAND = CONTROLS_ISLAND_GAP;
 const CONTROLS_FADE_MS = 160;
 const D6_COUNTDOWN_COLOR = '#7993FF';
+/** Lightens saturated accents on dark glass so countdown metrics stay crisp across themes. */
+function accentCountdownColor(accent: string): string {
+  const clean = accent.trim();
+  if (clean.toUpperCase() === HITHER_ACCENT) return D6_COUNTDOWN_COLOR;
+  const match = /^#([0-9a-f]{6})$/i.exec(clean);
+  if (!match) return clean || D6_COUNTDOWN_COLOR;
+  const n = Number.parseInt(match[1], 16);
+  const mix = (channel: number) => Math.round(channel + (255 - channel) * 0.22).toString(16).padStart(2, '0');
+  return `#${mix((n >> 16) & 255)}${mix((n >> 8) & 255)}${mix(n & 255)}`;
+}
+/**
+ * Scales the right-side going ETA proportionally with `textScale` (without inflating into the title
+ * when facts wrap to two lines), while trimming Barlow Condensed's asymmetric top and bottom bearings
+ * so the figure centers optically inside its stretched block.
+ */
+function goingMetricMetrics(textScale: number, value: string | undefined) {
+  const scale = Math.max(1, Math.min(1.25, textScale || 1));
+  const digits = (value ?? '').replace(/\D/g, '').length;
+  const baseFont = digits >= 3 ? 64 : 74;
+  const fontSize = Math.round(baseFont * scale);
+  const lineHeight = Math.ceil(fontSize * 1.28);
+  const marginTop = -Math.round(fontSize * 0.29);
+  const marginBottom = -Math.round(fontSize * 0.24);
+  const unitSize = Math.round(Math.min(25, Math.max(20, fontSize * 0.26)));
+  return {
+    number: { fontSize, lineHeight, marginTop, marginBottom },
+    unit: { fontSize: unitSize, lineHeight: Math.ceil(unitSize * 1.25) },
+  };
+}
 const REMAINING_TIME_SCALE = 1.25;
 const END_HOLD_MS = 1500;
 const FACT_TINT = { travel: '#AAC0FF', location: '#F9D48F', people: '#9CE6C7' };
@@ -224,15 +257,14 @@ const HEADER_LAYOUT = LinearTransition.duration(420).easing(Easing.inOut(Easing.
 const HEADER_ENTER = FadeIn.duration(320);
 const HEADER_EXIT = FadeOut.duration(180);
 
-const HeaderFacts = React.memo(function HeaderFacts({ phase, travelMode, travelText, distanceText, arrived, total, largeText, compactGoing, zh }: Pick<HeaderProps, 'phase' | 'travelMode' | 'arrived' | 'total' | 'zh'> & {
+const HeaderFacts = React.memo(function HeaderFacts({ phase, travelMode, travelText, distanceText, arrived, total, largeText, zh }: Pick<HeaderProps, 'phase' | 'travelMode' | 'arrived' | 'total' | 'zh'> & {
   travelText: string;
   distanceText: string;
   largeText: boolean;
-  compactGoing: boolean;
 }) {
   return (
-    <Reanimated.View key={phase} layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}
-      style={[styles.facts, compactGoing && styles.factsGoing]}>
+    <Reanimated.View key={phase} entering={HEADER_ENTER} exiting={HEADER_EXIT}
+      style={styles.facts}>
       {phase === 'arrived' ? <View style={styles.fact}>
         <FactIcon name="people-outline" color={FACT_TINT.people} />
         <GatheringFact largeText={largeText}>{zh ? '全員到齊' : 'Everyone arrived'}</GatheringFact>
@@ -269,6 +301,7 @@ const HeaderMetric = React.memo(function HeaderMetric({
   displayFont,
   largeText,
   compactGoing,
+  textScale = 1,
   reduceMotion,
   zh,
 }: {
@@ -282,34 +315,43 @@ const HeaderMetric = React.memo(function HeaderMetric({
   displayFont?: string;
   largeText: boolean;
   compactGoing: boolean;
+  textScale?: number;
   reduceMotion?: boolean;
   zh: boolean;
 }) {
+  const { colors: themeColors } = useTheme();
+  const hotStyle = useMemo(() => ({ color: accentCountdownColor(themeColors.accent) }), [themeColors.accent]);
   const unit = zh ? '分' : 'min';
   const metricFont = useMemo(
     () => (displayFont ? { fontFamily: displayFont, fontStyle: 'normal' as const, fontWeight: '400' as const } : undefined),
     [displayFont],
   );
+  const fittedGoing = useMemo(
+    () => (compactGoing && timeKind === 'time' && timeUnit ? goingMetricMetrics(textScale, timeValue) : null),
+    [compactGoing, timeKind, timeUnit, textScale, timeValue],
+  );
   return (
     <Reanimated.View key={`${phase}:${timeKind}`} entering={HEADER_ENTER} exiting={HEADER_EXIT}
-      style={timeKind === 'status' ? styles.timeStatus : [styles.timeRow, compactGoing && styles.timeRowGoing]}>
+      style={timeKind === 'status' ? styles.timeStatus : styles.timeRow}>
       {timeKind === 'status' ? <>
         <Ionicons name="navigate-outline" size={17} color={FACT_TINT.travel} />
         <HitherText testID="d6-home-meeting-time" style={styles.timeStatusText}>{zh ? '估算中' : 'Calculating'}</HitherText>
       </> : timeKind === 'duration' ? (
         <View accessible accessibilityLabel={zh ? `${timeHours} 小時 ${timeMinutes} 分鐘` : `${timeHours} hours ${timeMinutes} minutes`}
           testID="d6-home-meeting-time" style={styles.durationRow}>
-          <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, styles.hot]} value={timeHours ?? 0} />
-          <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '時' : 'h'}</HitherText>
-          <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, styles.hot]} value={timeMinutes ?? 0} />
-          <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, styles.hot]}>{zh ? '分' : 'm'}</HitherText>
+          <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeHours ?? 0} />
+          <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '時' : 'h'}</HitherText>
+          <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeMinutes ?? 0} />
+          <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '分' : 'm'}</HitherText>
         </View>
       ) : <>
-        <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} testID="d6-home-meeting-time" style={[
+        <OdometerText typeRole="metric" scaleWithAppText={!fittedGoing} allowFontScaling={!largeText && !fittedGoing} reduceMotion={reduceMotion} testID="d6-home-meeting-time" style={[
           styles.time, largeText && styles.timeLarge, timeUnit && styles.remainingTime,
-          largeText && timeUnit && styles.remainingTimeLarge, compactGoing && styles.goingTime, metricFont, timeHot && styles.hot,
+          largeText && timeUnit && styles.remainingTimeLarge, fittedGoing?.number, metricFont, timeHot && hotStyle,
         ]} value={timeValue ?? ''} />
-        {timeUnit ? <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, timeHot && styles.hot]}>{unit}</HitherText> : null}
+        {timeUnit ? <HitherText scaleWithAppText={!fittedGoing} allowFontScaling={!largeText && !fittedGoing} style={[
+          styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, fittedGoing?.unit, timeHot && hotStyle,
+        ]}>{unit}</HitherText> : null}
       </>}
     </Reanimated.View>
   );
@@ -320,6 +362,7 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
+  const { textScale = 1 } = usePreferences();
   const largeText = fontScale > 1.45;
   const time = d6MeetingDisplay(stop, phase, eta, now, zh ? 'zh-TW' : 'en-GB');
   const going = phase === 'going';
@@ -331,12 +374,21 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
   const label = stop.title;
   const distanceText = distance == null ? '—' : formatDistance(distance);
   const travelText = phase === 'ready' ? d6TravelTime(eta, zh) : '';
+  const titleStyle = useMemo(
+    () => textScale === 1
+      ? styles.title
+      : [styles.title, {
+          fontSize: Math.round((APP_TEXT_SIZE.title + 1) * textScale),
+          lineHeight: Math.ceil((APP_TEXT_LINE_HEIGHT.title + 1) * textScale),
+        }],
+    [textScale],
+  );
   // A header mounted mid-journey shows its numbers at once; fades are for changes after mount.
   return (
     <LayoutAnimationConfig skipEntering>
-    <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerRow, going && styles.headerRowGoing, stacked && styles.headerRowStacked]}>
+    <View style={[styles.headerRow, stacked && styles.headerRowStacked]}>
       {visible && stop.meetAt && phase === 'ready' ? <MeetingClock key={stop.meetAt} onTick={setNow} /> : null}
-      <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerMain, compactGoing && styles.headerMainGoing,
+      <View style={[styles.headerMain,
         !stacked && !going && hasTime && { maxWidth: titleMaxWidth }, stacked && styles.headerMainStacked]}>
         {itineraryDay != null ? <Reanimated.View layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}>
           <HitherText typeRole="caption" numberOfLines={1} style={styles.dayKicker}>
@@ -344,12 +396,12 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
           </HitherText>
         </Reanimated.View> : null}
         {!largeText && marqueeEnabled ? (
-          <OverflowMarquee text={label} style={styles.title} active={visible} pixelsPerSecond={marqueeSpeed} />
+          <OverflowMarquee text={label} style={titleStyle} containerStyle={styles.titleMarquee} active={visible} pixelsPerSecond={marqueeSpeed} />
         ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
           numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
         <HeaderFacts phase={phase} travelMode={travelMode} travelText={travelText} distanceText={distanceText} arrived={arrived} total={total}
-          largeText={largeText} compactGoing={compactGoing} zh={zh} />
-      </Reanimated.View>
+          largeText={largeText} zh={zh} />
+      </View>
       {time.kind !== 'none' ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
         <HeaderMetric
           phase={phase}
@@ -362,11 +414,12 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
           displayFont={displayFont}
           largeText={largeText}
           compactGoing={compactGoing}
+          textScale={textScale}
           reduceMotion={reduceMotion}
           zh={zh}
         />
       </View> : null}
-    </Reanimated.View>
+    </View>
     </LayoutAnimationConfig>
   );
 });
@@ -381,6 +434,7 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
+  const { textScale = 1 } = usePreferences();
   const largeText = fontScale > 1.45;
   const quantizedEta = etaMinutes == null ? null : etaMinutes * 60;
   const time = d6MeetingDisplay(stop, phase, quantizedEta, now, zh ? 'zh-TW' : 'en-GB');
@@ -392,6 +446,15 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
   const titleMaxWidth = cardWidth / 2 + 64 - SHEET_CORNER_ACTION_INSET - 1;
   const label = stop.title;
   const travelText = phase === 'ready' ? d6TravelTime(quantizedEta, zh) : '';
+  const titleStyle = useMemo(
+    () => textScale === 1
+      ? styles.title
+      : [styles.title, {
+          fontSize: Math.round((APP_TEXT_SIZE.title + 1) * textScale),
+          lineHeight: Math.ceil((APP_TEXT_LINE_HEIGHT.title + 1) * textScale),
+        }],
+    [textScale],
+  );
   return (
     <LayoutAnimationConfig skipEntering>
     <View style={styles.wideHeader}>
@@ -405,16 +468,16 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
           </View>
         </View>
       ) : null}
-      <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerRow, going && styles.headerRowGoing, stacked && styles.headerRowStacked]}>
-        <Reanimated.View layout={HEADER_LAYOUT} style={[styles.headerMain, compactGoing && styles.headerMainGoing,
+      <View style={[styles.headerRow, stacked && styles.headerRowStacked]}>
+        <View style={[styles.headerMain,
           !stacked && !going && hasTime && { maxWidth: titleMaxWidth }, stacked && styles.headerMainStacked]}>
           {!largeText && marqueeEnabled ? (
-            <OverflowMarquee text={label} style={styles.title} active={visible} pixelsPerSecond={marqueeSpeed} />
+            <OverflowMarquee text={label} style={titleStyle} containerStyle={styles.titleMarquee} active={visible} pixelsPerSecond={marqueeSpeed} />
           ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
             numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
           <HeaderFacts phase={phase} travelMode={travelMode} travelText={travelText} distanceText={distanceText} arrived={arrived} total={total}
-            largeText={largeText} compactGoing={compactGoing} zh={zh} />
-        </Reanimated.View>
+            largeText={largeText} zh={zh} />
+        </View>
         {time.kind !== 'none' ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
           <HeaderMetric
             phase={phase}
@@ -427,11 +490,12 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
             displayFont={displayFont}
             largeText={largeText}
             compactGoing={compactGoing}
+            textScale={textScale}
             reduceMotion={reduceMotion}
             zh={zh}
           />
         </View> : null}
-      </Reanimated.View>
+      </View>
     </View>
     </LayoutAnimationConfig>
   );
@@ -522,6 +586,11 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
     { text: zh ? '取消' : 'Cancel', style: 'cancel' },
     { text: zh ? '結束導航' : 'End navigation', onPress: () => void onStop() },
   ]);
+  const { colors: themeColors } = useTheme();
+  const raisedShadow = useMemo(
+    () => ({ boxShadow: [{ offsetX: 0, offsetY: JOURNEY_BUTTON_DEPTH, blurRadius: 0, color: accentShadowColor(themeColors.accent) }] }),
+    [themeColors.accent],
+  );
   const going = phase === 'going';
   const canHold = going && canLead && !screenReader && !busy && visible && interactive;
   const unavailable = !interactive || busy || (canLead ? false : going || phase === 'arrived' || phase === 'empty' || asked);
@@ -560,7 +629,7 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
         fill.set(1);
         void onStop();
       } : undefined}
-      style={[styles.cta, shadowVisible && (going ? styles.ctaGoingShadow : styles.ctaShadow), busy && styles.busy]}
+      style={[styles.cta, shadowVisible && (going ? styles.ctaGoingShadow : raisedShadow), busy && styles.busy]}
       onPressIn={() => {
         if (unavailable || pressCancelled.get()) return;
         stoppedTouch.current = false;
@@ -611,16 +680,16 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
       }} /> : null}
       <Animated.View pointerEvents="none" style={[
         styles.ctaFace,
-        elevated && !going && styles.ctaRaisedFace,
+        elevated && !going && [styles.ctaRaisedFace, { backgroundColor: themeColors.accent }],
         depressed && (!elevated || reduceMotion) && styles.ctaSoftPressed,
         elevated && { transform: [{ translateY: buttonDepth }] },
         largeText && styles.ctaFaceLarge,
       ]}>
         {going ? <ProgressFill key={base} base={base} fill={fill} holding={holding} reduceMotion={reduceMotion} /> : null}
-        {going ? <JourneyProgressFill fill={fill} color={HITHER_ACCENT} running={!suspended}
+        {going ? <JourneyProgressFill fill={fill} color={themeColors.accent} running={!suspended}
           lowPowerMode={lowPowerMode} thermalState={thermalState} /> : null}
         {asked && !canLead ? <MotionView enter="fade"><Ionicons name="checkmark" size={18} color="#fff" /></MotionView> : null}
-        <HitherText allowFontScaling={!largeText} numberOfLines={2} style={[styles.ctaText, largeText && styles.ctaTextLarge]}>{label}</HitherText>
+        <HitherText allowFontScaling={!largeText} numberOfLines={2} style={[styles.ctaText, elevated && !going && { color: themeColors.accentText }, largeText && styles.ctaTextLarge]}>{label}</HitherText>
       </Animated.View>
     </Pressable>
   );
@@ -675,6 +744,8 @@ type HomeChromeProps = HeaderProps & CtaProps & {
 
 type PaneContent = { leading: number; content: number | null };
 type ItineraryFit = { open: boolean; height: number };
+/** The card's last stop, kept on screen while a completed last stop folds into the calendar button. */
+type RetainedStop = { stop: Destination | null; phase: D6Journey; leaving: boolean };
 
 /** Layout passes report the same heights again; keeping the current state skips a whole-chrome render for each. */
 function mergeContent(current: PaneContent, part: D6PaneContentPart): PaneContent {
@@ -712,7 +783,19 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const [controlsHeight, setControlsHeight] = useState(0);
   const [controlsCovered, setControlsCovered] = useState(false);
   const [itinerarySurfaceShown, setItinerarySurfaceShown] = useState(Boolean(stop));
-  const compact = !stop && !props.headerOverride;
+  const [retained, setRetained] = useState<RetainedStop>({ stop, phase, leaving: false });
+  if (stop) {
+    if (retained.stop !== stop || retained.phase !== phase || retained.leaving) setRetained({ stop, phase, leaving: false });
+  } else if (retained.stop && !retained.leaving) {
+    setRetained(pane === 'itinerary' || props.headerOverride ? { stop: null, phase, leaving: false } : { ...retained, leaving: true });
+  }
+  const leaving = retained.leaving ? retained.stop : null;
+  const folding = leaving != null;
+  const shownStop = stop ?? leaving;
+  const shownPhase = stop ? phase : retained.phase;
+  const finishFold = useCallback(() => setRetained(current => current.leaving ? { ...current, stop: null, leaving: false } : current), []);
+  const compact = !shownStop && !props.headerOverride;
+  const morphing = compact || folding;
   const topOpen = pane === 'itinerary';
   const teamOpen = pane === 'team';
   const islandHidden = commandsPresented || floatingActions != null;
@@ -760,6 +843,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const topPaneHeight = useSharedValue(topOpen ? itineraryOpenHeight : topClosed);
   const islandPaneHeight = useSharedValue(teamOpen ? teamOpenHeight : islandClosed);
   const cardMorph = useSharedValue<CardMorph>({ span: itineraryOpenHeight, open: topOpen });
+  const cardExit = useSharedValue(1);
   useAnimatedReaction(() => topPaneHeight.get(), height => {
     const current = cardMorph.get();
     const next = nextCardMorph(current, { height, closed: topClosed, open: topOpen, target: itineraryOpenHeight });
@@ -795,10 +879,6 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const islandOffset = useSharedValue(islandHidden ? 1 : 0);
   const presence = useSharedValue(suspended ? 0 : 1);
   const presenceStyle = useAnimatedStyle(() => ({ opacity: presence.get() }));
-  const cueFrame = useAnimatedStyle(() => {
-    const opacity = celebration.get();
-    return { opacity, height: opacity > 0 ? topHeight.get() : 0 };
-  });
   const cueScale = useAnimatedStyle(() => ({ transform: [{ scale: 0.76 + celebration.get() * 0.24 }] }));
   const islandHideSpan = Math.max(1, Math.min(teamOpenHeight - islandClosed, COMPACT_ISLAND_HIDE_SPAN));
   const islandExpandProgress = useDerivedValue(() => {
@@ -838,23 +918,28 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const islandReciprocallyHidden = islandHidden || islandHiddenByTop;
   const cardWidth = layout.panelWidth;
   // With no stop the whole card scales into the calendar button at its anchored corner instead of being cropped.
-  const cardShape = useDerivedValue(() => compact ? cardMorphProgress(topHeight.get(), topClosed, cardMorph.get().span) : 1);
+  // A completed last stop folds its own card, at its current height, into the button through the same morph.
+  const cardShape = useDerivedValue(() => compact ? cardMorphProgress(topHeight.get(), topClosed, cardMorph.get().span)
+    : folding ? cardExit.get() : 1);
   const compactFrame = useDerivedValue(() => cardMorphFrame({ progress: cardShape.get(), height: topHeight.get(),
-    span: cardMorph.get().span, width: cardWidth, button: ITINERARY_BUTTON_SIZE, radius: MAP_GATHERING_CORNER_RADIUS }));
+    span: folding ? topHeight.get() : cardMorph.get().span, width: cardWidth, button: ITINERARY_BUTTON_SIZE,
+    radius: MAP_GATHERING_CORNER_RADIUS }));
   const [cardFolding, setCardFolding] = useState(false);
-  useAnimatedReaction(() => compact && cardShape.get() < 1, (folding, previous) => {
-    if (folding !== previous) runOnJS(setCardFolding)(folding);
+  useAnimatedReaction(() => morphing && cardShape.get() < 1, (shrinking, previous) => {
+    if (shrinking !== previous) runOnJS(setCardFolding)(shrinking);
   });
   const itineraryMorph = useAnimatedStyle(() => {
-    if (!compact) return { width: cardWidth, height: topHeight.get(), transform: [{ scale: 1 }] };
+    if (!morphing) return { width: cardWidth, height: topHeight.get(), transform: [{ scale: 1 }] };
     const frame = compactFrame.get();
     return { width: cardWidth, height: frame.height, borderRadius: frame.radius, transform: [{ scale: frame.scale }] };
   });
   // iOS 26 glass mounted under an ancestor whose opacity animates up from 0 stays see-through after the fade ends.
   // Only the content fades; the glass surface stays opaque and is unmounted while the card is folded into the button.
-  const itineraryContentFade = useAnimatedStyle(() => ({
-    opacity: Math.min(1, Math.max(0, (cardShape.get() - COMPACT_FADE_START) / COMPACT_FADE_SPAN)),
-  }));
+  const contentOpacity = useDerivedValue(() => Math.min(1, Math.max(0, (cardShape.get() - COMPACT_FADE_START) / COMPACT_FADE_SPAN)));
+  const itineraryContentFade = useAnimatedStyle(() => ({ opacity: contentOpacity.get() }));
+  // The completion check is card content: it scales, clips and fades with the card, so it never outlives it.
+  // The morph frame squares up toward the button, so the cover follows the card's own height rather than the frame.
+  const cueFade = useAnimatedStyle(() => ({ height: topHeight.get(), opacity: celebration.get() * contentOpacity.get() }));
   useAnimatedReaction(() => cardShape.get() > 0, (shown, previous) => {
     if (shown !== previous) runOnJS(setItinerarySurfaceShown)(shown);
   });
@@ -867,7 +952,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const controlsClearance = useDerivedValue(() => {
     const controlsFloor = screenHeight - controlsBottom;
     const frame = compactFrame.get();
-    const cardHeight = compact ? frame.height * frame.scale : topHeight.get();
+    const cardHeight = morphing ? frame.height * frame.scale : topHeight.get();
     const islandCeiling = screenHeight - bottom - islandHeight.get();
     return Math.min(controlsFloor - controlsHeight - (topEdge + cardHeight), islandCeiling - controlsFloor);
   });
@@ -911,6 +996,8 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
       <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
       <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
       {compact ? <CompactTopHeight report={onTopHeight} /> : null}
+      {leaving ? <FoldLeavingCard key={leaving.id} progress={cardExit} paneHeight={topPaneHeight}
+        reduceMotion={props.reduceMotion} onFolded={finishFold} /> : null}
       <Reanimated.View
         testID="home-compact-top-container"
         style={[StyleSheet.absoluteFill, topLift]}
@@ -920,9 +1007,9 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
       >
         <Reanimated.View
           style={[styles.topMorph, { top: topEdge, right: layout.compactSideInset }, cardFolding && styles.topFolding, itineraryMorph]}
-          pointerEvents={itineraryCollapsed ? 'none' : 'box-none'}
-          accessibilityElementsHidden={itineraryCollapsed}
-          importantForAccessibility={itineraryCollapsed ? 'no-hide-descendants' : 'auto'}>
+          pointerEvents={itineraryCollapsed || folding ? 'none' : 'box-none'}
+          accessibilityElementsHidden={itineraryCollapsed || folding}
+          importantForAccessibility={itineraryCollapsed || folding ? 'no-hide-descendants' : 'auto'}>
           <D6PaneFrame panel={top} direction={1} cornerRadius={MAP_GATHERING_CORNER_RADIUS} grabberHeight={TOP_GRABBER_HEIGHT}
             style={topStyle} open={topOpen} surface={topSurface}
             header={props.headerOverride ? (
@@ -932,7 +1019,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
               }}>
                 {props.headerOverride}
               </View>
-            ) : stop ? <View>
+            ) : shownStop ? <Reanimated.View style={itineraryContentFade}>
               <MotionPressable testID="home-itinerary-toggle" accessibilityRole="button" accessibilityHint={topLabel}
                 onPress={event => {
                   if (cancelledD6Touch(top.pressCancelled.get(), event)) return;
@@ -942,19 +1029,25 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
                   setHeaderHeight(height);
                   onTopHeight(height + TOP_GRABBER_HEIGHT);
                 }}>
-                <Header stop={stop} phase={phase} cardWidth={cardWidth} travelMode={props.travelMode}
+                <Header stop={shownStop} phase={shownPhase} cardWidth={cardWidth} travelMode={props.travelMode}
                   distance={props.distance} eta={props.eta} arrived={props.arrived} total={props.total}
                   displayFont={props.displayFont} marqueeEnabled={props.marqueeEnabled} marqueeSpeed={props.marqueeSpeed} reduceMotion={props.reduceMotion} zh={zh} />
               </MotionPressable>
-            </View> : undefined}
+            </Reanimated.View> : undefined}
             body={<Reanimated.View collapsable={false} testID="d6-route-viewport" onLayout={top.contentDidLayout}
               style={[styles.topBody, compact && styles.topBodyCompact, itineraryContentFade]}>
               <SectionErrorBoundary source="d6_itinerary_pane">{itinerary}</SectionErrorBoundary>
             </Reanimated.View>}
             grabber={topGrabber}
           />
+          <Reanimated.View testID="home-gathering-celebration" pointerEvents="none" accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants" style={[styles.celebrationCover, cueFade]}>
+            <Reanimated.View style={[styles.celebrationBadge, cueScale]}>
+              <Ionicons name="checkmark" size={24} color="#fff" />
+            </Reanimated.View>
+          </Reanimated.View>
         </Reanimated.View>
-        {compact ? <Reanimated.View pointerEvents={itineraryCollapsed ? 'auto' : 'none'}
+        {morphing ? <Reanimated.View pointerEvents={itineraryCollapsed ? 'auto' : 'none'}
           style={[styles.itineraryButton, { top: topEdge, right: layout.compactSideInset }, itineraryButtonMorph]}>
           <MotionPressable testID="home-itinerary-button" accessibilityRole="button" onPress={openItineraryButton}
             accessibilityLabel={zh ? '查看行程' : 'View itinerary'} style={styles.itineraryButtonHit}>
@@ -962,13 +1055,6 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
             <Ionicons name="calendar-outline" size={23} color="#fff" />
           </MotionPressable>
         </Reanimated.View> : null}
-        <Reanimated.View testID="home-gathering-celebration" pointerEvents="none" accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={[styles.celebrationLayer, { top: topEdge, left: layout.compactSideInset, right: layout.compactSideInset }, cueFrame]}>
-          <Reanimated.View style={[styles.celebrationBadge, cueScale]}>
-            <Ionicons name="checkmark" size={24} color="#fff" />
-          </Reanimated.View>
-        </Reanimated.View>
       </Reanimated.View>
       {!suspended && !islandHidden ? <Reanimated.View entering={FadeIn.duration(CONTROLS_FADE_MS)} exiting={FadeOut.duration(CONTROLS_FADE_MS)}
         pointerEvents={controlsCovered ? 'none' : 'box-none'} testID="home-map-controls"
@@ -976,7 +1062,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
         onLayout={({ nativeEvent: { layout: { height } } }) => setControlsHeight(height)}
         style={[styles.controls, { right: layout.compactSideInset, bottom: controlsBottom }, controlsFade]}>
         <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
-          locateLabel={zh ? '回到我的位置' : 'Show my location'} />
+          locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={CAPSULE_SURFACE} />
       </Reanimated.View> : null}
       <Reanimated.View
         testID="home-compact-island-container"
@@ -1518,7 +1604,7 @@ const WideMapControls = React.memo(function WideMapControls({
       accessibilityElementsHidden={false} importantForAccessibility="auto"
       style={[styles.controls, { right: rightEdge, bottom, opacity: 1, zIndex: 3 }]}>
       <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
-        locateLabel={zh ? '回到我的位置' : 'Show my location'} />
+        locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={CAPSULE_SURFACE} />
     </Reanimated.View>
   );
 });
@@ -2535,6 +2621,8 @@ function SyncWideSheetHeight({ sheetHeight, targetHeight, target, isDragging, re
 }
 
 const ISLAND_SURFACE = <D6Surface radius={MAP_ISLAND_CORNER_RADIUS} />;
+/** The recenter capsule shares the card and island surface, so all home chrome reads at one transparency. */
+const CAPSULE_SURFACE = <D6Surface radius={MAP_RECENTER_CAPSULE_WIDTH / 2} />;
 
 function SyncPane({ pane, value }: { pane: SharedValue<D6Pane | null>; value: D6Pane | null }) {
   useMountEffect(() => { pane.set(value); });
@@ -2557,6 +2645,31 @@ function FadePresence({ value, shown, reduceMotion }: { value: SharedValue<numbe
   return null;
 }
 
+/**
+ * Folds the completed last stop's card into the calendar button. The pane is parked at the button's closed height
+ * before the card hands over, so the compact morph picks up at the folded end instead of re-unfolding.
+ */
+function FoldLeavingCard({ progress, paneHeight, reduceMotion, onFolded }: {
+  progress: SharedValue<number>;
+  paneHeight: SharedValue<number>;
+  reduceMotion: boolean;
+  onFolded: () => void;
+}) {
+  useMountEffect(() => {
+    progress.set(1);
+    progress.set(withDelay(CARD_FOLD_HOLD_MS, withTiming(0, {
+      duration: reduceMotion ? 0 : CARD_FOLD_MS, easing: Easing.inOut(Easing.cubic),
+    }, finished => {
+      if (!finished) return;
+      cancelAnimation(paneHeight);
+      paneHeight.set(TOP_GRABBER_HEIGHT);
+      runOnJS(onFolded)();
+    }), ReduceMotion.Never));
+    return () => cancelAnimation(progress);
+  });
+  return null;
+}
+
 function CompactTopHeight({ report }: { report: (height: number) => void }) {
   useMountEffect(() => { report(ITINERARY_BUTTON_SIZE); });
   return null;
@@ -2574,6 +2687,8 @@ const styles = StyleSheet.create({
   hiddenIsland: { opacity: 0 },
   celebrationLayer: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET, right: MAP_FLOATING_EDGE_INSET, zIndex: 1,
     borderRadius: MAP_GATHERING_CORNER_RADIUS, alignItems: 'center', justifyContent: 'center', backgroundColor: '#00000059' },
+  celebrationCover: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1, borderRadius: MAP_GATHERING_CORNER_RADIUS, alignItems: 'center',
+    justifyContent: 'center', backgroundColor: '#00000059' },
   celebrationBadge: { width: 42, height: 42, borderRadius: 21, backgroundColor: glass.ok, alignItems: 'center', justifyContent: 'center' },
   topMorph: { position: 'absolute', right: MAP_FLOATING_EDGE_INSET, transformOrigin: 'right top' },
   topFolding: { overflow: 'hidden' },
@@ -2604,26 +2719,23 @@ const styles = StyleSheet.create({
   wideDock: { position: 'absolute', borderRadius: MAP_ISLAND_CORNER_RADIUS, paddingHorizontal: MAP_ISLAND_SIDE_INSET, paddingVertical: 13 },
   wideDockLowHeight: { paddingVertical: 7 },
   wideDockRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: MAP_ISLAND_ACTION_HEIGHT },
-  headingButton: { flexShrink: 0, paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: 20, paddingBottom: 4 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
-  headerRowGoing: { alignItems: 'flex-end' },
-  headerRowStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
-  headerMain: { flex: 1, minWidth: 0, gap: 4, justifyContent: 'center', paddingStart: 1 },
-  headerMainGoing: { gap: 0 },
+  headingButton: { flexShrink: 0, paddingHorizontal: SHEET_CORNER_ACTION_INSET, paddingTop: 18, paddingBottom: 4 },
+  headerRow: { flexDirection: 'row', alignItems: 'stretch', gap: 16, minHeight: 60 },
+  headerRowStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 6 },
+  headerMain: { flex: 1, minWidth: 0, gap: 10, justifyContent: 'center', paddingStart: 1 },
   headerMainStacked: { flex: 0 },
+  titleMarquee: { flex: 0, minWidth: 0, alignSelf: 'stretch' },
   dayKicker: { color: '#ffffffb3', fontSize: APP_TEXT_SIZE.caption, lineHeight: APP_TEXT_LINE_HEIGHT.caption, fontWeight: '600' },
-  title: { color: '#fff', fontSize: APP_TEXT_SIZE.title, lineHeight: APP_TEXT_LINE_HEIGHT.title, fontWeight: '800' },
+  title: { color: '#fff', fontSize: APP_TEXT_SIZE.title + 1, lineHeight: APP_TEXT_LINE_HEIGHT.title + 1, fontWeight: '800' },
   titleLarge: { fontSize: APP_TEXT_SIZE.heading, lineHeight: 37 },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 14, rowGap: 4 },
-  factsGoing: { marginTop: -6 },
-  fact: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 22 },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 19, rowGap: 9 },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 22 },
   factIcon: { width: 18, height: 22, alignItems: 'center', justifyContent: 'center' },
-  factText: { color: '#ffffffe8', fontSize: APP_TEXT_SIZE.body, lineHeight: APP_TEXT_LINE_HEIGHT.body, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  factText: { color: '#ffffffe8', fontSize: APP_TEXT_SIZE.body, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
   factTextLarge: { fontSize: APP_TEXT_SIZE.title, lineHeight: 29 },
-  headerTrailing: { marginLeft: 'auto', alignItems: 'flex-end', flexShrink: 0 },
+  headerTrailing: { marginLeft: 'auto', alignItems: 'flex-end', justifyContent: 'center', flexShrink: 0 },
   headerTrailingStacked: { alignSelf: 'flex-end' },
   timeRow: { flexShrink: 0, flexDirection: 'row', alignItems: 'baseline', gap: 4, marginRight: 2 },
-  timeRowGoing: { marginBottom: -5 },
   durationRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
   durationTime: { lineHeight: 56 },
   durationUnit: { fontSize: APP_TEXT_SIZE.caption * REMAINING_TIME_SCALE },
@@ -2635,7 +2747,6 @@ const styles = StyleSheet.create({
   timeUnit: { color: '#ffffffd0', fontSize: APP_TEXT_SIZE.body, fontWeight: '700' },
   remainingTime: { fontSize: APP_TEXT_SIZE.metric * REMAINING_TIME_SCALE, lineHeight: APP_TEXT_LINE_HEIGHT.metric * REMAINING_TIME_SCALE },
   remainingTimeLarge: { lineHeight: 72 * REMAINING_TIME_SCALE },
-  goingTime: { fontSize: 70, lineHeight: 91, marginVertical: -17.5 },
   remainingUnit: { fontSize: APP_TEXT_SIZE.body * REMAINING_TIME_SCALE },
   remainingUnitLarge: { fontSize: APP_TEXT_SIZE.title * REMAINING_TIME_SCALE },
   hot: { color: D6_COUNTDOWN_COLOR },
@@ -2662,7 +2773,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff1f', alignItems: 'center', justifyContent: 'center' },
   commandBolt: { position: 'absolute', top: 6, left: 7 },
   cta: { flex: 1, minHeight: MAP_ISLAND_ACTION_HEIGHT, borderRadius: MAP_ISLAND_ACTION_HEIGHT / 2 },
-  ctaShadow: { boxShadow: [{ offsetX: 0, offsetY: JOURNEY_BUTTON_DEPTH, blurRadius: 0, color: D6_TRIGGER_SHADOW_COLOR }] },
   ctaGoingShadow: { boxShadow: [{ offsetX: 0, offsetY: JOURNEY_BUTTON_DEPTH, blurRadius: 0, color: '#00000066' }] },
   ctaFace: { flex: 1, minHeight: MAP_ISLAND_ACTION_HEIGHT, borderRadius: MAP_ISLAND_ACTION_HEIGHT / 2, overflow: 'hidden',
     backgroundColor: '#ffffff1f',

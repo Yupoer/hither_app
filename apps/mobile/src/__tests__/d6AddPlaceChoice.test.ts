@@ -43,6 +43,11 @@ jest.mock('../native/d6Pane', () => ({
   NativeD6SurfaceView: 'NativeD6SurfaceView',
 }));
 
+jest.mock('../state/PreferencesContext', () => {
+  const { themes } = jest.requireActual<typeof import('../theme')>('../theme');
+  return { useTheme: () => ({ colors: themes.night, themeName: 'night' }) };
+});
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function flatStyle(node: ReactTestInstance): Record<string, unknown> {

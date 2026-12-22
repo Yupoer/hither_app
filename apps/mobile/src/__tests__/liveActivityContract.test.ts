@@ -187,7 +187,11 @@ describe('ActivityKit remote push contract', () => {
     expect(widget).toContain('hither://live-activity/journey');
     expect(widget).toContain('hither://live-activity/team');
     expect(widget).toContain('MinimalActivity(presentation: presentation)');
-    expect(widget).not.toContain('activityBackgroundTint');
+    expect(widget).toContain('.activityBackgroundTint(ActivityPalette.cardTint)');
+    expect(widget).toContain('.activitySystemActionForegroundColor(.white)');
+    expect(widget).not.toContain('StopBadge(presentation: presentation, size: 26)');
     expect(widget).not.toContain('Text(timerInterval:');
+    expect(widget).toContain('var displayColor: Color { accent }');
+    expect(widget).not.toContain('0xFF9F0A');
   });
 });

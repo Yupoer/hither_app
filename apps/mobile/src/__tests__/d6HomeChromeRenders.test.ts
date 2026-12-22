@@ -6,6 +6,14 @@ import type { Destination } from '../types';
 const mockRenders = { detector: 0, journeyButton: 0 };
 const mockReactions = new Set<() => void>();
 
+jest.mock('../state/PreferencesContext', () => {
+  const { themes } = jest.requireActual<typeof import('../theme')>('../theme');
+  return {
+    useTheme: () => ({ colors: themes.night, themeName: 'night' }),
+    usePreferences: () => ({ textScale: 1 }),
+  };
+});
+
 jest.mock('react-native', () => {
   const { createElement } = jest.requireActual<typeof import('react')>('react');
   class Value {

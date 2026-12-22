@@ -222,6 +222,9 @@ async function searchNominatim(
   }));
 }
 
+/** Apple Maps frames the camera by altitude; Google Maps by zoom level. */
+export const MAP_CAMERA_SCALE_UNIT: 'altitude' | 'zoom' = Platform.OS === 'android' ? 'zoom' : 'altitude';
+
 /** Photon/Nominatim only off Android production. */
 function allowPublicGeocoderFallback(): boolean {
   if (Platform.OS !== 'android') return true;

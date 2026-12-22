@@ -1,17 +1,14 @@
 import React, { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View, processColor } from 'react-native';
 import Animated, { useAnimatedRef, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
-import { MaskedView } from '@expo/ui/community/masked-view';
-import { LinearGradient } from 'expo-linear-gradient';
 import { NativeD6PaneView, NativeD6SurfaceView } from '../../../native/d6Pane';
-import { D6_SURFACE_COLORS, D6_SURFACE_BORDER_COLOR, D6_SURFACE_SOLID_COLOR, MAP_FLOATING_GRABBER_HEIGHT, MAP_ISLAND_BODY_FADE_HEIGHT } from '../../../components/mapSheetChrome';
+import { D6_SURFACE_COLORS, D6_SURFACE_BORDER_COLOR, D6_SURFACE_SOLID_COLOR, MAP_FLOATING_GRABBER_HEIGHT } from '../../../components/mapSheetChrome';
+import { ScrollEdgeFade } from '../../../components/ScrollEdgeFade';
 import { useVisibleUi } from '../../../state/foregroundUi';
 import type { useD6PaneDrag } from './useD6PaneDrag';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { D6PaneScrollContext } from './D6PaneScrollView';
 import { D6PaneInteractionContext } from './D6PaneInteraction';
-
-const TEAM_TOP_FADE_HEIGHT = 64;
 
 type Props = {
   panel: ReturnType<typeof useD6PaneDrag>;
@@ -117,28 +114,13 @@ function TeamBodyFade({ height, closed, scrollOffset, children }: {
   children: ReactNode;
 }) {
   const visibleMask = useAnimatedStyle(() => ({ height: Math.max(0, height.get() - closed) }));
-  const topFade = useAnimatedStyle(() => {
-    const progress = Math.min(1, Math.max(0, scrollOffset.get() / MAP_ISLAND_BODY_FADE_HEIGHT));
-    return { height: TEAM_TOP_FADE_HEIGHT * progress };
-  });
-  return <MaskedView style={styles.viewport} maskElement={
-    <Animated.View pointerEvents="none" style={[styles.mask, visibleMask]}>
-      <Animated.View style={[styles.maskFade, topFade]}>
-        <LinearGradient colors={['#ffffff00', '#fff']} locations={[0, 1]} style={StyleSheet.absoluteFill} />
-      </Animated.View>
-      <View style={styles.opaqueMask} />
-      <LinearGradient colors={['#fff', '#ffffff00']} locations={[0, 1]} style={styles.maskFade} />
-    </Animated.View>
-  }>{children}</MaskedView>;
+  return <ScrollEdgeFade scrollOffset={scrollOffset} maskStyle={visibleMask}>{children}</ScrollEdgeFade>;
 }
 
 const styles = StyleSheet.create({
   slot: { position: 'absolute', left: 0, right: 0 },
   viewport: { flex: 1, minHeight: 0, overflow: 'hidden' },
   clipped: { overflow: 'hidden' },
-  mask: { position: 'absolute', top: 0, left: 0, right: 0 },
-  opaqueMask: { flex: 1, backgroundColor: '#fff' },
-  maskFade: { height: MAP_ISLAND_BODY_FADE_HEIGHT, flexShrink: 1 },
   footer: { flexShrink: 0 },
   overlay: { ...StyleSheet.absoluteFill, zIndex: 100 },
 });

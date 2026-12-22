@@ -10,6 +10,8 @@ export type HitherTextProps = TextProps & {
    * Named `typeRole` so it does not clash with RN/ARIA `role`.
    */
   typeRole?: TypeRole;
+  /** Set false when font size is already fitted to an enclosing block that scales with `textScale`. */
+  scaleWithAppText?: boolean;
 };
 
 /**
@@ -22,6 +24,7 @@ export type HitherTextProps = TextProps & {
  */
 export function HitherText({
   typeRole = 'body',
+  scaleWithAppText = true,
   allowFontScaling,
   maxFontSizeMultiplier,
   style,
@@ -31,13 +34,13 @@ export function HitherText({
   const { textScale } = usePreferences();
 
   const scaledStyle = useMemo(() => {
-    if (isEmoji || textScale === 1) return style;
+    if (isEmoji || !scaleWithAppText || textScale === 1) return style;
     const flat = StyleSheet.flatten(style) as TextStyle | undefined;
     if (!flat || typeof flat.fontSize !== 'number') return style;
     return [style, { fontSize: Math.round(flat.fontSize * textScale),
       ...(typeof flat.lineHeight === 'number' ? { lineHeight: Math.ceil(flat.lineHeight * textScale) } : {}),
     }];
-  }, [isEmoji, textScale, style]);
+  }, [isEmoji, scaleWithAppText, textScale, style]);
 
   return (
     <Text

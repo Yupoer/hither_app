@@ -104,6 +104,45 @@ it('loads only the ETA it needs, fetches the other modes for details, and ignore
   }
 });
 
+it('keeps transit and its last MapKit answer with that answer\'s origin while a moved origin is pending', async () => {
+  jest.useFakeTimers();
+  const bridge = jest.mocked(getTravelETA);
+  bridge.mockReset();
+  const answers: ((seconds: number | null) => void)[] = [];
+  bridge.mockImplementation(({ travelMode }) => travelMode === 'transit'
+    ? new Promise(resolve => { answers.push(resolve); }) : Promise.resolve(null));
+  const boarding = { latitude: 25, longitude: 121 };
+  const nextBlock = { latitude: 25.002, longitude: 121 };
+  let state: ReturnType<typeof useD6TravelMode> | undefined;
+  const input: Parameters<typeof useD6TravelMode>[0] = {
+    enabled: true, fallbackMode: 'walk', setFallbackMode: jest.fn(), canSetOverride: true,
+    journeyKey: 'team-bus', activeJourneyId: 'session', target: { id: 'office', coordinates: { latitude: 25.06, longitude: 121 } },
+    memberCount: 2, selfUserId: 'bus-rider', sharingEnabled: true, origin: boarding,
+  };
+  function Harness(props: Parameters<typeof useD6TravelMode>[0]) {
+    state = useD6TravelMode(props);
+    return state.lifecycle;
+  }
+  let tree: ReturnType<typeof create>;
+  try {
+    await act(async () => { tree = create(createElement(Harness, input)); });
+    await act(async () => { jest.advanceTimersByTime(500); });
+    await act(async () => { answers[0](1500); });
+    expect(state?.travelMode).toBe('transit');
+    expect(state?.etaSample).toEqual({ seconds: 1500, from: boarding, targetId: 'office' });
+    await act(async () => { tree.update(createElement(Harness, { ...input, origin: nextBlock })); });
+    await act(async () => { jest.advanceTimersByTime(500); });
+    expect(answers).toHaveLength(2);
+    expect(state?.travelMode).toBe('transit');
+    expect(state?.etaSample).toEqual({ seconds: 1500, from: boarding, targetId: 'office' });
+    await act(async () => { answers[1](1380); });
+    expect(state?.etaSample).toEqual({ seconds: 1380, from: nextBlock, targetId: 'office' });
+  } finally {
+    await act(async () => { tree?.unmount(); });
+    jest.useRealTimers();
+  }
+});
+
 it('uses a recent position for display ETA without requiring arrival precision or accepting stale samples', () => {
   const coordinates = { latitude: 25, longitude: 121 };
   expect(d6TravelOrigin({ coordinates, timestamp: 90_000 }, 100_000)).toBe(coordinates);
