@@ -196,21 +196,24 @@ describe('send-push independent read batches', () => {
     preferences.resolve(ok([]));
     await flush();
     expect(app.queries.map(query => query.table).sort()).toEqual([
-      'memberships', 'profiles', 'notification_preferences', 'current_push_member_ids', 'live_activity_sessions',
+      'memberships', 'profiles', 'notification_preferences', 'current_push_member_ids', 'current_push_member_ids',
+      'live_activity_sessions', 'push_tokens',
     ].sort());
     expect(app.queries.find(query => query.table === 'current_push_member_ids')?.rpcArgs).toEqual({
       p_group_id: 'group', p_user_ids: ['peer'],
     });
     alertEligibility.resolve(ok([{ user_id: 'peer' }]));
     await flush();
-    expect(app.queries.some(query => query.table === 'push_tokens')).toBe(true);
+    expect(app.queries.filter(query => query.table === 'push_tokens')).toHaveLength(2);
     sessions.resolve(ok([liveSession]));
     await flush();
     expect(app.providerToken).not.toHaveBeenCalled();
     tokens.resolve(ok([{ user_id: 'peer', token: 'alert-token', platform: 'ios' }]));
     const result = await response;
     expect(result.status).toBe(200);
-    expect(await result.json()).toMatchObject({ sent: 1, total: 1, liveActivitySent: 1, liveActivityTotal: 1 });
+    expect(await result.json()).toMatchObject({
+      sent: 2, total: 2, controlSent: 1, controlTotal: 1, liveActivitySent: 1, liveActivityTotal: 1,
+    });
     expect(app.queries.find(query => query.table === 'push_tokens')?.filters).toContainEqual({
       column: 'user_id', value: ['peer'],
     });
@@ -220,7 +223,10 @@ describe('send-push independent read batches', () => {
         data: expect.objectContaining({ recipientId: 'peer', groupId: 'group', category: 'arrival' }),
       }),
     });
-    expect(app.sends.map(send => send.token).sort()).toEqual(['activity-token', 'alert-token']);
+    expect(app.sends).toContainEqual({
+      kind: 'refresh', token: 'alert-token', payload: { category: 'navigation_session', groupId: 'group' },
+    });
+    expect(app.sends).toHaveLength(3);
   });
 
   it('stops before loading tokens or sending when the recipient membership check fails', async () => {
