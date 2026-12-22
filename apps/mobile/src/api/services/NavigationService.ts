@@ -1,4 +1,5 @@
-import { fetchArrivalCorrections } from './GatheringWorkflowService';
+import { fetchArrivalCorrections, mapArrivalCorrections } from './GatheringWorkflowService';
+import type { EffectiveArrival } from '../../state/arrivalSync';
 import type {
   MemberNavigationState,
   NavigationMemberStatus,
@@ -223,13 +224,54 @@ export async function getNavigationSessionById(
   return alias.data ? mapNavigationSession(alias.data as NavigationSessionRow) : null;
 }
 
-/** Minimal background control data; never downloads teammates' positions. */
-export async function getBackgroundNavigationContext(groupId: string, scopeSubgroupId?: string | null): Promise<{
+export interface BackgroundNavigationContext {
   actorId: string; hasMembership: boolean; sharingEnabled: boolean;
   session: NavigationSession | null; target: Destination | null;
   navigationMemberIds?: string[]; arrivedMemberIds?: string[]; leaderId?: string;
-  arrivalCorrections?: import('../../state/arrivalSync').EffectiveArrival[];
-}> {
+  arrivalCorrections?: EffectiveArrival[];
+}
+/** A control read plus the session it resolved for `knownSessionId`, including terminal status. */
+export interface BackgroundNavigationControl {
+  context: BackgroundNavigationContext;
+  knownSessionId: string | null;
+  knownSession: NavigationSession | null;
+}
+
+interface BackgroundTargetRow {
+  id: string; title: string; latitude: number; longitude: number; position: number; day: number; subgroup_id: string | null;
+}
+function mapBackgroundTarget(row: BackgroundTargetRow): Destination {
+  return { id: row.id, title: row.title, coordinates: { latitude: row.latitude, longitude: row.longitude },
+    order: row.position, day: row.day, subgroupId: row.subgroup_id ?? undefined };
+}
+
+function controlIds(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.every(item => typeof item === 'string')) throw new Error('background_control_invalid');
+  return value;
+}
+
+/** Parse background_beat's control read into the shape the background reconciler consumes. */
+export function mapBackgroundNavigationControl(
+  row: Record<string, unknown>, actorId: string, knownSessionId: string | null,
+): BackgroundNavigationControl {
+  if (row.actorId !== actorId || typeof row.hasMembership !== 'boolean' || typeof row.sharingEnabled !== 'boolean') {
+    throw new Error('background_control_invalid');
+  }
+  const session = row.session ? mapNavigationSession(row.session as NavigationSessionRow) : null;
+  const target = session && row.target ? mapBackgroundTarget(row.target as BackgroundTargetRow) : null;
+  const context: BackgroundNavigationContext = { actorId, hasMembership: row.hasMembership, sharingEnabled: row.sharingEnabled,
+    session, target };
+  if (target) Object.assign(context, {
+    navigationMemberIds: controlIds(row.navigationMemberIds), arrivedMemberIds: controlIds(row.arrivedMemberIds),
+    leaderId: typeof row.leaderId === 'string' ? row.leaderId : undefined,
+    arrivalCorrections: mapArrivalCorrections(row.arrivalCorrections as Parameters<typeof mapArrivalCorrections>[0]),
+  });
+  return { context, knownSessionId,
+    knownSession: knownSessionId && row.knownSession ? mapNavigationSession(row.knownSession as NavigationSessionRow) : null };
+}
+
+/** Minimal background control data; never downloads teammates' positions. */
+export async function getBackgroundNavigationContext(groupId: string, scopeSubgroupId?: string | null): Promise<BackgroundNavigationContext> {
   const actorId = await requireUserId();
   const [rosterResult, sharingEnabled] = await Promise.all([
     supabase.from('memberships').select('user_id, role, subgroup_id, solo').eq('group_id', groupId),
@@ -270,9 +312,7 @@ export async function getBackgroundNavigationContext(groupId: string, scopeSubgr
     arrivedMemberIds: (arrivalsResult.data ?? []).map(row => row.user_id),
     leaderId: resolvedScope == null ? scopedMembers.find(row => row.role === 'leader')?.user_id
       : subgroupResult.data?.leader_id ?? undefined,
-    target: { id: data.id, title: data.title,
-    coordinates: { latitude: data.latitude, longitude: data.longitude }, order: data.position,
-    day: data.day, subgroupId: data.subgroup_id ?? undefined } };
+    target: mapBackgroundTarget(data) };
 }
 
 export async function getMyNavigationMemberState(

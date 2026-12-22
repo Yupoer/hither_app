@@ -14,8 +14,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { updateLiveActivityProgress } from '../api/services/LiveActivityService';
-import { ackNavigationSession, getBackgroundNavigationContext, getNavigationSessionById } from '../api/services/NavigationService';
+import { liveActivityBeatRow, liveActivityProgressRow, updateLiveActivityProgress } from '../api/services/LiveActivityService';
+import { ackNavigationSession, getBackgroundNavigationContext, getNavigationSessionById, type BackgroundNavigationControl } from '../api/services/NavigationService';
+import { isBackgroundBeatAvailable, type BackgroundBeat } from '../api/services/GroupSyncService';
+import { syncGroup } from './groupSync';
 import { liveActivity } from '../native';
 import { distanceMeters } from '../utils/geo';
 import { canEvaluateSynchronizedArrival } from '../utils/synchronizedArrival';
@@ -42,7 +44,6 @@ import {
   reduceArrival,
 } from '../utils/navigationArrival';
 import { derivePersonalProgress } from '../utils/personalProgress';
-import { progressBucket20 } from '../utils/journeyProgress';
 import {
   backgroundPresenceConfig,
   hasActiveBackgroundJourney,
@@ -134,8 +135,6 @@ export async function loadBackgroundManualUndo(
 let uploadGate: LocationGateState = { lastCoords: null, lastAtMs: 0 };
 /** Motion cadence for dynamic background upload heartbeat. */
 let motionState: MotionState = createMotionState();
-let lastCloudProgressSignature = '';
-let cloudProgressStaleSince: number | null = 0;
 let lastLocalProgressAt = 0;
 let lastLocalProgressSignature = '';
 let lastControlSyncAt = 0;
@@ -481,10 +480,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
             arrivalRadiusM: config.arrivalRadiusMeters, arrived: personalArrivalConfirmed, alreadyFired: false,
           }).catch(() => undefined);
         }
-        if (personalArrivalConfirmed) {
-          // Durable local arrival first; uploads must never hold up the local surface.
-          void flushCoreOperationOutbox().catch(() => undefined);
-        }
         if (arrival.status !== previousArrival.status) {
           await timeBackgroundStage(stages, 'diagnostics_write', () =>
             diagnostics.write({
@@ -499,8 +494,8 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
 
         const controlIntervalMs = (config.powerMode === 'journey' ? 15_000 : 150_000)
           * syncTimingScale(Boolean(config.highAccuracy), config.powerMode ?? 'journey');
-        // Deferred network work rides an upload exchange whenever waiting for the next
-        // heartbeat upload would exceed the interval; alone it waits the full interval.
+        // Control rides an upload beat whenever waiting for the next heartbeat upload
+        // would exceed the interval; alone it waits the full interval.
         const dueSince = (sinceMs: number, nextUploadWithinMs: number | null) => {
           const elapsed = Date.now() - sinceMs;
           return elapsed >= controlIntervalMs
@@ -510,6 +505,8 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
         const uploadAllowed =
           config.sharingEnabled && trackingMode !== 'hidden';
         if (!uploadAllowed) {
+          // Durable local arrival first; uploads must never hold up the local surface.
+          if (personalArrivalConfirmed) void flushCoreOperationOutbox().catch(() => undefined);
           if (dueSince(lastControlSyncAt, null)) void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
           await timeBackgroundStage(stages, 'outbox_flush', () => purgeLocationOutbox());
           await timeBackgroundStage(stages, 'diagnostics_write', () =>
@@ -541,32 +538,13 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           policy,
           motionState.cadence,
         );
-        const exchanging = shouldUpload || arrival.status !== previousArrival.status;
-        const tracksProgress = config.powerMode === 'journey' && controller.isCurrent(config) && isLocationAccessCurrent(access);
-        // Pushed Live Activity content shows only the progress bucket and ETA minutes from this row.
-        const progressSignature = JSON.stringify([progress.progress == null ? null : progressBucket20(progress.progress),
-          progress.etaSeconds == null ? null : Math.ceil(Math.round(progress.etaSeconds) / 60), config.accentHex]);
-        if (tracksProgress) {
-          if (progressSignature === lastCloudProgressSignature) cloudProgressStaleSince = null;
-          else cloudProgressStaleSince ??= now;
-        }
-        const progressStaleSince = tracksProgress ? cloudProgressStaleSince : null;
-        const progressDue = tracksProgress && (arrival.status !== previousArrival.status
-          || (progressStaleSince !== null && (exchanging || dueSince(progressStaleSince, null))));
-        const reconcileDue = dueSince(lastControlSyncAt,
-          exchanging || progressDue ? uploadHeartbeatForCadence(policy, motionState.cadence) : null);
-        if (reconcileDue) void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
-        if (progressDue || (progressStaleSince !== null && reconcileDue)) {
-          lastCloudProgressSignature = progressSignature;
-          cloudProgressStaleSince = null;
-          void updateLiveActivityProgress(config.groupId, config.destinationId,
-            { ...progress, etaTargetAtMs: etaSnapshot?.etaTargetAtMs }, config.accentHex,
-            etaSnapshot?.sampledAtMs ?? latest.timestamp).catch(() => {
-            if (lastCloudProgressSignature !== progressSignature) return;
-            lastCloudProgressSignature = '';
-            cloudProgressStaleSince = now;
-          });
-        }
+        const uploading = shouldUpload || arrival.status !== previousArrival.status;
+        // A saved personal arrival leaves in the next beat's core operations.
+        const coreDue = personalArrivalConfirmed
+          && (await getCoreOperationOutbox().pendingGroupIds()).includes(config.groupId);
+        const exchanging = uploading || coreDue;
+        const controlDue = dueSince(lastControlSyncAt,
+          exchanging ? uploadHeartbeatForCadence(policy, motionState.cadence) : null);
         if (!exchanging) {
           if (await AsyncStorage.getItem('@hither/pending-location-refresh')) {
             const { recoverPendingLocationRefreshFromSample } = await import('./backgroundLocationRefresh');
@@ -582,39 +560,61 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
             accuracyM,
             sequence,
           }).catch(() => undefined);
-          return;
+          if (!controlDue) return;
         }
 
         if (!controller.isCurrent(config) || !isLocationAccessCurrent(access)) return;
-        await timeBackgroundStage(stages, 'outbox_enqueue', () =>
-          enqueueLocationOutbox({
-            id: Crypto.randomUUID(),
-            groupId: config.groupId,
+        if (uploading) {
+          await timeBackgroundStage(stages, 'outbox_enqueue', () =>
+            enqueueLocationOutbox({
+              id: Crypto.randomUUID(),
+              groupId: config.groupId,
+              navigationSessionId: config.navigationSessionId,
+              capturedAt: latest.timestamp,
+              coords: {
+                ...coords,
+                accuracy: accuracyM,
+                speed: latest.coords.speed,
+                course: latest.coords.heading,
+              },
+              trackingMode,
+              source: 'background_task',
+              sequence,
+            }),
+          );
+          void diagnostics.write({
+            event: 'location_outbox_enqueued',
             navigationSessionId: config.navigationSessionId,
-            capturedAt: latest.timestamp,
-            coords: {
-              ...coords,
-              accuracy: accuracyM,
-              speed: latest.coords.speed,
-              course: latest.coords.heading,
-            },
             trackingMode,
             source: 'background_task',
             sequence,
-          }),
-        );
-        void diagnostics.write({
-          event: 'location_outbox_enqueued',
-          navigationSessionId: config.navigationSessionId,
-          trackingMode,
-          source: 'background_task',
-          sequence,
-        }).catch(() => undefined);
-        uploadGate = { lastCoords: coords, lastAtMs: uploadAt };
+          }).catch(() => undefined);
+          uploadGate = { lastCoords: coords, lastAtMs: uploadAt };
+        }
+        const progressRow = config.powerMode === 'journey'
+          ? liveActivityProgressRow(config.destinationId, { ...progress, etaTargetAtMs: etaSnapshot?.etaTargetAtMs },
+            config.accentHex, etaSnapshot?.sampledAtMs ?? latest.timestamp)
+          : null;
+        const beat: BackgroundBeat = {
+          // The durable arrival RPC owns the final arrived ACK.
+          arrivingAck: config.navigationSessionId && arrival.status !== previousArrival.status && arrival.status === 'arriving'
+            ? { sessionId: config.navigationSessionId, detail: { distanceM, accuracyM, sequence } } : undefined,
+          control: controlDue ? { scopeSubgroupId: config.scopeSubgroupId, knownSessionId: config.navigationSessionId ?? null } : undefined,
+        };
+        if (controlDue) lastControlSyncAt = Date.now();
         void (async () => {
-        const upload = await timeBackgroundStage(stages, 'outbox_flush', () =>
-          flushLocationOutbox(undefined, config.powerMode === 'allDay' ? false : undefined),
-        );
+        beat.liveActivity = progressRow ? await liveActivityBeatRow(progressRow) : undefined;
+        const upload = await timeBackgroundStage(stages, 'outbox_flush', () => flushLocationOutbox(undefined, config.powerMode === 'allDay' ? false : undefined, beat));
+        if (upload.beat) {
+          if (upload.beat.control) void reconcileBackgroundNavigation(config.groupId, true, upload.beat.control).catch(() => undefined);
+        } else {
+          if (progressRow) void updateLiveActivityProgress(config.groupId, progressRow).catch(() => undefined);
+          if (beat.control) void reconcileBackgroundNavigation(config.groupId, true).catch(() => undefined);
+          if (beat.arrivingAck && controller.isCurrent(config)) {
+            await timeBackgroundStage(stages, 'session_ack', () =>
+              ackNavigationSession(beat.arrivingAck!.sessionId, 'arriving', beat.arrivingAck!.detail));
+          }
+        }
         if (controller.isCurrent(config) && isLocationAccessCurrent(access)
           && (upload.pendingRefreshes !== undefined || await AsyncStorage.getItem('@hither/pending-location-refresh'))) {
           const { recoverPendingLocationRefreshFromSample } = await import('./backgroundLocationRefresh');
@@ -641,25 +641,6 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
             sequence,
           });
         }
-        if (
-          config.navigationSessionId &&
-          arrival.status !== previousArrival.status &&
-          arrival.status === 'arriving' && controller.isCurrent(config)
-        ) {
-          await timeBackgroundStage(stages, 'session_ack', () =>
-            // The durable arrival RPC owns the final arrived ACK.
-            ackNavigationSession(
-              config.navigationSessionId!,
-              'arriving',
-              {
-                distanceM,
-                accuracyM,
-                sequence,
-              },
-            ),
-          );
-        }
-
         })().catch(() => undefined);
 
       } finally {
@@ -760,8 +741,6 @@ export async function startBackgroundJourney(
     latestSample = null;
     lastLocalProgressSignature = '';
     lastLocalProgressAt = 0;
-    lastCloudProgressSignature = '';
-    cloudProgressStaleSince = 0;
   }
   if (!isLocationAccessCurrent(access)) return 'cancelled';
   return controller.start(effectiveConfig);
@@ -796,10 +775,25 @@ export function loadBackgroundJourney(): Promise<BackgroundJourneyConfig | null>
   return controller.load();
 }
 
-/** Push + piggyback recovery only. No background timer or teammate-location reads. */
-export function reconcileBackgroundNavigation(groupId: string, fromLocationTask = false): Promise<void> {
+/** One control-only beat; separate reads only on a server without background_beat. */
+async function readBackgroundControl(groupId: string, config: BackgroundJourneyConfig): Promise<BackgroundNavigationControl> {
+  if (isBackgroundBeatAvailable()) {
+    const { beat } = await syncGroup({ groupId, includeSnapshot: false, beat: { control: {
+      scopeSubgroupId: config.scopeSubgroupId, knownSessionId: config.navigationSessionId ?? null } } });
+    if (beat?.control) return beat.control;
+  }
+  return { context: await getBackgroundNavigationContext(groupId, config.scopeSubgroupId), knownSessionId: null, knownSession: null };
+}
+
+/**
+ * Push + piggyback recovery only. No background timer or teammate-location reads.
+ * `supplied` is the control read an upload beat already returned.
+ */
+export function reconcileBackgroundNavigation(groupId: string, fromLocationTask = false,
+  supplied?: BackgroundNavigationControl): Promise<void> {
   if (processing && !fromLocationTask) {
-    return processing.then(() => reconcileBackgroundNavigation(groupId), () => reconcileBackgroundNavigation(groupId));
+    return processing.then(() => reconcileBackgroundNavigation(groupId, false, supplied),
+      () => reconcileBackgroundNavigation(groupId, false, supplied));
   }
   if (controlSync) return controlSync;
   controlSync = (async () => {
@@ -809,7 +803,10 @@ export function reconcileBackgroundNavigation(groupId: string, fromLocationTask 
     const config = await controller.load();
     if (!config || config.groupId !== groupId) return;
     lastControlSyncAt = Date.now();
-    const next = await getBackgroundNavigationContext(groupId, config.scopeSubgroupId);
+    const control = supplied ?? await readBackgroundControl(groupId, config);
+    const next = control.context;
+    const lookupKnownSession = (sessionId: string) => control.knownSessionId === sessionId ? Promise.resolve(control.knownSession)
+      : getNavigationSessionById(groupId, sessionId, config.scopeSubgroupId ?? null);
     if (generation !== trackingGeneration || !isLocationAccessCurrent(access) || !controller.isCurrent(config)) return;
     if (!next.hasMembership || next.actorId !== config.actorId || !next.sharingEnabled) {
       setLocationSharingConsent(false);
@@ -831,7 +828,7 @@ export function reconcileBackgroundNavigation(groupId: string, fromLocationTask 
         || (projection && (!projection.destination
           || (projection.destination.subgroupId ?? null) !== (config.scopeSubgroupId ?? null))));
       const knownSession = !newerEnd && !unavailableTarget && config.navigationSessionId
-        ? await getNavigationSessionById(groupId, config.navigationSessionId, config.scopeSubgroupId ?? null).catch(() => null) : null;
+        ? await lookupKnownSession(config.navigationSessionId).catch(() => null) : null;
       if (generation !== trackingGeneration || !controller.isCurrent(config) || !isLocationAccessCurrent(access)) return;
       const terminal = knownSession && (knownSession.id === config.navigationSessionId
         || knownSession.requestId === config.navigationSessionId) && knownSession.status !== 'active';
@@ -847,7 +844,7 @@ export function reconcileBackgroundNavigation(groupId: string, fromLocationTask 
     if (config.powerMode === 'journey' && !matchesCurrent && config.navigationSessionId) {
       // A stale active session for the previous destination must not overwrite
       // a newer locally committed Start while its session is still hydrating.
-      const knownCurrent = await getNavigationSessionById(groupId, config.navigationSessionId, config.scopeSubgroupId ?? null).catch(() => null);
+      const knownCurrent = await lookupKnownSession(config.navigationSessionId).catch(() => null);
       if (generation !== trackingGeneration || !controller.isCurrent(config) || !isLocationAccessCurrent(access)) return;
       if (!knownCurrent || knownCurrent.status === 'active'
         || (knownCurrent.id !== config.navigationSessionId && knownCurrent.requestId !== config.navigationSessionId)) return;

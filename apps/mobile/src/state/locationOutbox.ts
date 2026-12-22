@@ -10,6 +10,7 @@ import {
   type PendingLocationRefresh,
 } from '../api/services/LocationService';
 import { isDemoGroup } from '../api/demo';
+import type { BackgroundBeat, BackgroundBeatReply } from '../api/services/GroupSyncService';
 import type { Coordinates } from '../types';
 import type { TrackingMode } from '../utils/locationPolicy';
 import { createSingleFlightFlush } from '../utils/locationOutboxFlush';
@@ -27,6 +28,8 @@ export interface LocationFlushResult {
   sent: number;
   acceptedIds?: string[];
   pendingRefreshes?: PendingLocationRefresh[];
+  /** The beat's reply; null when the server ran the plain exchange. */
+  beat?: BackgroundBeatReply | null;
   nextRetryAt?: number;
   discarded: number;
   remaining: number;
@@ -516,6 +519,7 @@ export async function enqueueLocationOutbox(
 export async function flushLocationOutbox(
   maxEntries = MAX_BATCH,
   includeSnapshot?: false,
+  beat?: BackgroundBeat,
 ): Promise<LocationFlushResult> {
   await outbox.pruneExpired();
   const access = await captureLocationAccess();
@@ -526,8 +530,8 @@ export async function flushLocationOutbox(
   const result: LocationFlushResult = access
     ? isDemoGroup(access.groupId)
       ? await outbox.flush(maxEntries)
-      : await (await import('./groupSync')).syncGroup({ groupId: access.groupId, maxLocationEntries: maxEntries, includeSnapshot })
-        .then(result => ({ ...result.location, pendingRefreshes: result.pendingRefreshes }))
+      : await (await import('./groupSync')).syncGroup({ groupId: access.groupId, maxLocationEntries: maxEntries, includeSnapshot, beat })
+        .then(result => ({ ...result.location, pendingRefreshes: result.pendingRefreshes, beat: result.beat }))
     : { sent: 0, discarded: 0, remaining: await outbox.count(), retryScheduled: 0 };
   scheduleLocationOutboxRetry(result);
   return result;

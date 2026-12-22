@@ -1,10 +1,9 @@
 begin;
 
 -- One background upload beat: the sync_group exchange plus the caller's Live Activity
--- row, an arriving ACK and the navigation control read, in one request and transaction.
+-- row and the navigation control read, in one request and transaction.
 -- Security invoker: every read and the Live Activity write run under the caller's RLS,
--- and the writes that need more go through sync_group and ack_navigation_session,
--- which authenticate the same caller.
+-- and the writes that need more go through sync_group, which authenticates the same caller.
 create or replace function public.background_beat(
   p_group_id uuid,
   p_actor_id uuid,
@@ -12,7 +11,6 @@ create or replace function public.background_beat(
   p_location_events jsonb default '[]',
   p_refresh jsonb default '{}',
   p_live_activity jsonb default null,
-  p_ack jsonb default null,
   p_control jsonb default null
 )
 returns jsonb
@@ -24,7 +22,6 @@ declare
   v_actor uuid := (select auth.uid());
   v_result jsonb;
   v_live jsonb;
-  v_ack jsonb;
   v_control jsonb;
   v_updated integer;
   v_member public.memberships%rowtype;
@@ -39,18 +36,16 @@ begin
   if v_actor is null then raise exception 'not authenticated' using errcode = '28000'; end if;
   if p_actor_id is distinct from v_actor then raise exception 'account_changed' using errcode = '28000'; end if;
   if (p_live_activity is not null and jsonb_typeof(p_live_activity) is distinct from 'object')
-    or (p_ack is not null and jsonb_typeof(p_ack) is distinct from 'object')
     or (p_control is not null and jsonb_typeof(p_control) is distinct from 'object')
     or octet_length(jsonb_build_object('p_group_id', p_group_id, 'p_actor_id', p_actor_id,
       'p_core_operations', p_core_operations, 'p_location_events', p_location_events, 'p_refresh', p_refresh,
-      'p_live_activity', p_live_activity, 'p_ack', p_ack, 'p_control', p_control)::text) > 262144 then
+      'p_live_activity', p_live_activity, 'p_control', p_control)::text) > 262144 then
     raise exception 'invalid background beat envelope' using errcode = '22023';
   end if;
 
-  v_result := public.sync_group(p_group_id, p_actor_id, p_core_operations, p_location_events,
-    coalesce(p_refresh, '{}'::jsonb) || '{"includeSnapshot": false}'::jsonb) - 'snapshot';
+  v_result := public.sync_group(p_group_id, p_actor_id, p_core_operations, p_location_events, p_refresh);
 
-  -- A rejected progress row or ACK must not roll back the accepted outbox rows above.
+  -- A rejected progress row must not roll back the accepted outbox rows above.
   if p_live_activity is not null then
     begin
       update public.live_activity_sessions
@@ -67,19 +62,6 @@ begin
       v_live := jsonb_build_object('updated', v_updated);
     exception when others then
       v_live := jsonb_build_object('updated', 0, 'code', sqlstate);
-    end;
-  end if;
-
-  if p_ack is not null then
-    begin
-      if p_ack->>'status' is distinct from 'arriving' then
-        raise exception 'invalid background beat ack' using errcode = '22023';
-      end if;
-      perform public.ack_navigation_session((p_ack->>'session_id')::uuid, 'arriving',
-        coalesce(p_ack->'detail', '{}'::jsonb));
-      v_ack := jsonb_build_object('sessionId', p_ack->>'session_id', 'accepted', true);
-    exception when others then
-      v_ack := jsonb_build_object('sessionId', p_ack->>'session_id', 'accepted', false, 'code', sqlstate);
     end;
   end if;
 
@@ -155,13 +137,13 @@ begin
     end if;
   end if;
 
-  return v_result || jsonb_build_object('liveActivity', v_live, 'ack', v_ack, 'control', v_control);
+  return v_result || jsonb_build_object('liveActivity', v_live, 'control', v_control);
 end;
 $$;
 
-revoke all on function public.background_beat(uuid, uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)
+revoke all on function public.background_beat(uuid, uuid, jsonb, jsonb, jsonb, jsonb, jsonb)
   from public, anon, service_role;
-grant execute on function public.background_beat(uuid, uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)
+grant execute on function public.background_beat(uuid, uuid, jsonb, jsonb, jsonb, jsonb, jsonb)
   to authenticated;
 
 -- The owner's device already updated its own Activity locally when it wrote this row.

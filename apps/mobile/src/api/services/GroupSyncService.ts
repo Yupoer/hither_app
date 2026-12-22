@@ -2,6 +2,7 @@ import { supabase } from '../supabase';
 import { orThrow, requireUserId } from './_helpers';
 import { mapApplyRpcResult } from './CoreDataService';
 import { mapGroupRecoverySnapshot } from './GroupService';
+import { mapBackgroundNavigationControl, type BackgroundNavigationControl } from './NavigationService';
 import { operationWirePayload } from '../../state/itineraryRollback';
 import type { ApplyCoreOperationResult, CoreOperation } from '../../types/coreData';
 import type { LocationBatchEvent, LocationBatchResult, LocationRefreshResult, PendingLocationRefresh } from './LocationService';
@@ -17,6 +18,53 @@ export interface GroupRefreshExchange {
   requestedAt?: string;
   acknowledgements?: { requestedAt: string; eventId: string }[];
 }
+/** Work that rides one background upload beat instead of its own request. */
+export interface BackgroundBeat {
+  liveActivity?: {
+    deviceId: string; destinationId: string; currentDistanceM: number; etaSeconds: number | null;
+    progressBucket: number; accentHex?: string; updatedAt: string;
+  };
+  arrivingAck?: { sessionId: string; detail: Record<string, unknown> };
+  /** Absent scope means the membership default; null is the main team. */
+  control?: { scopeSubgroupId?: string | null; knownSessionId?: string | null };
+}
+export interface BackgroundBeatReply {
+  liveActivityUpdated: boolean | null;
+  arrivingAckAccepted: boolean | null;
+  control: BackgroundNavigationControl | null;
+}
+
+/** An OTA can run ahead of the migration; once missing, the process keeps the separate-request path. */
+let backgroundBeatAvailable = true;
+export function isBackgroundBeatAvailable(): boolean { return backgroundBeatAvailable; }
+
+function beatArgs(beat: BackgroundBeat) {
+  const live = beat.liveActivity;
+  const control = beat.control;
+  return {
+    p_live_activity: live ? { device_id: live.deviceId, destination_id: live.destinationId,
+      current_distance_m: live.currentDistanceM, eta_seconds: live.etaSeconds, last_progress_bucket: live.progressBucket,
+      ...(live.accentHex ? { accent_hex: live.accentHex } : {}), updated_at: live.updatedAt } : null,
+    p_ack: beat.arrivingAck ? { session_id: beat.arrivingAck.sessionId, status: 'arriving', detail: beat.arrivingAck.detail } : null,
+    p_control: control ? { ...(control.scopeSubgroupId !== undefined ? { scope_subgroup_id: control.scopeSubgroupId } : {}),
+      ...(control.knownSessionId ? { known_session_id: control.knownSessionId } : {}) } : null,
+  };
+}
+
+function beatReply(payload: Record<string, unknown>, beat: BackgroundBeat, actorId: string): BackgroundBeatReply {
+  const flag = (value: unknown, key: string): boolean | null => {
+    if (value == null) return null;
+    const row = record(value);
+    if (typeof row[key] !== (key === 'updated' ? 'number' : 'boolean')) throw new Error('background_beat_invalid_reply');
+    return key === 'updated' ? (row[key] as number) > 0 : row[key] as boolean;
+  };
+  return {
+    liveActivityUpdated: beat.liveActivity ? flag(payload.liveActivity, 'updated') : null,
+    arrivingAckAccepted: beat.arrivingAck ? flag(payload.ack, 'accepted') : null,
+    control: beat.control ? mapBackgroundNavigationControl(record(payload.control), actorId, beat.control.knownSessionId ?? null) : null,
+  };
+}
+
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('group_sync_invalid_response');
   return value as Record<string, unknown>;
@@ -28,7 +76,7 @@ function strings(value: unknown): string[] {
 
 export async function exchangeGroup(input: {
   groupId: string; actorId: string; operations: CoreOperation[]; events: LocationBatchEvent[];
-  refresh: GroupRefreshExchange; includeSnapshot?: boolean; signal?: AbortSignal;
+  refresh: GroupRefreshExchange; includeSnapshot?: boolean; signal?: AbortSignal; beat?: BackgroundBeat;
 }) {
   if (await requireUserId() !== input.actorId
     || input.operations.some(operation => operation.actorId && operation.actorId !== input.actorId)) {
@@ -44,13 +92,22 @@ export async function exchangeGroup(input: {
   const args = { p_group_id: input.groupId, p_actor_id: input.actorId, p_core_operations: core,
     p_location_events: events, p_refresh: input.includeSnapshot === false
       ? { ...input.refresh, includeSnapshot: false } : input.refresh };
-  while (new TextEncoder().encode(JSON.stringify(args, null, 1)).length > 262144) {
+  const beat = input.beat && backgroundBeatAvailable ? input.beat : undefined;
+  const beatValues = beat ? beatArgs(beat) : {};
+  while (new TextEncoder().encode(JSON.stringify({ ...args, ...beatValues }, null, 1)).length > 262144) {
     if (events.length) events.pop();
     else if (core.length > 1) core.pop();
     else throw new Error('group_sync_payload_too_large');
   }
-  const query = supabase.rpc('sync_group', args);
-  const { data, error } = await (input.signal ? query.abortSignal(input.signal) : query);
+  const call = (name: 'sync_group' | 'background_beat', values: object) => {
+    const query = supabase.rpc(name, values);
+    return input.signal ? query.abortSignal(input.signal) : query;
+  };
+  let { data, error } = await (beat ? call('background_beat', { ...args, ...beatValues }) : call('sync_group', args));
+  if (beat && (error as { code?: string } | null)?.code === 'PGRST202') {
+    backgroundBeatAvailable = false;
+    ({ data, error } = await call('sync_group', args));
+  }
   orThrow(error);
   if (await requireUserId() !== input.actorId) throw new Error('account_changed');
   const payload = record(data);
@@ -110,7 +167,8 @@ export async function exchangeGroup(input: {
   }
   const receipts = { coreResults, locationResult,
     locationReceipts, pendingRefreshes, refreshAcknowledgements, refreshRequest,
-    acknowledgedIds: strings(payload.acknowledgedIds) };
+    acknowledgedIds: strings(payload.acknowledgedIds),
+    beat: beat && backgroundBeatAvailable ? beatReply(payload, beat, input.actorId) : null };
   return input.includeSnapshot === false
     ? { ...receipts, kind: 'receipts' as const }
     : { ...receipts, kind: 'recovery' as const, recovery: mapGroupRecoverySnapshot(payload.snapshot) };

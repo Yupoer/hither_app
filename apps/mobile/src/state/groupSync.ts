@@ -1,4 +1,4 @@
-import { exchangeGroup, type AcceptedLocationReceipt, type GroupRefreshExchange } from '../api/services/GroupSyncService';
+import { exchangeGroup, type AcceptedLocationReceipt, type BackgroundBeat, type GroupRefreshExchange } from '../api/services/GroupSyncService';
 import { requireUserId } from '../api/services/_helpers';
 import type { GroupRecoverySnapshot } from '../api/services/GroupService';
 import { getCoreOperationOutbox } from './coreDataSync';
@@ -12,6 +12,8 @@ export type GroupSyncResult = ExchangeReply & { core: CoreOutboxFlushResult; loc
 type GroupSyncInput = {
   groupId: string; refresh?: GroupRefreshExchange; maxCoreEntries?: number; maxLocationEntries?: number;
   includeSnapshot?: boolean;
+  /** Carry background work in the same exchange. */
+  beat?: BackgroundBeat;
 };
 /** A caller joins only a flight that has not read the outboxes yet, so rows it enqueued first are in the batch. */
 const queuedFlights = new Map<string, Promise<GroupSyncResult>>();
@@ -34,7 +36,8 @@ export async function syncGroup(input: GroupSyncInput): Promise<GroupSyncResult>
   const actorId = await requireUserId();
   const lane = JSON.stringify([actorId, input.groupId]);
   const includeSnapshot = input.includeSnapshot !== false;
-  const key = JSON.stringify([lane, input.refresh ?? {}, input.maxCoreEntries ?? 20, input.maxLocationEntries ?? 50, includeSnapshot]);
+  const key = JSON.stringify([lane, input.refresh ?? {}, input.maxCoreEntries ?? 20, input.maxLocationEntries ?? 50, includeSnapshot,
+    input.beat ?? null]);
   const queued = queuedFlights.get(key);
   if (queued) return queued;
   const run = async () => {
@@ -51,7 +54,7 @@ export async function syncGroup(input: GroupSyncInput): Promise<GroupSyncResult>
         const permittedEvents = access ? events : [];
         try {
           reply = await exchangeGroup({ groupId: input.groupId, actorId, operations, events: permittedEvents,
-            refresh: input.refresh ?? {}, includeSnapshot, signal: access?.signal });
+            refresh: input.refresh ?? {}, includeSnapshot, signal: access?.signal, beat: input.beat });
         } catch (error) {
           exchangeError = error;
           throw error;

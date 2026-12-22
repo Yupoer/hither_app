@@ -1,7 +1,7 @@
 // Run: node supabase/tests/background_beat_regression.mjs <path-to-pglite/dist/index.js>
 // Test runtime: @electric-sql/pglite@0.5.8 (install in a temporary directory).
-// Isolated PostgreSQL fixture: sync_group and ack_navigation_session are stubs with the
-// production signatures; RLS mirrors the production policies for the rows the beat touches.
+// Isolated PostgreSQL fixture: sync_group is a stub with the production signature;
+// RLS mirrors the production policies for the rows the beat touches.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -46,22 +46,11 @@ begin
     'locationReceipts','[]'::jsonb,'snapshot',null,'refreshRequest',null,'refreshAcknowledgements','[]'::jsonb,
     'pendingRefreshes','[]'::jsonb,'acknowledgedIds','[]'::jsonb);
 end $$;
-create function public.ack_navigation_session(p_session_id uuid, p_status text, p_detail jsonb default '{}')
-returns navigation_member_states language plpgsql security definer set search_path = '' as $$
-declare v public.navigation_member_states;
-begin
-  update public.navigation_member_states n set local_status = p_status
-  where n.navigation_session_id = p_session_id and n.user_id = auth.uid()
-    and exists(select 1 from public.navigation_sessions s where s.id = p_session_id and s.status = 'active')
-  returning * into v;
-  if not found then raise exception 'navigation session not found' using errcode='P0002'; end if;
-  return v;
-end $$;
 grant usage on schema extensions, auth to authenticated, anon, service_role;
 grant select on all tables in schema public to authenticated;
 grant update on live_activity_sessions to authenticated, service_role;
 grant select on live_activity_sessions to service_role;
-grant execute on function public.sync_group(uuid,uuid,jsonb,jsonb,jsonb), public.ack_navigation_session(uuid,text,jsonb) to authenticated;
+grant execute on function public.sync_group(uuid,uuid,jsonb,jsonb,jsonb) to authenticated;
 alter table live_activity_sessions enable row level security;
 create policy own on live_activity_sessions for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid() and extensions.is_member(group_id));
 create policy service on live_activity_sessions for all to service_role using (true);
@@ -89,9 +78,9 @@ const as = async (user, sql, params = []) => {
   await db.exec('set role authenticated');
   try { return (await db.query(sql, params)).rows; } finally { await db.exec('reset role'); }
 };
-const beat = (user, args) => as(user, `select public.background_beat($1,$2,$3,$4,$5,$6,$7,$8) as value`,
+const beat = (user, args) => as(user, `select public.background_beat($1,$2,$3,$4,$5,$6,$7) as value`,
   [G, args.actor ?? user, JSON.stringify(args.core ?? []), JSON.stringify(args.events ?? []), JSON.stringify(args.refresh ?? {}),
-    args.live === undefined ? null : JSON.stringify(args.live), args.ack === undefined ? null : JSON.stringify(args.ack),
+    args.live === undefined ? null : JSON.stringify(args.live),
     args.control === undefined ? null : JSON.stringify(args.control)]).then(rows => rows[0].value);
 const scalar = async sql => (await db.query(sql)).rows[0].value;
 const pushes = async () => (await db.query('select payload from push_events')).rows.map(row => row.payload);
@@ -102,12 +91,12 @@ await assert.rejects(beat(PEER, { control: [] }), error => error.code === '22023
 await assert.rejects(beat(PEER, { events: [{ pad: 'x'.repeat(262_144) }] }), error => error.code === '22023', 'beat keeps the 256 KiB cap');
 
 const event = { id: id(90), groupId: G, actorId: PEER };
-let reply = await beat(PEER, { events: [event], refresh: { acknowledgements: [] },
+let reply = await beat(PEER, { events: [event], refresh: { acknowledgements: [], includeSnapshot: false },
   live: { device_id: 'device-peer', destination_id: D, current_distance_m: 4200, eta_seconds: 600, last_progress_bucket: 6,
     accent_hex: '#112233', updated_at: '2026-12-19T00:00:00Z' } });
 assert.deepEqual(reply.locationResult.acceptedIds, [id(90)], 'beat returns the sync_group receipts');
-assert.equal(Object.hasOwn(reply, 'snapshot'), false, 'beat never returns a recovery snapshot');
-assert.equal(await scalar(`select (args->'refresh'->>'includeSnapshot') as value from sync_calls`), 'false', 'beat asks sync_group for receipts only');
+assert.deepEqual(await scalar(`select args->'refresh' as value from sync_calls`), { acknowledgements: [], includeSnapshot: false },
+  'beat passes the caller refresh envelope to sync_group unchanged');
 assert.deepEqual(reply.liveActivity, { updated: 1 }, 'beat writes the caller progress row');
 assert.equal(reply.control, null, 'control is read only when asked');
 assert.equal(await scalar(`select current_distance_m::int || ':' || last_progress_bucket || ':' || accent_hex as value from live_activity_sessions where user_id='${PEER}'`),
@@ -126,14 +115,6 @@ await db.exec('set role service_role');
 await db.query(`update live_activity_sessions set current_distance_m = 0, last_progress_bucket = 0 where user_id = $1`, [PEER]);
 await db.exec('reset role');
 assert.equal((await pushes()).filter(push => push.category === 'live_activity').length, 1, 'a server-side progress write still pushes the owner');
-
-reply = await beat(PEER, { ack: { session_id: OLD_S, status: 'arriving', detail: { distanceM: 40 } } });
-assert.deepEqual(reply.ack, { sessionId: OLD_S, accepted: false, code: 'P0002' }, 'an ACK for an ended session is reported without failing the beat');
-reply = await beat(PEER, { ack: { session_id: S, status: 'arrived' } });
-assert.equal(reply.ack.accepted, false, 'only the arriving ACK rides the beat');
-reply = await beat(PEER, { ack: { session_id: S, status: 'arriving' } });
-assert.deepEqual(reply.ack, { sessionId: S, accepted: true });
-assert.equal(await scalar(`select local_status as value from navigation_member_states where user_id='${PEER}'`), 'arriving');
 
 await db.query(`insert into navigation_session_history(group_id,navigation_session_id,destination_id,user_id,arrived,corrected_at,corrected_by)
   values ($1,$2,$3,$4,true,'2026-12-19T01:00:00Z',$5)`, [G, OLD_S, D, PEER, LEADER]);
@@ -197,9 +178,9 @@ sent = await pushes();
 assert.deepEqual(sent, [{ category: 'arrival_correction', group_id: G, sender_id: PEER, session_id: S, member_id: LEADER, destination_id: D }],
   'one control push per correction');
 
-assert.equal(await scalar(`select has_function_privilege('anon','public.background_beat(uuid,uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)','EXECUTE') as value`), false);
-assert.equal(await scalar(`select has_function_privilege('authenticated','public.background_beat(uuid,uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)','EXECUTE') as value`), true);
+assert.equal(await scalar(`select has_function_privilege('anon','public.background_beat(uuid,uuid,jsonb,jsonb,jsonb,jsonb,jsonb)','EXECUTE') as value`), false);
+assert.equal(await scalar(`select has_function_privilege('authenticated','public.background_beat(uuid,uuid,jsonb,jsonb,jsonb,jsonb,jsonb)','EXECUTE') as value`), true);
 for (const fn of ['on_subgroup_invite_insert_notify()', 'on_navigation_correction_notify()', 'on_live_activity_progress()']) {
   assert.equal(await scalar(`select has_function_privilege('authenticated','public.${fn}','EXECUTE') as value`), false, `${fn} is trigger-only`);
 }
-console.log('PASS: actor/membership/envelope fences, receipts-only exchange, own progress row without self push, isolated ACK and row failures, control read parity, invite and correction pushes, grants');
+console.log('PASS: actor/membership/envelope fences, sync_group passthrough, own progress row without self push, isolated row failures, control read parity, invite and correction pushes, grants');

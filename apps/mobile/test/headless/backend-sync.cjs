@@ -70,4 +70,80 @@ function execute(b, { args: a, userId }) {
     refreshRequest, pendingRefreshes, acknowledgedIds, refreshAcknowledgements });
 }
 
-module.exports = { execute };
+/** background_beat: the sync exchange plus the caller's progress row, arriving ACK and control read. */
+function executeBeat(b, { args: a, userId }) {
+  keys(a, 'p_group_id p_actor_id p_core_operations p_location_events p_refresh p_live_activity p_ack p_control');
+  if (!userId) return fail('not authenticated', '28000');
+  if (a.p_actor_id !== userId) return fail('account_changed', '28000');
+  for (const value of [a.p_live_activity, a.p_ack, a.p_control]) {
+    assert(value === null || (typeof value === 'object' && !Array.isArray(value)), 'Beat envelope contract');
+  }
+  assert(Buffer.byteLength(JSON.stringify(a)) <= 262144, 'Beat envelope byte limit');
+  const sync = execute(b, { userId, args: { p_group_id: a.p_group_id, p_actor_id: a.p_actor_id, p_core_operations: a.p_core_operations,
+    p_location_events: a.p_location_events, p_refresh: a.p_refresh } });
+  if (sync.error) return sync;
+  const reply = sync.data;
+  let liveActivity = null;
+  if (a.p_live_activity) {
+    const live = a.p_live_activity;
+    keys(live, `device_id destination_id current_distance_m eta_seconds last_progress_bucket${live.accent_hex ? ' accent_hex' : ''} updated_at`);
+    const rows = b.tables.live_activity_sessions.filter(row => row.user_id === userId && row.group_id === a.p_group_id
+      && row.device_id === live.device_id && row.destination_id === live.destination_id);
+    for (const row of rows) {
+      Object.assign(row, { current_distance_m: live.current_distance_m, eta_seconds: live.eta_seconds,
+        last_progress_bucket: live.last_progress_bucket, ...(live.accent_hex ? { accent_hex: live.accent_hex } : {}), updated_at: live.updated_at });
+      b.publish('live_activity_sessions', row, 'UPDATE');
+    }
+    liveActivity = { updated: rows.length };
+  }
+  let ack = null;
+  if (a.p_ack) {
+    keys(a.p_ack, 'session_id status detail');
+    assert.equal(a.p_ack.status, 'arriving', 'Beat ACK contract');
+    const result = require('./backend-domain.cjs').execute(b, { kind: 'rpc', name: 'ack_navigation_session', steps: [], userId,
+      args: { p_session_id: a.p_ack.session_id, p_status: 'arriving', p_detail: a.p_ack.detail } });
+    ack = { sessionId: a.p_ack.session_id, accepted: !result.error, ...(result.error ? { code: result.error.code } : {}) };
+  }
+  return ok({ ...reply, liveActivity, ack, control: a.p_control ? control(b, a.p_group_id, userId, a.p_control) : null });
+}
+
+function control(b, groupId, userId, request) {
+  for (const key of Object.keys(request)) assert(['scope_subgroup_id', 'known_session_id'].includes(key), `Unknown control field ${key}`);
+  const sessionRow = session => ({ ...structuredClone(session), navigation_member_states: b.tables.navigation_member_states
+    .filter(row => row.navigation_session_id === session.id).map(row => ({ user_id: row.user_id })) });
+  const roster = b.memberships.filter(m => m.group_id === groupId);
+  const me = roster.find(m => m.user_id === userId);
+  const sharingEnabled = b.tables.member_privacy_settings.find(row => row.user_id === userId)?.sharing_enabled !== false;
+  const explicit = Object.hasOwn(request, 'scope_subgroup_id');
+  const knownScope = explicit ? request.scope_subgroup_id : null;
+  const scope = explicit ? request.scope_subgroup_id : me?.subgroup_id ?? null;
+  const sessions = [...b.sessions.values()].filter(s => s.group_id === groupId);
+  const known = request.known_session_id ? sessions.filter(s => (s.scope_subgroup_id ?? null) === knownScope
+    && (s.id === request.known_session_id || s.request_id === request.known_session_id))
+    .sort((x, y) => Number(y.id === request.known_session_id) - Number(x.id === request.known_session_id))[0] : undefined;
+  const result = { actorId: userId, hasMembership: Boolean(me), sharingEnabled, session: null, target: null,
+    knownSession: known ? sessionRow(known) : null };
+  if (!me || me.solo || !sharingEnabled) return result;
+  const session = sessions.filter(s => s.status === 'active' && (s.scope_subgroup_id ?? null) === scope && Date.parse(s.expires_at) > b.now)
+    .sort((x, y) => Date.parse(y.started_at) - Date.parse(x.started_at))[0];
+  if (!session) return result;
+  const row = sessionRow(session);
+  const item = b.itinerary.find(i => i.group_id === groupId && i.id === session.destination_id);
+  if (!item || item.day == null || item.closed_at || (item.subgroup_id ?? null) !== (me.subgroup_id ?? null)) return { ...result, session: row };
+  const stateIds = row.navigation_member_states.map(state => state.user_id);
+  const scoped = roster.filter(m => !m.solo && (m.subgroup_id ?? null) === scope && stateIds.includes(m.user_id))
+    .map(m => m.user_id).sort();
+  return { ...result, session: row,
+    target: { id: item.id, title: item.title, latitude: item.latitude, longitude: item.longitude, position: item.position, day: item.day,
+      subgroup_id: item.subgroup_id ?? null },
+    navigationMemberIds: scoped,
+    arrivedMemberIds: b.tables.destination_arrivals.filter(arrival => arrival.group_id === groupId && arrival.destination_id === session.destination_id
+      && arrival.navigation_session_id === session.id).map(arrival => arrival.user_id).sort(),
+    leaderId: scope == null ? roster.filter(m => m.role === 'leader' && scoped.includes(m.user_id)).map(m => m.user_id).sort()[0] ?? null
+      : b.tables.subgroups.find(g => g.group_id === groupId && g.id === scope)?.leader_id ?? null,
+    arrivalCorrections: [...b.sessionHistory.values()].filter(h => h.group_id === groupId && h.corrected_at && h.destination_id)
+      .map(h => ({ navigation_session_id: h.navigation_session_id, destination_id: h.destination_id, user_id: h.user_id, arrived: h.arrived,
+        arrived_at: h.arrived_at, corrected_at: h.corrected_at, corrected_by: h.corrected_by })) };
+}
+
+module.exports = { execute, executeBeat };

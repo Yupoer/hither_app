@@ -47,7 +47,10 @@ const mockEnqueueLocation = jest.fn(async () => undefined);
 const mockFlushLocation = jest.fn(async () => ({ retryScheduled: 0, discarded: 0, remaining: 0 }));
 const mockPurgeLocation = jest.fn(async () => undefined);
 const mockNotifyApproach = jest.fn(async () => undefined);
-const mockUpdateLiveActivity = jest.fn(async () => undefined);
+const mockUpdateLiveActivity = jest.fn(async (..._args: unknown[]) => undefined);
+const mockBeatAvailable = { current: false };
+const mockSyncGroup = jest.fn(async (..._args: unknown[]): Promise<any> => ({ beat: null }));
+const mockPendingCoreGroups = jest.fn(async (): Promise<string[]> => []);
 const mockLiveActivity = {
   updateAllGroupActivities: jest.fn(async () => undefined),
   completeGroupActivity: jest.fn(async (_sessionId: string, _destinationId: string) => undefined),
@@ -107,14 +110,19 @@ jest.mock('../state/arrivalSync', () => ({
 }));
 jest.mock('../state/coreDataSync', () => ({
   readLocalJourneyProjection: forward(mockJourneyProjection),
-  getCoreOperationOutbox: () => ({ listByGroup: forward(mockListByGroup) }),
+  getCoreOperationOutbox: () => ({ listByGroup: forward(mockListByGroup), pendingGroupIds: forward(mockPendingCoreGroups) }),
   flushCoreOperationOutbox: forward(mockFlushCore),
   enqueueDestinationComplete: forward(mockComplete),
 }));
 jest.mock('../state/journeyNotifications', () => ({ notifyJourneyApproach: forward(mockNotifyApproach) }));
 jest.mock('../api/services/LiveActivityService', () => ({
+  liveActivityProgressRow: (destinationId: string, state: { distanceMeters: number | null; progress: number | null }) =>
+    state.distanceMeters == null || state.progress == null ? null : { destinationId, currentDistanceM: state.distanceMeters },
+  liveActivityBeatRow: async (row: object) => ({ ...row, deviceId: 'device-1' }),
   updateLiveActivityProgress: forward(mockUpdateLiveActivity),
 }));
+jest.mock('../api/services/GroupSyncService', () => ({ isBackgroundBeatAvailable: () => mockBeatAvailable.current }));
+jest.mock('../state/groupSync', () => ({ syncGroup: forward(mockSyncGroup) }));
 jest.mock('../api/services/NavigationService', () => ({
   getNavigationSessionById: forward(mockKnownSession),
   ackNavigationSession: forward(mockAckNavigation),
@@ -188,6 +196,10 @@ async function settle(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
 }
+/** Let the detached beat reply handling finish. */
+async function drain(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+}
 
 describe('background journey lifecycle and callback gate', () => {
   beforeEach(async () => {
@@ -203,6 +215,9 @@ describe('background journey lifecycle and callback gate', () => {
     mockExpoLocation.requestForegroundPermissionsAsync.mockResolvedValue({ status: 'granted' });
     mockExpoLocation.requestBackgroundPermissionsAsync.mockResolvedValue({ status: 'granted' });
     mockFlushLocation.mockResolvedValue({ retryScheduled: 0, discarded: 0, remaining: 0 });
+    mockBeatAvailable.current = false;
+    mockSyncGroup.mockResolvedValue({ beat: null });
+    mockPendingCoreGroups.mockResolvedValue([]);
     mockArrival.mockImplementation(async input => savedArrival(input));
     mockComplete.mockImplementation(async input => input.isCurrent() ? { status: 'pending', id: 'complete-1' } : null);
     mockListByGroup.mockResolvedValue([]);
@@ -233,7 +248,7 @@ describe('background journey lifecycle and callback gate', () => {
     expect(mockComplete).not.toHaveBeenCalled();
     expect(mockNotifyApproach).not.toHaveBeenCalled();
     expect(mockLiveActivity.updateAllGroupActivities).not.toHaveBeenCalled();
-    expect(mockFlushLocation).toHaveBeenCalledWith(undefined, false);
+    expect(mockFlushLocation).toHaveBeenCalledWith(undefined, false, expect.objectContaining({ liveActivity: undefined }));
     jest.advanceTimersByTime(60_000);
     const refreshFix = location(Date.now(), 25.0001);
     store.set('@hither/pending-location-refresh', JSON.stringify({ groupId: baseConfig.groupId, requestedAt: refreshFix.timestamp - 1 }));
@@ -438,7 +453,7 @@ describe('background journey lifecycle and callback gate', () => {
     expect(mockEnqueueLocation).toHaveBeenCalledTimes(1);
   });
 
-  it('delivers background estimates at 5 seconds and cloud progress when its pushed values change', async () => {
+  it('delivers background estimates at 5 seconds and cloud progress with each beat', async () => {
     await startBackgroundJourney(baseConfig);
     mockNavigationContext.mockResolvedValue({ actorId: baseConfig.actorId, hasMembership: true,
       sharingEnabled: true, session: { id: baseConfig.navigationSessionId }, target: baseConfig.target });
@@ -545,12 +560,10 @@ describe('background journey lifecycle and callback gate', () => {
     mockArrival.mockImplementationOnce(async input => savedArrival(input, 'conflict'));
     mockUpdateLiveActivity.mockRejectedValueOnce(new Error('network unavailable'));
     mockNotifyApproach.mockRejectedValueOnce(new Error('notification unavailable'));
-    mockFlushCore.mockRejectedValueOnce(new Error('sync unavailable'));
     await expect(handleBackgroundLocations({ data: { locations: [location()] } })).resolves.toBeUndefined();
-    await settle();
+    await drain();
     expect(mockUpdateLiveActivity).toHaveBeenCalledTimes(1);
     expect(mockNotifyApproach).toHaveBeenCalledTimes(1);
-    expect(mockFlushCore).toHaveBeenCalledTimes(1);
     expect(mockLiveActivity.updateAllGroupActivities).toHaveBeenLastCalledWith(expect.objectContaining({
       personalArrived: true, memberArrived: [false], progress: 1,
     }));
@@ -717,6 +730,61 @@ describe('background journey lifecycle and callback gate', () => {
     expect(mockNavigationContext).toHaveBeenCalledTimes(3);
   });
 
+  it('carries Live Activity progress, the arriving ACK and control in one beat and reconciles from its reply', async () => {
+    await startCurrent();
+    mockBeatAvailable.current = true;
+    const target = { ...baseConfig.target, id: 'destination-2', coordinates: { latitude: 25.003, longitude: 121 } };
+    mockKnownSession.mockResolvedValue({ id: baseConfig.navigationSessionId, status: 'active' });
+    mockFlushLocation.mockResolvedValue({ retryScheduled: 0, discarded: 0, remaining: 0, beat: {
+      liveActivityUpdated: true, arrivingAckAccepted: true, control: {
+        context: { actorId: baseConfig.actorId, hasMembership: true, sharingEnabled: true,
+          session: { id: 'session-2', destination: { arrivalRadiusMeters: 50 } }, target },
+        knownSessionId: baseConfig.navigationSessionId,
+        knownSession: { id: baseConfig.navigationSessionId, status: 'completed' },
+      } } });
+    jest.advanceTimersByTime(15_000);
+    await handleBackgroundLocations({ data: { locations: [location(Date.now(), 25, 60)] } });
+    await drain();
+    expect(mockFlushLocation).toHaveBeenCalledTimes(1);
+    expect(mockFlushLocation).toHaveBeenCalledWith(undefined, undefined, {
+      liveActivity: expect.objectContaining({ deviceId: 'device-1', destinationId: baseConfig.destinationId }),
+      arrivingAck: { sessionId: baseConfig.navigationSessionId, detail: expect.objectContaining({ accuracyM: 60 }) },
+      control: { scopeSubgroupId: undefined, knownSessionId: baseConfig.navigationSessionId },
+    });
+    expect(mockUpdateLiveActivity).not.toHaveBeenCalled();
+    expect(mockAckNavigation).not.toHaveBeenCalled();
+    expect(mockNavigationContext).not.toHaveBeenCalled();
+    expect(mockKnownSession).not.toHaveBeenCalled();
+    expect(await loadBackgroundJourney()).toMatchObject({ navigationSessionId: 'session-2', destinationId: target.id });
+  });
+
+  it('sends the same work as separate requests when the server has no beat', async () => {
+    await startCurrent();
+    jest.advanceTimersByTime(15_000);
+    await handleBackgroundLocations({ data: { locations: [location(Date.now(), 25, 60)] } });
+    await drain();
+    expect(mockFlushLocation).toHaveBeenCalledTimes(1);
+    expect(mockUpdateLiveActivity).toHaveBeenCalledWith(baseConfig.groupId,
+      expect.objectContaining({ destinationId: baseConfig.destinationId }));
+    expect(mockAckNavigation).toHaveBeenCalledWith(baseConfig.navigationSessionId, 'arriving',
+      expect.objectContaining({ accuracyM: 60 }));
+    expect(mockNavigationContext).toHaveBeenCalledWith(baseConfig.groupId, undefined);
+  });
+
+  it('reads pushed control with one control-only beat', async () => {
+    await startCurrent();
+    mockBeatAvailable.current = true;
+    mockSyncGroup.mockResolvedValue({ beat: { liveActivityUpdated: false, arrivingAckAccepted: false, control: {
+      context: { actorId: baseConfig.actorId, hasMembership: true, sharingEnabled: true,
+        session: { id: baseConfig.navigationSessionId }, target: baseConfig.target },
+      knownSessionId: baseConfig.navigationSessionId, knownSession: null } } });
+    await reconcileBackgroundNavigation(baseConfig.groupId);
+    expect(mockSyncGroup).toHaveBeenCalledWith({ groupId: baseConfig.groupId, includeSnapshot: false,
+      beat: { control: { scopeSubgroupId: undefined, knownSessionId: baseConfig.navigationSessionId } } });
+    expect(mockNavigationContext).not.toHaveBeenCalled();
+    expect(await loadBackgroundJourney()).toMatchObject({ navigationSessionId: baseConfig.navigationSessionId });
+  });
+
   it('presence keeps the precision preference for a later journey while retaining the low-frequency profile', async () => {
     await startBackgroundJourney({ ...baseConfig, powerMode: 'allDay', highAccuracy: true,
       navigationSessionId: null });
@@ -829,7 +897,22 @@ describe('background journey lifecycle and callback gate', () => {
     await handleBackgroundLocations({ data: { locations: [location()] } });
     expect(mockArrival).toHaveBeenCalledTimes(1);
     expect(mockLiveActivity.updateAllGroupActivities).toHaveBeenCalledWith(expect.objectContaining({ progress: 1, memberArrived: [true] }));
-    expect(mockFlushCore).toHaveBeenCalled();
+    expect(mockFlushLocation).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a still-pending personal arrival in a beat without another location upload', async () => {
+    await startCurrent({ ...baseConfig, initialDistanceM: 0 });
+    await handleBackgroundLocations({ data: { locations: [location()] } });
+    expect(mockFlushLocation).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(1_000);
+    await handleBackgroundLocations({ data: { locations: [location()] } });
+    expect(mockFlushLocation).toHaveBeenCalledTimes(1);
+    mockPendingCoreGroups.mockResolvedValue([baseConfig.groupId]);
+    jest.advanceTimersByTime(1_000);
+    await handleBackgroundLocations({ data: { locations: [location()] } });
+    expect(mockEnqueueLocation).toHaveBeenCalledTimes(1);
+    expect(mockFlushLocation).toHaveBeenCalledTimes(2);
+    expect(mockFlushCore).not.toHaveBeenCalled();
   });
 
   it('does not arrive from old, future, unknown or inaccurate fixes', async () => {
