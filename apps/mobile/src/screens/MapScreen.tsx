@@ -4987,7 +4987,7 @@ export default function MapScreen({ route, navigation }: Props) {
       {/* Passive mode unmounts the map to free GPU/native tiles; switch-back remounts. */}
       {!inPassiveMode ? (
         <GroupMap
-          active={uiVisible}
+          active={mapFocused}
           ref={mapRef}
           cameraState={mapCameraState}
           members={members}

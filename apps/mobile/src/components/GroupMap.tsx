@@ -16,6 +16,7 @@ import React, {
 } from 'react';
 import {
   AccessibilityInfo,
+  AppState,
   Animated as RNAnimated,
   StyleSheet,
   useWindowDimensions,
@@ -311,6 +312,9 @@ const ANCHOR_COMMAND = { x: 0.5, y: 1.6 } as const;
 const DEST_Z_ACTIVE = { zIndex: 3 } as const;
 const DEST_Z_IDLE = { zIndex: 1 } as const;
 const MAP_CONTAINER_STYLE = [StyleSheet.absoluteFill, { overflow: 'hidden' as const }];
+/** Base land colour of the MapKit/Google style, shown while a released map rebuilds out of sight. */
+const MAP_REVEAL_COVER = { dark: '#4D5B78', light: '#F2EFE9' } as const;
+const MAP_REVEAL_TIMEOUT_MS = 1_500;
 /** Above this crowd size, snap markers directly instead of running N concurrent 30fps CADisplayLinks. */
 const CROWD_SMOOTH_MOTION_LIMIT = 12;
 
@@ -689,8 +693,36 @@ function GroupMapAccessibility({ setReduceMotion }: { setReduceMotion: (reduced:
   return null;
 }
 
+/**
+ * Background keeps the native map mounted. The subtree captured on the last
+ * render before background stays on screen, so data that arrives meanwhile
+ * reaches no native view until the app is visible again.
+ */
+const FrozenWhileHidden = React.memo(
+  function FrozenWhileHidden({ children }: { frozen: boolean; children: ReactNode }) {
+    return <>{children}</>;
+  },
+  (previous, next) => previous.frozen && next.frozen,
+);
+
+function GroupMapMemoryRelease({ onRelease }: { onRelease: () => void }) {
+  useMountEffect(() => {
+    const subscription = AppState.addEventListener('memoryWarning', onRelease);
+    return () => subscription.remove();
+  });
+  return null;
+}
+
+function GroupMapRevealTimeout({ onReveal }: { onReveal: () => void }) {
+  useMountEffect(() => {
+    const timer = setTimeout(onReveal, MAP_REVEAL_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  });
+  return null;
+}
+
 type GroupMapWorkloadProps = {
-  appActive: boolean;
+  mapMounted: boolean;
   allowMarkerMotion: boolean;
   memberCount: number;
   destinationCount: number;
@@ -698,9 +730,9 @@ type GroupMapWorkloadProps = {
   displayedPointCount: number;
 };
 
-function GroupMapWorkloadLease({ appActive, allowMarkerMotion, memberCount, destinationCount, routePointCount, displayedPointCount }: GroupMapWorkloadProps) {
+function GroupMapWorkloadLease({ mapMounted, allowMarkerMotion, memberCount, destinationCount, routePointCount, displayedPointCount }: GroupMapWorkloadProps) {
   useMountEffect(() => energyObservability.mountWorkload({
-    mapCount: appActive ? 1 : 0, memberMarkerCount: memberCount, destinationMarkerCount: destinationCount,
+    mapCount: mapMounted ? 1 : 0, memberMarkerCount: memberCount, destinationMarkerCount: destinationCount,
     rawRoutePointCount: routePointCount ?? 0, displayRoutePointCount: displayedPointCount,
     markerMotionEnabled: allowMarkerMotion ? 1 : 0,
   }));
@@ -709,7 +741,7 @@ function GroupMapWorkloadLease({ appActive, allowMarkerMotion, memberCount, dest
 
 function GroupMapWorkload(props: GroupMapWorkloadProps) {
   const [previous, setPrevious] = useState({ ...props, generation: 0 });
-  if (!Object.is(previous.appActive, props.appActive) || !Object.is(previous.allowMarkerMotion, props.allowMarkerMotion)
+  if (!Object.is(previous.mapMounted, props.mapMounted) || !Object.is(previous.allowMarkerMotion, props.allowMarkerMotion)
     || !Object.is(previous.memberCount, props.memberCount) || !Object.is(previous.destinationCount, props.destinationCount)
     || !Object.is(previous.routePointCount, props.routePointCount) || !Object.is(previous.displayedPointCount, props.displayedPointCount)) {
     setPrevious({ ...props, generation: previous.generation + 1 });
@@ -718,15 +750,15 @@ function GroupMapWorkload(props: GroupMapWorkloadProps) {
 }
 
 type GroupMapReadinessProps = {
-  appActive: boolean;
+  mapMounted: boolean;
   loadedTimeoutTimerRef: React.RefObject<ReturnType<typeof setTimeout> | null>;
   readyLoggedRef: React.RefObject<boolean>;
   loadedLoggedRef: React.RefObject<boolean>;
 };
 
-function GroupMapNativeReadiness({ appActive, loadedTimeoutTimerRef, readyLoggedRef, loadedLoggedRef }: GroupMapReadinessProps) {
+function GroupMapNativeReadiness({ mapMounted, loadedTimeoutTimerRef, readyLoggedRef, loadedLoggedRef }: GroupMapReadinessProps) {
   useMountEffect(() => {
-    if (!appActive) {
+    if (!mapMounted) {
       if (loadedTimeoutTimerRef.current) clearTimeout(loadedTimeoutTimerRef.current);
       loadedTimeoutTimerRef.current = null;
       readyLoggedRef.current = false;
@@ -850,7 +882,13 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   const [showFallback, setShowFallback] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const foreground = useForegroundUi();
-  const appActive = useVisibleUi() && active;
+  const visible = useVisibleUi();
+  const appActive = visible && active;
+  const hidden = active && !visible;
+  // shown -> released (memory warning in background) -> revealing (rebuilt under a cover) -> shown (first full render)
+  const [surface, setSurface] = useState<'shown' | 'released' | 'revealing'>('shown');
+  if (surface === 'released' && appActive) setSurface('revealing');
+  const mapMounted = active && surface !== 'released';
   const power = useSyncExternalStore(subscribeRuntimePowerState, getRuntimePowerState, getRuntimePowerState);
   const allowMarkerMotion = appActive && foreground && optionalVisualsAllowed(power);
   const readyLoggedRef = useRef(false);
@@ -904,7 +942,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   const fallbackCenter = initialCenter ?? firstMemberCenter;
   const mapInitialRegion = useMemo(
     () => cameraState?.current.region ?? initialRegionFor(gathering?.coordinates ?? fallbackCenter, latOffset),
-    [appActive, cameraState, fallbackCenter, gathering?.coordinates, latOffset],
+    [mapMounted, cameraState, fallbackCenter, gathering?.coordinates, latOffset],
   );
   const [settledRouteViewport, setSettledRouteViewport] = useState<RouteViewport>(() =>
     routeViewportFromRegion({
@@ -916,31 +954,37 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   // The route head follows the self position only once it moves past the
   // route's own display tolerance or onto another segment; smaller moves stay
   // inside the error the simplified polyline already accepts.
+  // Route inputs freeze at background entry; resume reprojects only if they changed meanwhile.
+  const [frozenRoute, setFrozenRoute] = useState<{ points: readonly Coordinates[] | undefined; self: Coordinates | null } | null>(null);
+  if (hidden && !frozenRoute) setFrozenRoute({ points: routePoints, self: selfCoordinates });
+  else if (!hidden && frozenRoute) setFrozenRoute(null);
+  const routeInput = hidden && frozenRoute ? frozenRoute.points : routePoints;
+  const routeSelf = hidden && frozenRoute ? frozenRoute.self : selfCoordinates;
   const routeSegment = useMemo(
-    () => (appActive && routePoints && selfCoordinates ? nearestRouteSegmentIndex(routePoints, selfCoordinates) : -1),
-    [appActive, routePoints, selfCoordinates],
+    () => (active && routeInput && routeSelf ? nearestRouteSegmentIndex(routeInput, routeSelf) : -1),
+    [active, routeInput, routeSelf],
   );
-  const [routeHead, setRouteHead] = useState({ coordinates: selfCoordinates, segment: routeSegment });
+  const [routeHead, setRouteHead] = useState({ coordinates: routeSelf, segment: routeSegment });
   if (routeHead.segment !== routeSegment
-    || !sameRouteHead(routeHead.coordinates, selfCoordinates, routeToleranceMeters(settledRouteViewport))) {
-    setRouteHead({ coordinates: selfCoordinates, segment: routeSegment });
+    || !sameRouteHead(routeHead.coordinates, routeSelf, routeToleranceMeters(settledRouteViewport))) {
+    setRouteHead({ coordinates: routeSelf, segment: routeSegment });
   }
   const routeHeadCoordinates = routeHead.coordinates;
   const displayRoute = useMemo(
     () => {
-      if (!appActive) return [];
+      if (!active) return [];
       const started = performance.now();
       const displayed = displayRoutePoints(
         routeHeadCoordinates
-          ? advanceRouteToCoordinate(routePoints ?? [], routeHeadCoordinates)
-          : (routePoints ?? []),
+          ? advanceRouteToCoordinate(routeInput ?? [], routeHeadCoordinates)
+          : (routeInput ?? []),
         settledRouteViewport,
       );
       energyObservability.increment('route_projection');
       energyObservability.increment('route_projection_ms', performance.now() - started);
       return displayed;
     },
-    [appActive, routePoints, routeHeadCoordinates, settledRouteViewport],
+    [active, routeInput, routeHeadCoordinates, settledRouteViewport],
   );
   const markerMinAnimateMeters = useMemo(
     () => Math.max(1, routeMetersPerPixel(settledRouteViewport) * 3),
@@ -1019,15 +1063,22 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     });
   }, []);
 
+  const revealMap = useCallback(() => setSurface(current => (current === 'revealing' ? 'shown' : current)), []);
+  const releaseMap = useCallback(() => {
+    logEvent('map_background_release');
+    setSurface('released');
+  }, []);
+
   const mapBoundaryCallbacks = useMemo(() => ({
     onMapReady: () => onMapReady(),
+    onMapRendered: revealMap,
     onAndroidMapReady: () => onAndroidMapReady(),
     onAndroidMapLoaded: () => onAndroidMapLoaded(),
     onUserLocationSample: onUserLocationSample
       ? (sample: Parameters<NonNullable<typeof onUserLocationSample>>[0]) =>
         onUserLocationSample(sample)
       : undefined,
-  }), [onMapReady, onAndroidMapReady, onAndroidMapLoaded, onUserLocationSample]);
+  }), [onMapReady, revealMap, onAndroidMapReady, onAndroidMapLoaded, onUserLocationSample]);
 
   // The native boundary owns provider selection and platform callback wiring;
   // GroupMap only supplies intent/diagnostic callbacks and spreads its result.
@@ -1262,13 +1313,14 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     </View>
   );
 
-  const mapContent = !appActive ? null : showFallback ? mapFallback : (
+  const mapContent = !mapMounted ? null : showFallback ? mapFallback : (
     <MapSubtreeBoundary
       resetKey={surfaceKey}
       onError={handleMapSubtreeError}
       fallback={mapFallback}
     >
     <View style={MAP_CONTAINER_STYLE} pointerEvents="box-none">
+    <FrozenWhileHidden frozen={hidden}>
     <MapView
       testID="group-map-native"
       // Remount when the theme's light/dark changes so Apple Maps picks up the
@@ -1286,7 +1338,8 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       userInterfaceStyle={mapInterfaceStyle}
       // Continuous local blue-dot from device GPS (offline). Self is not drawn
       // as a flock emoji pin — that would lag on cloud upload cadence.
-      showsUserLocation={showsUserLocation}
+      // Off while frozen so MapKit's own location manager stays idle in background.
+      showsUserLocation={showsUserLocation && !hidden}
       showsMyLocationButton={false}
       showsCompass={!homePresentation && (mapChrome.compassVisible ?? true)}
       appleLogoInsets={appleLogoInsets}
@@ -1428,18 +1481,25 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
         </Marker>
       ) : null}
     </MapView>
+    </FrozenWhileHidden>
+    {surface === 'revealing' ? <>
+      <View testID="group-map-reveal-cover" pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: MAP_REVEAL_COVER[mapInterfaceStyle] }]} />
+      <GroupMapRevealTimeout onReveal={revealMap} />
+    </> : null}
     </View>
     </MapSubtreeBoundary>
   );
   return <>
     {commitMeter}
     <GroupMapAccessibility setReduceMotion={setReduceMotion} />
-    <GroupMapWorkload appActive={appActive} allowMarkerMotion={allowMarkerMotion} memberCount={members.length}
+    <GroupMapWorkload mapMounted={mapMounted} allowMarkerMotion={allowMarkerMotion} memberCount={members.length}
       destinationCount={mergedMarkers.length} routePointCount={routePoints?.length} displayedPointCount={displayRoute.length} />
-    <GroupMapNativeReadiness key={String(appActive)} appActive={appActive} loadedTimeoutTimerRef={loadedTimeoutTimerRef}
+    <GroupMapNativeReadiness key={String(mapMounted)} mapMounted={mapMounted} loadedTimeoutTimerRef={loadedTimeoutTimerRef}
       readyLoggedRef={readyLoggedRef} loadedLoggedRef={loadedLoggedRef} />
     <GroupMapCameraFraming appActive={appActive} fallbackCenter={fallbackCenter} gathering={gathering} latOffset={latOffset}
       mapRef={mapRef} centeredModeRef={centeredModeRef} />
+    {hidden && surface !== 'released' ? <GroupMapMemoryRelease onRelease={releaseMap} /> : null}
     {mapContent}
   </>;
 

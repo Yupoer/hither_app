@@ -280,6 +280,8 @@ export type PlatformizedMapViewOptions = {
   headingEnabled?: boolean;
   chrome?: MapChromeLayout;
   onMapReady?: () => void;
+  /** First frame drawn with loaded map data (iOS didFinishRenderingMap fully rendered, Android onMapLoaded). */
+  onMapRendered?: () => void;
   onAndroidMapReady?: () => void;
   onAndroidMapLoaded?: () => void;
   onAndroidMapMount?: () => void;
@@ -339,8 +341,11 @@ export function platformizedMapViewProps(
       if (isAndroid) options.onAndroidMapReady?.();
     };
   }
-  if (isAndroid && options.onAndroidMapLoaded) {
-    props.onMapLoaded = options.onAndroidMapLoaded;
+  if (options.onMapRendered || (isAndroid && options.onAndroidMapLoaded)) {
+    props.onMapLoaded = () => {
+      options.onMapRendered?.();
+      if (isAndroid) options.onAndroidMapLoaded?.();
+    };
   }
   if (isIOS && options.onUserLocationSample) {
     props.onUserLocationChange = (event) =>

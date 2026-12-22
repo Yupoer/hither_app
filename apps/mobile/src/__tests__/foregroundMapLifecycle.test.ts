@@ -1,7 +1,8 @@
 import React from 'react';
-const mockListeners = new Set<(state: string) => void>();
-const mockAppState = { currentState: 'active', addEventListener: (_: string, listener: (state: string) => void) => {
-  mockListeners.add(listener); return { remove: () => mockListeners.delete(listener) };
+const mockListeners = new Set<{ type: string; listener: (state?: string) => void }>();
+const mockAppState = { currentState: 'active', addEventListener: (type: string, listener: (state?: string) => void) => {
+  const entry = { type, listener };
+  mockListeners.add(entry); return { remove: () => mockListeners.delete(entry) };
 } };
 const mockCamera = { center: { latitude: 25, longitude: 121 }, pitch: 30, heading: 12, zoom: 16, altitude: 800 };
 const mockSurface = { getCamera: jest.fn(async () => mockCamera), animateToRegion: jest.fn(),
@@ -25,7 +26,8 @@ jest.mock('../state/PreferencesContext', () => ({ usePreferences: () => ({ dayCo
 jest.mock('../components/HitherText', () => ({ HitherText: 'Text' }));
 jest.mock('../i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('../utils/activityLog', () => ({ logError: jest.fn(), logEvent: jest.fn() }));
-jest.mock('../native/maps', () => ({ platformizedMapLifecycle: () => () => {}, platformizedMapViewProps: () => ({}) }));
+jest.mock('../native/maps', () => ({ platformizedMapLifecycle: () => () => {},
+  platformizedMapViewProps: (options: { onMapRendered?: () => void }) => ({ onMapLoaded: options.onMapRendered }) }));
 jest.mock('../native/mapTransitDefaults', () => ({ defaultMapTransitProps: () => ({}) }));
 jest.mock('../utils/routeLod', () => {
   const real = jest.requireActual('../utils/routeLod');
@@ -43,8 +45,12 @@ const { act, create } = require('react-test-renderer');
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 function transition(state: string) {
   mockAppState.currentState = state;
-  for (const listener of mockListeners) listener(state);
+  for (const { type, listener } of [...mockListeners]) if (type === 'change') listener(state);
 }
+function memoryWarning() {
+  for (const { type, listener } of [...mockListeners]) if (type === 'memoryWarning') listener();
+}
+const cover = (root: any) => root.root.findAll((node: any) => node.props.testID === 'group-map-reveal-cover');
 
 it('snaps oblique selection when requested and preserves the default camera animation', async () => {
   const ref = React.createRef<GroupMapHandle>();
@@ -61,41 +67,109 @@ it('snaps oblique selection when requested and preserves the default camera anim
   await act(async () => root!.unmount());
 });
 
-it('releases the actual map subtree, stops route projection during background updates and restores the settled camera', async () => {
+it('keeps the same native map frozen in background and reprojects the route once only when it changed', async () => {
+  transition('active');
   const route = Array.from({ length: 2000 }, (_, i) => ({ latitude: 25 + i * 0.00001, longitude: 121 + i * 0.00001 }));
+  const peer = (latitude: number) => ({ userId: 'peer', name: 'Peer', role: 'follower' as const, status: 'active' as const,
+    coordinates: { latitude, longitude: 121 } });
   const cameraState: { current: GroupMapCameraState } = { current: {} };
-  const draw = (points: typeof route, active = true) => React.createElement(GroupMap, {
-    members: [], routePoints: points, selfCoordinates: route[0], cameraState, active,
+  const draw = (points: typeof route, latitude = 25, active = true) => React.createElement(GroupMap, {
+    members: [peer(latitude)], routePoints: points, selfCoordinates: route[0], cameraState, active, showsUserLocation: true,
   });
   let root: any;
   await act(async () => { root = create(draw(route)); });
-  expect(root.root.findAllByType('NativeMap')).toHaveLength(1);
+  const original = root.root.findByType('NativeMap');
   const region = { latitude: 25.02, longitude: 121.02, latitudeDelta: 0.01, longitudeDelta: 0.015 };
-  await act(async () => { root.root.findByType('NativeMap').props.onRegionChangeComplete(region); });
+  await act(async () => { original.props.onRegionChangeComplete(region); });
   expect(cameraState.current.camera).toEqual(mockCamera);
-  const projected = (displayRoutePoints as jest.Mock).mock.calls.length;
-  const advanced = (advanceRouteToCoordinate as jest.Mock).mock.calls.length;
+  mockSurface.animateToRegion.mockClear();
+  const projections = () => (displayRoutePoints as jest.Mock).mock.calls.length;
+  const advances = () => (advanceRouteToCoordinate as jest.Mock).mock.calls.length;
+  const startProjections = projections();
+  const startAdvances = advances();
+  let routeNow = route;
   for (let cycle = 0; cycle < 30; cycle++) {
     await act(async () => { transition('inactive'); transition('background'); });
-    expect(root.root.findAllByType('NativeMap')).toHaveLength(0);
-    expect(energyObservability.workloadSnapshot().mapCount).toBe(0);
-    const beforeProjection = (displayRoutePoints as jest.Mock).mock.calls.length;
-    const beforeAdvance = (advanceRouteToCoordinate as jest.Mock).mock.calls.length;
-    for (let i = 0; i < 10; i++) await act(async () => { root.update(draw([...route])); });
-    expect((displayRoutePoints as jest.Mock).mock.calls.length).toBe(beforeProjection);
-    expect((advanceRouteToCoordinate as jest.Mock).mock.calls.length).toBe(beforeAdvance);
+    const frozen = root.root.findByType('NativeMap');
+    expect(frozen).toBe(original);
+    expect(frozen.props.showsUserLocation).toBe(false);
+    expect(energyObservability.workloadSnapshot().mapCount).toBe(1);
+    const frozenProps = frozen.props;
+    const frozenMarkers = root.root.findAllByType('Marker').map((marker: any) => marker.props.coordinate);
+    const before = projections();
+    for (let i = 0; i < 10; i++) {
+      routeNow = [...route];
+      await act(async () => { root.update(draw(routeNow, 25 + cycle / 100 + i / 1000)); });
+    }
+    expect(root.root.findByType('NativeMap').props).toBe(frozenProps);
+    expect(root.root.findAllByType('Marker').map((marker: any) => marker.props.coordinate)).toEqual(frozenMarkers);
+    expect(projections()).toBe(before);
     await act(async () => { transition('active'); transition('active'); });
-    const map = root.root.findByType('NativeMap');
-    expect(map.props.initialCamera).toEqual(mockCamera);
-    expect(map.props.initialRegion).toEqual(region);
+    const resumed = root.root.findByType('NativeMap');
+    expect(resumed).toBe(original);
+    expect(resumed.props.showsUserLocation).toBe(true);
+    expect(cover(root)).toHaveLength(0);
   }
-  expect((displayRoutePoints as jest.Mock).mock.calls.length - projected).toBe(30);
-  expect((advanceRouteToCoordinate as jest.Mock).mock.calls.length - advanced).toBe(30);
+  expect(projections() - startProjections).toBe(30);
+  expect(advances() - startAdvances).toBe(30);
+  await act(async () => { transition('background'); });
+  await act(async () => { transition('active'); });
+  expect(projections() - startProjections).toBe(30);
   expect(mockSurface.animateToRegion).not.toHaveBeenCalled();
-  await act(async () => { root.update(draw(route, false)); });
+  await act(async () => { root.update(draw(routeNow, 25, false)); });
   expect(root.root.findAllByType('NativeMap')).toHaveLength(0);
   await act(async () => { root.unmount(); });
   expect(mockListeners.size).toBe(0);
+});
+
+it('releases the map on a background memory warning and rebuilds it under a cover until its first full render', async () => {
+  transition('active');
+  const route = [{ latitude: 25, longitude: 121 }, { latitude: 25.01, longitude: 121.01 }];
+  const cameraState: { current: GroupMapCameraState } = { current: {} };
+  const draw = (points: typeof route) => React.createElement(GroupMap, { members: [], routePoints: points, cameraState });
+  let root: any;
+  await act(async () => { root = create(draw(route)); });
+  const original = root.root.findByType('NativeMap');
+  const region = { latitude: 25.005, longitude: 121.005, latitudeDelta: 0.01, longitudeDelta: 0.015 };
+  await act(async () => { original.props.onRegionChangeComplete(region); });
+  await act(async () => { memoryWarning(); });
+  expect(root.root.findByType('NativeMap')).toBe(original);
+  await act(async () => { transition('background'); });
+  await act(async () => { memoryWarning(); });
+  expect(root.root.findAllByType('NativeMap')).toHaveLength(0);
+  expect(energyObservability.workloadSnapshot().mapCount).toBe(0);
+  const before = (displayRoutePoints as jest.Mock).mock.calls.length;
+  await act(async () => { root.update(draw([...route])); });
+  expect((displayRoutePoints as jest.Mock).mock.calls.length).toBe(before);
+  await act(async () => { transition('active'); });
+  const rebuilt = root.root.findByType('NativeMap');
+  expect(rebuilt).not.toBe(original);
+  expect(rebuilt.props.initialCamera).toEqual(mockCamera);
+  expect(rebuilt.props.initialRegion).toEqual(region);
+  expect(cover(root)).toHaveLength(1);
+  await act(async () => { rebuilt.props.onMapLoaded(); });
+  expect(cover(root)).toHaveLength(0);
+  expect(root.root.findByType('NativeMap')).toBe(rebuilt);
+  await act(async () => { root.unmount(); });
+  expect(mockListeners.size).toBe(0);
+});
+
+it('reveals a rebuilt map after the timeout when the first full render never arrives', async () => {
+  jest.useFakeTimers();
+  try {
+    transition('active');
+    let root: any;
+    await act(async () => { root = create(React.createElement(GroupMap, { members: [] })); });
+    await act(async () => { transition('background'); });
+    await act(async () => { memoryWarning(); });
+    await act(async () => { transition('active'); });
+    expect(cover(root)).toHaveLength(1);
+    await act(async () => { jest.advanceTimersByTime(1_500); });
+    expect(cover(root)).toHaveLength(0);
+    await act(async () => { root.unmount(); });
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it('keeps the same native blue-dot map visible through repeated iOS system covers and accepts camera changes', async () => {
@@ -122,7 +196,8 @@ it('keeps the same native blue-dot map visible through repeated iOS system cover
       expect(root.root.findByType('NativeMap')).toBe(original);
     }
     await act(async () => { transition('background'); });
-    expect(root.root.findAllByType('NativeMap')).toHaveLength(0);
+    expect(root.root.findByType('NativeMap')).toBe(original);
+    expect(original.props.showsUserLocation).toBe(false);
   } finally {
     await act(async () => { root.unmount(); });
     transition('active');

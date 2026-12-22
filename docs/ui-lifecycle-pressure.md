@@ -1,10 +1,21 @@
 # UI lifecycle pressure checks
 
 Background location, member location sharing, essential navigation and backend
-sync keep their existing schedules. Inactive/background UI releases map and
-decorative canvases, stops display clocks and animations, and retains form drafts.
-Android blur pauses UI while its AppState can still be active. Foreground resume
-reads current wall time/state once; missed display ticks are never replayed.
+sync keep their existing schedules. Inactive/background UI stops display clocks,
+animations and decorative canvases, and retains form drafts. Android blur pauses UI
+while its AppState can still be active. Foreground resume reads current wall
+time/state once; missed display ticks are never replayed.
+
+The native map and Liquid Glass hosts stay mounted in background so the first
+frame after resume already shows them. CoreAnimation renders no background window,
+so a mounted host costs memory but no frames. The map freezes at background
+entry: the subtree from that render stays as is, `showsUserLocation` turns off so
+MapKit's own location manager is idle, and route projection keeps its cached
+result. Data that arrives in background reaches the native map on resume, and the
+route is reprojected once only if it changed. A memory warning while backgrounded
+releases the map as before; the rebuilt map stays under a cover in the map's base
+colour until its first full render (`onMapLoaded`, iOS `mapViewDidFinishRenderingMap`
+fully rendered) or 1.5 s, whichever is first, and logs `map_background_release`.
 
 Local executable checks:
 
