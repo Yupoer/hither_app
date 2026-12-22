@@ -1,7 +1,5 @@
 begin;
 
--- One background upload beat: the sync_group exchange plus the caller's Live Activity
--- row and the navigation control read, in one request and transaction.
 -- Security invoker: every read and the Live Activity write run under the caller's RLS,
 -- and the writes that need more go through sync_group, which authenticates the same caller.
 create or replace function public.background_beat(
@@ -174,7 +172,6 @@ end;
 $$;
 revoke execute on function public.on_live_activity_progress() from public, anon, authenticated;
 
--- A backgrounded invitee has no open Realtime channel; the invite reaches it by push.
 create or replace function public.on_subgroup_invite_insert_notify()
 returns trigger
 language plpgsql
@@ -202,7 +199,6 @@ create trigger trg_subgroup_invite_insert_notify
   after insert on public.subgroup_invites
   for each row execute function public.on_subgroup_invite_insert_notify();
 
--- A leader correction changes background arrival counts; wake the scope's background control read.
 create or replace function public.on_navigation_correction_notify()
 returns trigger
 language plpgsql
