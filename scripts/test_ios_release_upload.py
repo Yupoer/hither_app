@@ -179,6 +179,12 @@ class UploadTests(unittest.TestCase):
             upload.ensure_artifact_receipt(path, wrong_ipa)
         self.assertEqual(json.loads(path.read_text()), self.verification)
 
+    def test_submission_url_wrapped_in_a_terminal_hyperlink_is_recognized(self):
+        link = f"\x1b]8;;{SUBMISSION_URL}\x07{SUBMISSION_URL}\x1b]8;;\x07"
+        receipt = upload.parse_submission(f"Submission details: {link}\n{upload.UPLOAD_SUCCESS}\n",
+                                          self.identity, upload.submission_pattern(CONFIG))
+        self.assertEqual((receipt["easStatus"], receipt["submissionId"]), ("uploaded", SUBMISSION_ID))
+
     def test_explicit_prior_receipt_must_identify_same_ipa(self):
         pattern = upload.submission_pattern(CONFIG)
         receipt = upload.parse_submission(f"{SCHEDULED}\n{upload.UPLOAD_SUCCESS}\n", self.identity, pattern)
