@@ -115,6 +115,11 @@ it('keeps the same native map frozen in background and reprojects the route once
   await act(async () => { transition('background'); });
   await act(async () => { transition('active'); });
   expect(projections() - startProjections).toBe(30);
+  const moved = { ...region, latitude: 25.03 };
+  await act(async () => { transition('background'); });
+  await act(async () => { original.props.onRegionChangeComplete(moved); });
+  await act(async () => { transition('active'); });
+  expect(cameraState.current.region).toEqual(moved);
   expect(mockSurface.animateToRegion).not.toHaveBeenCalled();
   await act(async () => { root.update(draw(routeNow, 25, false)); });
   expect(root.root.findAllByType('NativeMap')).toHaveLength(0);

@@ -1127,7 +1127,6 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   }, []);
 
   const handleRegionChangeComplete = useCallback((region: Region) => {
-    if (!isVisibleUi()) return;
     if (cameraState) {
       cameraState.current.region = region;
       cameraState.current.centeredMode = centeredModeRef.current;

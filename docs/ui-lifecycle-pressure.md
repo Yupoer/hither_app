@@ -63,7 +63,10 @@ CPU in that second, JS frame gaps, whether the native map was rebuilt and how lo
 `onMapReady` took. The host samples `phys_footprint` and live `AIRMap`,
 `VKMapView`, `RNMapsMapView` and `UIVisualEffectView` instances in the foreground
 and while backgrounded. `--record DIR` adds a visual-verify contact sheet of every
-return. CPU, GPU and memory are host numbers; compare runs on the same Mac only.
+return. `--location` keeps the app awake with background location while the simulated
+device drives past the stop, so member, self and route inputs change in the background
+and `backgroundCpuMs` measures real work. The entry has no backend, realtime or sync.
+CPU, GPU and memory are host numbers; compare runs on the same Mac only.
 
 ```text
 cd apps/mobile

@@ -8,6 +8,8 @@
  * Typecheck: `node node_modules/typescript/bin/tsc -p scripts/sim-verify/resume-entry.tsconfig.json`.
  */
 import { registerRootComponent } from 'expo';
+import * as Location from 'expo-location';
+import * as TaskManager from 'expo-task-manager';
 import React, { useMemo, useRef, useState } from 'react';
 import { AppState, Appearance, Settings, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -40,12 +42,23 @@ const PEER: MemberLocation = {
 };
 const ROUTE = [ORIGIN, { latitude: 25.0558, longitude: 121.5470 }, { latitude: 25.0556, longitude: 121.5302 }, STOP.coordinates];
 const CYCLES = Number(Settings.get('HitherResumeCycles') ?? 10);
+const MOVING = Boolean(Settings.get('HitherResumeLocation'));
+const LOCATION_TASK = 'resume-bench-location';
 const WINDOW_MS = 1_000;
 const LONG_JS_FRAME_MS = 34;
 
 function log(line: string) {
   console.error(line);
 }
+
+let locationFixes = 0;
+let onFix: ((coordinates: { latitude: number; longitude: number }) => void) | null = null;
+TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, async ({ data }) => {
+  const latest = data?.locations.at(-1);
+  if (!latest) return;
+  locationFixes += data.locations.length;
+  onFix?.({ latitude: latest.coords.latitude, longitude: latest.coords.longitude });
+});
 
 const mapReadyAt: number[] = [];
 configureEnergySignpost(name => { if (name === 'map_ready') mapReadyAt.push(performance.now()); });
@@ -97,6 +110,7 @@ function ResumeProbe({ onDone }: { onDone: () => void }) {
           mapRebuilt: ready.length > 0,
           mapReadyMs: ready.length ? Math.round(ready[0] - activeAt) : null,
           mapCount: energyObservability.workloadSnapshot().mapCount ?? 0,
+          locationFixes,
           js,
           native: native ? {
             uiFps: round(native.uiFps), frameTimeP95Ms: round(native.frameTimeP95Ms), missedFrameRatio: round(native.missedFrameRatio, 3),
@@ -119,8 +133,18 @@ function ResumeScenario() {
   const [pane, setPane] = useState<D6Pane | null>(null);
   const [flashOn, setFlashOn] = useState(false);
   const synced = useRef(false);
-  const members = useMemo(() => [ME, PEER], []);
+  const [self, setSelf] = useState(ORIGIN);
+  const members = useMemo(() => [{ ...ME, coordinates: self },
+    { ...PEER, coordinates: { latitude: self.latitude - 0.002, longitude: self.longitude + 0.001 } }], [self]);
   const meetAt = useMemo(() => new Date(NOW + 40 * 60_000).toISOString(), []);
+
+  useMountEffect(() => {
+    if (!MOVING) return;
+    onFix = setSelf;
+    void Location.startLocationUpdatesAsync(LOCATION_TASK, { accuracy: Location.Accuracy.High, distanceInterval: 0,
+      pausesUpdatesAutomatically: false, showsBackgroundLocationIndicator: false });
+    return () => { onFix = null; };
+  });
 
   useMountEffect(() => {
     const timers = [
@@ -138,7 +162,7 @@ function ResumeScenario() {
     <View style={styles.root}>
       <StatusBar style="light" />
       <GroupMap ref={mapRef} members={members} gathering={STOP} destinations={[STOP]} currentUserId="demo-me"
-        initialCenter={ORIGIN} routePoints={ROUTE} selfCoordinates={ORIGIN} routeColor={D6_ACCENT}
+        initialCenter={ORIGIN} routePoints={ROUTE} selfCoordinates={self} routeColor={D6_ACCENT}
         topOverlap={150} bottomOverlap={130}
         homePresentation={{ currentStopId: STOP.id, dayColor: () => '#4C6FFF', subgroupColors: new Map(),
           onStopPress: () => undefined, onBlankPress: () => setPane(null) }} />

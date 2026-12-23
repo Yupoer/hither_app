@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Background -> foreground resume benchmark on a Release iOS simulator app (host numbers: use for A/B only).
 //   node scripts/sim-verify/resume-bench.mjs --app <Release-iphonesimulator Hither.app> --udid <sim> --label master
-//     [--cycles 10] [--bg-seconds 8] [--settle-seconds 4] [--out file.json] [--record DIR] [--no-build]
+//     [--cycles 10] [--bg-seconds 8] [--settle-seconds 4] [--out file.json] [--record DIR] [--no-build] [--location]
 // Bundles scripts/sim-verify/resume-entry.tsx into a copy of --app, cycles the app through Settings and back, and records per
 // cycle the probe line from the app plus host-side phys_footprint and live MKMapView / AIRMap instance counts.
+// --location keeps the app awake with background location while the simulated device drives past the stop, so member, self and
+// route inputs change in the background and backgroundCpuMs measures real work.
 // --record also writes a visual-verify contact sheet + report.json of every return (needs the visual-verify skill).
 import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -67,7 +69,9 @@ async function install(app) {
   await run('xcrun', ['simctl', 'uninstall', UDID, BUNDLE_ID], { allowFail: true });
   await simctl('install', UDID, app);
   await run('xcrun', ['simctl', 'privacy', UDID, 'grant', 'location-always', BUNDLE_ID], { allowFail: true });
-  await run('xcrun', ['simctl', 'location', UDID, 'set', '25.0614,121.5536'], { allowFail: true });
+  if (flag('location')) await simctl('location', UDID, 'start', '--speed=8', '--interval=1', '25.0600,121.5290', '25.0600,121.5320', '25.0625,121.5320',
+    '25.0625,121.5290', '25.0600,121.5290', '25.0600,121.5320', '25.0625,121.5320', '25.0625,121.5290');
+  else await run('xcrun', ['simctl', 'location', UDID, 'set', '25.0614,121.5536'], { allowFail: true });
 }
 
 const lines = [];
@@ -112,6 +116,12 @@ async function appPid() {
   const row = stdout.split('\n').find(line => line.includes(`UIKitApplication:${BUNDLE_ID}[`));
   const pid = Number(row?.trim().split(/\s+/)[0]);
   return Number.isFinite(pid) && pid > 0 ? pid : null;
+}
+
+async function cpuMs(pid) {
+  const { stdout } = await run('ps', ['-o', 'cputime=', '-p', String(pid)]);
+  const [minutes, seconds] = stdout.trim().split(':').slice(-2).map(Number);
+  return Math.round((minutes * 60 + seconds) * 1_000);
 }
 
 async function memory(pid) {
@@ -180,7 +190,8 @@ async function main() {
   const foregroundAt = [];
   let steady = null;
   try {
-    await simctl('launch', '--terminate-running-process', UDID, BUNDLE_ID, '-HitherResumeCycles', String(cycles));
+    await simctl('launch', '--terminate-running-process', UDID, BUNDLE_ID, '-HitherResumeCycles', String(cycles),
+      ...(flag('location') ? ['-HitherResumeLocation', 'YES'] : []));
     const ready = await waitForLine(entry => entry.text.startsWith('[resume] ready'), 60_000, 'ready');
     steady = JSON.parse(ready.text.slice('[resume] ready '.length) || 'null');
     const pid = await appPid();
@@ -190,18 +201,21 @@ async function main() {
       await sleep(settleSeconds * 1_000);
       const foreground = pid ? await memory(pid) : null;
       await simctl('launch', UDID, 'com.apple.Preferences');
+      await sleep(2_000);
+      const cpuBefore = pid ? await cpuMs(pid) : null;
       await sleep(bgSeconds * 1_000);
+      const backgroundCpuMs = pid ? await cpuMs(pid) - cpuBefore : null;
       const background = pid ? await memory(pid) : null;
       foregroundAt.push(Date.now());
       await simctl('launch', UDID, BUNDLE_ID);
       const probe = await waitForLine(entry => entry.text.startsWith('[resume] cycle ') && JSON.parse(entry.text.slice(15)).cycle === cycle,
         15_000, `cycle ${cycle}`);
       const samePid = (await appPid()) === pid;
-      rows.push({ cycle, samePid, foregroundBefore: foreground, background, ...JSON.parse(probe.text.slice(15)) });
+      rows.push({ cycle, samePid, foregroundBefore: foreground, background, backgroundCpuMs, ...JSON.parse(probe.text.slice(15)) });
       const row = rows.at(-1);
       log(`cycle ${cycle}: rebuilt=${row.mapRebuilt} readyMs=${row.mapReadyMs} uiFps=${row.native?.uiFps} p95=${row.native?.frameTimeP95Ms}`
         + ` mainDelay=${row.native?.mainThreadDelayMs} cpu=${row.native?.cpuTimeMs} jsMaxGap=${row.js.maxGapMs}`
-        + ` bgFootprint=${background?.physFootprintMb} bgMaps=${JSON.stringify(background?.instances)}`);
+        + ` bgCpu=${backgroundCpuMs} fixes=${row.locationFixes} bgFootprint=${background?.physFootprintMb} bgMaps=${JSON.stringify(background?.instances)}`);
     }
     if (recorder) await waitForLine(entry => entry.text === '[simv] resume done', 15_000, 'done').catch(error => log(String(error)));
   } finally {
@@ -220,6 +234,7 @@ async function main() {
     jsFirstFrameMs: spread(pick(row => row.js.firstFrameMs)),
     jsMaxGapMs: spread(pick(row => row.js.maxGapMs)),
     jsLongFrames: spread(pick(row => row.js.longFrames)),
+    backgroundCpuMs: spread(pick(row => row.backgroundCpuMs)),
     backgroundFootprintMb: spread(pick(row => row.background?.physFootprintMb)),
     foregroundFootprintMb: spread(pick(row => row.foregroundBefore?.physFootprintMb)),
     backgroundMapInstances: Object.fromEntries(MAP_CLASSES.map(name => [name, spread(pick(row => row.background?.instances[name]))])),

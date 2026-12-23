@@ -19,6 +19,7 @@ describe.each(['ios', 'android'])('real App native host foundation on %s', platf
         buildNumber: '79', appVersion: 'headless' });
       await device.input({ kind: 'appState', value: 'inactive' });
       await device.input({ kind: 'appState', value: 'active' });
+      await world.advance(600);
       await world.settle();
       const resumed = await device.perform('diagnostics.list');
       expect(resumed.some((record: any) => record.event === 'app_foreground' && record.payload.source === 'resume'
