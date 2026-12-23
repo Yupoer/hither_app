@@ -26,6 +26,7 @@ SOURCE_SHA = re.compile(r"[0-9a-f]{40}")
 IPA_SHA = re.compile(r"[0-9a-f]{64}")
 UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 UPLOAD_SUCCESS = "Your binary has been successfully uploaded to App Store Connect!"
+TERMINAL_HYPERLINK = re.compile(r"\x1b\]8;[^\x07\x1b]*(?:\x07|\x1b\\)")
 SUBMISSION_FILES = ("submission-intent.json", "eas-submit.log", "submission-receipt.json")
 APPLE_FILES = ("apple-direct-intent.json", "apple-direct-upload.log", "apple-direct-submission.json")
 RELEASE_IDENTITY = ("sourceSha", "ipaSha256", "appVersion", "buildNumber")
@@ -173,6 +174,7 @@ def submission_pattern(config):
 
 
 def parse_submission(log, identity, url_pattern, exit_code=None):
+    log = TERMINAL_HYPERLINK.sub("", log)
     matches = set(url_pattern.findall(log))
     upload_reported = UPLOAD_SUCCESS in {line.strip() for line in log.splitlines()}
     submission_url, submission_id = next(iter(matches)) if len(matches) == 1 else (None, None)
