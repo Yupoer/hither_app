@@ -232,6 +232,7 @@ describe.each(['ios', 'android'])('actual Map coordinate entry on %s', platform 
         await world.advance(500);
         await device.input({ kind: 'appState', value: 'background' });
         await device.input({ kind: 'appState', value: 'active' });
+        await world.advance(600);
         await world.waitFor(device, (value: Observation) => field(value, 'confirm-place-add')?.label === 'Add', 'restored destination quota');
         await press(device, 'confirm-place-add');
         await world.waitFor(device, () => world.backend.itinerary.some((row: { title: string }) => row.title === (d6 ? 'New gathering point' : 'Keep this coordinate draft')),
