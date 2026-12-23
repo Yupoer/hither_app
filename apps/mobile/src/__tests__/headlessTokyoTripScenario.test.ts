@@ -54,6 +54,7 @@ describe('Tokyo full App common-trip acceptance', () => {
         generated_at: new Date(world.now + 3_600_000).toISOString() });
       await device.input({ kind: 'appState', value: 'background' });
       await device.input({ kind: 'appState', value: 'active' });
+      await world.advance(600);
       const synchronized = await world.waitFor(device, (value: ClockObservation) =>
         value.presentation.flockRows.some(row => row.userId === PEER && row.serverTimeOffsetMs === 3_600_000), 'authoritative recovery clock');
       const peer = synchronized.presentation.flockRows.find((row: { userId: string }) => row.userId === PEER);

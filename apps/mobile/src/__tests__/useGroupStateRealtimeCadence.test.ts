@@ -70,6 +70,7 @@ const { act, create } = require('react-test-renderer') as {
   create: (element: React.ReactElement) => { unmount: () => void; update: (element: React.ReactElement) => void };
 };
 const { repairSnapshotRequest } = require('../state/syncTiming') as typeof import('../state/syncTiming');
+const { RESUME_SETTLE_MS } = require('../state/foregroundUi') as typeof import('../state/foregroundUi');
 const {
   useGroupState,
   GROUP_POLL_INTERVAL_MS,
@@ -246,6 +247,8 @@ describe('useGroupState realtime cadence', () => {
     const resume = async () => {
       await setAppState('background');
       await setAppState('active');
+      expect(repairSnapshotRequest('group-1')).toBe(false);
+      await advance(RESUME_SETTLE_MS);
     };
 
     let calls = mockRecovery.mock.calls.length;

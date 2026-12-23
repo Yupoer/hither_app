@@ -148,7 +148,8 @@ exports.createPresentation = (React, spec, host, app) => {
       onAppNotice: receipt('onAppNotice'),
       onRetry: receipt('retry'),
     };
-    return React.createElement(React.Fragment, null, React.createElement(Observe), !session.initializing && React.createElement(Screen, {
+    return React.createElement(React.Fragment, null, React.createElement(Observe),
+      spec.sessionNotifications && React.createElement(require('../../src/state/SessionNotifications').SessionNotifications), !session.initializing && React.createElement(Screen, {
       ...componentProps, ...screen.props, navigation: host.navigation, route: { name: screen.name, params: screen.params, key: host.navigation.getState().routes.at(-1)?.key },
     }));
   }

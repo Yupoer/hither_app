@@ -3,6 +3,8 @@ import { useMountEffect } from '../hooks/useMountEffect';
 import { AppState, Platform } from 'react-native';
 import { usePowerAllowsOptionalVisuals } from './runtimePowerState';
 
+export const RESUME_SETTLE_MS = 600;
+
 // UI only: background location, navigation and sync never subscribe here.
 const listeners = new Set<() => void>();
 let subscription: { remove(): void } | undefined;

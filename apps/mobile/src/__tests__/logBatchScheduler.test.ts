@@ -1,5 +1,6 @@
 import {
   configureLogBatchScheduler,
+  flushDueLogBatch,
   notifyErrorRecorded,
   notifyLogRecorded,
   setLogBatchSchedulerAppState,
@@ -82,15 +83,21 @@ describe('logBatchScheduler', () => {
     expect(flush).toHaveBeenCalledTimes(1);
   });
 
-  it('lets errors recorded in the background wait for the batch cadence', async () => {
+  it.each([
+    ['a beat has the radio awake', () => flushDueLogBatch()],
+    ['the app returns to the foreground', () => setLogBatchSchedulerAppState('active')],
+  ])('holds a batch that comes due in the background until %s', async (_reason, resume) => {
     const flush = jest.fn().mockResolvedValue({ sent: 1, remaining: 0 });
     configureLogBatchScheduler(flush);
     setLogBatchSchedulerEnabled(true);
     setLogBatchSchedulerAppState('background');
     notifyErrorRecorded();
-    await jest.advanceTimersByTimeAsync(LOG_BATCH_MAX_WAIT_MS - 1);
+    flushDueLogBatch();
+    await jest.advanceTimersByTimeAsync(LOG_BATCH_MAX_WAIT_MS * 2);
     expect(flush).not.toHaveBeenCalled();
-    await jest.advanceTimersByTimeAsync(1);
+    resume();
+    await jest.advanceTimersByTimeAsync(0);
+    flushDueLogBatch();
     expect(flush).toHaveBeenCalledTimes(1);
   });
 

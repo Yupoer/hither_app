@@ -339,7 +339,7 @@ function StoreFillProbeTimers({ adState, isAnonymous, offline, silentFillProbe, 
     if (!AUTO_FILL_PROBE_STATES.has(adState)) { setFillChecking(false); return; }
     if (isAnonymous || offline) return;
     let cancelled = false;
-    const run = () => { if (!cancelled) void silentFillProbe(); };
+    const run = () => { if (!cancelled && AppState.currentState === 'active') void silentFillProbe(); };
     const first = setTimeout(run, AD_FILL_PROBE_FIRST_MS);
     const interval = setInterval(run, AD_FILL_PROBE_INTERVAL_MS);
     return () => { cancelled = true; clearTimeout(first); clearInterval(interval); };

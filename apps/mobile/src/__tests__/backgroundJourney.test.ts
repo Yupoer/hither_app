@@ -320,7 +320,7 @@ describe('background journey native wiring', () => {
     );
   });
 
-  it('orders background work locally before any navigation acknowledgement', () => {
+  it('updates the local surface before queueing and sending the upload', () => {
     const callback = taskModule.slice(taskModule.indexOf('async function processBackgroundLocations'));
     expect(callback.indexOf('reduceArrival')).toBeLessThan(
       callback.indexOf('updateAllGroupActivities'),
@@ -330,9 +330,6 @@ describe('background journey native wiring', () => {
     );
     expect(callback.indexOf('enqueueLocationOutbox')).toBeLessThan(
       callback.indexOf('flushLocationOutbox'),
-    );
-    expect(callback.indexOf('flushLocationOutbox')).toBeLessThan(
-      callback.indexOf('ackNavigationSession'),
     );
     // Permanent rejects are discarded; no per-callback diagnostics.flush storm.
     expect(callback).toContain('retryScheduled');

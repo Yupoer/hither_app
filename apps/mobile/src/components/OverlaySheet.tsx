@@ -271,7 +271,7 @@ export default function OverlaySheet({
   return (
     <>
     {visibilityMotion}
-    <View style={[styles.layer, !foreground && { display: 'none' }]}
+    <View style={styles.layer}
       pointerEvents={visible ? 'auto' : 'none'} accessibilityViewIsModal={visible}
       accessibilityElementsHidden={!visible} importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>
       <Animated.View style={[styles.scrim, { opacity: scrimOpacity }]}>

@@ -90,7 +90,7 @@ const D6PaneShell = memo(function D6PaneShell({ panel, direction, cornerRadius, 
       closedHeight={closed} referenceHeight={layoutHeight}
       grabberHeight={grabberHeight} direction={direction} cornerRadius={cornerRadius}
       contentVisible={hasBody}>
-      {visible && surface ? <NativeD6SurfaceView testID="d6-native-surface" pointerEvents="none" style={StyleSheet.absoluteFill}
+      {surface ? <NativeD6SurfaceView testID="d6-native-surface" pointerEvents="none" style={StyleSheet.absoluteFill}
         colors={D6_SURFACE_COLORS.thin.map(processColor)} cornerRadius={cornerRadius}
         borderWidth={StyleSheet.hairlineWidth} borderColor={D6_SURFACE_BORDER_COLOR} solidColor={D6_SURFACE_SOLID_COLOR}
         blurIntensity={48} /> : null}

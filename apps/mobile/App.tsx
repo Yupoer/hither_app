@@ -34,6 +34,7 @@ import {
 import { metrics } from './src/native';
 import { ensureTrackingAuthorization } from './src/native/trackingTransparency';
 import { diagnostics } from './src/state/diagnostics';
+import { RESUME_SETTLE_MS } from './src/state/foregroundUi';
 import { uploadMetricPayloadBatch } from './src/api/services/DiagnosticService';
 import {
   classifyCrashClass,
@@ -179,21 +180,28 @@ function ThemedNavigation() {
       .catch(() => undefined);
 
     // Foreground resume: retry pending uploads; push app state for sample gating.
+    let settle: ReturnType<typeof setTimeout> | undefined;
     const onAppState = (next: AppStateStatus) => {
       if (next === 'background') {
         energyObservability.event('background_transition');
       }
-      setLogBatchSchedulerAppState(next);
       setPerformanceAppState(next);
-      if (next === 'active') {
+      clearTimeout(settle);
+      if (next !== 'active') {
+        setLogBatchSchedulerAppState(next);
+        return;
+      }
+      settle = setTimeout(() => {
+        setLogBatchSchedulerAppState(next);
         void recordForeground('resume').catch(() => undefined);
         void flushPerformance().catch(() => undefined);
-      }
+      }, RESUME_SETTLE_MS);
     };
     const appSub = AppState.addEventListener('change', onAppState);
 
     return () => {
       cancelled = true;
+      clearTimeout(settle);
       stopMonitor?.();
       stopLogBatchScheduler();
       setLogBatchSchedulerEnabled(false);

@@ -236,7 +236,7 @@ describe.each(['ios', 'android'])('changed location exchange on %s', platform =>
       });
       const upload = world.backend.trace.filter((entry: {
         name: string; args?: { p_location_events?: { id: string }[] };
-      }) => entry.name === 'sync_group'
+      }) => entry.name === 'background_beat'
         && entry.args?.p_location_events?.some(event => event.id === acceptedEventId));
       expect(upload).toHaveLength(1);
       expect(upload[0]).toMatchObject({
@@ -245,6 +245,7 @@ describe.each(['ios', 'android'])('changed location exchange on %s', platform =>
       expect(world.backend.tables.group_alerts.filter((row: { kind: string }) => row.kind === 'straggler')).toEqual([]);
       const lockedTraceLength = world.backend.trace.length;
       await leader.input({ kind: 'appState', value: 'active' });
+      await world.advance(600);
       await world.waitFor(leader, () => world.backend.trace.slice(lockedTraceLength).some((entry: {
         name: string; userId: string; result?: { data?: { snapshot?: unknown } };
       }) => entry.name === 'sync_group' && entry.userId === LEADER && Boolean(entry.result?.data?.snapshot)),

@@ -7,6 +7,10 @@ import { useSession } from './SessionContext';
 
 export type PushPlatform = 'ios' | 'android';
 
+let remotePushRegistered = false;
+
+export const isRemotePushRegistered = () => remotePushRegistered;
+
 /**
  * Register this device for remote push once a user is signed in.
  *
@@ -35,13 +39,16 @@ function PushRegistration({ userId }: { userId: string | null }) {
         const token = await notifications.getDevicePushToken();
         const platform: PushPlatform =
           Platform.OS === 'android' ? 'android' : 'ios';
-        if (active) await savePushToken(token, platform, userId);
+        if (!active) return;
+        await savePushToken(token, platform, userId);
+        if (active) remotePushRegistered = Boolean(token);
       } catch {
         // Best-effort: remote push simply stays unavailable for this session.
       }
     })();
     return () => {
       active = false;
+      remotePushRegistered = false;
     };
   });
   return null;

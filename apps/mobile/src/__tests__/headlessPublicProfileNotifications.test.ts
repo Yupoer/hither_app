@@ -1,7 +1,7 @@
 const { World } = require('../../test/headless/world.cjs');
 const { LEADER, PEER, GROUP_ID, DESTINATION } = require('../../test/headless/backend.cjs');
 
-describe.each(['ios', 'android'])('public profile notification contract on %s', platform => {
+describe.each(['ios', 'android'])('public profile notification contract without a push token on %s', platform => {
   jest.setTimeout(90000);
 
   async function mountRecipient(world: any) {
@@ -11,6 +11,7 @@ describe.each(['ios', 'android'])('public profile notification contract on %s', 
     await device.perform('preferences.setLanguage', { args: ['en'] });
     await device.perform('session.membership', { args: [{ group: { id: GROUP_ID, name: 'Headless team',
       inviteCode: 'TEST42' }, role: 'follower' }] });
+    await device.input({ kind: 'notificationsConfigure', patch: { nativeToken: null, tokenError: 'no push token' } });
     await device.command({ kind: 'mount', screen: { name: 'NativeObservers' } });
     await world.waitFor(device, (value: any) => value.native.listeners.notification === 1,
       'real notification hook subscribed');

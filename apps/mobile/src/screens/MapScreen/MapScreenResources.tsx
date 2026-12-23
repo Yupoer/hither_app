@@ -15,7 +15,7 @@ import type { useMapKitRoutes } from './hooks/useMapKitRoutes';
 import type { usePersonalProgressSurfaces } from './hooks/usePersonalProgressSurfaces';
 import type { FavoritePlace } from '../../api/client';
 import { hydrateLocationSharing } from "../../state/locationSharingSync";
-import { AppState, Keyboard, Platform } from "react-native";
+import { Keyboard, Platform } from "react-native";
 import { notifyJourneyApproach } from "../../state/journeyNotifications";
 import { shouldFireApproachNotify } from "../../utils/approachNotify";
 import { getCoreOperationOutbox, subscribeCoreOutboxChanges } from "../../state/coreDataSync";
@@ -58,37 +58,30 @@ function MapArrivalOutboxJob({ input }: { input: MapArrivalOutboxInput }) {
   return null;
 }
 
-type MapForegroundNavigationInput = {
+type MapPendingRefreshInput = {
   groupId: string | null;
   actorId: string | null;
-  navigationSessionState: Pick<ReturnType<typeof useNavigationSession>, 'refresh'>;
 };
 
-export function MapForegroundNavigationResource(input: MapForegroundNavigationInput) {
+export function MapPendingRefreshResource(input: MapPendingRefreshInput) {
   const [previous, setPrevious] = useState({ input, generation: 0 });
   if (!Object.is(previous.input.groupId, input.groupId)
-    || !Object.is(previous.input.actorId, input.actorId)
-    || !Object.is(previous.input.navigationSessionState.refresh, input.navigationSessionState.refresh)) {
+    || !Object.is(previous.input.actorId, input.actorId)) {
     setPrevious({ input, generation: previous.generation + 1 });
   }
-  return <MapForegroundNavigationJob key={previous.generation} input={input} />;
+  return <MapPendingRefreshJob key={previous.generation} input={input} />;
 }
 
-function MapForegroundNavigationJob({ input }: { input: MapForegroundNavigationInput }) {
-  const { groupId, actorId, navigationSessionState } = input;
+function MapPendingRefreshJob({ input }: { input: MapPendingRefreshInput }) {
+  const { groupId, actorId } = input;
   useMountEffect(() => {
     let active = true;
-    const onAppState = (next: string) => {
-      if (next !== 'active' || !groupId) return;
-      void navigationSessionState.refresh().catch(() => undefined);
-    };
-    const sub = AppState.addEventListener('change', onAppState);
     const unsubscribeSnapshots = subscribeGroupSyncSnapshots((replyActorId, recovery, pendingRefreshes) => {
       if (active && actorId && replyActorId === actorId && recovery.state.group.id === groupId && pendingRefreshes.length > 0) {
         void recoverPendingLocationRefreshes(pendingRefreshes).catch(() => undefined);
       }
     });
-    return () => { active = false; sub.remove(); unsubscribeSnapshots(); };
+    return () => { active = false; unsubscribeSnapshots(); };
   });
   return null;
 }

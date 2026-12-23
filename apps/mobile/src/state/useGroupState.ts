@@ -7,7 +7,8 @@ import { requestWithDeadline } from '../utils/requestDeadline';
 import { getGroupRecoverySnapshot } from '../api/client';
 import type { GroupRecoverySnapshot } from '../api/services/GroupService';
 import { subscribeGroupSyncSnapshots } from './groupSync';
-import { holdGroupRealtimeHealthy } from './syncTiming';
+import { holdGroupRealtimeHealthy, promiseGroupHydrate } from './syncTiming';
+import { RESUME_SETTLE_MS } from './foregroundUi';
 import { replaceEqualDeep } from '../utils/structuralSharing';
 import { energyObservability } from './energyObservability';
 import { syncLocationSharing } from './locationSharingSync';
@@ -672,10 +673,19 @@ function GroupOutboxProjection({ owner }: { owner: GroupStateOwner }) {
 }
 
 function GroupAppStateSubscription({ owner }: { owner: GroupStateOwner }) {
-  const { setAppState } = owner;
+  const { setAppState, groupIdRef } = owner;
   useMountEffect(() => {
-    const sub = AppState.addEventListener('change', setAppState);
-    return () => sub.remove();
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const sub = AppState.addEventListener('change', next => {
+      clearTimeout(settle);
+      if (next !== 'active') {
+        setAppState(next);
+        return;
+      }
+      if (groupIdRef.current) promiseGroupHydrate(groupIdRef.current, RESUME_SETTLE_MS + FOREGROUND_JOIN_WAIT_MS);
+      settle = setTimeout(() => setAppState(next), RESUME_SETTLE_MS);
+    });
+    return () => { clearTimeout(settle); sub.remove(); };
 
   });
   return null;

@@ -7,6 +7,7 @@ type Flush = () => Promise<{ sent: number; remaining: number }>;
 let flushHandler: Flush | null = null;
 let enabled = false;
 let foreground = true;
+let due = false;
 let writes = 0;
 let retry = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -18,16 +19,22 @@ function clearTimer(): void {
 }
 
 function schedule(delay: number): void {
-  if (!enabled || !flushHandler || timer || inFlight) return;
+  if (!enabled || !flushHandler || timer || inFlight || due) return;
   timer = setTimeout(() => {
     timer = null;
-    void runFlush();
+    if (foreground) void runFlush();
+    else due = true;
   }, delay);
+}
+
+export function flushDueLogBatch(): void {
+  if (due) void runFlush();
 }
 
 async function runFlush(): Promise<void> {
   if (!enabled || !flushHandler || inFlight) return;
   clearTimer();
+  due = false;
   const request = flushHandler();
   inFlight = request.then(
     () => undefined,
@@ -63,10 +70,12 @@ export function configureLogBatchScheduler(flush: Flush): void {
 
 export function setLogBatchSchedulerAppState(state: string): void {
   foreground = state === 'active';
+  if (foreground) flushDueLogBatch();
 }
 
 export function setLogBatchSchedulerEnabled(next: boolean): void {
   enabled = next;
+  due = false;
   writes = 0;
   retry = 0;
   clearTimer();
@@ -105,19 +114,13 @@ export function notifyErrorRecorded(): void {
 }
 
 export function stopLogBatchScheduler(): void {
-  enabled = false;
-  writes = 0;
-  retry = 0;
-  clearTimer();
+  setLogBatchSchedulerEnabled(false);
 }
 
 /** Test helper — resets module state between Jest cases. */
 export function __resetLogBatchSchedulerForTests(): void {
+  stopLogBatchScheduler();
   flushHandler = null;
-  enabled = false;
   foreground = true;
-  writes = 0;
-  retry = 0;
-  clearTimer();
   inFlight = null;
 }

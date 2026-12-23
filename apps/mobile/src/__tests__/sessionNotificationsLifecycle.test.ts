@@ -20,11 +20,16 @@ const mockChannel = jest.fn(() => {
   };
   return channel;
 });
+const mockAppState = {
+  currentState: 'active',
+  addEventListener: (_event: string, listener: (state: string) => void) => {
+    mockAppListeners.add(listener); return { remove: () => mockAppListeners.delete(listener) };
+  },
+};
+let mockToken: string | null = 'native-token';
 jest.mock('react-native', () => ({
   Platform: { OS: 'ios' },
-  AppState: { currentState: 'active', addEventListener: (_event: string, listener: (state: string) => void) => {
-    mockAppListeners.add(listener); return { remove: () => mockAppListeners.delete(listener) };
-  } },
+  get AppState() { return mockAppState; },
 }));
 jest.mock('../state/SessionContext', () => ({ useSession: () => React.useContext(mockSessionContext) }));
 jest.mock('../api/supabase', () => ({ supabase: {
@@ -35,7 +40,7 @@ jest.mock('../api/client', () => ({
 }));
 jest.mock('../api/demo', () => ({ isDemoGroup: () => false }));
 jest.mock('../native', () => ({ notifications: {
-  requestPermission: () => mockPermission(), getDevicePushToken: async () => 'native-token',
+  requestPermission: () => mockPermission(), getDevicePushToken: async () => mockToken,
   scheduleLocalNotification: (payload: unknown) => mockNotify(payload),
   addForegroundListener: (listener: () => void) => {
     mockPushListeners.add(listener); return () => mockPushListeners.delete(listener);
@@ -122,13 +127,47 @@ it('rejects a retired account lease after committed A to B to A transitions', as
   }
 });
 
+async function moveTo(state: string) {
+  await act(async () => {
+    mockAppState.currentState = state;
+    [...mockAppListeners].forEach(listener => listener(state));
+    await jest.advanceTimersByTimeAsync(1_000);
+  });
+}
+
+it('closes every channel in the background when push reaches the device and does not repeat its invites on return', async () => {
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
+  let tree!: ReactTestRenderer;
+  await act(async () => { tree = create(React.createElement(Surface, { screen: 'map' })); });
+  await moveTo('background');
+  expect(mockActiveChannels.size).toBe(0);
+  mockFetch.mockResolvedValue([inviteA]);
+  await moveTo('active');
+  expect(mockActiveChannels.size).toBe(2);
+  expect(mockNotify).not.toHaveBeenCalled();
+  await act(async () => { tree.unmount(); });
+  jest.useRealTimers();
+});
+
+it('keeps its channels in the background when the device has no push token', async () => {
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
+  mockToken = null;
+  let tree!: ReactTestRenderer;
+  await act(async () => { tree = create(React.createElement(Surface, { screen: 'map' })); });
+  await moveTo('background');
+  expect(mockActiveChannels.size).toBe(2);
+  await act(async () => { tree.unmount(); });
+  mockToken = 'native-token';
+  mockAppState.currentState = 'active';
+  jest.useRealTimers();
+});
+
 it('keeps one installed notification lifetime through screen branches and rapid account transitions', async () => {
   jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
   let tree!: ReactTestRenderer;
   await act(async () => { tree = create(React.createElement(Surface, { screen: 'splash' })); });
   expect(mockActiveChannels.size).toBe(2);
   expect(mockPushListeners.size).toBe(1);
-  expect(mockAppListeners.size).toBe(1);
   expect(mockSave).toHaveBeenCalledWith('native-token', 'ios', 'a');
   for (const screen of ['recovery', 'onboarding', 'map']) {
     mockSession.user = { id: 'a' };

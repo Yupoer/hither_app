@@ -115,7 +115,7 @@ index ebf8780..5cc473a 100644
          isMapReady = true;
          if (kmlSrc != null) {
 diff --git a/node_modules/react-native-maps/android/src/main/jni/react/renderer/components/RNMapsSpecs/Props.cpp b/node_modules/react-native-maps/android/src/main/jni/react/renderer/components/RNMapsSpecs/Props.cpp
-index e157ffd..16004ee 100644
+index e157ffd..70e58ef 100644
 --- a/node_modules/react-native-maps/android/src/main/jni/react/renderer/components/RNMapsSpecs/Props.cpp
 +++ b/node_modules/react-native-maps/android/src/main/jni/react/renderer/components/RNMapsSpecs/Props.cpp
 @@ -131,6 +131,7 @@ RNMapsGoogleMapViewProps::RNMapsGoogleMapViewProps(
@@ -129,7 +129,7 @@ index e157ffd..16004ee 100644
 @@ -250,6 +251,10 @@ folly::dynamic RNMapsGoogleMapViewProps::getDiffProps(
      result["showsTraffic"] = showsTraffic;
    }
- 
+     
 +  if (showsTransit != oldProps->showsTransit) {
 +    result["showsTransit"] = showsTransit;
 +  }
@@ -144,11 +144,11 @@ index e157ffd..16004ee 100644
 +    showsTransit(convertRawProp(context, rawProps, "showsTransit", sourceProps.showsTransit, {false})),
      zoomTapEnabled(convertRawProp(context, rawProps, "zoomTapEnabled", sourceProps.zoomTapEnabled, {true})),
      cameraZoomRange(convertRawProp(context, rawProps, "cameraZoomRange", sourceProps.cameraZoomRange, {})) {}
- 
+     
 @@ -625,6 +631,10 @@ folly::dynamic RNMapsMapViewProps::getDiffProps(
      result["showsTraffic"] = showsTraffic;
    }
- 
+     
 +  if (showsTransit != oldProps->showsTransit) {
 +    result["showsTransit"] = showsTransit;
 +  }
@@ -221,7 +221,7 @@ index 2dd2f5a..aa8cf78 100644
  RCT_EXPORT_VIEW_PROPERTY(rotateEnabled, BOOL)
  RCT_EXPORT_VIEW_PROPERTY(scrollEnabled, BOOL)
 diff --git a/node_modules/react-native-maps/ios/AirMaps/AIRMap.h b/node_modules/react-native-maps/ios/AirMaps/AIRMap.h
-index 17c1755..a4761d6 100644
+index 17c1755..11797be 100644
 --- a/node_modules/react-native-maps/ios/AirMaps/AIRMap.h
 +++ b/node_modules/react-native-maps/ios/AirMaps/AIRMap.h
 @@ -51,6 +51,8 @@ extern const NSInteger AIRMapMaxZoomLevel;
@@ -233,7 +233,15 @@ index 17c1755..a4761d6 100644
  @property (nonatomic, copy) NSArray<NSString *> *pointsOfInterestFilter;
  
  @property (nonatomic, assign) CLLocationCoordinate2D pendingCenter;
-@@ -82,6 +84,9 @@ extern const NSInteger AIRMapMaxZoomLevel;
+@@ -60,6 +62,7 @@ extern const NSInteger AIRMapMaxZoomLevel;
+ @property (nonatomic, assign) BOOL ignoreRegionChanges;
+ 
+ @property (nonatomic, copy) RCTDirectEventBlock onMapReady;
++@property (nonatomic, copy) RCTDirectEventBlock onMapLoaded;
+ @property (nonatomic, copy) RCTDirectEventBlock onRegionChangeStart;
+ @property (nonatomic, copy) RCTDirectEventBlock onRegionChange;
+ @property (nonatomic, copy) RCTDirectEventBlock onRegionChangeComplete;
+@@ -82,6 +85,9 @@ extern const NSInteger AIRMapMaxZoomLevel;
  - (void)finishLoading;
  - (double)getZoomLevel;
  - (NSDictionary *)getMapBoundaries;
@@ -244,7 +252,7 @@ index 17c1755..a4761d6 100644
  - (AIRMapMarker*) markerAtPoint:(CGPoint)point;
  - (NSDictionary*) getMarkersFramesWithOnlyVisible:(BOOL)onlyVisible;
 diff --git a/node_modules/react-native-maps/ios/AirMaps/AIRMap.mm b/node_modules/react-native-maps/ios/AirMaps/AIRMap.mm
-index f7da1e0..123fa1b 100644
+index f7da1e0..e35baf2 100644
 --- a/node_modules/react-native-maps/ios/AirMaps/AIRMap.mm
 +++ b/node_modules/react-native-maps/ios/AirMaps/AIRMap.mm
 @@ -11,6 +11,7 @@
@@ -429,7 +437,7 @@ index f7da1e0..123fa1b 100644
  - (void)setUserInterfaceStyle:(NSString*)userInterfaceStyle
  {
          if([userInterfaceStyle isEqualToString:@"light"]) {
-@@ -836,16 +950,7 @@
+@@ -836,16 +950,7 @@ const NSInteger AIRMapMaxZoomLevel = 20;
  
  - (void) listenToMemoryWarnings
  {
@@ -448,7 +456,7 @@ index f7da1e0..123fa1b 100644
  /*
   hacky way to release all cache
 diff --git a/node_modules/react-native-maps/ios/AirMaps/AIRMapManager.m b/node_modules/react-native-maps/ios/AirMaps/AIRMapManager.m
-index d034034..86e0745 100644
+index d034034..5427d39 100644
 --- a/node_modules/react-native-maps/ios/AirMaps/AIRMapManager.m
 +++ b/node_modules/react-native-maps/ios/AirMaps/AIRMapManager.m
 @@ -84,6 +84,7 @@ RCT_EXPORT_MODULE()
@@ -459,7 +467,15 @@ index d034034..86e0745 100644
  RCT_EXPORT_VIEW_PROPERTY(tintColor, UIColor)
  RCT_EXPORT_VIEW_PROPERTY(userLocationAnnotationTitle, NSString)
  RCT_EXPORT_VIEW_PROPERTY(userInterfaceStyle, NSString)
-@@ -797,6 +798,9 @@ RCT_EXPORT_METHOD(getAddressFromCoordinates:(nonnull NSNumber *)reactTag
+@@ -113,6 +114,7 @@ RCT_EXPORT_VIEW_PROPERTY(mapPadding, UIEdgeInsets)
+ RCT_EXPORT_VIEW_PROPERTY(mapType, MKMapType)
+ RCT_EXPORT_VIEW_PROPERTY(cameraZoomRange, NSDictionary)
+ RCT_EXPORT_VIEW_PROPERTY(onMapReady, RCTDirectEventBlock)
++RCT_EXPORT_VIEW_PROPERTY(onMapLoaded, RCTDirectEventBlock)
+ RCT_EXPORT_VIEW_PROPERTY(onRegionChangeStart, RCTDirectEventBlock)
+ RCT_EXPORT_VIEW_PROPERTY(onRegionChange, RCTDirectEventBlock)
+ RCT_EXPORT_VIEW_PROPERTY(onRegionChangeComplete, RCTDirectEventBlock)
+@@ -797,6 +799,9 @@ RCT_EXPORT_METHOD(getAddressFromCoordinates:(nonnull NSNumber *)reactTag
  
  - (MKAnnotationView *)mapView:(__unused AIRMap *)mapView viewForAnnotation:(AIRMapMarker *)marker
  {
@@ -469,7 +485,7 @@ index d034034..86e0745 100644
      if (![marker isKindOfClass:[AIRMapMarker class]]) {
          if ([marker isKindOfClass:[MKUserLocation class]] && mapView.userLocationAnnotationTitle != nil) {
              [(MKUserLocation*)marker setTitle: mapView.userLocationAnnotationTitle];
-@@ -890,6 +894,7 @@ static int kDragCenterContext;
+@@ -890,6 +895,7 @@ static int kDragCenterContext;
  
  - (void)mapView:(AIRMap *)mapView didUpdateUserLocation:(MKUserLocation *)location
  {
@@ -477,7 +493,7 @@ index d034034..86e0745 100644
      id event = @{@"coordinate": @{
                           @"latitude": @(location.coordinate.latitude),
                           @"longitude": @(location.coordinate.longitude),
-@@ -931,11 +936,13 @@ static int kDragCenterContext;
+@@ -931,11 +937,13 @@ static int kDragCenterContext;
  
  - (void)mapViewDidChangeVisibleRegion:(AIRMap *)mapView
  {
@@ -491,11 +507,88 @@ index d034034..86e0745 100644
      // Don't send region did change events until map has
      // started rendering, as these won't represent the final location
      if (animated && mapView.ignoreRegionChanges){
+@@ -971,6 +979,7 @@ static int kDragCenterContext;
+ {
+     [mapView finishLoading];
+     mapView.ignoreRegionChanges = NO;
++    if (fullyRendered && mapView.onMapLoaded) mapView.onMapLoaded(@{});
+ }
+ 
+ #pragma mark Private
+diff --git a/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m b/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
+index 89dfd9a..95d102f 100644
+--- a/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
++++ b/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
+@@ -42,6 +42,7 @@ NSInteger const AIR_CALLOUT_OPEN_ZINDEX_BASELINE = 999;
+ - (instancetype)initWithFrame:(CGRect)frame {
+     self = [super initWithFrame:frame];
+     if (self) {
++        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(stopCoordinateAnimation) name:UIApplicationDidEnterBackgroundNotification object:nil];
+         [self.layer addObserver:self forKeyPath:@"zPosition" options:NSKeyValueObservingOptionNew context:nil];
+     }
+     return self;
+@@ -410,6 +411,8 @@ NSInteger const AIR_CALLOUT_OPEN_ZINDEX_BASELINE = 999;
+ }
+ 
+ - (void)dealloc {
++    [[NSNotificationCenter defaultCenter] removeObserver:self];
++    [self stopCoordinateAnimation];
+     [self.layer removeObserver:self forKeyPath:@"zPosition"];
+ }
+ 
+@@ -437,8 +440,9 @@ NSInteger const AIR_CALLOUT_OPEN_ZINDEX_BASELINE = 999;
+ }
+ 
+ - (void)animateToCoordinate:(CLLocationCoordinate2D)newCoordinate duration:(NSTimeInterval)duration {
+-    if (_isAnimating) {
+-        NSLog(@"Animation already in progress. Rejecting new animation request.");
++    [self stopCoordinateAnimation];
++    if (duration <= 0 || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
++        self.coordinate = newCoordinate;
+         return;
+     }
+ 
+@@ -456,9 +460,21 @@ NSInteger const AIR_CALLOUT_OPEN_ZINDEX_BASELINE = 999;
+         [_displayLink invalidate];
+     }
+     _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(updatePosition)];
++    _displayLink.preferredFramesPerSecond = 30;
+     [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+ }
+ 
++- (void)stopCoordinateAnimation {
++    [_displayLink invalidate];
++    _displayLink = nil;
++    _isAnimating = NO;
++}
++
++- (void)didMoveToWindow {
++    [super didMoveToWindow];
++    if (!self.window) [self stopCoordinateAnimation];
++}
++
+ - (void)updatePosition {
+     NSTimeInterval elapsed = [NSDate timeIntervalSinceReferenceDate] - _animationStartTime;
+     CGFloat progress = MIN(elapsed / _animationDuration, 1.0);
 diff --git a/node_modules/react-native-maps/ios/AirMaps/RNMapsMapView.mm b/node_modules/react-native-maps/ios/AirMaps/RNMapsMapView.mm
-index 447520d..91065a9 100644
+index 447520d..1a0dca3 100644
 --- a/node_modules/react-native-maps/ios/AirMaps/RNMapsMapView.mm
 +++ b/node_modules/react-native-maps/ios/AirMaps/RNMapsMapView.mm
-@@ -564,6 +564,7 @@ newViewProps.name.right);           \
+@@ -197,6 +197,13 @@ using namespace facebook::react;
+             mapViewEventEmitter->onMapReady(data);
+         }
+     };
++    _view.onMapLoaded = [self](NSDictionary* dictionary) {
++        if (_eventEmitter) {
++            auto mapViewEventEmitter = std::static_pointer_cast<RNMapsMapViewEventEmitter const>(_eventEmitter);
++            facebook::react::RNMapsMapViewEventEmitter::OnMapLoaded data = {};
++            mapViewEventEmitter->onMapLoaded(data);
++        }
++    };
+     _view.onRegionChange = [self](NSDictionary* dictionary) {
+         if (_eventEmitter) {
+             NSDictionary* regionDict = dictionary[@"region"];
+@@ -564,6 +571,7 @@ newViewProps.name.right);           \
      REMAP_MAPVIEW_PROP(showsCompass)
      REMAP_MAPVIEW_PROP(showsScale)
      REMAP_MAPVIEW_PROP(showsUserLocation)
@@ -503,6 +596,19 @@ index 447520d..91065a9 100644
      REMAP_MAPVIEW_PROP(userLocationCalloutEnabled)
      REMAP_MAPVIEW_PROP(zoomEnabled)
      REMAP_MAPVIEW_PROP(loadingEnabled)
+diff --git a/node_modules/react-native-maps/ios/AirMaps/RNMapsMarkerView.mm b/node_modules/react-native-maps/ios/AirMaps/RNMapsMarkerView.mm
+index be7e91d..8ce84ae 100644
+--- a/node_modules/react-native-maps/ios/AirMaps/RNMapsMarkerView.mm
++++ b/node_modules/react-native-maps/ios/AirMaps/RNMapsMarkerView.mm
+@@ -66,7 +66,7 @@ using namespace facebook::react;
+ 
+ - (void) animateToCoordinates:(double)latitude longitude:(double)longitude duration:(NSInteger)duration
+ {
+-    [_view animateToCoordinate:CLLocationCoordinate2DMake(latitude, longitude) duration:duration/1000];
++    [_view animateToCoordinate:CLLocationCoordinate2DMake(latitude, longitude) duration:duration/1000.0];
+ }
+ 
+ - (void) showCallout
 diff --git a/node_modules/react-native-maps/ios/generated/RNMapsSpecs/Props.cpp b/node_modules/react-native-maps/ios/generated/RNMapsSpecs/Props.cpp
 index ba41078..9a64a88 100644
 --- a/node_modules/react-native-maps/ios/generated/RNMapsSpecs/Props.cpp
@@ -522,7 +628,7 @@ index ba41078..9a64a88 100644
 +  if (showsUserHeadingIndicator != oldProps->showsUserHeadingIndicator) {
 +    result["showsUserHeadingIndicator"] = showsUserHeadingIndicator;
 +  }
- 
+     
    if (userInterfaceStyle != oldProps->userInterfaceStyle) {
      result["userInterfaceStyle"] = toDynamic(userInterfaceStyle);
 @@ -395,6 +399,7 @@ RNMapsMapViewProps::RNMapsMapViewProps(
@@ -540,7 +646,7 @@ index ba41078..9a64a88 100644
 +  if (showsUserHeadingIndicator != oldProps->showsUserHeadingIndicator) {
 +    result["showsUserHeadingIndicator"] = showsUserHeadingIndicator;
 +  }
- 
+     
    if (tintColor != oldProps->tintColor) {
      result["tintColor"] = *tintColor;
 diff --git a/node_modules/react-native-maps/ios/generated/RNMapsSpecs/Props.h b/node_modules/react-native-maps/ios/generated/RNMapsSpecs/Props.h
@@ -627,7 +733,7 @@ index b4fd5c1..3a1abe7 100644
    /**
     * Sets the tint color of the map. (Changes the color of the position indicator)
     *
-@@ -1047,7 +1050,17 @@ export interface MapFabricNativeProps extends ViewProps {
+@@ -1047,6 +1050,16 @@ export interface MapFabricNativeProps extends ViewProps {
     */
    showsTraffic?: boolean;
  
@@ -644,70 +750,3 @@ index b4fd5c1..3a1abe7 100644
    /**
     * If `false` the user won't be able to double tap to zoom the map.
     * **Note:** But it will greatly decrease delay of tap gesture recognition.
-    *
-diff --git a/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m b/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
---- a/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
-+++ b/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
-@@ -42,6 +42,7 @@ NSInteger const AIR_CALLOUT_OPEN_ZINDEX_BASELINE = 999;
- - (instancetype)initWithFrame:(CGRect)frame {
-     self = [super initWithFrame:frame];
-     if (self) {
-+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(stopCoordinateAnimation) name:UIApplicationDidEnterBackgroundNotification object:nil];
-         [self.layer addObserver:self forKeyPath:@"zPosition" options:NSKeyValueObservingOptionNew context:nil];
-     }
-     return self;
-@@ -410,6 +411,8 @@ NSInteger const AIR_CALLOUT_OPEN_ZINDEX_BASELINE = 999;
- }
-
- - (void)dealloc {
-+    [[NSNotificationCenter defaultCenter] removeObserver:self];
-+    [self stopCoordinateAnimation];
-     [self.layer removeObserver:self forKeyPath:@"zPosition"];
- }
-
-@@ -437,8 +440,9 @@ NSInteger const AIR_CALLOUT_OPEN_ZINDEX_BASELINE = 999;
- }
-
- - (void)animateToCoordinate:(CLLocationCoordinate2D)newCoordinate duration:(NSTimeInterval)duration {
--    if (_isAnimating) {
--        NSLog(@"Animation already in progress. Rejecting new animation request.");
-+    [self stopCoordinateAnimation];
-+    if (duration <= 0 || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
-+        self.coordinate = newCoordinate;
-         return;
-     }
-
-@@ -456,9 +460,21 @@ NSInteger const AIR_CALLOUT_OPEN_ZINDEX_BASELINE = 999;
-         [_displayLink invalidate];
-     }
-     _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(updatePosition)];
-+    _displayLink.preferredFramesPerSecond = 30;
-     [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
- }
-
-+- (void)stopCoordinateAnimation {
-+    [_displayLink invalidate];
-+    _displayLink = nil;
-+    _isAnimating = NO;
-+}
-+
-+- (void)didMoveToWindow {
-+    [super didMoveToWindow];
-+    if (!self.window) [self stopCoordinateAnimation];
-+}
-+
- - (void)updatePosition {
-     NSTimeInterval elapsed = [NSDate timeIntervalSinceReferenceDate] - _animationStartTime;
-     CGFloat progress = MIN(elapsed / _animationDuration, 1.0);
-diff --git a/node_modules/react-native-maps/ios/AirMaps/RNMapsMarkerView.mm b/node_modules/react-native-maps/ios/AirMaps/RNMapsMarkerView.mm
---- a/node_modules/react-native-maps/ios/AirMaps/RNMapsMarkerView.mm
-+++ b/node_modules/react-native-maps/ios/AirMaps/RNMapsMarkerView.mm
-@@ -66,7 +66,7 @@ using namespace facebook::react;
-
- - (void) animateToCoordinates:(double)latitude longitude:(double)longitude duration:(NSInteger)duration
- {
--    [_view animateToCoordinate:CLLocationCoordinate2DMake(latitude, longitude) duration:duration/1000];
-+    [_view animateToCoordinate:CLLocationCoordinate2DMake(latitude, longitude) duration:duration/1000.0];
- }
-
- - (void) showCallout

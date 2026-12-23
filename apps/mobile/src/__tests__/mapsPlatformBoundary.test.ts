@@ -84,6 +84,16 @@ describe('platformized MapView boundary', () => {
     expect(onSample).not.toHaveBeenCalled();
   });
 
+  it.each(['ios', 'android'] as const)('reports the first full map render on %s', (os) => {
+    platform.OS = os;
+    const onRendered = jest.fn();
+    const onAndroidLoaded = jest.fn();
+    const props = platformizedMapViewProps({ onMapRendered: onRendered, onAndroidMapLoaded: onAndroidLoaded });
+    props.onMapLoaded?.();
+    expect(onRendered).toHaveBeenCalledTimes(1);
+    expect(onAndroidLoaded).toHaveBeenCalledTimes(os === 'android' ? 1 : 0);
+  });
+
   it('returns safe fallback props on unsupported runtimes', () => {
     platform.OS = 'web';
     const props = platformizedMapViewProps({

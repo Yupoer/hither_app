@@ -1,10 +1,28 @@
 # UI lifecycle pressure checks
 
 Background location, member location sharing, essential navigation and backend
-sync keep their existing schedules. Inactive/background UI releases map and
-decorative canvases, stops display clocks and animations, and retains form drafts.
-Android blur pauses UI while its AppState can still be active. Foreground resume
-reads current wall time/state once; missed display ticks are never replayed.
+sync keep their existing schedules. Inactive/background UI stops display clocks,
+animations and decorative canvases, and retains form drafts. Android blur pauses UI
+while its AppState can still be active. Foreground resume reads current wall
+time/state once; missed display ticks are never replayed.
+
+The native map and Liquid Glass hosts stay mounted in background so the first
+frame after resume already shows them. CoreAnimation renders no background window,
+so a mounted host costs memory but no frames. The map freezes at background
+entry: the subtree from that render stays as is, `showsUserLocation` turns off so
+MapKit's own location manager is idle, and route projection keeps its cached
+result. Data that arrives in background reaches the native map on resume, and the
+route is reprojected once only if it changed. A memory warning while backgrounded
+releases the map as before; the rebuilt map stays under a cover in the map's base
+colour until its first full render (`onMapLoaded`, iOS `mapViewDidFinishRenderingMap`
+fully rendered) or 1.5 s, whichever is first, and logs `map_background_release`.
+
+Work that changes nothing on screen starts 600 ms after a return
+(`RESUME_SETTLE_MS`): realtime rejoins, the group reload, log and performance
+uploads. The group is read once per return, when its channel joins or after the join
+wait expires; location exchanges in that window skip their own snapshot. Periodic
+repairs wait 3 s more (`RESUME_REPAIR_DELAY_MS`), and a channel that rejoins first
+cancels its repair because the rejoin already reloaded that data.
 
 Local executable checks:
 
@@ -33,6 +51,28 @@ Results record the applied limits and measured CPU/memory. A parent Job Object m
 restrict CPU further. These limits create a constrained host workload; they do
 not calibrate the host to a phone chip, emulate GPU work, or represent the phone's
 whole-app memory budget. The runner leaves other processes and host settings alone.
+
+## Resume benchmark (Release simulator)
+
+`apps/mobile/scripts/sim-verify/resume-bench.mjs` bundles
+`scripts/sim-verify/resume-entry.tsx` (the home map, D6 chrome and a probe) into a
+copy of a Release simulator `Hither.app` with expo-updates disabled, then
+alternates the app with Settings. Each return to `active` records native
+main-thread frames for one second (`HitherMetrics.samplePerformance`), process
+CPU in that second, JS frame gaps, whether the native map was rebuilt and how long
+`onMapReady` took. The host samples `phys_footprint` and live `AIRMap`,
+`VKMapView`, `RNMapsMapView` and `UIVisualEffectView` instances in the foreground
+and while backgrounded. `--record DIR` adds a visual-verify contact sheet of every
+return. `--location` keeps the app awake with background location while the simulated
+device drives past the stop, so member, self and route inputs change in the background
+and `backgroundCpuMs` measures real work. The entry has no backend, realtime or sync.
+CPU, GPU and memory are host numbers; compare runs on the same Mac only.
+
+```text
+cd apps/mobile
+node scripts/sim-verify/resume-bench.mjs --app <Release-iphonesimulator Hither.app> \
+  --udid <simulator> --label <name> [--cycles 10] [--record DIR]
+```
 
 ## Native acceptance (required to confirm thermal/frame targets)
 

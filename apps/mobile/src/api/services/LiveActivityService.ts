@@ -3,6 +3,7 @@ import type { TravelMode } from '../../utils/geo';
 import { personalDisplayProgress, progressBucket20 } from '../../utils/journeyProgress';
 import { supabase } from '../supabase';
 import { orThrow, requireUserId } from './_helpers';
+import type { BackgroundBeat } from './GroupSyncService';
 
 export const getOrCreateLiveActivityDeviceId = getInstallationId;
 
@@ -259,21 +260,39 @@ export async function updateDeviceActivityAccent(deviceId: string, accentHex: st
   orThrow(error);
 }
 
-export async function updateLiveActivityProgress(groupId: string, destinationId: string, state: {
+export type LiveActivityProgressRow = Omit<NonNullable<BackgroundBeat['liveActivity']>, 'deviceId'>;
+
+export function liveActivityProgressRow(destinationId: string, state: {
   distanceMeters: number | null; etaSeconds: number | null; progress: number | null; etaTargetAtMs?: number;
-}, accentHex?: string, sampledAtMs = Date.now()): Promise<void> {
-  const uid = await requireUserId();
+}, accentHex?: string, sampledAtMs = Date.now()): LiveActivityProgressRow | null {
   const progress = state.progress;
-  if (state.distanceMeters == null || progress == null) return;
+  if (state.distanceMeters == null || progress == null) return null;
+  return {
+    destinationId,
+    currentDistanceM: state.distanceMeters,
+    etaSeconds: state.etaSeconds == null ? null : Math.round(state.etaSeconds),
+    progressBucket: progressBucket20(progress),
+    ...(accentHex ? { accentHex } : {}),
+    updatedAt: new Date(state.etaTargetAtMs != null && state.etaSeconds != null
+      ? state.etaTargetAtMs - Math.max(0, Math.round(state.etaSeconds)) * 1000 : sampledAtMs).toISOString(),
+  };
+}
+
+export async function liveActivityBeatRow(row: LiveActivityProgressRow): Promise<BackgroundBeat['liveActivity'] | undefined> {
+  const deviceId = await writeInstallationCapability(await requireUserId(), async id => id);
+  return deviceId ? { ...row, deviceId } : undefined;
+}
+
+export async function updateLiveActivityProgress(groupId: string, row: LiveActivityProgressRow): Promise<void> {
+  const uid = await requireUserId();
   await writeInstallationCapability(uid, async deviceId => {
     const { error } = await supabase.from('live_activity_sessions').update({
-    current_distance_m: state.distanceMeters,
-    eta_seconds: state.etaSeconds == null ? null : Math.round(state.etaSeconds),
-      last_progress_bucket: progressBucket20(progress),
-    ...(accentHex ? { accent_hex: accentHex } : {}),
-    updated_at: new Date(state.etaTargetAtMs != null && state.etaSeconds != null
-      ? state.etaTargetAtMs - Math.max(0, Math.round(state.etaSeconds)) * 1000 : sampledAtMs).toISOString(),
-    }).eq('user_id', uid).eq('device_id', deviceId).eq('group_id', groupId).eq('destination_id', destinationId);
+      current_distance_m: row.currentDistanceM,
+      eta_seconds: row.etaSeconds,
+      last_progress_bucket: row.progressBucket,
+      ...(row.accentHex ? { accent_hex: row.accentHex } : {}),
+      updated_at: row.updatedAt,
+    }).eq('user_id', uid).eq('device_id', deviceId).eq('group_id', groupId).eq('destination_id', row.destinationId);
     orThrow(error);
   });
 }

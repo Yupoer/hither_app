@@ -1,7 +1,7 @@
 jest.mock('../config/paidContent', () => ({ PAID_CONTENT_ENABLED: true }));
 import React from 'react';
 import { act, create } from 'react-test-renderer';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
 import { StorePane, type StorePaneProps } from '../screens/MapScreen/components/StorePane';
 import type { StoreSnapshot } from '../store/types';
 
@@ -22,7 +22,7 @@ jest.mock('react-native', () => ({
   View: 'View', Text: 'Text', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator', Platform: { OS: 'ios' },
   StyleSheet: { create: (s: unknown) => s }, Alert: { alert: jest.fn() },
   findNodeHandle: () => 7, AccessibilityInfo: { setAccessibilityFocus: jest.fn(), isReduceMotionEnabled: async () => false },
-  AppState: { addEventListener: (_: string, listener: (state: string) => void) => {
+  AppState: { currentState: 'active', addEventListener: (_: string, listener: (state: string) => void) => {
     mockAppListeners.add(listener); return { remove: () => mockAppListeners.delete(listener) };
   } },
 }));
@@ -120,7 +120,11 @@ it('preserves no-fill probe timing, cancels offline work and cleans the active a
   expect(mockDispose).toHaveBeenCalledTimes(1);
   await act(async () => jest.advanceTimersByTime(11_999));
   expect(mockCreateSession).toHaveBeenCalledTimes(1);
-  await act(async () => jest.advanceTimersByTime(1));
+  AppState.currentState = 'background';
+  await act(async () => jest.advanceTimersByTime(70_000));
+  expect(mockCreateSession).toHaveBeenCalledTimes(1);
+  AppState.currentState = 'active';
+  await act(async () => jest.advanceTimersByTime(60_000));
   expect(mockCreateSession).toHaveBeenCalledTimes(2);
   await act(async () => { for (const listener of mockNetListeners) listener(false); });
   await act(async () => jest.advanceTimersByTime(70_000));

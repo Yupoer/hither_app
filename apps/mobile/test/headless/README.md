@@ -108,9 +108,13 @@ node test/headless/bench-background-journey.cjs /tmp/bg-journey.json
 
 A leader and a member mount the real Map screen with the native location capability. The leader starts a shared journey to a stop about 10 km away, and both devices move to `background` in `teamNavigation` mode. Every 60 s of fake time, each device receives one `HitherLocation` `onBackgroundLocation` sample, which is the native module's journey throttle. The devices walk at 84 m per minute and stand still from minute 25 to minute 35. After 60 minutes the member returns to `active` for a 10 s resume window.
 
-The JSON reports each bucket per device. Backend requests are grouped by table read or write, RPC, edge function and auth call, with error responses counted. The buckets also count delivered Realtime events, Realtime subscribes and removals, Live Activity and other native calls, Maps receipts, AsyncStorage, SecureStore and SQLite writes, and uploaded location events. Two runs of the same checkout produce identical JSON apart from `command`.
+Each device's Live Activity row is seeded on its first progress write, as the App-level Live Activity owner (not mounted on this screen) would have upserted it with an ActivityKit token.
 
-The benchmark cannot see Realtime heartbeats or socket reconnects, real `fetch` retries and deadlines, APNs pushes, or OS suspension. The fixture's auth client refreshes once per concurrent caller, while the real SDK shares one in-flight refresh. Treat `auth:refreshSession` counts as an upper bound.
+The JSON reports each bucket per device. `backgroundHour.<device>.all`, `.moving` and `.stationary` give per-hour rates for backend calls, network exchanges (HTTP requests, delivered Realtime messages and received pushes), modelled Realtime heartbeats, radio wake windows with and without the socket, and APNs pushes by kind. A radio wake window is a 30 s bucket with any traffic. The socket model sends a heartbeat every 25 s while a channel is open and for the SDK's 50 s empty-channel disconnect delay. Backend requests are grouped by table read or write, RPC, edge function and auth call, with error responses counted. The buckets also count delivered Realtime events, Realtime subscribes and removals, Live Activity and other native calls, Maps receipts, AsyncStorage, SecureStore and SQLite writes, and uploaded location events. Two runs of the same checkout produce identical JSON apart from `command`.
+
+Pushes come from a model of the send-push triggers, because the fixture backend runs none. The model switches to the background-beat trigger set when `supabase/migrations/*_background_beat.sql` exists. Silent `navigation_session` pushes reach a background device through its real notification task; alert and Live Activity pushes are counted only.
+
+The benchmark cannot see socket reconnects, real `fetch` retries and deadlines, real APNs delivery or OS suspension. The fixture's auth client refreshes once per concurrent caller, while the real SDK shares one in-flight refresh. Treat `auth:refreshSession` counts as an upper bound.
 
 ## Coverage and limits
 

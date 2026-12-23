@@ -1,5 +1,4 @@
 import React from 'react';
-import { useVisibleUi } from '../state/foregroundUi';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Host, Spacer, VStack } from '@expo/ui/swift-ui';
 import { frame, glassEffect } from '@expo/ui/swift-ui/modifiers';
@@ -31,7 +30,6 @@ export default function SwiftUIGlassSurface({
   fallbackTintColor,
   children,
 }: SwiftUIGlassSurfaceProps) {
-  const foreground = useVisibleUi();
   if (!liquidGlass.isLiquidGlassAvailable()) {
     return (
       <liquidGlass.GlassView
@@ -51,7 +49,7 @@ export default function SwiftUIGlassSurface({
 
   return (
     <View style={style} pointerEvents="box-none">
-      {foreground ? <Host
+      <Host
         matchContents={false}
         ignoreSafeArea="all"
         style={StyleSheet.absoluteFill}
@@ -70,7 +68,7 @@ export default function SwiftUIGlassSurface({
         >
           <Spacer />
         </VStack>
-      </Host> : null}
+      </Host>
       {children}
     </View>
   );

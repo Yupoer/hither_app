@@ -694,7 +694,8 @@ describe.each(['ios', 'android'])('headless authentication operations on %s', pl
     }
     async function expectAccessLoss(device: any, userId: string) {
       await device.input({ kind: 'appState', value: 'active' });
-      await world.advance(0);
+      await world.advance(600);
+      await world.advance(3_000);
       const home = await world.waitFor(device, (value: any) => value.presentation.route.route === 'RoleSelect'
         && value.presentation.session.membership === null, 'team access revoked');
       expect(home.presentation.session.user.id).toBe(userId);

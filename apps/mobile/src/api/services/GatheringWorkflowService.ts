@@ -404,9 +404,16 @@ export async function fetchArrivalCorrections(groupId: string): Promise<import('
     .select('navigation_session_id, destination_id, user_id, arrived, arrived_at, corrected_at, corrected_by')
     .eq('group_id', groupId).not('corrected_at', 'is', null);
   orThrow(error);
-  return (data ?? []).filter(row => row.destination_id && row.corrected_at).map(row => ({
+  return mapArrivalCorrections(data ?? []);
+}
+
+export function mapArrivalCorrections(rows: {
+  navigation_session_id: string; destination_id: string | null; user_id: string; arrived: boolean;
+  arrived_at: string | null; corrected_at: string | null; corrected_by: string | null;
+}[]): import('../../state/arrivalSync').EffectiveArrival[] {
+  return rows.flatMap(row => row.destination_id && row.corrected_at ? [{
     sessionId: row.navigation_session_id, destinationId: row.destination_id, userId: row.user_id,
     arrived: row.arrived, arrivedAt: row.arrived_at, source: 'leader_correction' as const,
     markedBy: row.corrected_by, updatedAt: row.corrected_at,
-  }));
+  }] : []);
 }

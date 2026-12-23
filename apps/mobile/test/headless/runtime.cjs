@@ -110,7 +110,7 @@ exports.run = async function run(jest) {
   global.requestAnimationFrame = callback => setTimeout(() => callback(Date.now()), 16);
   global.cancelAnimationFrame = clearTimeout;
 
-  const io = { storageWrites: { async: 0, secure: 0 }, sqliteWrites: 0, realtimeSubscribes: 0, realtimeRemovals: 0, realtimeMessages: [], realtimeChannelCounts: [] };
+  const io = { storageWrites: { async: 0, secure: 0 }, sqliteWrites: 0, realtimeSubscribes: 0, realtimeRemovals: 0, realtimeMessages: [], realtimeChannelCounts: [], travelEtaRequests: [] };
   const store = name => {
     const file = path.join(spec.directory, `${name}.json`);
     let values = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
@@ -134,6 +134,7 @@ exports.run = async function run(jest) {
   const watches = new Map();
   const retiredWatches = new Set();
   const channels = new Set();
+  const channelStatus = new Map();
   const handles = new Map();
   const permission = { status: 'granted', canAskAgain: true, granted: true };
   let holdNextPermissionRead = false;
@@ -151,7 +152,7 @@ exports.run = async function run(jest) {
   const appState = {
     currentState: 'active',
     addEventListener: (event, fn) => {
-      assert(['change', 'blur', 'focus'].includes(event));
+      assert(['change', 'blur', 'focus', 'memoryWarning'].includes(event));
       const listener = { event, fn, stack: new Error().stack }; appListeners.add(listener);
       return { remove: () => appListeners.delete(listener) };
     },
@@ -161,7 +162,7 @@ exports.run = async function run(jest) {
   const presentationMode = spec.mode === 'app' || Boolean(spec.screen);
   let host;
   const externalNative = require('./external-native.cjs').createExternalNative({ platform: spec.platform, strict, profile: spec.capabilities });
-  const externalMap = require('./external-map.cjs').createExternalMap({ strict, spec });
+  const externalMap = require('./external-map.cjs').createExternalMap({ strict, spec, onTravelETA: () => io.travelEtaRequests.push(Date.now()) });
   const externalUpdates = require('./external-updates.cjs').createExternalUpdates({ strict, profile: spec.updatesFixtures });
   global.fetch = async (url, options) => {
     if (externalMap.handlesFetch(url)) return externalMap.fetch(url, options);
@@ -306,13 +307,13 @@ exports.run = async function run(jest) {
           },
           subscribe(callback) {
             io.realtimeSubscribes++; channels.add(this); io.realtimeChannelCounts.push({ at: Date.now(), open: channels.size });
-            callback?.('SUBSCRIBED'); return this;
+            channelStatus.set(name, callback); callback?.('SUBSCRIBED'); return this;
           },
         };
         return strict('channel', channel);
       },
       removeChannel: async channel => {
-        io.realtimeRemovals++; channels.delete(channel); io.realtimeChannelCounts.push({ at: Date.now(), open: channels.size }); return 'ok';
+        io.realtimeRemovals++; channels.delete(channel); io.realtimeChannelCounts.push({ at: Date.now(), open: channels.size }); channelStatus.get(channel.name)?.('CLOSED'); return 'ok';
       },
     });
     return sdk;
