@@ -261,16 +261,7 @@ function workflowJob(source, name) {
   return new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  \\S|$(?![\\s\\S]))`, 'm').exec(source)?.[1];
 }
 
-function evaluateCondition(condition, mode) {
-  if (!condition) return true;
-  return condition.split(' || ').some(clause => clause.split(' && ').every(atom => {
-    const match = /^inputs\.mode (==|!=) '([a-z-]+)'$/.exec(atom);
-    assert.ok(match, `unsupported routing condition: ${atom}`);
-    return (mode === match[2]) === (match[1] === '==');
-  }));
-}
-
-test('actual workflow routes guard to four release modes with step-only token and job-local read permission', () => {
+test('actual workflow guards the OTA job with step-only token and job-local read permission', () => {
   const source = readFileSync(new URL('../.github/workflows/cd-ios-testflight.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const ios = workflowJob(source, 'ios');
   const inventory = workflowJob(source, 'inventory');
@@ -278,12 +269,8 @@ test('actual workflow routes guard to four release modes with step-only token an
   const steps = ios.split(/(?=^      - (?:name:|uses:))/m);
   const guard = steps.find(step => /^      - name: Verify exact-source master CI$/m.test(step));
   assert.ok(guard);
-  const guardCondition = /^        if: (.+)$/m.exec(guard)?.[1];
-  const jobCondition = /^    if: (.+)$/m.exec(ios)?.[1];
-  for (const mode of ['inspect-release', 'ota', 'preflight', 'validate-release', 'build-only', 'submit']) {
-    const enabled = evaluateCondition(jobCondition, mode) && evaluateCondition(guardCondition, mode);
-    assert.equal(enabled, ['ota', 'validate-release', 'build-only', 'submit'].includes(mode), mode);
-  }
+  assert.doesNotMatch(guard, /^        if:/m);
+  assert.match(ios, /^    if: inputs\.mode == 'ota'$/m);
   assert.match(guard, /^        working-directory: \.$/m);
   assert.match(guard, /^          GITHUB_TOKEN: \$\{\{ github\.token \}\}$/m);
   assert.match(guard, /^          node scripts\/check-release-ci\.mjs >> "\$GITHUB_STEP_SUMMARY"$/m);
@@ -294,7 +281,6 @@ test('actual workflow routes guard to four release modes with step-only token an
   assert.doesNotMatch(inventory, /check-release-ci|actions: read|GITHUB_TOKEN/);
   assert.ok(ios.indexOf('node-version: 22.16.0') < ios.indexOf(guard));
   assert.ok(ios.indexOf(guard) < ios.indexOf('- name: Install and verify mobile dependencies'));
-  assert.match(source, /^concurrency:\n  group: \$\{\{ contains\(fromJSON\('\["ota","build-only","submit","validate-release"\]'\), inputs\.mode\) && 'cd-ios-production' \|\| format\('cd-ios-diagnostic-\{0\}-\{1\}', github\.run_id, github\.run_attempt\) \}\}\n  cancel-in-progress: false$/m);
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(workflowJob(ci, 'scope'), /^          node --test .+ scripts\/check-release-ci\.test\.mjs$/m);
 });
