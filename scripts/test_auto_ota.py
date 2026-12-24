@@ -80,6 +80,12 @@ class AutoOtaTests(unittest.TestCase):
         self.assertEqual(re.findall(r"-f mode=(\S+)", WORKFLOW), ["ota"])
         self.assertNotIn("eas update", WORKFLOW)
 
+    def test_rerun_is_bounded_and_limited_to_jobs_that_never_started(self):
+        rerun = (Path(__file__).resolve().parents[1] / ".github/workflows/ci-rerun-unstarted.yml").read_text(encoding="utf-8")
+        self.assertIn("github.event.workflow_run.run_attempt < 4", rerun)
+        self.assertIn('(.runner_name // "") == "" and (.steps | length) == 0', rerun)
+        self.assertEqual(re.findall(r"gh run rerun .*", rerun), ['gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY" --failed'])
+
 
 if __name__ == "__main__":
     unittest.main()
