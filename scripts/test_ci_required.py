@@ -11,7 +11,7 @@ script = Path(__file__).with_name("check-ci-required.py").resolve()
 spec = importlib.util.spec_from_file_location("required", script)
 required = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(required)
-jobs = ("verify", "mobile-checks", "backend", "jsi-ui-runtime", "jsi-ios27-runtime")
+jobs = ("verify", "mobile-checks", "backend")
 
 
 def outcome(mode, selected):

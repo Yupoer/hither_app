@@ -26,18 +26,19 @@ xcrun simctl spawn <simulator-udid> /private/tmp/hither-ui-probe wrong
 另外使用 `SIMCTL_CHILD_LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` 重跑 `ui many`，
 確認同步 executor bridge 不死鎖及不產生 isolation warning。
 
-CI 的 `jsi-ui-runtime` job 在 macOS 上從乾淨 lockfile 安裝依賴，執行上述
-Release-optimized actor probe（`--host --release`），同時驗證 UI/JS 成功及
-錯誤背景執行緒必須被拒絕。它是 executor 回歸檢查；以下完整 iOS Release
-冷啟動仍須在發布前另行執行。
+這些檢查不在 CI 執行，因為 GitHub 經常分配不到 Xcode 27 主機。修改 Swift
+模組、`expo-modules-jsi` patch 或相關原生測試後，在 Mac 的 `apps/mobile` 執行：
 
-`jsi-ios27-runtime` 另在 Xcode 27／iPhone 12 Pro／iOS 27.0 比較同一個
-已安裝 actor：只移除 UI predicate 的基線必須 abort，修正版 `ui many`
-必須通過，錯誤背景執行緒仍必須被拒絕。此項是 iOS 27 原生 runtime
-回歸，仍不代表完整 App 或實機 TestFlight 驗收。
-CI 使用 `simctl spawn --standalone` 執行 Foundation/Swift actor probe，不連接
-其他 OS services，並輸出 Foundation runtime 的實際版本。完整 App 檢查
-仍須開機、安裝及正常 launch，不能使用此模式替代。
+```sh
+npm run verify:native
+```
+
+它編譯並執行 Live Activity 的兩個原生測試（含 Thread Sanitizer），執行上述
+Release-optimized actor probe，並在一台已關機的 iOS 模擬器比較同一個已安裝
+actor：只移除 UI predicate 的基線必須 abort，修正版 `ui many` 必須通過，錯誤
+背景執行緒仍必須被拒絕。模擬器部分使用 `simctl spawn --standalone`，已開機的
+模擬器會讓它停住。這是 executor 回歸檢查，不代表完整 App 或實機 TestFlight
+驗收；以下完整 iOS Release 冷啟動仍須在發布前另行執行。
 
 ## 完整 Release 冷啟動
 

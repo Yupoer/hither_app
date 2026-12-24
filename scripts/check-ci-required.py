@@ -2,7 +2,7 @@ import json
 import os
 import sys
 
-REQUIRED_JOBS = {"verify", "mobile-checks", "backend", "jsi-ui-runtime", "jsi-ios27-runtime"}
+REQUIRED_JOBS = {"verify", "mobile-checks", "backend"}
 
 
 def check(needs):
