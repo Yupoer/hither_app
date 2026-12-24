@@ -12,7 +12,7 @@ export type MapRecenterControlProps = {
   fitAllLabel: string;
   locateLabel: string;
   style?: StyleProp<ViewStyle>;
-  /** Replaces the default glass so the capsule can share its host chrome's surface, border included. */
+  /** Replaces the default glass so the capsule can share its host chrome's surface. */
   surface?: React.ReactNode;
 };
 
@@ -26,7 +26,7 @@ const MapRecenterControl = React.memo(function MapRecenterControl({
   surface,
 }: MapRecenterControlProps) {
   return (
-    <View style={[styles.root, surface == null && styles.border, style]}>
+    <View style={[styles.root, style]}>
       {surface ?? <liquidGlass.GlassView
         glassStyle="regular"
         tintColor={glass.pill}
@@ -41,7 +41,6 @@ const MapRecenterControl = React.memo(function MapRecenterControl({
       >
         <Ionicons name="expand-outline" size={20} color={glass.textPrimary} />
       </Pressable>
-      <View style={styles.divider} />
       <Pressable
         style={styles.button}
         onPress={onLocate}
@@ -64,7 +63,5 @@ const styles = StyleSheet.create({
     borderRadius: MAP_RECENTER_CAPSULE_WIDTH / 2,
     overflow: 'hidden',
   },
-  border: { borderWidth: StyleSheet.hairlineWidth, borderColor: glass.hairlineSoft },
-  button: { width: 50, height: 47, alignItems: 'center', justifyContent: 'center' },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: glass.hairlineStrong },
+  button: { width: 50, height: 48, alignItems: 'center', justifyContent: 'center' },
 });

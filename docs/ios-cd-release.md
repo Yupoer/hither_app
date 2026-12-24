@@ -4,12 +4,32 @@ Use the Mac by default for a new iOS binary. For an explicitly requested
 GitHub Actions build or validation, dispatch
 [CD iOS TestFlight](../.github/workflows/cd-ios-testflight.yml) on `master`
 with the reviewed 40-character `source_sha` and select the requested mode.
-All six modes are manual. The default, `inspect-release`, only reads EAS metadata.
+The default, `inspect-release`, only reads EAS metadata. The native modes are always
+manual. `ota` can also start from
+[automatic OTA](#automatic-ota-after-master-ci).
 
 `inspect-release` and `ota` use `ubuntu-latest`. The four native modes use
 `xcode-27` and verify Xcode 27.0 before native work. OTA skips Xcode and CocoaPods
 setup while retaining source, CI, backend, compatibility, intent and readback
 guards.
+
+## Automatic OTA after master CI
+
+[CD iOS auto OTA](../.github/workflows/cd-ios-auto-ota.yml) runs after each
+successful `master` push CI run. It compares the commit with the newer of the live
+production OTA and the recorded binary, then takes one of these decisions.
+
+| Decision | When | What to do |
+| --- | --- | --- |
+| `publish` | The bundle changed, the binary accepts it, and no backend file changed. | Nothing. It dispatches the `ota` mode with every existing guard. |
+| `none` | Devices already have this bundle. | Nothing. |
+| `needs_binary` | The compatibility gate rejects the source. | Build for TestFlight, then update the binary record. |
+| `needs_operator` | `supabase/migrations` or `supabase/functions` changed since the delivered bundle, or the live OTA is not on `master`. | Deploy and verify the backend, then dispatch `ota` with `backend_verified=true`. |
+
+The last two decisions leave a warning on the run and publish nothing. After each
+TestFlight build becomes available, update
+[the binary record](../release/ios-production-binary.json). A stale record blocks
+every automatic OTA with `needs_binary`.
 
 ## Release scripts
 

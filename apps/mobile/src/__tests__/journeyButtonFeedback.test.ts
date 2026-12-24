@@ -284,6 +284,7 @@ it('folds a completed last stop, check included, into the itinerary button inste
   const header = () => tree.root.findAll(node => String(node.type) === 'Pressable' && node.props.testID === 'home-itinerary-toggle');
   const cue = () => tree.root.findByProps({ testID: 'home-gathering-celebration' });
   const button = () => tree.root.findByProps({ testID: 'home-itinerary-button' }).parent!;
+  const buttonIcon = () => tree.root.findByProps({ testID: 'home-itinerary-button-icon' });
   expect(tree.root.findAllByProps({ testID: 'home-itinerary-button' })).toHaveLength(0);
 
   await settle(tree, { ...arrived, stop: null, phase: 'empty' });
@@ -295,7 +296,7 @@ it('folds a completed last stop, check included, into the itinerary button inste
   expect(folded.transform[0].scale * folded.height).toBeCloseTo(52);
   expect(flatten(cue()).opacity).toBe(0);
   expect(button().props.pointerEvents).toBe('none');
-  expect(flatten(button()).opacity).toBe(1);
+  expect(flatten(buttonIcon()).opacity).toBe(1);
 
   await act(async () => { for (const done of mockTimingDone.splice(0)) done(true); });
   expect(header()).toHaveLength(0);
@@ -419,7 +420,45 @@ it('draws the recenter capsule with the same surface as the gathering card and t
   const island = tree.root.findByProps({ direction: -1 });
   expect(capsule.props.surface.type).toBe(island.props.surface.type);
   expect(capsule.props.surface.type).toBe(card.props.surface.type);
-  expect(capsule.props.surface.props.radius).toBe(25);
+  expect(capsule.props.surface.props).toMatchObject({ radius: 25, outlined: false });
+  await act(async () => { tree.unmount(); });
+});
+
+function fadedGlassAncestors(tree: ReactTestRenderer) {
+  return tree.root.findAll(node => ['Glass', 'RecenterControl'].includes(String(node.type))).flatMap(glass => {
+    const faded: string[] = [];
+    for (let node = glass.parent; node; node = node.parent) if ((flatten(node).opacity ?? 1) !== 1) faded.push(node.props.testID ?? String(node.type));
+    return faded;
+  });
+}
+
+it('mounts the capsule glass opaque when a new team opens on the team pane', async () => {
+  const { tree } = await render({ pane: 'team' });
+  expect(tree.root.findAll(node => String(node.type) === 'RecenterControl')).toHaveLength(1);
+  expect(fadedGlassAncestors(tree)).toEqual([]);
+  await settle(tree, { pane: null });
+  expect(fadedGlassAncestors(tree)).toEqual([]);
+  await act(async () => { tree.unmount(); });
+});
+
+it('hides and returns the home chrome without ever fading an ancestor of its glass', async () => {
+  const { tree } = await render();
+  const capsule = tree.root.find(node => String(node.type) === 'RecenterControl');
+  const controls = tree.root.findByProps({ testID: 'home-map-controls' });
+  const offset = () => flatten(controls).transform[0].translateX;
+  expect(tree.root.findAllByProps({ testID: 'home-itinerary-button' })).not.toHaveLength(0);
+  expect(offset()).toBe(0);
+  for (const hidden of [{ suspended: true }, { commandsPresented: true }]) {
+    await settle(tree, hidden);
+    expect(fadedGlassAncestors(tree)).toEqual([]);
+    expect(offset()).toBeGreaterThan(0);
+    expect(controls.props.pointerEvents).toBe('none');
+    await settle(tree, {});
+    expect(fadedGlassAncestors(tree)).toEqual([]);
+    expect(offset()).toBe(0);
+    expect(controls.props.pointerEvents).toBe('box-none');
+  }
+  expect(tree.root.find(node => String(node.type) === 'RecenterControl')).toBe(capsule);
   await act(async () => { tree.unmount(); });
 });
 

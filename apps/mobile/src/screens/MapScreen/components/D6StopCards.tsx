@@ -28,6 +28,7 @@ import OverflowMarquee from '../../../components/OverflowMarquee';
 import SystemToggle from '../../../components/SystemToggle';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
+import EditBadge from '../../../components/EditBadge';
 import SheetPresentation, { PRESENTED_SHEET_CONTENT_TOP, type SheetDetent } from '../../../components/SheetPresentation';
 import { EdgeFadeScrollView } from '../../../components/ScrollEdgeFade';
 import type { VisibleBand } from '../../../components/mapCameraMath';
@@ -68,10 +69,11 @@ const MAX_VISIBLE_RESULT_ROWS = 4;
 /** iOS 26 sheets draw their own material and tint behind the content. */
 const SYSTEM_SHEET_SURFACE = Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26;
 
+const STOP_SCROLL_END_GAP = 24;
+
 const DETAIL_TIMING = { duration: 280, easing: Easing.inOut(Easing.cubic) };
 
-const STOP_ICONS = ['🚩', '📍', '🛏️', '🍜', '🍣', '☕', '🛍️', '⛩️', '🗼', '🎡', '🏯', '🌳', '🚉', '📸', '⭐'];
-const ADD_PLACE_ICONS = [
+const PLACE_ICONS = [
   '🚩', '📍', '⭐', '🏠', '🏨',
   '🛏️', '🛍️', '🍽️', '🍜', '🍣',
   '☕', '🍰', '🍺', '🧋', '⛩️',
@@ -86,6 +88,50 @@ const MODES: Record<'auto' | TravelMode, readonly [string, string]> = {
   auto: ['自動', 'Automatic'], transit: ['大眾運輸', 'Transit'], walk: ['步行', 'Walking'],
   drive: ['開車', 'Driving'], bicycle: ['腳踏車', 'Cycling'],
 };
+
+/** The modal itself must not fade: iOS 26 glass presented from opacity 0 stays see-through, so only the scrim and content do. */
+function PlaceIconDialog({ testID, selected, color, busy, zh, onPick, onClose }: {
+  testID: string;
+  selected?: string | null;
+  color: string;
+  busy: boolean;
+  zh: boolean;
+  onPick: (emoji: string) => void;
+  onClose: () => void;
+}) {
+  const { width } = useWindowDimensions();
+  return (
+    <Modal visible transparent animationType="none" statusBarTranslucent supportedOrientations={ICON_MODAL_ORIENTATIONS} onRequestClose={onClose}>
+      <View style={styles.iconModalOverlay}>
+        <MotionView enter="fade" pointerEvents="none" style={styles.iconModalScrim} />
+        <BackdropPressable accessibilityRole="button" accessibilityLabel={zh ? '關閉圖示選擇器' : 'Dismiss icon picker'}
+          onPress={onClose} style={StyleSheet.absoluteFill} />
+        <View testID={`${testID}-menu`} style={[styles.iconModalCard, { width: Math.min(340, width - 36) }]}>
+          <D6Surface radius={24} thick />
+          <MotionView enter="fade" style={styles.iconModalContent}>
+            <View style={styles.iconModalHeader}>
+              <HitherText style={styles.iconModalTitle}>{zh ? '選擇地點圖示' : 'Choose place icon'}</HitherText>
+              <Pressable accessibilityRole="button" accessibilityLabel={zh ? '關閉圖示選擇器' : 'Close icon picker'}
+                onPress={onClose} style={styles.iconModalClose}>
+                <Ionicons name="close" size={18} color="#ffffffd8" />
+              </Pressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} style={styles.iconModalScroll} contentContainerStyle={styles.iconModalGrid}>
+              {PLACE_ICONS.map(emoji => (
+                <Pressable key={emoji} testID={`${testID}-${emoji}`} accessibilityRole="button" accessibilityLabel={emoji}
+                  accessibilityState={{ selected: selected === emoji }} disabled={busy}
+                  onPress={() => { lightTap(); onPick(emoji); }}
+                  style={[styles.iconModalChoice, selected === emoji && { backgroundColor: color }]}>
+                  <Text allowFontScaling={false} style={styles.emojiText}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </MotionView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
 
 function Label({ children }: { children: React.ReactNode }) {
   return <Text style={d6ChromeStyles.text} numberOfLines={2}>{children}</Text>;
@@ -191,13 +237,13 @@ export function D6StopCard(props: StopCardProps) {
   const [selection, setSelection] = useState<SheetDetent>(STOP_DETENTS[0]);
   const { onEdit } = props;
   const handleEdit = (editor: D6StopEditor) => {
-    if (editor) setSelection(STOP_DETENTS[1]);
+    if (editor && editor !== 'icon') setSelection(STOP_DETENTS[1]);
     onEdit(editor);
   };
   return (
     <SheetPresentation visible={props.visible} detents={STOP_DETENTS} selection={selection} onSelectionChange={setSelection}
       onClose={props.onClose} onDismiss={props.onDismiss} backgroundColor="transparent" useSystemBackground
-      surfaceTint={D6_SURFACE_COLORS.thin} allowBackgroundInteraction>
+      surfaceTint={D6_SURFACE_COLORS.thin} allowBackgroundInteraction contentToBottomEdge>
       {SYSTEM_SHEET_SURFACE ? null : <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />}
       <StopCardContent key={props.stop.id} {...props} onEdit={handleEdit} />
     </SheetPresentation>
@@ -216,6 +262,7 @@ function StopCardContent(props: StopCardProps) {
     radiusPreview, onRadius, travelMode, modeEtas, onMode, onIcon, onStay, onClose, onMaps, onDelete, onHistory, error } = props;
   const [timeDraftKey, setTimeDraftKey] = useState(0);
   const [stayKey, setStayKey] = useState(0);
+  const { bottom: insetBottom } = useSafeAreaInsets();
   const date = stop.day == null ? null : dateForTripDay(departureDate, stop.day);
   const dateLabel = date && formatD6TripDate(date, zh);
   const time = stop.meetAt ? new Date(stop.meetAt) : null;
@@ -224,6 +271,8 @@ function StopCardContent(props: StopCardProps) {
     if (editor === 'time' && edit !== 'time') setTimeDraftKey(value => value + 1);
     onEdit(edit === editor ? null : editor);
   };
+  const tile = [styles.tile, { backgroundColor: color }];
+  const tileEmoji = <Text allowFontScaling={false} style={styles.tileEmoji}>{stop.emoji ?? '📍'}</Text>;
   const changeStay = (next: boolean) => {
     void onStay(next).then(applied => { if (!applied) setStayKey(value => value + 1); });
   };
@@ -231,13 +280,15 @@ function StopCardContent(props: StopCardProps) {
     <View testID="d6-stop-card" style={styles.sheetBody}>
       <View style={[styles.cardHead, styles.titleRow]}>
         <HitherText typeRole="title" style={[styles.sheetTitle, styles.grow]}>{zh ? '集合點' : 'Stop'}</HitherText>
+        <SheetHeaderAction action="maps" accessibilityLabel={zh ? '地圖' : 'Maps'} onPress={onMaps} testID="d6-stop-maps" />
         <SheetHeaderAction action="close" accessibilityLabel={zh ? '關閉集合點詳情' : 'Close stop details'} onPress={onClose} testID="d6-stop-close" />
       </View>
       <View style={styles.identityRow}>
         <View style={styles.cardIdentity}>
-          <View style={[styles.tile, { backgroundColor: color }]}>
-            {stays ? <Ionicons name="bed-outline" size={24} color="#fff" /> : <Text allowFontScaling={false} style={styles.tileEmoji}>{stop.emoji ?? '📍'}</Text>}
-          </View>
+          {stays ? <View style={tile}><Ionicons name="bed-outline" size={24} color="#fff" /></View>
+            : canEdit ? <Pressable testID="d6-stop-icon" accessibilityRole="button" accessibilityLabel={zh ? '更改集合點圖示' : 'Change stop icon'}
+              disabled={busy} onPress={() => onEdit('icon')} style={tile}>{tileEmoji}<EditBadge /></Pressable>
+              : <View style={tile}>{tileEmoji}</View>}
           <View style={styles.grow}>
             <HitherText typeRole="title" style={styles.name} numberOfLines={2}>{stop.title}</HitherText>
             <HitherText style={styles.rowValue}>
@@ -245,17 +296,11 @@ function StopCardContent(props: StopCardProps) {
             </HitherText>
           </View>
         </View>
-        <SheetHeaderAction action="maps" accessibilityLabel={zh ? '地圖' : 'Maps'} onPress={onMaps} testID="d6-stop-maps" />
       </View>
-      <ScrollView style={styles.scrollBody} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView testID="d6-stop-scroll" style={styles.scrollBody} contentContainerStyle={{ paddingBottom: insetBottom + STOP_SCROLL_END_GAP }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <CardRow label={zh ? '集合出發時間' : 'Departure time'} value={showReservedTime ? formatClock(time, zh) : '—'}
           onPress={canEdit && !stays ? () => switchEdit('time') : undefined} />
         {canEdit ? <DetailEditor open={edit === 'time'}><TimeEditor key={`${stop.id}:${timeDraftKey}`} {...props} /></DetailEditor> : null}
-        {canEdit && !stays ? <CardRow label={zh ? '圖標' : 'Icon'} value={stop.emoji ?? '📍'} onPress={() => switchEdit('icon')} /> : null}
-        {canEdit ? <DetailEditor open={edit === 'icon'}><View style={styles.iconGrid}>
-          {STOP_ICONS.map(emoji => <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={emoji} disabled={busy}
-            onPress={() => void onIcon(emoji)} style={[styles.emojiChoice, stop.emoji === emoji && { backgroundColor: color }]}><Text allowFontScaling={false} style={styles.emojiText}>{emoji}</Text></Pressable>)}
-        </View></DetailEditor> : null}
         {current && canEdit ? <CardRow label={zh ? '前往方式' : 'Travel mode'} value={MODES[travelMode][zh ? 0 : 1]} onPress={() => switchEdit('transport')} /> : null}
         {current && canEdit ? <DetailEditor open={edit === 'transport'}><View style={styles.editor}>
           {TRAVEL_OPTIONS.map(mode => <CardRow key={mode} label={MODES[mode][zh ? 0 : 1]}
@@ -280,6 +325,10 @@ function StopCardContent(props: StopCardProps) {
           {canEdit ? <Action title={zh ? '刪除' : 'Delete'} disabled={busy} destructive onPress={onDelete} /> : null}
         </View>
       </ScrollView>
+      {canEdit && !stays && edit === 'icon' ? (
+        <PlaceIconDialog testID="d6-stop-icon" selected={stop.emoji} color={color} busy={busy} zh={zh}
+          onPick={emoji => { onEdit(null); void onIcon(emoji); }} onClose={() => onEdit(null)} />
+      ) : null}
     </View>
   );
 }
@@ -777,64 +826,8 @@ export function D6AddPlace(props: AddCardProps) {
             />
           ) : null}
           {place && selector === 'icon' ? (
-            <Modal
-              visible
-              transparent
-              animationType="fade"
-              statusBarTranslucent
-              supportedOrientations={ICON_MODAL_ORIENTATIONS}
-              onRequestClose={() => setSelector(null)}
-            >
-              <View style={styles.iconModalOverlay}>
-                <BackdropPressable
-                  accessibilityRole="button"
-                  accessibilityLabel={zh ? '關閉圖示選擇器' : 'Dismiss icon picker'}
-                  onPress={() => setSelector(null)}
-                  style={StyleSheet.absoluteFill}
-                />
-                <View
-                  testID="d6-add-icon-menu"
-                  style={[styles.iconModalCard, { width: Math.min(340, width - 36) }]}
-                >
-                  <D6Surface radius={24} thick />
-                  <View style={styles.iconModalHeader}>
-                    <HitherText style={styles.iconModalTitle}>{zh ? '選擇地點圖示' : 'Choose place icon'}</HitherText>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={zh ? '關閉圖示選擇器' : 'Close icon picker'}
-                      onPress={() => setSelector(null)}
-                      style={styles.iconModalClose}
-                    >
-                      <Ionicons name="close" size={18} color="#ffffffd8" />
-                    </Pressable>
-                  </View>
-                  <ScrollView
-                    showsVerticalScrollIndicator={false}
-                    style={styles.iconModalScroll}
-                    contentContainerStyle={styles.iconModalGrid}
-                  >
-                    {ADD_PLACE_ICONS.map(emoji => (
-                      <Pressable
-                        key={emoji}
-                        testID={`d6-add-icon-${emoji}`}
-                        accessibilityRole="button"
-                        accessibilityLabel={emoji}
-                        accessibilityState={{ selected: session.emoji === emoji }}
-                        disabled={busy}
-                        onPress={() => {
-                          lightTap();
-                          onEmoji?.(emoji);
-                          setSelector(null);
-                        }}
-                        style={[styles.iconModalChoice, session.emoji === emoji && { backgroundColor: color }]}
-                      >
-                        <Text allowFontScaling={false} style={styles.emojiText}>{emoji}</Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                </View>
-              </View>
-            </Modal>
+            <PlaceIconDialog testID="d6-add-icon" selected={session.emoji} color={color} busy={busy} zh={zh}
+              onPick={emoji => { onEmoji?.(emoji); setSelector(null); }} onClose={() => setSelector(null)} />
           ) : null}
         </View>
       </SheetPresentation>
@@ -856,15 +849,14 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 10,
     ...sheetCornerHeaderInset(PRESENTED_SHEET_CONTENT_TOP + SHEET_CORNER_ACTION_INSET, SHEET_CORNER_ACTION_INSET) },
-  sheetBody: { flex: 1, minHeight: 0, padding: SHEET_CORNER_ACTION_INSET },
+  sheetBody: { flex: 1, minHeight: 0, paddingTop: SHEET_CORNER_ACTION_INSET, paddingHorizontal: SHEET_CORNER_ACTION_INSET },
   scrollBody: { flex: 1, minHeight: 0 },
-  scrollContent: { paddingBottom: 32 },
   titleRow: { alignItems: 'center', marginBottom: 4 },
   sheetTitle: { color: '#fff', fontSize: APP_TEXT_SIZE.title, fontWeight: '700' },
   identityRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   addSheetBody: { flex: 1, minHeight: 0, padding: SHEET_CORNER_ACTION_INSET, justifyContent: 'flex-end' },
   footerAction: { flexGrow: 0, flexShrink: 0 },
-  centerAction: { position: 'absolute', left: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET, right: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET,
+  centerAction: { borderRadius: 28, position: 'absolute', left: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET, right: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET,
     boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
   commitFooter: { paddingTop: 11, paddingBottom: 19 },
   commitAction: { width: '66.67%', alignSelf: 'center' },
@@ -924,8 +916,6 @@ const styles = StyleSheet.create({
   timeControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   timeHint: { color: '#ffffff99', paddingHorizontal: 6, paddingTop: 4, paddingBottom: 2 },
   bigTime: { color: '#fff', fontSize: APP_TEXT_SIZE.metric, fontWeight: '800', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
-  iconGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 4, marginBottom: 6 },
-  emojiChoice: { width: '20%', minHeight: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   emojiText: { fontSize: 27, color: '#fff' },
   addLayer: { ...StyleSheet.absoluteFill, zIndex: 83 },
   crosshair: { position: 'absolute', left: '50%', top: '50%', marginLeft: -15, marginTop: -30 },
@@ -948,9 +938,10 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.5)',
     paddingHorizontal: 18,
   },
+  iconModalScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.5)' },
+  iconModalContent: { flexShrink: 1 },
   iconModalCard: {
     borderRadius: 24,
     overflow: 'hidden',

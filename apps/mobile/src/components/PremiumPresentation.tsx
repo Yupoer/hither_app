@@ -653,6 +653,7 @@ export default React.memo(function PremiumPresentation({
           >
             <Text style={[styles.restoreText, { color: accent }]}>{t('paywall.redeemAction')}</Text>
           </Pressable>
+          {/* eslint-disable-next-line hither/no-fading-glass -- existing modal fade, not yet checked on an iOS 26 device */}
           <Modal
             visible={redeemOpen}
             transparent
