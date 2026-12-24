@@ -1681,6 +1681,7 @@ export default function DestinationReorderList({
             </View>
       </SettingsChildSheet>
 
+      {/* eslint-disable-next-line hither/no-fading-glass -- existing modal fade, not yet checked on an iOS 26 device */}
       <Modal visible={colorPickerDay !== null} transparent animationType="fade">
          <Pressable style={styles.modalOverlay} onPress={() => setColorPickerDay(null)}>
             <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>

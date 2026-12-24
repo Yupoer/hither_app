@@ -146,7 +146,7 @@ describe('SheetPresentation adaptive dialog presentation', () => {
     const modalNode = screen.UNSAFE_getByType(Modal);
     expect(modalNode.props.transparent).toBe(true);
     expect(modalNode.props.visible).toBe(true);
-    expect(modalNode.props.animationType).toBe('fade');
+    expect(modalNode.props.animationType).toBe('none');
     expect(modalNode.props.supportedOrientations).toEqual([...MODAL_SUPPORTED_ORIENTATIONS]);
     expect(modalNode.props.onDismiss).toBe(onDismiss);
     expect(modalNode.props.onShow).toBe(onOpenComplete);

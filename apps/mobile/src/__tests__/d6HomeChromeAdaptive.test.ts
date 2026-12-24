@@ -502,11 +502,10 @@ describe('D6HomeChrome adaptive layout', () => {
       // Map controls flush with bottom edge and always visible/interactive on wide.
       const controls = tree.root.findByProps({ testID: 'home-map-controls' });
       expect(controls.props.pointerEvents).toBe('box-none');
-      expect(controls.props.accessibilityElementsHidden).toBe(false);
+      expect(tree.root.findByProps({ testID: 'home-wide-right-controls' }).props.accessibilityElementsHidden).toBe(false);
       expect(flatStyle(controls)).toMatchObject({
         right: layout.rightEdge,
         bottom: layout.bottomEdge,
-        opacity: 1,
       });
 
       // Celebration overlay aligns with the left column.

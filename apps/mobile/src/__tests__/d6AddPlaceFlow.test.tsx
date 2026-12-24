@@ -1,7 +1,8 @@
 import React from 'react';
 import { Dimensions, Keyboard, StyleSheet, View } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { D6AddPlace } from '../screens/MapScreen/components/D6StopCards';
+import { D6AddPlace, D6StopCard } from '../screens/MapScreen/components/D6StopCards';
+import { createArrivalRadiusPreview } from '../components/arrivalRadiusPreview';
 
 const mockSheet = jest.fn();
 
@@ -83,6 +84,39 @@ beforeEach(() => {
   Dimensions.set({ window: { width: 390, height: 844, scale: 3, fontScale: 1 } });
 });
 afterEach(() => { jest.useRealTimers(); });
+
+const radiusPreview = createArrivalRadiusPreview();
+
+function StopCard({ onIcon }: { onIcon: (emoji: string) => Promise<boolean> }) {
+  const [edit, setEdit] = React.useState<React.ComponentProps<typeof D6StopCard>['edit']>(null);
+  return (
+    <D6StopCard visible onDismiss={jest.fn()} color="#4C6FFF" zh current={false} canEdit canSetStay={false} stays={false} busy={false}
+      stop={{ id: 'stop-1', title: 'Hotel', day: 1, order: 0, emoji: '📍', coordinates: PLACE.coordinates }}
+      edit={edit} onEdit={setEdit} radius={50} radiusPreview={radiusPreview} onRadius={jest.fn()}
+      travelMode="auto" modeEtas={{ walk: null, transit: null, drive: null, bicycle: null }} onMode={jest.fn()} onTime={jest.fn(async () => true)}
+      onIcon={onIcon} onStay={jest.fn(async () => true)} onClose={jest.fn()} onMaps={jest.fn()} onDelete={jest.fn()} />
+  );
+}
+
+describe('stop card', () => {
+  it('changes the icon from the place tile in the centered picker instead of an icon row', () => {
+    const onIcon = jest.fn(async () => true);
+    render(<StopCard onIcon={onIcon} />);
+    expect(screen.queryByText('圖標')).toBeNull();
+    fireEvent.press(screen.getByTestId('d6-stop-icon'));
+    expect(screen.getByTestId('d6-stop-icon-menu')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('d6-stop-icon-✈️'));
+    expect(onIcon).toHaveBeenCalledWith('✈️');
+    expect(screen.queryByTestId('d6-stop-icon-menu')).toBeNull();
+  });
+
+  it('runs its scroll content to the sheet edge and still clears the home indicator at the end', () => {
+    render(<StopCard onIcon={jest.fn(async () => true)} />);
+    expect(mockSheet.mock.lastCall![0].contentToBottomEdge).toBe(true);
+    expect(StyleSheet.flatten(screen.getByTestId('d6-stop-card').props.style).paddingBottom).toBeUndefined();
+    expect(StyleSheet.flatten(screen.getByTestId('d6-stop-scroll').props.contentContainerStyle).paddingBottom).toBeGreaterThan(34);
+  });
+});
 
 describe('add place flow', () => {
   it('fits the confirm sheet to the measured fields, hides the drag indicator, and caps height at half-screen', () => {
