@@ -5,7 +5,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Appearance, AppState, Settings, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { useSharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, useSharedValue } from 'react-native-reanimated';
 import GroupMap, { type GroupMapHandle } from '../../src/components/GroupMap';
 import SheetPresentation from '../../src/components/SheetPresentation';
 import { MotionView } from '../../src/components/MotionView';
@@ -22,7 +22,7 @@ Appearance.setColorScheme('dark');
 const WAKE_TASK = 'mount-entry-wake';
 TaskManager.defineTask(WAKE_TASK, async () => { console.error(`[mount] wake task state=${AppState.currentState}`); });
 
-type Scene = 'plain' | 'hold' | 'launch' | 'team' | 'modal' | 'remap';
+type Scene = 'plain' | 'hold' | 'launch' | 'fade0' | 'fade600' | 'nofade' | 'team' | 'modal' | 'remap';
 type Routes = { Entry: undefined; Auth: undefined; Map: { created: boolean } | undefined };
 type Step = 'none' | 'open' | 'pane' | 'reload' | 'sheet' | 'bgmount' | 'bgreload' | 'suspend' | 'commands' | 'bglaunch';
 const SCENE = (Settings.get('HitherScene') ?? 'team') as Scene;
@@ -126,6 +126,9 @@ const SCENES: Record<Scene, () => React.ReactElement> = {
   plain: () => <Home />,
   hold: () => <Hold />,
   launch: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Map" /></MotionView>,
+  fade0: () => <MotionView enter="fade" style={styles.fill}><Home /></MotionView>,
+  fade600: () => <Animated.View entering={FadeIn.delay(300).duration(260)} style={styles.fill}><Navigator initial="Map" /></Animated.View>,
+  nofade: () => <View style={styles.fill}><Navigator initial="Map" /></View>,
   team: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Entry" /></MotionView>,
   modal: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Entry" /></MotionView>,
   remap: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Map" /></MotionView>,
