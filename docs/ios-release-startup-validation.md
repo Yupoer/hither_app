@@ -54,7 +54,7 @@ actor：只移除 UI predicate 的基線必須 abort，修正版 `ui many` 必�
 目標，依 `Podfile.lock` 執行 `pod install --deployment`。以 EAS production
 環境建置，套用 `eas.json` 的 production profile env，並在專用工作樹的
 `Expo.plist` 嵌入 production 更新 channel。建置完成後還原工作樹中的 plist。
-這組輸入與 [Actions 驗證程式](../scripts/run-ios-release-launch.py) 相同；
+這組輸入與 [驗證程式](../scripts/run-ios-release-launch.py) 相同；
 本機使用既有 Xcode 及目標 runtime，記錄實際版本。
 
 在 `apps/mobile`：
@@ -77,29 +77,13 @@ npm run verify:ios-release-launch -- \
 模擬器結果仍不能代替實機 TestFlight binary 驗收。原生 JSI 修正需要新 IPA，
 純 OTA 不會更新 framework。
 
-明確要求雲端建置或驗證時，Actions 保存兩張冷啟動截圖，僅將它們打包並以既有公開憑證
-進行 CMS AES-256 加密。下載 `hither-ios-release-screenshots-RUN_ID-RUN_ATTEMPT`
-artifact，依 [符號檔解密方式](crash-investigation.md#retain-signed-build-symbols)
-使用本機私鑰解開 `hither-release-screenshots.encrypted.der`。核對兩張 PNG 與
-launch receipt 的 `screenshotSha256`、`screenshotBytes` 後實際查看畫面。
-Artifact 保留 14 天；原始截圖、tar、私鑰及原生日誌均不上傳公開 artifact。
+啟動驗證與簽署 IPA 都留在 Mac 的私人發布目錄，不上傳 GitHub。
 
-簽署 IPA 通過驗證後，同樣以 CMS 加密保存為 `hither-ios-ipa-RUN_ID-RUN_ATTEMPT`
-artifact，保留 14 天。取回解密後，核對 build receipt 的 `ipa_sha256` 並長期保留
-同一成品。上傳中斷時先查當次 journal、EAS／Apple 狀態，再決定是否提交這份
-既有 IPA；不要因 runner 消失而直接重建或重複上傳。
-
-冷啟動 gate 失敗時，另存 `hither-ios-release-failure-RUN_ID-RUN_ATTEMPT` 加密
-artifact，內容限該次 launch evidence 目錄、已編譯 Simulator App、相符產品目錄的
-dSYMs 與來源 manifest。打包時從同一 EAS production 環境讀取值，遮罩文字日誌中的
-workflow Expo token 與 Supabase 用戶端金鑰，保持編譯產物原樣。
-原始 console／LLDB 日誌只在 runner 或本機解密後讀取；
-公開 artifact 僅含 CMS encrypted DER，保留 14 天。原有公開診斷仍限白名單 JSON。
 取證 replay、collector 的 host sample 與正常 attach 初停都不能通過原始啟動 gate，
 也不能直接當作 App 自然發生的 SIGTRAP stack。
 
 檢查器以同次啟動的 stdout/stderr 檔案補充 console 證據，每個 stream 最多解析
-1 MB，原始檔保留在 runner，不上傳。第二次成功後 App 仍可寫入，直到 App／runner
+1 MB，原始檔保留在 Mac，不上傳。第二次成功後 App 仍可寫入，直到 App
 結束；一般檔案沒有 byte 上限。
 Darwin kqueue 只在核對已安裝 executable 路徑後，對 simctl 回傳的 PID 註冊 exit
 事件；沒有 OS wait status 時不填 App exit code。註冊前退出、工具失敗或 PID
@@ -138,7 +122,6 @@ sample 與 cleanup 都完成。`lldbCommandTimedOut` 只表示外層 watchdog；
 `lldbCommandExitStatus` 是 debugger 指令的 `Popen` 狀態，不能當成 App exit status。
 兩項 host proof 都要求 command 在期限內正常結束且狀態為 0。`resumeObserved`／
 `stopAdvanced` 只有布林值，停在舊 attach stop 的 sample 不能通過自測。
-CI 可使用 `check --print-result` 取得重新過濾的
-安全 JSON，原始 LLDB 輸出留在 runner。
+`check --print-result` 輸出重新過濾的安全 JSON。
 只把有限的靜態 module／UUID／offset／function 欄位放入診斷 artifact，原始
-debugger 輸出留在 runner。相同 native binary 仍不保證選到相同 OTA bundle。
+debugger 輸出留在 Mac。相同 native binary 仍不保證選到相同 OTA bundle。

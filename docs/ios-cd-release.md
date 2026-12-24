@@ -1,17 +1,12 @@
 # iOS CD release routes
 
-Use the Mac by default for a new iOS binary. For an explicitly requested
-GitHub Actions build or validation, dispatch
-[CD iOS TestFlight](../.github/workflows/cd-ios-testflight.yml) on `master`
-with the reviewed 40-character `source_sha` and select the requested mode.
-The default, `inspect-release`, only reads EAS metadata. The native modes are always
-manual. `ota` can also start from
-[automatic OTA](#automatic-ota-after-master-ci).
-
-`inspect-release` and `ota` use `ubuntu-latest`. The four native modes use
-`xcode-27` and verify Xcode 27.0 before native work. OTA skips Xcode and CocoaPods
-setup while retaining source, CI, backend, compatibility, intent and readback
-guards.
+Build every iOS binary on the Mac. GitHub Actions has no macOS job.
+[CD iOS TestFlight](../.github/workflows/cd-ios-testflight.yml) runs on
+`ubuntu-latest` and has two modes. The default, `inspect-release`, only reads EAS
+metadata. `ota` publishes an update with source, CI, backend, compatibility,
+intent and readback guards. Dispatch it on `master` with the reviewed
+40-character `source_sha`, or let [automatic OTA](#automatic-ota-after-master-ci)
+start it.
 
 ## Automatic OTA after master CI
 
@@ -53,13 +48,13 @@ python3 -B scripts/ios-release.py --source-sha "$source_sha" \
 | Mac build, startup gate and submission | `ios-release-local.py --source-sha "$source_sha" --release-dir "$release_dir" --submit --backend-verified` |
 | Verify an existing IPA | `ios-release-upload.py --source-sha "$source_sha" --ipa "$ipa_path" --sha256 "$ipa_sha256" --release-dir "$release_dir" --verify-only` |
 | Inspect an existing submission | `ios-release-upload.py` with the same IPA identity arguments and `--submission-status` in place of `--verify-only` |
-| Explicit GitHub Actions mode | `ios-release-actions.py --source-sha "$source_sha" --release-dir "$release_dir" --mode <mode>` with `--backend-verified` for `submit` |
+| Read-only EAS inventory | `ios-release-actions.py --source-sha "$source_sha" --release-dir "$release_dir" --mode inspect-release` |
 
 Run the scripts from the checkout root with `python3 -B scripts/<script>`. OTA
 requires an eligible binary record and a mobile product change. The selector
 uses the Mac when the record cannot establish compatibility. A compatible
 source with only non-product changes since the recorded baseline needs no app
-release. A Git-only request ends at Git verification. Cloud modes remain explicit.
+release. A Git-only request ends at Git verification.
 
 The selector accepts `--submit --execute --backend-verified` when its route is
 `local`. Use a new private release directory on the trusted Mac. The builder
@@ -74,14 +69,14 @@ and add `--transport apple` to the local builder command.
 For Actions routes the saved run ID and outcome allow another invocation to
 watch the existing run.
 
-## Build on the Mac by default
+## Build on the Mac
 
 1. Pin the reviewed `master` SHA and verify that its `master` push CI passed.
    Work in an isolated checkout of that SHA on the Mac. From another host use
    the existing `mac-codex` SSH connection. Check the installed Xcode, iOS SDK,
    Node 22 and the CocoaPods version in `ios/Podfile.lock`. Load the Mac's
    existing release credentials. If the Mac route is blocked, report the
-   missing prerequisite and wait for an explicit cloud request. Check for
+   missing prerequisite. Check for
    in-progress production builds or uploads first; GitHub's concurrency group
    does not cover the Mac.
 2. From the checkout root on the Mac, after required production backend changes
@@ -146,31 +141,21 @@ flowchart TD
   master --> dispatch[Manual dispatch on master with source SHA and mode]
   dispatch --> trust[Exact checkout and master ancestry guard]
   trust --> inspect[inspect-release: read-only EAS metadata on Linux]
-  trust --> preflight[preflight: Xcode, dependencies and Swift compile probe]
-  trust --> admission[Exact-source successful master-push CI for release modes]
+  trust --> admission[Exact-source successful master-push CI for OTA]
   admission --> ota[ota: current master, backend attestation, binary compatibility]
-  admission --> launch[validate-release, build-only, submit: full Release simulator gate]
   ota --> route[Active unconditional production route]
   route --> otaIntent[Retain immutable unknown OTA intent]
   otaIntent --> publish[Publish production iOS update]
   publish --> readback[Exact-group and latest-channel iOS readbacks]
   readback --> client[Native startup and JS boot or foreground selection]
   client --> js[Executed JS identity remains unobserved by this workflow]
-  launch --> launchReceipt[Two cold starts and source-equivalent launch receipt]
-  launchReceipt --> buildIntent[build-only or submit: retain unknown build intent]
-  buildIntent --> build[Local signed EAS build and remote auto-increment]
-  build --> ipa[Exact private IPA signature, bundle, version, runtime and channel checks]
-  ipa --> submitIntent[submit: backend attestation and retained unknown upload intent]
-  submitIntent --> upload[EAS submit exact path and wait]
-  upload --> apple[Apple processing remains unknown without separate observation]
   dispatch --> outcome[Always attempt safe journal and final outcome retention]
   backend[Separate production backend deployment and verification] --> ota
-  backend --> submitIntent
 ```
 
 PR CI verifies the proposed patch. Release admission requires a successful
 `master` push CI run for the exact selected source and its current attempt.
-An ancestor source is permitted for native modes. OTA requires current master
+OTA requires current master
 immediately before publication. A release plan is read-only until execution is
 requested.
 
@@ -233,7 +218,7 @@ checks the app and embedded iOS runtime and EAS production build channel. The
 publication verifier separately checks the active unconditional production
 branch. A missing, stale or incompatible record stops before publication.
 
-Set `backend_verified=true` for `ota` or `submit` only after required production
+Set `backend_verified=true` for `ota` only after required production
 backend changes are deployed and verified. This is an operator attestation;
 the workflow neither deploys nor independently attests the backend.
 The existing `HITHER_GITHUB_ACTIONS` secret supplies step-local `EXPO_TOKEN`.
@@ -257,25 +242,14 @@ process. It does not explain a missing OS PID.
 
 ## Native build and TestFlight
 
-| Mode | Work performed |
-| --- | --- |
-| `inspect-release` | Linux read-only EAS build/channel/update inventory. |
-| `preflight` | Xcode and dependency checks plus a Release compile of the patched Expo Swift actor for the iOS Simulator. |
-| `validate-release` | Full Release simulator build and two verified cold starts. |
-| `ota` | Guarded iOS publication and exact remote readback. |
-| `build-only` | Full simulator gate, signed local EAS build and exact IPA verification. |
-| `submit` | Same native gates and upload of that exact private IPA path. |
+The [Mac builder](#build-on-the-mac) runs the full Release simulator gate, builds
+and verifies the signed IPA, then uploads that exact file. If a signed IPA with
+matching launch evidence already exists, recover and verify it, then submit that
+file without running another build.
 
-The simulator build and signed IPA target different platforms. Use
-`validate-release` for startup diagnostics. For a requested cloud build and
-upload, run `submit` once rather than running `validate-release` or `build-only`
-first. If a signed IPA with matching launch evidence already exists, recover
-and verify it, then submit that exact file without running another build.
-
-EAS Build history supplies candidates. An IPA built locally on the GitHub Xcode
-runner may not appear there. A finished EAS build does not prove Apple
-processing, installability, installation, native compatibility or executed JS.
-Native modes remain explicitly selectable when the binary record blocks OTA.
+EAS Build history supplies candidates. An IPA built locally may not appear there.
+A finished EAS build does not prove Apple processing, installability,
+installation, native compatibility or executed JS.
 
 The full simulator gate follows [startup validation](ios-release-startup-validation.md).
 It requires two 45-second cold starts, verifies real App startup and records
@@ -293,37 +267,30 @@ overrides reject explicitly rather than silently differing from EAS. Env values
 must be strings. No environment dump or secret fingerprint is retained. Server
 values can still drift between simulator and signed build.
 
-The workflow verifies the exact private IPA's integrity, signature, app/widget
+The builder verifies the exact private IPA's integrity, signature, app/widget
 bundle IDs, source app version, embedded runtime and production channel. Its
 receipt records the actual signed build number and IPA SHA-256. Submission uses
-only `$RUNNER_TEMP/Hither-production.ipa`, never `--latest` or a candidate URL.
+only that private path, never `--latest` or a candidate URL.
 A separate receipt after successful pinned EAS `submit --wait` reports
 `easUpload=reported_complete`, `appleProcessing=unknown` and
 `deviceAcceptance=not_verified`. No Apple query is added.
 
 For the 2026-10-29 audit/correction round, physical-device and production
 behavioral tests are explicitly excluded as completion gates. Their statuses
-remain unverified. CI, preflight, a simulator receipt and EAS upload completion
+remain unverified. CI, a simulator receipt and EAS upload completion
 each retain their own scope. None establishes Apple processing, installed-device
 or production behavior. Visual screenshot review remains pending.
 
 ## Attempt evidence and interrupted writes
 
-The three mutation modes and `validate-release` share `cd-ios-production` with
-cancellation disabled. Validation is read-only but is a sensitive production
-reader: its cold-launch gate can select a compatible production OTA, and this
-workflow does not observe executed JS identity. The common lock prevents this
-workflow's OTA publication from interleaving with that validation.
-Only `inspect-release` and `preflight` use distinct run-and-attempt diagnostic
-keys, so those two cannot replace a pending production-group writer.
-`validate-release` still occupies the common group and can replace a pending
-member under GitHub's one-pending behavior. This preserves within-workflow read
-consistency; it is not a durable FIFO queue and does not lock external
-publishers, master changes or server environment changes.
+`ota` holds the `cd-ios-production` lock with cancellation disabled.
+`inspect-release` uses a distinct run-and-attempt key, so it cannot replace a
+pending publication. GitHub keeps one pending run per group; this is not a
+durable FIFO queue and does not lock the Mac builder, external publishers, master
+changes or server environment changes.
 
-GitHub reruns of `ota`, `build-only` and `submit` reject when `run_attempt` is
-greater than one, including pre-mutation failures. Read-only `validate-release`,
-`inspect-release` and `preflight` remain rerunnable. After direct outcome
+GitHub reruns of `ota` reject when `run_attempt` is greater than one, including
+pre-mutation failures. `inspect-release` remains rerunnable. After direct outcome
 inspection, a fresh dispatch is another operator
 intent even at the same source SHA. No source-only deduplication, automatic
 retry, rollback or recovery mode is implemented.
@@ -345,20 +312,17 @@ without the new helper fails before release work and gets the trusted fallback;
 tooling is not silently fetched from a different revision. Invalid final journal
 data is replaced by a safe unknown event while finalization still fails.
 
-Before OTA publication, signed build/remote auto-increment, or EAS submission,
-the workflow writes an immutable six-key unknown intent and uploads its exact
+Before OTA publication, the workflow writes an immutable six-key unknown intent and uploads its exact
 path with the pinned artifact action. Names contain run ID, attempt and phase.
 Default success gating and the mutation shell both require successful intent
 retention. Failed retention permits zero remote mutations. Final journal/outcome
 and successful operation receipts have separate names and never overwrite the
-uploaded intent. Retention remains 14 days. Signed IPA, screenshots, raw EAS
-responses, provider URLs and raw native logs are excluded from artifacts.
+uploaded intent. Retention remains 14 days. Raw EAS responses and provider URLs
+are excluded from artifacts.
 
 A remote command can be accepted before a local failure, lost response or
 invalid output. Its mutation outcome remains unknown. Validated publication
-output records publication passed separately from failed readback. Successful
-EAS wait records upload passed and Apple processing unknown. A selected mode
-or signed-build receipt cannot imply successful upload.
+output records publication passed separately from failed readback.
 
 A blocked inventory parser retains its nonzero exit and existing sanitized
 receipt. Earlier auth/JSON failures get an attempt failure with no fabricated
@@ -372,6 +336,8 @@ remote outcome. Artifact delivery is not an exactly-once guarantee.
 Record run ID, attempt, pinned source, mode and first failing step. A cleanup
 Node deprecation warning does not explain an earlier exit. Compare each gate
 with its own retained evidence before another dispatch.
+
+The native rows below come from cloud modes that no longer exist.
 
 | Historical failed run | First failed gate in retained job logs | Follow-up evidence |
 | --- | --- | --- |
