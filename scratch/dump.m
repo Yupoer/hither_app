@@ -9,11 +9,14 @@ static void walk(UIView *v, int depth, NSMutableString *out) {
   for (UIView *s in v.subviews) walk(s, depth + 1, out);
 }
 __attribute__((constructor)) static void start(void) {
-  double at = atof(getenv("DUMP_AT") ?: "10"); NSString *path = @(getenv("DUMP_TO") ?: "/tmp/dump.txt");
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(at * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+  double every = atof(getenv("DUMP_EVERY") ?: "2"); NSString *dir = @(getenv("DUMP_TO") ?: "/tmp"); __block int n = 0;
+  static dispatch_source_t timer; timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+  dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(every * NSEC_PER_SEC)), (uint64_t)(every * NSEC_PER_SEC), 0);
+  dispatch_source_set_event_handler(timer, ^{
     NSMutableString *out = [NSMutableString new];
     for (UIScene *s in UIApplication.sharedApplication.connectedScenes)
       if ([s isKindOfClass:UIWindowScene.class]) for (UIWindow *w in ((UIWindowScene *)s).windows) walk(w, 0, out);
-    [out writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [out writeToFile:[dir stringByAppendingFormat:@"/d%02d.txt", ++n] atomically:YES encoding:NSUTF8StringEncoding error:nil];
   });
+  dispatch_resume(timer);
 }
