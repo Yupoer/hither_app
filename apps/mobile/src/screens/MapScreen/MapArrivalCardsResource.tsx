@@ -14,7 +14,6 @@ export type MapArrivalCardsInput = {
   setArrivalExitSnapshots: React.Dispatch<React.SetStateAction<Map<string, Destination>>>;
   setArrivalCelebrateDestId: React.Dispatch<React.SetStateAction<string | null>>;
   knownClosedDestIdsRef: React.RefObject<Set<string> | null>;
-  remoteAutoCompleteDestIdsRef: React.RefObject<Set<string>>;
   state: { group: { id: string } } | null;
   groupId: string | null;
   loading: boolean;
@@ -22,6 +21,7 @@ export type MapArrivalCardsInput = {
   uiVisible: boolean;
   openDestinations: Destination[];
   startArrivalCardExit: (destination: Destination, indexAtStart?: number) => void;
+  onStopClosed: (destination: Destination) => void;
   arrivalExitRecords: Map<string, ArrivalCardExitRecord>;
 };
 
@@ -63,7 +63,7 @@ export function MapArrivalCardsResource(input: MapArrivalCardsInput) {
 function MapArrivalCardsJob({ input, committedVisibility }: {
   input: MapArrivalCardsInput; committedVisibility: React.RefObject<boolean | null>;
 }) {
-  const { allScopedDestinations, arrivalExitContextRef, arrivalExitContext, arrivalExitTimersRef, celebrateClearTimersRef, setArrivalExitRecords, setArrivalExitSnapshots, setArrivalCelebrateDestId, knownClosedDestIdsRef, remoteAutoCompleteDestIdsRef, state, groupId, loading, prevVisibleDestOrderRef, uiVisible, openDestinations, startArrivalCardExit, arrivalExitRecords } = input;
+  const { allScopedDestinations, arrivalExitContextRef, arrivalExitContext, arrivalExitTimersRef, celebrateClearTimersRef, setArrivalExitRecords, setArrivalExitSnapshots, setArrivalCelebrateDestId, knownClosedDestIdsRef, state, groupId, loading, prevVisibleDestOrderRef, uiVisible, openDestinations, startArrivalCardExit, onStopClosed, arrivalExitRecords } = input;
   useMountEffect(() => {
     // Visibility cleanup must finish before detecting new completions.
     commitMapArrivalCardVisibility(input, committedVisibility);
@@ -78,7 +78,6 @@ function MapArrivalCardsJob({ input, committedVisibility }: {
       setArrivalExitSnapshots(new Map());
       setArrivalCelebrateDestId(null);
       knownClosedDestIdsRef.current = null;
-      remoteAutoCompleteDestIdsRef.current.clear();
     }
     if (!state || state.group.id !== groupId || loading) {
       knownClosedDestIdsRef.current = null;
@@ -116,6 +115,7 @@ function MapArrivalCardsJob({ input, committedVisibility }: {
         prevVisibleDestOrderRef.current.length,
       );
       startArrivalCardExit(dest, priorIdx);
+      onStopClosed(dest);
       newlyStarted.push(dest.id);
     }
     knownClosedDestIdsRef.current = new Set(closedNow.map(destination => destination.id));

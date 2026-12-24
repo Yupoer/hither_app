@@ -28,6 +28,7 @@ jest.mock('../state/PreferencesContext', () => ({
   usePreferences: () => ({ language: 'zh', themeName: 'night', textScale: 1 }),
 }));
 jest.mock('../i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('../api/services/GroupService', () => ({ setManualCompletion: jest.fn() }));
 jest.mock('../utils/otaUpdates', () => ({ applyOtaUpdate: jest.fn() }));
 Object.assign(globalThis, { __DEV__: false, IS_REACT_ACT_ENVIRONMENT: true });
 const { SettingsOverlay } = require('../screens/MapScreen/components/SettingsOverlay');

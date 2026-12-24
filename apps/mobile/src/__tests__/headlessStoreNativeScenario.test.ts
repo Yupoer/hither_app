@@ -164,7 +164,7 @@ describe.each(['ios', 'android'])('external-only Store/native scenarios on %s', 
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('N04 N05 N07 N08 executes permission fallback, date scheduling and auto-completion platform policy', async () => {
+  it('N04 N05 N07 executes permission fallback and date scheduling', async () => {
     const notifications = require('../native/notifications');
     await native.input({ kind: 'notificationsConfigure', patch: { nativeToken: ' native-device-token ' } });
     await expect(notifications.getDevicePushToken()).resolves.toBe('native-device-token');
@@ -179,9 +179,6 @@ describe.each(['ios', 'android'])('external-only Store/native scenarios on %s', 
     await notifications.cancelScheduledNotification(id);
     await notifications.cancelScheduledNotification('stale-id');
     expect(native.observe().scheduled).toEqual([]);
-    const branch = await notifications.notifyThisDeviceAutoComplete({ title: 'Complete' });
-    expect(branch).toBe(platform === 'ios' ? 'remote_expected' : 'local');
-    expect(native.observe().scheduled).toHaveLength(platform === 'ios' ? 0 : 1);
   });
 
   it('N05 N06 suppresses iOS approach foreground presentation and deduplicates the actual handler', async () => {

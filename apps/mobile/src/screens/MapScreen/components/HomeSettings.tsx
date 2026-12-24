@@ -13,6 +13,7 @@ import { avatarColorForGroup, avatarForGroup, displayMemberAvatar } from '../../
 import { requireUserId } from '../../../api/services/_helpers';
 import { updateGroupIdentity, type JoinedGroupInfo } from '../../../api/services/GroupService';
 import { useTranslation } from '../../../i18n';
+import { ManualCompletionSwitch } from './ManualCompletionSwitch';
 import { usePreferences, useTheme, type TextScalePref } from '../../../state/PreferencesContext';
 import PrefSlider from '../../../components/PrefSlider';
 import { useSession } from '../../../state/SessionContext';
@@ -611,6 +612,15 @@ function HomeTeamSettings({ group, isLeader, refresh, share, showCode, coordinat
             accessibilityLabel={t('map.shareInviteLink')} testID="settings-team-share" /> : null}
         </View>
       ) : null}
+      <Box>
+        <View style={styles.row}>
+          <View style={styles.settingCopy}>
+            <HitherText style={styles.rowLabel}>{t('settings.manualCompletion')}</HitherText>
+            <HitherText style={styles.settingHint}>{t('settings.manualCompletionHint')}</HitherText>
+          </View>
+          <ManualCompletionSwitch group={group} isLeader={isLeader} />
+        </View>
+      </Box>
       {coordination ? <Box><Row label={t('coordination.title')} action={coordination} testID="settings-team-coordination" /></Box> : null}
       <Box>
         <Row label={t('group.leave')} action={onLeave} destructive testID="settings-leave" />

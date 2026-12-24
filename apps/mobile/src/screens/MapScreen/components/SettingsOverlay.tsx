@@ -35,6 +35,7 @@ import { useSettingsUpdate } from './useSettingsUpdate';
 import { premiumPlanForProduct } from '../../../premiumCatalog';
 
 import HomeSettings from './HomeSettings';
+import { ManualCompletionSwitch } from './ManualCompletionSwitch';
 import type { HomeSettingsProps } from './HomeSettings';
 export type { SettingsPage } from './HomeSettings';
 
@@ -603,6 +604,15 @@ const LegacySettingsOverlay = React.memo(function LegacySettingsOverlay({
 
       >
         <View>
+          {group ? (
+            <View style={styles.accuracyRow}>
+              <View style={styles.accuracyCopy}>
+                <Text style={styles.accuracyLabel}>{t('settings.manualCompletion')}</Text>
+                <Text style={styles.accuracySubhint}>{t('settings.manualCompletionHint')}</Text>
+              </View>
+              <ManualCompletionSwitch group={group} isLeader={isLeader} />
+            </View>
+          ) : null}
           <View style={styles.accuracyRow}>
             <View style={styles.accuracyCopy}>
               <Text style={styles.accuracyLabel}>{t('settings.obliqueLocate')}</Text>

@@ -99,6 +99,7 @@ async function run(candidate, compiled, strict, sessionBoundary) {
     'react-native-safe-area-context': { useSafeAreaInsets: () => insets },
     '../glass': { memberColor: () => '#fff' },
     './HitherText': { HitherText: View },
+    './FootprintTrail': { FootprintTrail: () => null },
     '../utils/activityLog': { logEvent() {}, logError() {} },
     '../i18n': { useTranslation: () => ({ t: key => key }) },
     '../native/maps': { platformizedMapViewProps: () => ({}), platformizedMapLifecycle: () => () => {} },

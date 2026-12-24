@@ -1,7 +1,7 @@
 import { reportLocationSourceHealth } from '../native/locationSourceHealth';
 import { notifyJourneyApproach } from './journeyNotifications';
 import { resolveEtaSnapshot } from '../utils/liveActivityEta';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import type { LocationAccess } from './locationPrivacy';
 import { captureLocationAccess, isLocationAccessCurrent, subscribeLocationAccessChanges, isLocationAccessEnabled, isLocationAccessPending, setLocationSharingConsent, LOCATION_SHARING_KEY } from './locationPrivacy';
 import { backgroundLocationAdapter, observeNativeJourneyLocation } from '../native/backgroundLocation';
@@ -962,7 +962,7 @@ export function reconcileBackgroundNavigation(groupId: string, fromLocationTask 
       destinationId: target.id, destination: target.coordinates,
       navigationSessionId: next.session.id, sessionExpiresAt: next.session.expiresAt,
       gatheringTitle: target.title, powerMode: 'journey', teamNavigationActive: true,
-      requiresLeaderCompletion: Platform.OS === 'ios',
+      requiresLeaderCompletion: true,
       navigationMemberIds: next.navigationMemberIds, arrivedMemberIds: next.arrivedMemberIds, arrivalCorrections: next.arrivalCorrections,
       leaderId: next.leaderId,
       arrivalRadiusMeters: next.session.destination.arrivalRadiusMeters, initialDistanceM,

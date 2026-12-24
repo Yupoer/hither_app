@@ -823,8 +823,6 @@ export const zh = {
   'passive.title': '被動模式',
   'passive.switchBack': '切回完整介面',
   'passive.enter': '被動模式',
-  'gathering.autoCompleteTitle': '集合點已完成',
-  'gathering.autoCompleteBody': '「{title}」已自動完成（全員抵達）',
   'gathering.completeMissingTitle': '完成集合點',
   'gathering.completeMissingMessage': '已抵達成員（{arrived}/{total}），是否要完成此集合點？',
   'gathering.completeConfirm': '完成',
@@ -860,6 +858,8 @@ export const zh = {
   'passive.noAutoConsent':
     '被動模式不會因沉默自動同意、付款、投票或安全確認；求助需你主動按下。',
   'settings.homeItineraryDefaultExpandedHint': '開啟 App 時，行程面板預設停在半開。',
+  'settings.manualCompletion': '手動完成集合點',
+  'settings.manualCompletionHint': '關閉時，全員抵達就自動完成並通知大家。只有隊長能更改。',
   'settings.gatherCardTitleMarquee': '集合點名稱跑馬燈',
   'settings.gatherCardTitleMarqueeHint': '收合時若名稱過長，會自動左右捲動完整顯示。',
   'settings.gatherCardMarqueeSpeed': '跑馬燈速度',

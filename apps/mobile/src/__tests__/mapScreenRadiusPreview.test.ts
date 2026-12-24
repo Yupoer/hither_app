@@ -47,7 +47,7 @@ jest.mock('../screens/MapScreen/hooks/useMeetTimeEditor', () => ({ useMeetTimeEd
 jest.mock('../screens/MapScreen/hooks/useVisitHistory', () => ({ useVisitHistory: () => ({ lifecycle: null, historyGroups: mockEmpty, loadHistory: mockAsync }) }));
 jest.mock('../screens/MapScreen/hooks/useStragglerReporting', () => ({ useStragglerReporting: () => ({ lifecycle: null, stragglers: mockEmpty }) }));
 jest.mock('../screens/MapScreen/hooks/useCoordinationRequests', () => ({ useCoordinationRequests: () => ({ lifecycle: null, requests: mockEmpty }) }));
-jest.mock('../screens/MapScreen/hooks/useGatheringCompletion', () => ({ useGatheringCompletion: () => ({ lifecycle: null, promptCompleteAfterArrival: jest.fn() }) }));
+jest.mock('../screens/MapScreen/hooks/useGatheringCompletion', () => ({ useGatheringCompletion: () => ({ promptCompleteAfterArrival: jest.fn() }) }));
 const mockGroupActions = { goHomeCreateOrJoin: jest.fn(), openProfile: jest.fn() };
 jest.mock('../screens/MapScreen/hooks/useGroupActions', () => ({ useGroupActions: () => mockGroupActions }));
 jest.mock('../screens/MapScreen/hooks/useSubgroupActions', () => ({ useSubgroupActions: () => ({ lifecycle: null, subgroups: mockEmpty,

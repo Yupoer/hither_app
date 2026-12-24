@@ -87,9 +87,13 @@ describe('actual D6 iOS navigation and import safety', () => {
     } finally { await world.close(); }
   });
 
-  it('rejects poor arrival fixes, deduplicates valid GPS and enables Finish only after both members arrive', async () => {
+  it.each([
+    { mode: 'completes on its own', manualCompletion: false },
+    { mode: 'waits for Finish with the manual switch on', manualCompletion: true },
+  ])('rejects poor arrival fixes, deduplicates valid GPS and $mode once both members arrive', async ({ manualCompletion }) => {
     const world = new World();
     try {
+      world.backend.groups.get(GROUP_ID).manual_completion = manualCompletion;
       const leader = await map(world);
       await start(world, leader);
       const session = [...world.backend.sessions.values()][0];
@@ -106,10 +110,12 @@ describe('actual D6 iOS navigation and import safety', () => {
       await sample(world, peer, 25.04);
       await world.waitFor(peer, () => world.backend.tables.destination_arrivals.length === 2, 'peer automatic arrival');
       await world.advance(2500);
-      const arrived: Observation = await world.waitFor(leader, (value: Observation) => host(value, 'home-journey-action')?.label === 'Finish', 'all-arrived Finish action');
-      expect(arrived.durable.snapshot.destinations.find(row => row.id === DESTINATION)?.closedAt).toBeUndefined();
-      expect(session.status).toBe('active');
-      await press(leader, 'home-journey-action');
+      if (manualCompletion) {
+        const arrived: Observation = await world.waitFor(leader, (value: Observation) => host(value, 'home-journey-action')?.label === 'Finish', 'all-arrived Finish action');
+        expect(arrived.durable.snapshot.destinations.find(row => row.id === DESTINATION)?.closedAt).toBeUndefined();
+        expect(session.status).toBe('active');
+        await press(leader, 'home-journey-action');
+      }
       await world.waitFor(leader, (value: Observation) => !!value.durable.snapshot.destinations.find(row => row.id === DESTINATION)?.closedAt, 'all-arrived history');
       expect(world.backend.itinerary[0].closed_by_session_id).toBe(session.id);
       expect(session.status).toBe('completed');
