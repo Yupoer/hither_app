@@ -1,5 +1,6 @@
 #!/bin/bash
 export EXPO_PUBLIC_SUPABASE_URL=https://demo.invalid EXPO_PUBLIC_SUPABASE_ANON_KEY=demo
+mkdir -p /tmp/simcheck/tmp; export TMPDIR=/tmp/simcheck/tmp
 cd /Volumes/1T/MacData/Desktop/Hither/hither_app/.worktrees/glass-repro/apps/mobile
 A=~/.claude/skills/visual-verify/scripts/ios-sim.mjs
 node $A --config scripts/sim-verify/journey.config.json --out /tmp/simcheck/journey --force-build > /tmp/simcheck/j.log 2>&1; echo JEND $? >> /tmp/simcheck/j.log
