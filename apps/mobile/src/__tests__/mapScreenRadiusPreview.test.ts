@@ -200,6 +200,7 @@ jest.mock('../state/locationPrivacy', () => ({ captureLocationAccess: mockAsync 
 jest.mock('../native/maps', () => ({ platformizedMapViewProps: () => ({}), platformizedMapLifecycle: () => () => undefined }));
 jest.mock('../native/mapTransitDefaults', () => ({ defaultMapTransitProps: () => ({}) }));
 jest.mock('../native/d6Pane', () => ({ NativeD6SurfaceView: null, NativeD6PaneView: null, nativeD6PaneAvailable: false }));
+jest.mock('../native/appIntents', () => ({ subscribeInvocations: () => () => undefined }));
 jest.mock('../native/backgroundLocation', () => ({ prepareNativeJourneyLocation: mockAsync }));
 jest.mock('../state/journeyNotifications', () => ({ notifyJourneyOperator: mockAsync, notifyJourneyApproach: mockAsync }));
 jest.mock('../state/diagnostics', () => ({ diagnostics: { write: mockAsync } }));

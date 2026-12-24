@@ -8,11 +8,18 @@
 
 /* Begin PBXBuildFile section */
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
+		1EFA72E64ED5C52748EA15CC /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 940C63A5AB840366DF089629 /* Localizable.strings */; };
+		22553D4426B9BCFB2E37B2CD /* HitherAppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 577FEDF6F96F47977B4F8C03 /* HitherAppShortcuts.swift */; };
+		24648D2085E47ADCF97D9468 /* HitherIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50DC8504E008607DDDC4B27 /* HitherIntents.swift */; };
 		3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */; };
 		444D3D113A61C392FDB31F74 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 524C520C2C02C060A2C9F898 /* PrivacyInfo.xcprivacy */; };
+		5155289596C783A567A0E535 /* HitherPlaceEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4760DC42537998A5BDE9CE61 /* HitherPlaceEntity.swift */; };
 		83AE0621F8177A69A73FB4BF /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 106BC03D9F7758F111B4B754 /* ExpoModulesProvider.swift */; };
+		AD18B6C2CCAB1ADE2D3CE22B /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = B75BD450D93BB871DC462BAB /* AppShortcuts.strings */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
 		C44349D0F5A86011EDEA8464 /* libPods-Hither.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 756B9A463D789E5156E9ADA7 /* libPods-Hither.a */; };
+		C667D706D17DE048330C0EED /* HitherQuickCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A5F72A253DB32C74013492 /* HitherQuickCommand.swift */; };
+		C877D3703ADE2DB9EB32A3AF /* HitherNavigationSchemas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9145222D82191570E4A5CDBA /* HitherNavigationSchemas.swift */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 		XX12B55A1EDABF083C3B51XX /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = XX470101BAEB8E0BBC8B0DXX /* WidgetKit.framework */; };
 		XX14B3BEDE1658350AFAB5XX /* HitherActivityWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = XXB0C6BA745A1E4E6A9801XX /* HitherActivityWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -50,12 +57,19 @@
 		13B07F961A680F5B00A75B9A /* Hither.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; fileEncoding = 4; includeInIndex = 0; path = Hither.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = Hither/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = text.plist.xml; name = Info.plist; path = Hither/Info.plist; sourceTree = "<group>"; };
+		4760DC42537998A5BDE9CE61 /* HitherPlaceEntity.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = HitherPlaceEntity.swift; path = Hither/HitherPlaceEntity.swift; sourceTree = "<group>"; };
 		524C520C2C02C060A2C9F898 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = Hither/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		55EE9E9179599F58737A3DD4 /* Pods-Hither.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Hither.debug.xcconfig"; path = "Target Support Files/Pods-Hither/Pods-Hither.debug.xcconfig"; sourceTree = "<group>"; };
+		577FEDF6F96F47977B4F8C03 /* HitherAppShortcuts.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = HitherAppShortcuts.swift; path = Hither/HitherAppShortcuts.swift; sourceTree = "<group>"; };
 		678A14F7C3F8E51677CD3023 /* Pods-Hither.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Hither.release.xcconfig"; path = "Target Support Files/Pods-Hither/Pods-Hither.release.xcconfig"; sourceTree = "<group>"; };
+		74A5F72A253DB32C74013492 /* HitherQuickCommand.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = HitherQuickCommand.swift; path = Hither/HitherQuickCommand.swift; sourceTree = "<group>"; };
 		756B9A463D789E5156E9ADA7 /* libPods-Hither.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-Hither.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		845F67678166AA52F4EB2E47 /* en */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = en; path = Hither/en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		91433FD042A4D2AA1A724811 /* en */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = en; path = Hither/en.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		9145222D82191570E4A5CDBA /* HitherNavigationSchemas.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = HitherNavigationSchemas.swift; path = Hither/HitherNavigationSchemas.swift; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = Hither/SplashScreen.storyboard; sourceTree = "<group>"; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
+		C50DC8504E008607DDDC4B27 /* HitherIntents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = HitherIntents.swift; path = Hither/HitherIntents.swift; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = undefined; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = Hither/AppDelegate.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* Hither-Bridging-Header.h */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.c.h; name = "Hither-Bridging-Header.h"; path = "Hither/Hither-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -119,6 +133,13 @@
 			isa = PBXGroup;
 			children = (
 				F11748412D0307B40044C1D9 /* AppDelegate.swift */,
+				577FEDF6F96F47977B4F8C03 /* HitherAppShortcuts.swift */,
+				C50DC8504E008607DDDC4B27 /* HitherIntents.swift */,
+				4760DC42537998A5BDE9CE61 /* HitherPlaceEntity.swift */,
+				9145222D82191570E4A5CDBA /* HitherNavigationSchemas.swift */,
+				74A5F72A253DB32C74013492 /* HitherQuickCommand.swift */,
+				B75BD450D93BB871DC462BAB /* AppShortcuts.strings */,
+				940C63A5AB840366DF089629 /* Localizable.strings */,
 				F11748442D0722820044C1D9 /* Hither-Bridging-Header.h */,
 				BB2F792B24A3F905000567C9 /* Supporting */,
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
@@ -312,6 +333,8 @@
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */,
 				444D3D113A61C392FDB31F74 /* PrivacyInfo.xcprivacy in Resources */,
+				AD18B6C2CCAB1ADE2D3CE22B /* AppShortcuts.strings in Resources */,
+				1EFA72E64ED5C52748EA15CC /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -505,6 +528,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */,
+				22553D4426B9BCFB2E37B2CD /* HitherAppShortcuts.swift in Sources */,
+				24648D2085E47ADCF97D9468 /* HitherIntents.swift in Sources */,
+				5155289596C783A567A0E535 /* HitherPlaceEntity.swift in Sources */,
+				C877D3703ADE2DB9EB32A3AF /* HitherNavigationSchemas.swift in Sources */,
+				C667D706D17DE048330C0EED /* HitherQuickCommand.swift in Sources */,
 				83AE0621F8177A69A73FB4BF /* ExpoModulesProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -525,6 +553,25 @@
 			targetProxy = XXC28F932B81CFC1DBDEB0XX /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		940C63A5AB840366DF089629 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				845F67678166AA52F4EB2E47 /* en */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		B75BD450D93BB871DC462BAB /* AppShortcuts.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				91433FD042A4D2AA1A724811 /* en */,
+			);
+			name = AppShortcuts.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {

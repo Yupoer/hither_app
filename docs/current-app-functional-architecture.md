@@ -60,6 +60,7 @@ flowchart LR
 | 購買 | `apps/mobile/src/native/purchases.ts`（`expo-iap`） | StoreKit 2，交易由 `supabase/functions/verify-and-apply-purchase/` 驗證後才 finish | 同一 adapter；伺服器驗證目前只處理 Apple 簽章交易 |
 | 獎勵廣告 | `apps/mobile/src/native/rewardedAds.ts` | AdMob，SSV 回呼至 `supabase/functions/admob-reward-callback/` | 同 iOS |
 | 原生 sheet pane | `apps/mobile/src/native/d6Pane.ts`；tabs 在 `apps/mobile/src/screens/MapScreen/components/SheetPaneTabs.ios.tsx` | `hither-metrics` 的 pane view、`hither-sheet-pane-tabs` | 無，走 JS 實作 |
+| Siri、捷徑 | `apps/mobile/src/native/appIntents.ts`，見 [App Intents](./app-intents.md) | `apps/mobile/ios/Hither/HitherIntents.swift` 與 `hither-app-intents` | 無 |
 
 App Store 訂閱補償與通知見 `supabase/functions/sync-app-store-subscription/`、`supabase/functions/apple-server-notifications/`。
 

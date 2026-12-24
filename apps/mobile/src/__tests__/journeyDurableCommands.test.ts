@@ -228,7 +228,7 @@ it('refuses Start below the configured arrival radius but allows the exact bound
   const acquireStartFix = jest.fn(async () => ({ coordinates: near, timestamp: Date.now(), accuracy: 5 }));
   jest.mocked(sync.enqueueLeaderGatheringStart).mockResolvedValue(saved('a', 1) as any);
   await act(async () => { root.update(React.createElement(Harness, { acquireStartFix, arrivalRadiusM: distance + 0.01 })); });
-  await act(async () => { await getJourneyApi().startNavigation(first, 0); });
+  await act(async () => { await expect(getJourneyApi().startNavigation(first, 0)).resolves.toBe('within_arrival_range'); });
   expect(Alert.alert).toHaveBeenCalledWith('nav.startUnavailableTitle', 'nav.alreadyWithinArrivalRange');
   expect(sync.enqueueLeaderGatheringStart).not.toHaveBeenCalled();
   await act(async () => { root.update(React.createElement(Harness, { acquireStartFix, arrivalRadiusM: distance })); });
@@ -243,7 +243,7 @@ it('fits the route from a recent, accurate cached fix', async () => {
   const acquireStartFix = async () => ({ coordinates, timestamp: Date.now() - 10_000, accuracy: 5 });
   jest.mocked(sync.enqueueLeaderGatheringStart).mockResolvedValue(saved('a', 1));
   await act(async () => { root.update(React.createElement(Harness, { acquireStartFix, camera })); });
-  await act(async () => { await getJourneyApi().startNavigation(first, 0); });
+  await act(async () => { await expect(getJourneyApi().startNavigation(first, 0)).resolves.toEqual({ saved: expect.any(Promise) }); });
   expect(camera.fitRoute).toHaveBeenCalledWith([coordinates, first.coordinates]);
   expect(Alert.alert).not.toHaveBeenCalled();
 });
@@ -252,7 +252,7 @@ it('shows a recoverable error when the app Settings URL cannot open', async () =
   jest.mocked(Linking.openSettings).mockRejectedValueOnce(new Error('settings_unavailable'));
   const getStartLocation = async (): Promise<NavigationStartLocation> => ({ kind: 'permissionDenied' });
   await act(async () => { root.update(React.createElement(Harness, { getStartLocation })); });
-  await act(async () => { await getJourneyApi().startNavigation(first, 0); });
+  await act(async () => { await expect(getJourneyApi().startNavigation(first, 0)).resolves.toBe('permission_denied'); });
   await act(async () => { jest.mocked(Alert.alert).mock.calls.at(-1)?.[2]?.[1].onPress?.(); });
   expect(Alert.alert).toHaveBeenLastCalledWith('nav.startUnavailableTitle', 'interaction.error');
 });

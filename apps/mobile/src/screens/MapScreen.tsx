@@ -296,6 +296,7 @@ import {
   shouldBlockNewDestination,
 } from '../entitlements';
 import { themes } from '../theme';
+import { AppIntentInbox } from './MapScreen/components/AppIntentInbox';
 import { DepartureFlow } from './MapScreen/components/DepartureFlow';
 import { promptNextStopTime } from './MapScreen/nextStopPrompt';
 import { glass } from '../glass';
@@ -4781,6 +4782,32 @@ export default function MapScreen({ route, navigation }: Props) {
         gatheringHeight={homeStop ? (carouselHeight || 88) : 52}
         t={t}
         departNow={(destination) => { void startNavigation(destination, Math.max(0, destinations.indexOf(destination))); }}
+      />
+    ) : null}
+    {state && groupId ? (
+      <AppIntentInbox
+        key={`app-intents:${groupId}`}
+        groupId={groupId}
+        scopeId={myScopeId}
+        language={language}
+        isLeader={isLeader}
+        canEditItinerary={canEditItinerary}
+        phase={homePhase}
+        stop={homeStop ?? null}
+        openStops={openDestinations}
+        atDestinationLimit={shouldBlockNewDestination({
+          isPro, openCount: countOpenDestinations(allScopedDestinations), extraCredits: extraPointCredits,
+        })}
+        tripDay={tripDayForAdd()}
+        departureDate={state.group.departureDate}
+        defaultRedMinutes={meetRedMin}
+        t={t}
+        suggestPlace={place => notifyLeaderPlace([{
+          title: place.name, address: place.address, coordinates: place.coordinates, day: tripDayForAdd(),
+        }], 'search')}
+        startJourney={stop => startNavigation(stop, Math.max(0, destinations.indexOf(stop)))}
+        endJourney={homeActions.endJourney}
+        onItineraryChange={() => void syncFromDatabase().catch(() => undefined)}
       />
     ) : null}
   </>;
