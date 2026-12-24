@@ -9,7 +9,6 @@ jest.mock('react-native', () => {
     ScrollView: 'ScrollView',
     View: 'View',
     Pressable: (props: Record<string, unknown>) => createElement('Pressable', props),
-    processColor: (value: unknown) => value,
     StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1, absoluteFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } },
   };
 });
@@ -37,10 +36,6 @@ jest.mock('../components/MotionView', () => {
 jest.mock('../components/SwiftUIGlassSurface', () => ({
   __esModule: true,
   default: 'SwiftUIGlassSurface',
-}));
-
-jest.mock('../native/d6Pane', () => ({
-  NativeD6SurfaceView: 'NativeD6SurfaceView',
 }));
 
 jest.mock('../state/PreferencesContext', () => {
@@ -82,7 +77,7 @@ describe('D6AddPlaceChoice', () => {
       expect(flatStyle(wrap).left).toBeUndefined();
 
       // Liquid Glass surface must sit outside any opacity-0 MotionView ancestor so iOS 26 keeps blur active.
-      const surface = tree.root.findByType('NativeD6SurfaceView' as never);
+      const surface = tree.root.findByType('SwiftUIGlassSurface' as never);
       expect(surface.parent?.type).toBe('View');
 
       const selectedRow = findHost(tree.root, 'd6-place-day-1');

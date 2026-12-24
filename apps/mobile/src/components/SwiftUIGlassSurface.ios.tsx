@@ -3,6 +3,8 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Host, Spacer, VStack } from '@expo/ui/swift-ui';
 import { frame, glassEffect } from '@expo/ui/swift-ui/modifiers';
 import { liquidGlass } from '../native';
+import { useReduceTransparency } from '../hooks/useReduceTransparency';
+import { D6_SURFACE_SOLID_COLOR } from './mapSheetChrome';
 
 export type SwiftUIGlassShape = 'circle' | 'capsule' | 'roundedRectangle';
 
@@ -16,7 +18,8 @@ export type SwiftUIGlassSurfaceProps = {
 };
 
 /**
- * Background-only SwiftUI Liquid Glass surface.
+ * Background-only SwiftUI Liquid Glass surface. Every glass background uses this one, so they share one material;
+ * D6NativeSurface repeats the same settings in UIKit for panes that resize under a finger.
  *
  * Foreground RN children remain siblings of this Host, so neither SwiftUI
  * material opacity nor native vibrancy can dim text/icons. Each instance owns
@@ -30,16 +33,27 @@ export default function SwiftUIGlassSurface({
   fallbackTintColor,
   children,
 }: SwiftUIGlassSurfaceProps) {
+  const reduceTransparency = useReduceTransparency();
   if (!liquidGlass.isLiquidGlassAvailable()) {
     return (
       <liquidGlass.GlassView
-        glassStyle="regular"
         tintColor={fallbackTintColor}
-        style={style}
+        style={[shape === 'roundedRectangle' && { borderRadius: cornerRadius }, style]}
         pointerEvents="box-none"
       >
         {children}
       </liquidGlass.GlassView>
+    );
+  }
+
+  if (reduceTransparency) {
+    return (
+      <View style={style} pointerEvents="box-none">
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+          borderRadius: shape === 'roundedRectangle' ? cornerRadius : 999, backgroundColor: D6_SURFACE_SOLID_COLOR,
+        }]} />
+        {children}
+      </View>
     );
   }
 

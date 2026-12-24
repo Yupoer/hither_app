@@ -47,7 +47,6 @@ jest.mock('react-native-gesture-handler', () => {
   return { Gesture: { Tap: () => tap }, GestureDetector: ({ children }: { children: React.ReactNode }) => children };
 });
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 47, right: 0, bottom: 34, left: 0 }) }));
-jest.mock('../native/d6Pane', () => ({ NativeD6SurfaceView: 'NativeD6SurfaceView' }));
 jest.mock('../native', () => ({ maps: { searchPlaces: jest.fn(async () => []) } }));
 jest.mock('../state/foregroundUi', () => ({ useVisibleUi: () => true }));
 jest.mock('../utils/haptics', () => ({ lightTap: jest.fn() }));

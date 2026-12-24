@@ -29,13 +29,12 @@ describe('map chrome native surface contract', () => {
     const membersPane = read('screens/MapScreen/components/MembersPane.tsx');
     const addPlaceCard = read('screens/MapScreen/components/AddPlaceConfirmCard.tsx');
     expect(map).toContain("Platform.OS === 'android'");
-    expect(addPlaceCard).toContain('tintColor={Platform.OS === \'android\'');
+    expect(addPlaceCard).toContain('fallbackTintColor={Platform.OS === \'android\'');
     expect(membersPane).toContain('styles.locationSharingButton');
     expect(membersPane).toContain('name={sharingEnabled ? \'eye-outline\' : \'eye-off-outline\'}');
     expect(mapStyles).toContain('width: 44');
     expect(mapStyles).toContain('height: 44');
     expect(map).toContain('<SwiftUIGlassSurface');
-    expect(map).toContain('useSwiftUIGlassSurface');
   });
 
   it('uses the approved add-place and arrival control sizes', () => {

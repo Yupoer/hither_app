@@ -16,14 +16,15 @@ type Props = {
 /** Non-iOS fallback; the platform-specific iOS file renders SwiftUI glass. */
 export default function SwiftUIGlassSurface({
   style,
+  shape = 'roundedRectangle',
+  cornerRadius = 24,
   fallbackTintColor,
   children,
 }: Props) {
   return (
     <liquidGlass.GlassView
-      glassStyle="regular"
       tintColor={fallbackTintColor}
-      style={style}
+      style={[shape === 'roundedRectangle' && { borderRadius: cornerRadius }, style]}
       pointerEvents="box-none"
     >
       {children}

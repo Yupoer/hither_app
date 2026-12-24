@@ -5515,7 +5515,6 @@ export default function MapScreen({ route, navigation }: Props) {
         index={detent}
         onIndexChange={handleSheetIndexChange}
         bottomInset={insets.bottom}
-        useSwiftUIGlassSurface
         compactGrabberSpacing
         hideHeaderOnScroll
         onHeaderHeight={(h) => {

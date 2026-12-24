@@ -22,7 +22,6 @@ import {
   foregroundStyle,
   ignoreSafeArea,
   type PresentationDetent,
-  type ShapeStyle,
 } from '@expo/ui/swift-ui/modifiers';
 import {
   D6_SURFACE_SOLID_COLOR,
@@ -37,7 +36,6 @@ import type { SheetDetent, SheetPresentationProps } from './SheetPresentation';
 export const PRESENTED_SHEET_CONTENT_TOP = 16;
 
 const SUPPORTED_ORIENTATIONS = [...MODAL_SUPPORTED_ORIENTATIONS];
-const DIALOG_GLASS_TINT = 'rgba(28, 38, 36, 0.32)';
 const DIALOG_SPRING = { damping: 24, stiffness: 320, mass: 0.85 } as const;
 const DIALOG_EXIT_MS = 220;
 
@@ -88,12 +86,10 @@ const SHEET_CORNERS = {
   bottomTrailingCorner: EdgeCornerStyle.concentric(),
 };
 
-const SYSTEM_MATERIAL: ShapeStyle = { type: 'material', material: 'thin' };
-
 const DEFAULT_DETENTS: readonly SheetDetent[] = [{ fraction: 0.84 }];
 
 function WideDialog({ visible, onClose, onDismiss, onOpenComplete, testID, detents, selection, backgroundColor, useSystemBackground,
-  surfaceTint, dismissDisabled, contentToBottomEdge, wideWidth, wideHeight, wideFlushContent, children }: SheetPresentationProps) {
+  dismissDisabled, contentToBottomEdge, wideWidth, wideHeight, wideFlushContent, children }: SheetPresentationProps) {
   const { width, height } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const layout = computeAdaptiveLayout({ width, height });
@@ -136,26 +132,17 @@ function WideDialog({ visible, onClose, onDismiss, onOpenComplete, testID, deten
                 height: dialogHeight,
                 maxHeight: layout.dialogMaxHeight,
               },
-              cardBackground != null && { backgroundColor: cardBackground },
+              cardBackground != null && [styles.dialogRim, { backgroundColor: cardBackground }],
               cardSlide,
             ]}
           >
             {useSystemBackground ? (
-              <>
-                <SwiftUIGlassSurface
-                  shape="roundedRectangle"
-                  cornerRadius={MAP_SHEET_CORNER_RADIUS}
-                  fallbackTintColor={D6_SURFACE_SOLID_COLOR}
-                  style={StyleSheet.absoluteFill}
-                />
-                <View
-                  pointerEvents="none"
-                  style={[
-                    StyleSheet.absoluteFill,
-                    { backgroundColor: surfaceTint?.[0] ?? DIALOG_GLASS_TINT },
-                  ]}
-                />
-              </>
+              <SwiftUIGlassSurface
+                shape="roundedRectangle"
+                cornerRadius={MAP_SHEET_CORNER_RADIUS}
+                fallbackTintColor={D6_SURFACE_SOLID_COLOR}
+                style={StyleSheet.absoluteFill}
+              />
             ) : null}
             <View style={[styles.dialogContent, wideFlushContent && styles.dialogContentFlush, contentToBottomEdge && styles.bottomEdgeContent]}>
               {children}
@@ -178,7 +165,6 @@ export default function SheetPresentation({
   onSelectionChange,
   backgroundColor = D6_SURFACE_SOLID_COLOR,
   useSystemBackground = false,
-  surfaceTint,
   allowBackgroundInteraction = false,
   dismissDisabled = false,
   dragIndicator,
@@ -193,7 +179,7 @@ export default function SheetPresentation({
     return (
       <WideDialog visible={visible} onClose={onClose} onDismiss={onDismiss} onOpenComplete={onOpenComplete} testID={testID}
         detents={detents} selection={selection} backgroundColor={backgroundColor} useSystemBackground={useSystemBackground}
-        surfaceTint={surfaceTint} dismissDisabled={dismissDisabled} contentToBottomEdge={contentToBottomEdge}
+        dismissDisabled={dismissDisabled} contentToBottomEdge={contentToBottomEdge}
         wideWidth={wideWidth} wideHeight={wideHeight} wideFlushContent={wideFlushContent}>
         {children}
       </WideDialog>
@@ -204,9 +190,7 @@ export default function SheetPresentation({
   const indicator = dragIndicator ?? (dismissDisabled && detents.length === 1 ? 'hidden' : 'visible');
   const hideIndicatorInset = usesSystemInsets && indicator === 'hidden';
   const reachesBottomEdge = hideIndicatorInset || (usesSystemInsets && contentToBottomEdge);
-  const surfaceLayers: ShapeStyle[] = useSystemBackground
-    ? [SYSTEM_MATERIAL, ...(surfaceTint ? [{ type: 'linearGradient' as const, colors: [...surfaceTint], startPoint: { x: 0.5, y: 0 }, endPoint: { x: 0.5, y: 1 } }] : [])]
-    : [backgroundColor];
+  const systemGlass = usesSystemInsets && useSystemBackground;
 
   function handleSelectionChange(detent: PresentationDetent) {
     if (detent !== 'large') onSelectionChange?.(detent);
@@ -223,15 +207,15 @@ export default function SheetPresentation({
         <Group modifiers={[
           presentationDetents([...detents], { selection, onSelectionChange: onSelectionChange ? handleSelectionChange : undefined }),
           presentationDragIndicator(indicator),
-          presentationBackground('transparent'),
+          ...(systemGlass ? [] : [presentationBackground('transparent')]),
           presentationBackgroundInteraction(allowBackgroundInteraction ? 'enabled' : 'disabled'),
           interactiveDismissDisabled(dismissDisabled),
           ...(onOpenComplete ? [onAppear(onOpenComplete)] : []),
         ]}>
           <ZStack modifiers={reachesBottomEdge ? [ignoreSafeArea({ edges: 'bottom' })] : undefined}>
-          {usesSystemInsets ? surfaceLayers.map((style, index) => (
-            <ConcentricRectangle key={index} corners={SHEET_CORNERS} modifiers={[foregroundStyle(style), ignoreSafeArea({ edges: 'bottom' })]} />
-          )) : null}
+          {usesSystemInsets && !systemGlass ? (
+            <ConcentricRectangle corners={SHEET_CORNERS} modifiers={[foregroundStyle(backgroundColor), ignoreSafeArea({ edges: 'bottom' })]} />
+          ) : null}
           <RNHostView matchContents={false}>
             <GestureHandlerRootView style={[styles.root, !usesSystemInsets && styles.inset]}>
               <View testID={testID} style={[
@@ -273,6 +257,8 @@ const styles = StyleSheet.create({
   dialogCard: {
     borderRadius: MAP_SHEET_CORNER_RADIUS,
     overflow: 'hidden',
+  },
+  dialogRim: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.22)',
   },

@@ -21,6 +21,7 @@ jest.mock('react-native-gesture-handler', () => ({ GestureDetector: 'GestureDete
 jest.mock('@expo/ui/community/masked-view', () => ({ MaskedView: 'MaskedView' }));
 jest.mock('expo-linear-gradient', () => ({ LinearGradient: 'LinearGradient' }));
 jest.mock('../native/d6Pane', () => ({ NativeD6PaneView: 'NativePane', NativeD6SurfaceView: 'NativeSurface' }));
+jest.mock('../native', () => ({ liquidGlass: { isLiquidGlassAvailable: () => true } }));
 jest.mock('../state/foregroundUi', () => ({ useVisibleUi: () => true }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -14,7 +14,7 @@ import {
 import { AppText as Text } from './AppText';
 import Pressable from './MotionPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { liquidGlass } from '../native';
+import SwiftUIGlassSurface from './SwiftUIGlassSurface';
 import { glass } from '../glass';
 import {
   MAP_SHEET_ACTION_HIT_SIZE,
@@ -285,9 +285,9 @@ export default function OverlaySheet({
           { height: height - insets.top - 16, transform: [{ translateY }] },
         ]}
       >
-        <liquidGlass.GlassView
-          glassStyle="regular"
-          tintColor={
+        <SwiftUIGlassSurface
+          cornerRadius={0}
+          fallbackTintColor={
             material === 'mapSheet'
               ? Platform.OS === 'ios' ? undefined : glass.sheetOpaque
               : opaque

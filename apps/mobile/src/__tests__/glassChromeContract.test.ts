@@ -7,7 +7,12 @@ import { D6_SURFACE_SOLID_COLOR } from '../components/mapSheetChrome';
 import { updateRuntimePowerState } from '../state/runtimePowerState';
 
 let mockLiquidGlass = true;
+let mockReduceTransparency = false;
 jest.mock('react-native', () => ({
+  AccessibilityInfo: {
+    isReduceTransparencyEnabled: async () => mockReduceTransparency,
+    addEventListener: () => ({ remove: () => undefined }),
+  },
   StyleSheet: { absoluteFill: { position: 'absolute' }, create: (styles: unknown) => styles },
   View: 'View',
 }));
@@ -79,7 +84,7 @@ describe('glass chrome native material contract', () => {
     expect(bottomSheet).not.toContain('surfaceOpacity={surfaceOpacity}');
     expect(mapScreen).not.toContain('surfaceOpacity={MAP_SURFACE_OPACITY}');
     expect(mapScreen).toContain('<SwiftUIGlassSurface');
-    expect(mapScreen).toContain('useSwiftUIGlassSurface');
+    expect(bottomSheet).toContain('<SwiftUIGlassSurface');
     expect(recenterIos).toContain('<SwiftUIGlassSurface shape="capsule"');
     expect(swiftUiSurfaceIos).toContain("variant: 'regular'");
     expect(swiftUiSurfaceIos).toContain('interactive: false');
@@ -102,6 +107,7 @@ describe('SwiftUI glass surface under runtime power state', () => {
 
   beforeEach(() => {
     mockLiquidGlass = true;
+    mockReduceTransparency = false;
     updateRuntimePowerState({ thermalState: 'nominal', lowPowerMode: false });
   });
   afterEach(async () => {
@@ -130,6 +136,14 @@ describe('SwiftUI glass surface under runtime power state', () => {
     await act(async () => { updateRuntimePowerState(power); });
     expect(root.root.findAllByType('Host' as never)).toHaveLength(1);
     expect(solid(root)).toHaveLength(0);
+    expect(root.root.findAllByProps({ testID: 'foreground' })).toHaveLength(1);
+  });
+
+  it('turns solid with the same corners under Reduce Transparency', async () => {
+    mockReduceTransparency = true;
+    const root = await render({ cornerRadius: 18 });
+    expect(root.root.findAllByType('Host' as never)).toHaveLength(0);
+    expect([solid(root)[0].props.style].flat()).toContainEqual(expect.objectContaining({ borderRadius: 18 }));
     expect(root.root.findAllByProps({ testID: 'foreground' })).toHaveLength(1);
   });
 

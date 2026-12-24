@@ -19,7 +19,7 @@ function mockValue(initial: any): any {
     value = animation ? animation.target : next;
   }, cancel() { if (animation && !animation.completed) { animation.cancelled = true; animation.callback?.(false); } } };
 }
-jest.mock('react-native', () => ({ AppState: mockAppState, Platform: { OS: 'ios' },
+jest.mock('react-native', () => ({ AccessibilityInfo: {}, AppState: mockAppState, Platform: { OS: 'ios' },
   useWindowDimensions: () => ({ width: 390, height: 844 }), Text: 'Text', Pressable: 'Pressable',
   PanResponder: { create: (handlers: unknown) => ({ panHandlers: handlers }) },
   Animated: {
@@ -82,14 +82,13 @@ jest.mock('../native', () => ({ liquidGlass: { GlassView: 'GlassView', isLiquidG
 jest.mock('../components/SwiftUIGlassSurface', () => 'GlassSurface');
 jest.mock('../components/SheetHeaderAction', () => 'HeaderAction');
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
-jest.mock('expo-glass-effect', () => ({ GlassView: 'NativeGlass', isLiquidGlassAvailable: () => true }));
+jest.mock('expo-glass-effect', () => ({ isLiquidGlassAvailable: () => true }));
 jest.mock('expo-blur', () => ({ BlurView: 'NativeBlur' }));
 jest.mock('@expo/ui/swift-ui', () => ({ Host: 'SwiftUIHost', Spacer: 'Spacer', VStack: 'VStack' }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => ({ frame: (value: unknown) => value, glassEffect: (value: unknown) => value }));
 jest.mock('../state/PreferencesContext', () => ({ useTheme: () => ({ colors: { glass: 'rgba(1,2,3,0.9)' } }) }));
 import BottomSheet from '../components/BottomSheet';
 import SettingsSheetPanel from '../screens/MapScreen/components/SettingsSheetPanel';
-import { GlassView } from '../native/liquidGlass';
 import SwiftUIGlassSurface from '../components/SwiftUIGlassSurface.ios';
 import OverlaySheet from '../components/OverlaySheet';
 import { AmicroButton } from '../components/AmicroButton';
@@ -172,7 +171,7 @@ it('cancels mid-dismiss on lock, retains child drafts, and completes the current
   expect(mockListeners.size).toBe(0);
 });
 
-it('keeps the same native glass hosts and both sibling form drafts through inactive and background', async () => {
+it('keeps the same native glass host and its form draft through inactive and background', async () => {
   const mounted = jest.fn();
   function Draft() {
     const [text, setText] = React.useState('');
@@ -181,18 +180,15 @@ it('keeps the same native glass hosts and both sibling form drafts through inact
   }
   let root: any;
   await act(async () => { root = create(React.createElement(React.Fragment, null,
-    React.createElement(GlassView, { tintColor: '#ffffff' }, React.createElement(Draft)),
     React.createElement(SwiftUIGlassSurface, {}, React.createElement(Draft)))); });
   await act(async () => { for (const draft of root.root.findAllByType('draft')) draft.props.setText('unsaved'); });
-  const glass = root.root.findByType('NativeGlass');
   const host = root.root.findByType('SwiftUIHost');
   for (const state of ['inactive', 'background', 'active']) {
     await act(async () => { transition(state); });
-    expect(root.root.findByType('NativeGlass')).toBe(glass);
     expect(root.root.findByType('SwiftUIHost')).toBe(host);
   }
   expect(root.root.findAllByType('draft').every((draft: any) => draft.props.text === 'unsaved')).toBe(true);
-  expect(mounted).toHaveBeenCalledTimes(2);
+  expect(mounted).toHaveBeenCalledTimes(1);
   await act(async () => { root.unmount(); });
 });
 

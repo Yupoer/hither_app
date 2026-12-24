@@ -8,6 +8,7 @@ import { STATUS_SHARE_CLUSTER_GAP } from './memberStatusSharing';
 /** The design's display face — Fredoka (loaded in App.tsx). Used for
  * gathering-point titles, ETA numerals and the set-gather-time. */
 export const DISPLAY_FONT = 'Fredoka_600SemiBold';
+export const CONFIRM_CARD_RADIUS = 34;
 export const PASSIVE_ENTER_HEIGHT = 65; // round(162 * 0.4)
 
 const EMOJI_STYLE_KEYS = new Set([
@@ -608,7 +609,7 @@ export const makeStyles = (
     confirmCard: { position: 'absolute', left: 14, right: 14, zIndex: 60 },
     confirmCardInner: {
       overflow: 'hidden',
-      borderRadius: 34,
+      borderRadius: CONFIRM_CARD_RADIUS,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: glass.hairlineStrong,
       paddingHorizontal: 16,

@@ -1,12 +1,11 @@
 import React from 'react';
-import { Keyboard, ScrollView, StyleSheet, View, processColor } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HitherText } from '../../../components/HitherText';
 import Pressable from '../../../components/MotionPressable';
 import { MotionView } from '../../../components/MotionView';
 import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
-import { D6_SURFACE_BORDER_COLOR, D6_SURFACE_COLORS, D6_SURFACE_SOLID_COLOR } from '../../../components/mapSheetChrome';
-import { NativeD6SurfaceView } from '../../../native/d6Pane';
+import { D6_SURFACE_SOLID_COLOR } from '../../../components/mapSheetChrome';
 import { accentMix } from '../../../glass';
 import { useTheme } from '../../../state/PreferencesContext';
 import { APP_TEXT_SIZE } from '../../../theme/typeScale';
@@ -81,25 +80,12 @@ export function AddPlaceChoiceMenu({ testID, options, onClose, anchor, insetRigh
       />
       <View testID={testID + '-menu'} style={[styles.dropdownWrap, { right: insetRight }, position]}>
         <View style={styles.dropdownCard}>
-          {NativeD6SurfaceView ? (
-            <NativeD6SurfaceView
-              pointerEvents="none"
-              style={StyleSheet.absoluteFill}
-              colors={D6_SURFACE_COLORS.thick.map(processColor)}
-              cornerRadius={DROPDOWN_RADIUS}
-              borderWidth={StyleSheet.hairlineWidth}
-              borderColor={D6_SURFACE_BORDER_COLOR}
-              solidColor={D6_SURFACE_SOLID_COLOR}
-              blurIntensity={72}
-            />
-          ) : (
-            <SwiftUIGlassSurface
-              shape="roundedRectangle"
-              cornerRadius={DROPDOWN_RADIUS}
-              fallbackTintColor={D6_SURFACE_SOLID_COLOR}
-              style={StyleSheet.absoluteFill}
-            />
-          )}
+          <SwiftUIGlassSurface
+            shape="roundedRectangle"
+            cornerRadius={DROPDOWN_RADIUS}
+            fallbackTintColor={D6_SURFACE_SOLID_COLOR}
+            style={StyleSheet.absoluteFill}
+          />
           <MotionView enter="fade">
             <ScrollView
               testID={testID + '-options'}
