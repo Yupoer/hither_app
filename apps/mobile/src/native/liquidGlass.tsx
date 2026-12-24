@@ -72,7 +72,7 @@ function GlassViewCore({
         <ExpoGlassView
           glassEffectStyle={glassStyle}
           tintColor={tintColor}
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFill, { borderRadius: StyleSheet.flatten(style)?.borderRadius }]}
           pointerEvents="none"
         />
         {children}
