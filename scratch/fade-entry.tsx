@@ -39,9 +39,18 @@ function Splash({ children }: { children: React.ReactNode }) {
   useMountEffect(() => { setTimeout(() => setReady(true), 500); });
   return ready ? <>{children}</> : <MotionView key="splash" exit="fade" style={[styles.root, { backgroundColor: '#13211d' }]} />;
 }
+function Restore({ ms }: { ms: number }) {
+  const [ready, setReady] = useState(false);
+  useMountEffect(() => { setTimeout(() => setReady(true), ms); });
+  return ready ? <Pages initial="Page" /> : <MotionView exit="fade" style={[styles.root, { backgroundColor: '#13211d' }]} />;
+}
 const MODES: Record<string, () => React.ReactElement> = {
   app: () => <Splash><MotionView key="navigation" enter="fade" style={{ flex: 1 }}><Pages initial="Page" /></MotionView></Splash>,
   fixed: () => <Splash><View key="navigation" style={{ flex: 1 }}><Pages initial="Page" /></View></Splash>,
+  r80: () => <Splash><MotionView key="navigation" enter="fade" style={{ flex: 1 }}><Restore ms={80} /></MotionView></Splash>,
+  r150: () => <Splash><MotionView key="navigation" enter="fade" style={{ flex: 1 }}><Restore ms={150} /></MotionView></Splash>,
+  r500slow: () => <Splash><Animated.View key="navigation" entering={FadeIn.duration(1500)} style={{ flex: 1 }}><Restore ms={500} /></Animated.View></Splash>,
+  rfixed: () => <Splash><View key="navigation" style={{ flex: 1 }}><Restore ms={80} /></View></Splash>,
   slownav: () => <Animated.View entering={FadeIn.duration(1500)} style={{ flex: 1 }}><Pages initial="Page" /></Animated.View>,
   slowbare: () => <Animated.View entering={FadeIn.duration(1500)} style={{ flex: 1 }}><Page /></Animated.View>,
   appbare: () => <MotionView enter="fade" style={{ flex: 1 }}><Page /></MotionView>,
