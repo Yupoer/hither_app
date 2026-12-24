@@ -11,6 +11,7 @@ import { MotionView } from '../../src/components/MotionView';
 import { D6HomeChrome, useD6Numbers, type D6Pane } from '../../src/screens/MapScreen/components/D6HomeChrome';
 import { nativeD6PaneAvailable } from '../../src/native/d6Pane';
 import { PreferencesProvider } from '../../src/state/PreferencesContext';
+import * as Updates from 'expo-updates';
 import { useMountEffect } from '../../src/hooks/useMountEffect';
 import type { MemberLocation } from '../../src/types';
 
@@ -18,7 +19,7 @@ Appearance.setColorScheme('dark');
 
 type Scene = 'plain' | 'hold' | 'launch' | 'team' | 'modal' | 'remap';
 type Routes = { Entry: undefined; Auth: undefined; Map: { created: boolean } | undefined };
-type Step = 'none' | 'open' | 'pane' | 'suspend' | 'commands';
+type Step = 'none' | 'open' | 'pane' | 'reload' | 'suspend' | 'commands';
 const SCENE = (Settings.get('HitherScene') ?? 'team') as Scene;
 const STEP = (Settings.get('HitherStep') ?? 'none') as Step;
 const ORIGIN = { latitude: 25.0614, longitude: 121.5536 };
@@ -36,7 +37,7 @@ function Home() {
   const [covered, setCovered] = useState(false);
   const members = useMemo(() => [ME], []);
   useMountEffect(() => {
-    if (STEP === 'none' || STEP === 'open') return;
+    if (STEP === 'none' || STEP === 'open' || STEP === 'reload') return;
     const timers = [
       setTimeout(() => setCovered(true), 2_000),
       setTimeout(() => { setCovered(false); setPane(null); }, 4_000),
@@ -116,8 +117,22 @@ const SCENES: Record<Scene, () => React.ReactElement> = {
   remap: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Map" /></MotionView>,
 };
 
+const RELOADED = 'HitherReloaded';
+const LAUNCH = String(Settings.get('HitherLaunch') ?? '');
+
+function reloadOnce() {
+  if (Settings.get(RELOADED) === LAUNCH) { console.error('[mount] after reload'); return; }
+  setTimeout(() => {
+    Settings.set({ [RELOADED]: LAUNCH });
+    Updates.reloadAsync().catch((error: unknown) => console.error(`[mount] reload failed ${String(error)}`));
+  }, 3_000);
+}
+
 function Root() {
-  useMountEffect(() => { console.error(`[mount] ${SCENE} nativePane=${nativeD6PaneAvailable}`); });
+  useMountEffect(() => {
+    console.error(`[mount] ${SCENE} nativePane=${nativeD6PaneAvailable}`);
+    if (STEP === 'reload') reloadOnce();
+  });
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
