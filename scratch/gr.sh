@@ -5,10 +5,10 @@ ROOT=/Volumes/1T/MacData/Desktop/Hither/hither_app/.worktrees/glass-repro/apps/m
 BASE=/Volumes/1T/MacData/Desktop/Hither/release-artifacts/sim-verify/base/Hither-ui-batch-1218.app
 W=/tmp/glass-repro; mkdir -p $W; ID=app.hither.mobile
 if [ "$1" = build ]; then
-  cd $ROOT; git checkout -q --detach $3; [ -f $W/$2.patch ] && git apply $W/$2.patch; cp $W/mount-entry.tsx scripts/sim-verify/
+  cd $ROOT; git checkout -q --detach $3; [ -f $W/$2.patch ] && git apply $W/$2.patch; cp $W/{mount,fade}-entry.tsx scripts/sim-verify/
   A=$W/$2.app; rm -rf "$A"; cp -cR $BASE "$A"
   export EXPO_PUBLIC_SUPABASE_URL=https://demo.invalid EXPO_PUBLIC_SUPABASE_ANON_KEY=demo
-  node_modules/.bin/expo export:embed --platform ios --dev false --entry-file scripts/sim-verify/mount-entry.tsx --bundle-output $W/$2.js --assets-dest "$A" > $W/$2.log 2>&1 || { tail -20 $W/$2.log; exit 1; }
+  node_modules/.bin/expo export:embed --platform ios --dev false --entry-file scripts/sim-verify/${E:-mount}-entry.tsx --bundle-output $W/$2.js --assets-dest "$A" > $W/$2.log 2>&1 || { tail -20 $W/$2.log; exit 1; }
   node_modules/hermes-compiler/hermesc/osx-bin/hermesc -w -emit-binary -O -out "$A/main.jsbundle" $W/$2.js
   plutil -replace EXUpdatesEnabled -bool YES "$A/Expo.plist"; plutil -replace EXUpdatesURL -string https://demo.invalid/u "$A/Expo.plist"; plutil -replace EXUpdatesCheckOnLaunch -string NEVER "$A/Expo.plist"; codesign --force --deep --sign - "$A" 2>/dev/null
   git checkout -q -- .; echo built $2
