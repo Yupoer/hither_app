@@ -1,0 +1,107 @@
+import { registerRootComponent } from 'expo';
+import { NavigationContainer, useNavigation } from '@react-navigation/native';
+import { createNativeStackNavigator, type NativeStackNavigationProp } from '@react-navigation/native-stack';
+import React, { useMemo, useRef, useState } from 'react';
+import { Appearance, Settings, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useSharedValue } from 'react-native-reanimated';
+import GroupMap, { type GroupMapHandle } from '../../src/components/GroupMap';
+import { MotionView } from '../../src/components/MotionView';
+import { D6HomeChrome, useD6Numbers, type D6Pane } from '../../src/screens/MapScreen/components/D6HomeChrome';
+import { nativeD6PaneAvailable } from '../../src/native/d6Pane';
+import { PreferencesProvider } from '../../src/state/PreferencesContext';
+import { useMountEffect } from '../../src/hooks/useMountEffect';
+import type { MemberLocation } from '../../src/types';
+
+Appearance.setColorScheme('dark');
+
+type Scene = 'plain' | 'fade' | 'stack' | 'launch' | 'team';
+type Routes = { Entry: undefined; Map: undefined };
+type Step = 'none' | 'pane' | 'suspend' | 'commands';
+const SCENE = (Settings.get('HitherScene') ?? 'team') as Scene;
+const STEP = (Settings.get('HitherStep') ?? 'none') as Step;
+const ORIGIN = { latitude: 25.0614, longitude: 121.5536 };
+const ME: MemberLocation = {
+  userId: 'demo-me', name: '小狐狸', role: 'leader', status: 'active', avatar: '🦊', avatarColor: '#F3C443',
+  coordinates: ORIGIN, sharingEnabled: true, lastUpdated: new Date().toISOString(),
+};
+const Stack = createNativeStackNavigator<Routes>();
+
+function Home() {
+  const mapRef = useRef<GroupMapHandle>(null);
+  const displayFont = useD6Numbers(true);
+  const celebration = useSharedValue(0);
+  const [pane, setPane] = useState<D6Pane | null>(STEP === 'pane' ? 'team' : null);
+  const [covered, setCovered] = useState(false);
+  const members = useMemo(() => [ME], []);
+  useMountEffect(() => {
+    if (STEP === 'none') return;
+    const timers = [
+      setTimeout(() => setCovered(true), 2_000),
+      setTimeout(() => { setCovered(false); setPane(null); }, 4_000),
+    ];
+    return () => timers.forEach(clearTimeout);
+  });
+  return (
+    <View style={styles.root}>
+      <GroupMap ref={mapRef} members={members} destinations={[]} currentUserId="demo-me"
+        initialCenter={ORIGIN} selfCoordinates={ORIGIN} topOverlap={150} bottomOverlap={130}
+        homePresentation={{ currentStopId: undefined, dayColor: () => '#4C6FFF', subgroupColors: new Map(),
+          onStopPress: () => undefined, onBlankPress: () => setPane(null) }} />
+      <D6HomeChrome zh pane={pane} onPaneChange={setPane} stop={null} phase="empty" canLead travelMode="drive"
+        distance={null} eta={null} arrived={0} total={1} asked={false} busy={false} progress={0}
+        reduceMotion={false} lowPowerMode={false} thermalState="nominal" displayFont={displayFont} marqueeEnabled marqueeSpeed={30}
+        selfEmoji="🌙" selfColor="#8E6CFF" statusColor="#34C759" commandsPresented={covered && STEP === 'commands'} suspended={covered && STEP === 'suspend'} celebration={celebration}
+        onAction={() => undefined} onStop={async () => true} onProfile={() => undefined} onCommands={() => undefined}
+        onFit={() => mapRef.current?.fitToMembers()} onLocate={() => mapRef.current?.centerOn(ORIGIN)}
+        onTopHeight={() => undefined} itinerary={null} team={null} />
+    </View>
+  );
+}
+
+function Entry() {
+  const navigation = useNavigation<NativeStackNavigationProp<Routes>>();
+  useMountEffect(() => {
+    const timer = setTimeout(() => navigation.reset({ index: 0, routes: [{ name: 'Map' }] }), 1_500);
+    return () => clearTimeout(timer);
+  });
+  return <View style={styles.root} />;
+}
+
+function Navigator({ initial }: { initial: keyof Routes }) {
+  return (
+    <NavigationContainer>
+      <Stack.Navigator initialRouteName={initial} screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Entry" component={Entry} />
+        <Stack.Screen name="Map" component={Home} options={{ animation: 'fade', animationTypeForReplace: 'push' }} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+
+const SCENES: Record<Scene, () => React.ReactElement> = {
+  plain: () => <Home />,
+  fade: () => <MotionView enter="fade" style={styles.fill}><Home /></MotionView>,
+  stack: () => <Navigator initial="Entry" />,
+  launch: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Map" /></MotionView>,
+  team: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Entry" /></MotionView>,
+};
+
+function Root() {
+  useMountEffect(() => { console.error(`[mount] ${SCENE} nativePane=${nativeD6PaneAvailable}`); });
+  return (
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <PreferencesProvider>{SCENES[SCENE]()}</PreferencesProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  root: { flex: 1, backgroundColor: '#0c0e12' },
+});
+
+registerRootComponent(Root);
