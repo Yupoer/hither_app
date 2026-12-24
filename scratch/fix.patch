@@ -1,0 +1,170 @@
+diff --git a/apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx b/apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx
+index 6e8ad8cd..887003b8 100644
+--- a/apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx
++++ b/apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx
+@@ -877,9 +877,9 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+   const itineraryCollapsed = compact && !showItinerary;
+   const topHeight = top.height;
+   const islandHeight = island.height;
+-  const dockHidden = islandHidden || suspended;
+-  const islandOffset = useSharedValue(dockHidden ? 1 : 0);
+-  const topOffset = useSharedValue(suspended ? 1 : 0);
++  const islandOffset = useSharedValue(islandHidden ? 1 : 0);
++  const presence = useSharedValue(suspended ? 0 : 1);
++  const presenceStyle = useAnimatedStyle(() => ({ opacity: presence.get() }));
+   const cueScale = useAnimatedStyle(() => ({ transform: [{ scale: 0.76 + celebration.get() * 0.24 }] }));
+   const islandHideSpan = Math.max(1, Math.min(teamOpenHeight - islandClosed, COMPACT_ISLAND_HIDE_SPAN));
+   const islandExpandProgress = useDerivedValue(() => {
+@@ -894,14 +894,11 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+     },
+   );
+   const topReciprocallyHidden = teamOpen || topHiddenByTeam;
+-  // iOS 26 glass mounted under an ancestor whose opacity animates up from 0 stays see-through after the fade ends,
+-  // so everything that carries glass here leaves and returns by sliding; only content above the glass ever fades.
+   const topLift = useAnimatedStyle(() => {
+-    const lift = Math.max(
+-      islandExpandProgress.get() * (topEdge + topVisibleHeight + TOP_HIDE_OVERSHOOT),
+-      topOffset.get() * (topEdge + Math.max(topVisibleHeight, topHeight.get()) + TOP_HIDE_OVERSHOOT),
+-    );
+-    return { transform: [{ translateY: lift <= 0 ? 0 : -lift }] };
++    const progress = islandExpandProgress.get();
++    return {
++      transform: [{ translateY: progress <= 0 ? 0 : -progress * (topEdge + topVisibleHeight + TOP_HIDE_OVERSHOOT) }],
++    };
+   });
+   const topHideThreshold = screenHeight * COMPACT_TOP_HIDE_THRESHOLD;
+   const islandTopEdge = screenHeight - bottom - islandClosed;
+@@ -937,8 +934,8 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+     const frame = compactFrame.get();
+     return { width: cardWidth, height: frame.height, borderRadius: frame.radius, transform: [{ scale: frame.scale }] };
+   });
+-  // The card and the calendar button hand one glass surface over: the card holds it until it is fully folded,
+-  // then the button mounts its own at the same place and size.
++  // iOS 26 glass mounted under an ancestor whose opacity animates up from 0 stays see-through after the fade ends.
++  // Only the content fades; the glass surface stays opaque and is unmounted while the card is folded into the button.
+   const contentOpacity = useDerivedValue(() => Math.min(1, Math.max(0, (cardShape.get() - COMPACT_FADE_START) / COMPACT_FADE_SPAN)));
+   const itineraryContentFade = useAnimatedStyle(() => ({ opacity: contentOpacity.get() }));
+   // The completion check is card content: it scales, clips and fades with the card, so it never outlives it.
+@@ -968,11 +965,11 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+     const covered = 1 - Math.min(1, Math.max(0, controlsClearance.get() / CONTROLS_SLIDE_BAND));
+     return { transform: [{ translateX: Math.max(covered, islandOffset.get()) * controlsSpan }] };
+   });
+-  const controlsHidden = controlsCovered || dockHidden;
++  const controlsHidden = controlsCovered || islandHidden || suspended;
+   const islandShift = useAnimatedStyle(() => {
+     const hideProgress = Math.max(islandOffset.get(), topExpandProgress.get());
+     return {
+-      transform: [{ translateY: hideProgress * (Math.max(islandClosed, islandHeight.get()) + bottom + ISLAND_HIDE_OVERSHOOT) }],
++      transform: [{ translateY: hideProgress * (islandClosed + bottom + ISLAND_HIDE_OVERSHOOT) }],
+     };
+   });
+   const topStyle = useMemo(() => [styles.top, { width: cardWidth }], [cardWidth]);
+@@ -994,14 +991,15 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+     pressCancelled={islandPressCancelled} label={islandLabel} testID="home-team-toggle" height={MAP_ISLAND_GRABBER_HEIGHT} />,
+   [islandGesture, islandDetent, islandSnapTo, islandPressCancelled, islandLabel]);
+   return (
++    // eslint-disable-next-line hither/no-fading-glass -- phones last kept the home glass with this layer in place (build 102); OTA 01a2a5ae dropped it and lost the glass
+     <Reanimated.View pointerEvents={interactive ? 'box-none' : 'none'}
+       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
+-      style={styles.layer}>
++      style={[styles.layer, presenceStyle]}>
+       {top.lifecycle}
+       {island.lifecycle}
+       <SyncPane key={pane ?? 'none'} pane={openPane} value={pane} />
+-      <SlideOffset key={`island:${dockHidden}`} offset={islandOffset} hidden={dockHidden} reduceMotion={props.reduceMotion} />
+-      <SlideOffset key={`top:${suspended}`} offset={topOffset} hidden={suspended} reduceMotion={props.reduceMotion} />
++      <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
++      <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
+       {compact ? <CompactTopHeight report={onTopHeight} /> : null}
+       {leaving ? <FoldLeavingCard key={leaving.id} progress={cardExit} paneHeight={topPaneHeight}
+         reduceMotion={props.reduceMotion} onFolded={finishFold} /> : null}
+@@ -1054,14 +1052,13 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+             </Reanimated.View>
+           </Reanimated.View>
+         </Reanimated.View>
++        {/* eslint-disable-next-line hither/no-fading-glass -- the button glass mounts opaque; only the card unfold fades it */}
+         {morphing ? <Reanimated.View pointerEvents={itineraryCollapsed ? 'auto' : 'none'}
+-          style={[styles.itineraryButton, { top: topEdge, right: layout.compactSideInset }]}>
++          style={[styles.itineraryButton, { top: topEdge, right: layout.compactSideInset }, itineraryButtonMorph]}>
+           <MotionPressable testID="home-itinerary-button" accessibilityRole="button" onPress={openItineraryButton}
+             accessibilityLabel={zh ? '查看行程' : 'View itinerary'} style={styles.itineraryButtonHit}>
+-            {itinerarySurfaceShown ? null : <D6Surface radius={ITINERARY_BUTTON_SIZE / 2} />}
+-            <Reanimated.View testID="home-itinerary-button-icon" style={itineraryButtonMorph}>
+-              <Ionicons name="calendar-outline" size={23} color="#fff" />
+-            </Reanimated.View>
++            <D6Surface radius={ITINERARY_BUTTON_SIZE / 2} />
++            <Ionicons name="calendar-outline" size={23} color="#fff" />
+           </MotionPressable>
+         </Reanimated.View> : null}
+       </Reanimated.View>
+@@ -1222,11 +1219,10 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+     wideActions.onTopHeight(height);
+   }, [wideActions]);
+ 
+-  const dockHidden = islandHidden || suspended;
+-  const islandOffset = useSharedValue(dockHidden ? 1 : 0);
+-  const leftOffset = useSharedValue(suspended ? 1 : 0);
+-  const leftSpan = layout.leftEdge + layout.panelWidth + SIDE_HIDE_OVERSHOOT;
+-  const leftShift = useAnimatedStyle(() => ({ transform: [{ translateX: -leftOffset.get() * leftSpan }] }));
++  const islandOffset = useSharedValue(islandHidden ? 1 : 0);
++  const presence = useSharedValue(suspended ? 0 : 1);
++  const presenceStyle = useAnimatedStyle(() => ({ opacity: presence.get() }));
++  const controlsHidden = islandHidden || suspended;
+   const rightSpan = layout.rightEdge + ADAPTIVE_CONTROLS_WIDTH + SIDE_HIDE_OVERSHOOT;
+   const rightShift = useAnimatedStyle(() => ({ transform: [{ translateX: islandOffset.get() * rightSpan }] }));
+   const currentLeftKind: WideLeftKind = teamOpen
+@@ -1358,14 +1354,14 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+ 
+   return (
+     <WideSlotContext.Provider value={slots}>
++    {/* eslint-disable-next-line hither/no-fading-glass -- phones last kept the home glass with this layer in place (build 102); OTA 01a2a5ae dropped it and lost the glass */}
+     <Reanimated.View pointerEvents={interactive ? 'box-none' : 'none'}
+       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
+-      style={styles.layer}>
+-      <SlideOffset key={`island:${dockHidden}`} offset={islandOffset} hidden={dockHidden} reduceMotion={props.reduceMotion} />
+-      <SlideOffset key={`left:${suspended}`} offset={leftOffset} hidden={suspended} reduceMotion={props.reduceMotion} />
++      style={[styles.layer, presenceStyle]}>
++      <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
++      <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
+       {(swapActive || glideActive) && !swapArmed ? <SwapArmFallback key={`swap-arm:${transition.id}`} onArm={armCurrentSwap} /> : null}
+       {compact ? <CompactTopHeight report={wideActions.onTopHeight} /> : null}
+-      <Reanimated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, leftShift]}>
+       {showItineraryPane ? (
+         draggableItinerary && stop ? (
+           <D6WideDraggableItineraryPane
+@@ -1464,9 +1460,8 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
+           onExitComplete={teamExitMode !== 'none' ? handleCurrentTransitionComplete : undefined}
+         />
+       ) : null}
+-      </Reanimated.View>
+-      <Reanimated.View testID="home-wide-right-controls" pointerEvents={dockHidden ? 'none' : 'box-none'}
+-        accessibilityElementsHidden={dockHidden} importantForAccessibility={dockHidden ? 'no-hide-descendants' : 'auto'}
++      <Reanimated.View testID="home-wide-right-controls" pointerEvents={controlsHidden ? 'none' : 'box-none'}
++        accessibilityElementsHidden={controlsHidden} importantForAccessibility={controlsHidden ? 'no-hide-descendants' : 'auto'}
+         style={[StyleSheet.absoluteFill, styles.wideDockLayer, rightShift]}>
+         <WidePaneButtons
+           rightEdge={layout.rightEdge}
+@@ -2643,7 +2638,7 @@ function SyncPane({ pane, value }: { pane: SharedValue<D6Pane | null>; value: D6
+   return null;
+ }
+ 
+-function SlideOffset({ offset, hidden, reduceMotion }: { offset: SharedValue<number>; hidden: boolean; reduceMotion: boolean }) {
++function IslandVisibility({ offset, hidden, reduceMotion }: { offset: SharedValue<number>; hidden: boolean; reduceMotion: boolean }) {
+   useMountEffect(() => {
+     const target = hidden ? 1 : 0;
+     offset.set(reduceMotion ? target : withTiming(target, { duration: hidden ? 240 : 320, easing: Easing.out(Easing.cubic) }));
+@@ -2651,6 +2646,14 @@ function SlideOffset({ offset, hidden, reduceMotion }: { offset: SharedValue<num
+   return null;
+ }
+ 
++function FadePresence({ value, shown, reduceMotion }: { value: SharedValue<number>; shown: boolean; reduceMotion: boolean }) {
++  useMountEffect(() => {
++    const target = shown ? 1 : 0;
++    value.set(reduceMotion ? target : withTiming(target, { duration: shown ? 180 : 120, easing: Easing.out(Easing.cubic) }));
++  });
++  return null;
++}
++
+ /**
+  * Folds the completed last stop's card into the calendar button. The pane is parked at the button's closed height
+  * before the card hands over, so the compact morph picks up at the folded end instead of re-unfolding.
