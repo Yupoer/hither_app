@@ -4,6 +4,7 @@ import { createNativeStackNavigator, type NativeStackNavigationProp } from '@rea
 import React, { useState } from 'react';
 import { Settings, StyleSheet, Text, View } from 'react-native';
 import MapView from 'react-native-maps';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Updates from 'expo-updates';
 import { MotionView } from '../../src/components/MotionView';
 import { D6Surface } from '../../src/screens/MapScreen/components/D6HomeChrome';
@@ -41,6 +42,9 @@ function Splash({ children }: { children: React.ReactNode }) {
 const MODES: Record<string, () => React.ReactElement> = {
   app: () => <Splash><MotionView key="navigation" enter="fade" style={{ flex: 1 }}><Pages initial="Page" /></MotionView></Splash>,
   fixed: () => <Splash><View key="navigation" style={{ flex: 1 }}><Pages initial="Page" /></View></Splash>,
+  slownav: () => <Animated.View entering={FadeIn.duration(1500)} style={{ flex: 1 }}><Pages initial="Page" /></Animated.View>,
+  slowbare: () => <Animated.View entering={FadeIn.duration(1500)} style={{ flex: 1 }}><Page /></Animated.View>,
+  appbare: () => <MotionView enter="fade" style={{ flex: 1 }}><Page /></MotionView>,
   stack: () => <Pages initial="Start" />,
 };
 function Root() {
