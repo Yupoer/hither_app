@@ -16,7 +16,7 @@ REPOSITORY = "Yupoer/hither_app"
 WORKFLOW = "cd-ios-testflight.yml"
 MANIFEST = "release/ios-production-binary.json"
 DEFAULT_ARTIFACTS_DIR = Path("/Volumes/1T/MacData/Desktop/Hither/release-artifacts")
-ACTIONS_MODES = ("inspect-release", "preflight", "validate-release", "build-only", "submit")
+ACTIONS_MODES = ("inspect-release",)
 UNSET = object()
 
 
@@ -319,7 +319,7 @@ def watch_dispatch(run_id, mode, source_sha, directory):
 
 def dispatch(mode, source_sha, directory, backend_verified=False):
     require_pinned_checkout(source_sha)
-    if mode in {"ota", "submit"} and not backend_verified:
+    if mode == "ota" and not backend_verified:
         raise ValueError("Pass --backend-verified after verifying any required production backend change.")
     if mode == "ota" and release_plan(source_sha)["route"] != "ota":
         raise ValueError("The selected source is not eligible for an OTA release.")
