@@ -2,7 +2,7 @@ import { registerRootComponent } from 'expo';
 import { NavigationContainer, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationProp, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useMemo, useRef, useState } from 'react';
-import { Appearance, Settings, StyleSheet, View } from 'react-native';
+import { Appearance, AppState, Settings, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useSharedValue } from 'react-native-reanimated';
@@ -20,7 +20,7 @@ Appearance.setColorScheme('dark');
 
 type Scene = 'plain' | 'hold' | 'launch' | 'team' | 'modal' | 'remap';
 type Routes = { Entry: undefined; Auth: undefined; Map: { created: boolean } | undefined };
-type Step = 'none' | 'open' | 'pane' | 'reload' | 'sheet' | 'suspend' | 'commands';
+type Step = 'none' | 'open' | 'pane' | 'reload' | 'sheet' | 'bgmount' | 'bgreload' | 'suspend' | 'commands';
 const SCENE = (Settings.get('HitherScene') ?? 'team') as Scene;
 const STEP = (Settings.get('HitherStep') ?? 'none') as Step;
 const RELOADED = 'HitherReloaded';
@@ -46,7 +46,7 @@ function Home() {
   });
   const members = useMemo(() => [ME], []);
   useMountEffect(() => {
-    if (STEP === 'none' || STEP === 'open' || STEP === 'reload' || STEP === 'sheet') return;
+    if (STEP === 'none' || STEP === 'bgmount' || STEP === 'bgreload' || STEP === 'open' || STEP === 'reload' || STEP === 'sheet') return;
     const timers = [
       setTimeout(() => setCovered(true), 2_000),
       setTimeout(() => { setCovered(false); setPane(null); }, 4_000),
@@ -137,6 +137,18 @@ function reloadOnce() {
 }
 
 function Root() {
+  const waits = STEP === 'bgmount' || (STEP === 'bgreload' && Settings.get(RELOADED) !== LAUNCH);
+  const [ready, setReady] = useState(!waits || STEP === 'bgreload');
+  useMountEffect(() => {
+    if (!waits) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'background') return;
+      console.error(`[mount] ${STEP} in background`);
+      if (STEP === 'bgmount') setReady(true);
+      else { Settings.set({ [RELOADED]: LAUNCH }); void Updates.reloadAsync(); }
+    });
+    return () => subscription.remove();
+  });
   useMountEffect(() => {
     console.error(`[mount] ${SCENE} nativePane=${nativeD6PaneAvailable}`);
     if (STEP === 'reload' || STEP === 'sheet') reloadOnce();
@@ -144,7 +156,7 @@ function Root() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <PreferencesProvider>{SCENES[SCENE]()}</PreferencesProvider>
+        <PreferencesProvider>{ready ? SCENES[SCENE]() : null}</PreferencesProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
