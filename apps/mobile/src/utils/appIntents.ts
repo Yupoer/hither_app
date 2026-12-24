@@ -5,7 +5,7 @@ import type { Language } from '../state/PreferencesContext';
 import { quickCommandGridItems, type CommandType, type Coordinates, type Destination } from '../types';
 import { distanceMeters } from './geo';
 import { ARRIVAL_RADIUS_M } from './journeyProgress';
-import { clampDateNotBeforeToday } from './meetTime';
+import { alignMeetTimeToTripDay, clampDateNotBeforeToday } from './meetTime';
 import { getOperationErrorMessage } from './operationError';
 
 type FixedCommand = Exclude<CommandType, 'custom'>;
@@ -36,6 +36,8 @@ export interface AppIntentTeam {
   stop: Destination | null;
   openStops: readonly Destination[];
   atDestinationLimit: boolean;
+  tripDay: number;
+  departureDate: string | null | undefined;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
   addPlace: (place: PlaceResult, position: 'next' | 'last') => Promise<string | undefined>;
   suggestPlace: (place: PlaceResult) => Promise<boolean>;
@@ -89,6 +91,10 @@ export function parseAppIntent({ name, parameters }: AppIntentInvocation): AppIn
   }
 }
 
+function meetTimeOnDay(value: Date, day: number, team: AppIntentTeam): Date {
+  return clampDateNotBeforeToday(alignMeetTimeToTripDay(value, team.departureDate, day));
+}
+
 function formatMeetTime(value: Date, language: Language): string {
   return value.toLocaleString(language === 'zh' ? 'zh-TW' : 'en-GB', {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -110,7 +116,7 @@ async function addGatheringPoint(
   const id = await team.addPlace(place, next ? 'next' : 'last');
   const added = t(next ? 'appIntent.gatheringPointSet' : 'appIntent.gatheringPointAdded', { title: place.name });
   if (!meetAt) return { ok: true, message: added };
-  const time = clampDateNotBeforeToday(meetAt);
+  const time = meetTimeOnDay(meetAt, team.tripDay, team);
   try {
     if (!id) throw new Error('destination_id_missing');
     await team.setMeetTime(id, time);
@@ -149,7 +155,7 @@ async function run(request: AppIntentRequest, team: AppIntentTeam): Promise<AppI
     case 'set_gathering_time': {
       if (!team.canEditItinerary) return { ok: false, message: t('appIntent.leaderOnly') };
       if (!team.stop) return { ok: false, message: t('appIntent.noGatheringPoint') };
-      const time = clampDateNotBeforeToday(request.meetAt);
+      const time = meetTimeOnDay(request.meetAt, team.stop.day || 1, team);
       await team.setMeetTime(team.stop.id, time);
       return { ok: true, message: t('appIntent.timeSet', { title: team.stop.title, time: formatMeetTime(time, team.language) }) };
     }

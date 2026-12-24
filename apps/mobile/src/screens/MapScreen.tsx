@@ -4805,6 +4805,7 @@ export default function MapScreen({ route, navigation }: Props) {
           isPro, openCount: countOpenDestinations(allScopedDestinations), extraCredits: extraPointCredits,
         })}
         tripDay={tripDayForAdd()}
+        departureDate={state.group.departureDate}
         defaultRedMinutes={meetRedMin}
         t={t}
         suggestPlace={place => notifyLeaderPlace([{

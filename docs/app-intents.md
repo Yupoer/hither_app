@@ -41,7 +41,7 @@ flowchart LR
 |---|---|---|
 | 搜尋地點並交給後續動作 | 只用 MapKit，沒有 Google 備援 | `.system.searchInApp`：要改新增地點畫面，與進行中的自動完成改動重疊 |
 | 新增、設定集合點，可帶時間 | 地點要分兩句說。App Shortcut 片語只接受 `AppEntity` 或 `AppEnum`，不能放任意文字 | 一句話說完任意地點，例如「叫 hither 設定集合點在公館」 |
-| 設定目前或下一站的時間 | 不能指定其他站，請在 App 編輯 | 多步驟行程編輯、分組、住宿 |
+| 設定目前或下一站的時間 | 不能指定其他站。日期固定為該站的行程日，要改日期請在 App 編輯 | 多步驟行程編輯、分組、住宿 |
 | 開始、結束行程 | 切換進行中的行程要在 App 確認 | `.maps.stopNavigation`：系統要求原生的導航 session，含抵達時間與路徑點，這些資料目前只在 JS |
 | 傳送固定快捷指令 | 自訂快捷指令沒有開放，內容不固定 | 集合點與快捷指令的語意呼叫：Apple 沒有對應的 App Schema |
 | iOS 27 `.maps.startNavigation` 語意呼叫 | 只接受已在行程裡的地點 | Siri AI 自訂動作（`ToolIntent`）：需要 iOS 27.3 與 Xcode 27.3，且只給開發簽章與 TestFlight 內部測試者 |

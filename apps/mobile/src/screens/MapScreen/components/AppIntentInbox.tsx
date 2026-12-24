@@ -7,7 +7,6 @@ import { answerAppIntent, type AppIntentTeam } from '../../../utils/appIntents';
 export interface AppIntentInboxProps extends Omit<AppIntentTeam, 'addPlace' | 'setMeetTime' | 'requestStart' | 'sendCommand'> {
   groupId: string;
   scopeId: string | undefined;
-  tripDay: number;
   defaultRedMinutes: number;
   onItineraryChange: () => void;
 }
@@ -23,7 +22,7 @@ function Runner({ run }: { run: () => void }) {
 }
 
 /** Runs Siri and Shortcuts requests with the open team's current role, itinerary and journey. */
-export function AppIntentInbox({ groupId, scopeId, tripDay, defaultRedMinutes, onItineraryChange, ...team }: AppIntentInboxProps) {
+export function AppIntentInbox({ groupId, scopeId, defaultRedMinutes, onItineraryChange, ...team }: AppIntentInboxProps) {
   const [invocations, setInvocations] = useState<appIntents.AppIntentInvocation[]>([]);
 
   async function run(invocation: appIntents.AppIntentInvocation) {
@@ -34,7 +33,7 @@ export function AppIntentInbox({ groupId, scopeId, tripDay, defaultRedMinutes, o
           title: place.name,
           address: place.address,
           coordinates: place.coordinates,
-          day: tripDay,
+          day: team.tripDay,
           ...(position === 'next' ? { placement: 'firstStop' } : {}),
         }, scopeId);
         onItineraryChange();

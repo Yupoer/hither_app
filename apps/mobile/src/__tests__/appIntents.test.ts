@@ -19,6 +19,8 @@ function makeTeam(overrides: Partial<AppIntentTeam> = {}): jest.Mocked<AppIntent
     stop: station,
     openStops: [station, museum],
     atDestinationLimit: false,
+    tripDay: 1,
+    departureDate: null,
     t: (key, params) => translate('zh', key, params),
     addPlace: jest.fn(async () => 'new-stop'),
     suggestPlace: jest.fn(async () => true),
@@ -74,6 +76,21 @@ describe('gathering points from Siri', () => {
     const team = makeTeam();
     await ask(team, 'set_gathering_time', { meetAtMs: tonight.getTime() - 3 * 86_400_000 });
     expect(team.setMeetTime).toHaveBeenCalledWith('stop-1', tonight);
+  });
+
+  it('keeps the spoken time on the trip day of the stop', async () => {
+    const startDate = new Date(tonight.getTime() + 86_400_000);
+    const departureDate = [startDate.getFullYear(), startDate.getMonth() + 1, startDate.getDate()]
+      .map(part => String(part).padStart(2, '0')).join('-');
+    const onDay = (day: number) => {
+      const date = new Date(startDate);
+      date.setDate(date.getDate() + day - 1);
+      return date;
+    };
+    const team = makeTeam({ departureDate, tripDay: 3, stop: { ...station, day: 2 } });
+    await ask(team, 'set_gathering_time', { meetAtMs: tonight.getTime() });
+    await ask(team, 'add_gathering_point', { place: park, meetAtMs: tonight.getTime() });
+    expect(team.setMeetTime.mock.calls).toEqual([['stop-1', onDay(2)], ['new-stop', onDay(3)]]);
   });
 
   it.each([

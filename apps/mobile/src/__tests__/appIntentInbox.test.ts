@@ -39,7 +39,7 @@ const meetAt = new Date();
 meetAt.setHours(23, 30, 0, 0);
 
 const props: AppIntentInboxProps = {
-  groupId: 'group-1', scopeId: 'scope-1', tripDay: 2, defaultRedMinutes: 5, onItineraryChange: jest.fn(),
+  groupId: 'group-1', scopeId: 'scope-1', tripDay: 2, departureDate: null, defaultRedMinutes: 5, onItineraryChange: jest.fn(),
   language: 'zh', isLeader: true, canEditItinerary: true, phase: 'ready', stop: station, openStops: [station],
   atDestinationLimit: false, t: key => key, suggestPlace: jest.fn(async () => true),
   startJourney: jest.fn(async () => ({ saved: Promise.resolve(true) })), endJourney: jest.fn(async () => true),

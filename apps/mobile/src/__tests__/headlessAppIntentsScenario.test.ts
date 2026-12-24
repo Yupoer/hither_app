@@ -30,8 +30,10 @@ it('refuses Siri requests before sign-in and before a team is open', async () =>
   } finally { await world.close(); }
 });
 
-it('adds the gathering point Siri was given to the open team', async () => {
+it('saves the gathering point and time Siri was given to the open team', async () => {
   const world = new World();
+  const meetAt = new Date(world.now);
+  meetAt.setHours(23, 30, 0, 0);
   world.backend.profiles.get(LEADER).preferences = { groupFeatureTourCompleted: true };
   try {
     const device = await world.device({ id: 'siri-leader', userId: LEADER, platform: 'ios', mode: 'app' });
@@ -40,10 +42,11 @@ it('adds the gathering point Siri was given to the open team', async () => {
     await world.waitFor(device, shows('home-profile'), 'Map');
     await device.input({ kind: 'appIntent', invocation: { id: 'set', name: 'set_gathering_point', parameters: {
       place: { name: 'Taipei Zoo', address: 'Taipei', coordinates: { latitude: 24.9983, longitude: 121.581 } },
+      meetAtMs: meetAt.getTime(),
     } } });
     const done: Observation = await world.waitFor(device, (value: Observation) => replies(value).length > 0, 'Siri reply');
     expect(replies(done)).toEqual([expect.objectContaining({ id: 'set', ok: true })]);
     await world.settle();
-    expect(world.backend.itinerary.map((item: { title: string }) => item.title)).toContain('Taipei Zoo');
+    expect(world.backend.itinerary).toContainEqual(expect.objectContaining({ title: 'Taipei Zoo', meet_at: meetAt.toISOString() }));
   } finally { await world.close(); }
 });
