@@ -6,7 +6,7 @@ CI splits the same run across three `node-tests` jobs with `--shard i/3`. `apps/
 
 Coverage eligibility stays in `apps/mobile/scripts/check-changed-coverage.mjs`. The original base priority, triple-dot diff with endpoint fallback, newline/trim filename adapter, exclusions, deleted paths, collection arguments and aggregate percentage comparison remain authoritative. The advisory planner receives that exact list. It does not compute a second coverage policy. Missing or invalid fresh coverage fails. Jest failures take precedence over coverage, including when a passing summary exists. CI also requires a fresh successful Jest result with at least one suite.
 
-The existing metadata lookup and checks run before the expensive suites. Component Jest, lint, typecheck, runtime/dependency checks, auth web, backend and both native runtime jobs retain their gates. The `scope` job runs tooling tests on Node 22 without mobile dependencies.
+The existing metadata lookup and checks run before the expensive suites. Component Jest, lint, typecheck, runtime/dependency checks, auth web and backend retain their gates. Native runtime checks need a Mac and [run locally](ios-release-startup-validation.md). The `scope` job runs tooling tests on Node 22 without mobile dependencies.
 
 ## Coarse module and contract registry
 
@@ -14,9 +14,9 @@ The existing metadata lookup and checks run before the expensive suites. Compone
 
 `scripts/ci-shadow-plan.mjs` reads declarations from both the pinned base and head and unions their edges. Rename destinations and old paths, and deleted producers, participate. Consumer expansion reaches a fixed point, including cycles. Each classified path records its owners, contracts and fallback reasons. Unsupported schemas, invalid references, missing base/head declarations, unknown owners, shared/configuration inputs, dynamic registry uncertainty and read/parse failures propose every existing check group with an explicit fallback reason. The first rollout normally falls back when the base predates the manifest.
 
-Registry tests require module and contract producer selectors to match tracked sources. Shared Deno inputs under `supabase/functions/_shared/` propose every group because their wire consumers are not fully declared.
+Registry tests require module and contract producer selectors to match tracked sources. Any `supabase/functions/` change also selects the app checks because app tests import those sources. App changes skip `backend`; a registry test fails if a file under `supabase/` starts reading outside it.
 
-`scripts/check-workflow-scope.py` runs the planner and publishes its `expected_jobs`; the `verify`, `mobile-checks`, `backend` and JSI jobs run only when selected. It names groups, not executable arguments. This registry is not evidence that unknown dynamic dependencies are complete.
+`scripts/check-workflow-scope.py` runs the planner and publishes its `expected_jobs`; the `verify`, `mobile-checks` and `backend` jobs run only when selected. It names groups, not executable arguments. This registry is not evidence that unknown dynamic dependencies are complete.
 
 ## Artifacts and evidence limits
 

@@ -41,7 +41,7 @@ Correlate the incident timestamp with events from the same installation and nati
 
 ## Native observer regression
 
-`HitherLiveActivityObserversTests.swift` exercises the production observer owner under concurrent adoption, token access and module destruction. The existing `jsi-ui-runtime` CI job compiles it with Thread Sanitizer. JavaScript error boundaries and Jest cannot establish that a native Dictionary race is fixed.
+`HitherLiveActivityObserversTests.swift` exercises the production observer owner under concurrent adoption, token access and module destruction. `npm run verify:native` compiles it with Thread Sanitizer on the local Mac. JavaScript error boundaries and Jest cannot establish that a native Dictionary race is fixed.
 
 The observer fix ships in runtime `0.1.14` and requires a new binary. A successful OTA for an older runtime does not repair its compiled Swift implementation. Keep the matching archive and dSYMs for each delivered binary so later incidents can be symbolicated.
 
