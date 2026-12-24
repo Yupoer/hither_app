@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -112,6 +112,10 @@ function main([command, ...args]) {
     const repoRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8' }).trim();
     const template = fs.readFileSync(path.join(repoRoot, '.github/pull_request_template.md'), 'utf8');
     const prepared = prepareCreate(args, { readFile: file => fs.readFileSync(path.resolve(cwd, file), 'utf8'), template });
+    const coverage = spawnSync(process.execPath,
+      ['scripts/check-changed-coverage.mjs', '--jest-max-workers', String(Math.ceil(os.availableParallelism() / 2))],
+      { cwd: path.join(repoRoot, 'apps/mobile'), stdio: 'inherit' });
+    if (coverage.status !== 0) throw new Error('Changed-function coverage failed, so CI verify would fail. PR not created.');
     withBodyFile(prepared.body, file => execFileSync('gh', ['pr', 'create', ...prepared.args, '--body-file', file], { cwd, stdio: 'inherit' }));
     return 0;
   }

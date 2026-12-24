@@ -14,3 +14,5 @@ jest.mock('./src/components/MotionView', () => {
     AllowInitialEntering: Scope,
   };
 });
+
+require('./test/pinnedLocale.cjs');

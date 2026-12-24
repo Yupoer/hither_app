@@ -1,6 +1,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { setTimeout: realTimeout, clearTimeout: clearRealTimeout } = require('node:timers');
+require('../pinnedLocale.cjs');
 
 if (process.env.NODE_ENV == null) process.env.NODE_ENV = 'test';
 if (process.env.JEST_WORKER_ID == null) process.env.JEST_WORKER_ID = '1';
