@@ -3,10 +3,10 @@
   "kind": "binary_provenance",
   "platform": "ios",
   "channel": "production",
-  "sourceSha": "37e7201cf116bc8ed6ea83a5d01a610a06e05f35",
+  "sourceSha": "eaf3d1ad9f209766deaa9a69f70f851f20aaa749",
   "runtimeVersion": "0.1.17",
   "appVersion": "0.1.17",
-  "buildNumber": "102",
-  "appleState": "IN_BETA_TESTING",
-  "evidence": "docs/ios-production-build-102.md"
+  "buildNumber": "104",
+  "appleState": "UPLOADED",
+  "evidence": "docs/ios-production-build-104.md"
 }
