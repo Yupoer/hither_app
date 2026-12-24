@@ -17,7 +17,7 @@ else
   xcrun simctl terminate $U $ID 2>/dev/null || true; xcrun simctl install $U $W/$L.app
   xcrun simctl privacy $U grant location $ID; xcrun simctl location $U set 25.0614,121.5536
   for s in "$@"; do c=${s%%:*}; k=${s##*:}
-    xcrun simctl launch --terminate-running-process $U $ID -HitherScene $c -HitherStep ${k%%+*} >/dev/null; sleep 9
+    xcrun simctl launch --terminate-running-process $U $ID -HitherScene $c -HitherStep ${k%%+*} >/dev/null; sleep 7
     if [ "${k##*+}" = bg ]; then xcrun simctl launch $U com.apple.Preferences >/dev/null; sleep 6; xcrun simctl launch $U $ID >/dev/null; sleep 4; fi
     xcrun simctl io $U screenshot $W/$L-$c-$k.png >/dev/null 2>&1; done
 fi

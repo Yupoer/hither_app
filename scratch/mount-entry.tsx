@@ -1,6 +1,6 @@
 import { registerRootComponent } from 'expo';
 import { NavigationContainer, useNavigation } from '@react-navigation/native';
-import { createNativeStackNavigator, type NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { createNativeStackNavigator, type NativeStackNavigationProp, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useMemo, useRef, useState } from 'react';
 import { Appearance, Settings, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -16,9 +16,9 @@ import type { MemberLocation } from '../../src/types';
 
 Appearance.setColorScheme('dark');
 
-type Scene = 'plain' | 'fade' | 'stack' | 'launch' | 'team';
-type Routes = { Entry: undefined; Map: undefined };
-type Step = 'none' | 'pane' | 'suspend' | 'commands';
+type Scene = 'plain' | 'hold' | 'launch' | 'team' | 'modal' | 'remap';
+type Routes = { Entry: undefined; Auth: undefined; Map: { created: boolean } | undefined };
+type Step = 'none' | 'open' | 'pane' | 'suspend' | 'commands';
 const SCENE = (Settings.get('HitherScene') ?? 'team') as Scene;
 const STEP = (Settings.get('HitherStep') ?? 'none') as Step;
 const ORIGIN = { latitude: 25.0614, longitude: 121.5536 };
@@ -32,11 +32,11 @@ function Home() {
   const mapRef = useRef<GroupMapHandle>(null);
   const displayFont = useD6Numbers(true);
   const celebration = useSharedValue(0);
-  const [pane, setPane] = useState<D6Pane | null>(STEP === 'pane' ? 'team' : null);
+  const [pane, setPane] = useState<D6Pane | null>(STEP === 'pane' || STEP === 'open' ? 'team' : null);
   const [covered, setCovered] = useState(false);
   const members = useMemo(() => [ME], []);
   useMountEffect(() => {
-    if (STEP === 'none') return;
+    if (STEP === 'none' || STEP === 'open') return;
     const timers = [
       setTimeout(() => setCovered(true), 2_000),
       setTimeout(() => { setCovered(false); setPane(null); }, 4_000),
@@ -60,13 +60,32 @@ function Home() {
   );
 }
 
-function Entry() {
+function useLater(run: (navigation: NativeStackNavigationProp<Routes>) => void, enabled = true) {
   const navigation = useNavigation<NativeStackNavigationProp<Routes>>();
   useMountEffect(() => {
-    const timer = setTimeout(() => navigation.reset({ index: 0, routes: [{ name: 'Map' }] }), 1_500);
+    if (!enabled) return;
+    const timer = setTimeout(() => run(navigation), 1_200);
     return () => clearTimeout(timer);
   });
+}
+
+function openCreated(navigation: NativeStackNavigationProp<Routes>) {
+  navigation.reset({ index: 0, routes: [{ name: 'Map', params: { created: true } }] });
+}
+
+function Entry() {
+  useLater(navigation => { if (SCENE === 'modal') navigation.navigate('Auth'); else openCreated(navigation); });
   return <View style={styles.root} />;
+}
+
+function Auth() {
+  useLater(openCreated);
+  return <View style={styles.sheet} />;
+}
+
+function MapRoute({ route }: NativeStackScreenProps<Routes, 'Map'>) {
+  useLater(navigation => navigation.push('Auth'), SCENE === 'remap' && !route.params?.created);
+  return <Home />;
 }
 
 function Navigator({ initial }: { initial: keyof Routes }) {
@@ -74,18 +93,27 @@ function Navigator({ initial }: { initial: keyof Routes }) {
     <NavigationContainer>
       <Stack.Navigator initialRouteName={initial} screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Entry" component={Entry} />
-        <Stack.Screen name="Map" component={Home} options={{ animation: 'fade', animationTypeForReplace: 'push' }} />
+        <Stack.Screen name="Auth" component={Auth} options={{ presentation: 'transparentModal', animation: 'fade',
+          contentStyle: { backgroundColor: 'transparent' }, gestureEnabled: false }} />
+        <Stack.Screen name="Map" component={MapRoute} options={{ animation: 'fade', animationTypeForReplace: 'push' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );
 }
 
+function Hold() {
+  const [shown, setShown] = useState(false);
+  useMountEffect(() => { const timer = setTimeout(() => setShown(true), 800); return () => clearTimeout(timer); });
+  return <View style={[styles.fill, { opacity: shown ? 1 : 0 }]}><Home /></View>;
+}
+
 const SCENES: Record<Scene, () => React.ReactElement> = {
   plain: () => <Home />,
-  fade: () => <MotionView enter="fade" style={styles.fill}><Home /></MotionView>,
-  stack: () => <Navigator initial="Entry" />,
+  hold: () => <Hold />,
   launch: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Map" /></MotionView>,
   team: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Entry" /></MotionView>,
+  modal: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Entry" /></MotionView>,
+  remap: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Map" /></MotionView>,
 };
 
 function Root() {
@@ -102,6 +130,7 @@ function Root() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   root: { flex: 1, backgroundColor: '#0c0e12' },
+  sheet: { flex: 1, marginTop: 300, backgroundColor: '#223' },
 });
 
 registerRootComponent(Root);
