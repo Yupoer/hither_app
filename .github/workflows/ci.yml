@@ -427,88 +427,6 @@ jobs:
           node supabase/tests/promo_redemption_concurrency.mjs
           node supabase/tests/trip_storekit_refund_concurrency.mjs
 
-  jsi-ui-runtime:
-    needs: scope
-    if: fromJSON(needs.scope.outputs.expected_jobs)['jsi-ui-runtime']
-    # Swift's isIsolatingCurrentContext runtime hook requires macOS 26 or later.
-    runs-on: xcode-27
-    timeout-minutes: 20
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
-    defaults:
-      run:
-        working-directory: apps/mobile
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: ./.github/actions/setup-mobile
-      - name: Verify native host environment
-        run: |
-          xcodebuild -version | grep -E '^Xcode 27\.0(\.[0-9]+)?$'
-          sw_vers
-          uname -m | grep -Fx arm64
-          xcrun swiftc --version
-          xcrun --sdk macosx --show-sdk-version
-          python3 -c 'import platform; assert int(platform.mac_ver()[0].split(".")[0]) >= 26'
-      - name: Exercise native foreground and headless snapshot races
-        run: |
-          swiftc -swift-version 5 modules/hither-live-activity/ios/HitherLiveActivitySnapshot.swift src/__tests__/native/HitherLiveActivitySnapshotTests.swift -o "$RUNNER_TEMP/hither-live-activity-snapshot-tests"
-          "$RUNNER_TEMP/hither-live-activity-snapshot-tests"
-      - name: Exercise concurrent Live Activity observer lifetime
-        run: |
-          swiftc -swift-version 5 -sanitize=thread modules/hither-live-activity/ios/HitherLiveActivityObservers.swift src/__tests__/native/HitherLiveActivityObserversTests.swift -o "$RUNNER_TEMP/hither-live-activity-observers-tests"
-          "$RUNNER_TEMP/hither-live-activity-observers-tests"
-      - name: Exercise optimized UI and JavaScript actor contexts
-        run: |
-          python3 scripts/build-jsi-executor-probe.py "$RUNNER_TEMP/hither-jsi-probe" --host --release
-          "$RUNNER_TEMP/hither-jsi-probe" ui many
-          if "$RUNNER_TEMP/hither-jsi-probe" wrong > "$RUNNER_TEMP/hither-jsi-wrong.log" 2>&1; then
-            echo "Unexpected acceptance of an arbitrary background thread"
-            exit 1
-          fi
-          grep -E 'data race detected|JavaScriptActor operations must be run' "$RUNNER_TEMP/hither-jsi-wrong.log"
-
-  jsi-ios27-runtime:
-    needs: scope
-    if: fromJSON(needs.scope.outputs.expected_jobs)['jsi-ios27-runtime']
-    runs-on: xcode-27
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: apps/mobile
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: ./.github/actions/setup-mobile
-      - name: Verify Release debugger capture and cleanup
-        working-directory: ${{ github.workspace }}
-        timeout-minutes: 3
-        env:
-          DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
-        run: |
-          probe_status=0
-          python3 -B -c 'import json; from pathlib import Path; print(json.dumps({"releaseXcodeBundlePresent": Path("/Applications/Xcode_27.0.app/Contents/Developer").is_dir()}))'
-          xcodebuild -version > "$RUNNER_TEMP/hither-debugger-xcode-version.txt" || probe_status=$?
-          cat "$RUNNER_TEMP/hither-debugger-xcode-version.txt"
-          grep -Eq '^Xcode 27\.0(\.[0-9]+)?$' "$RUNNER_TEMP/hither-debugger-xcode-version.txt" || probe_status=1
-          python3 -B apps/mobile/scripts/ios_launch_debugger.py check --output "$RUNNER_TEMP/hither-release-debugger-ci" --print-result || probe_status=$?
-          python3 -B scripts/test_ios_launch_debugger.py NativeCleanupTests.test_real_darwin_zombie_group_is_reaped_before_signaling || probe_status=1
-          exit "$probe_status"
-      - name: Select iPhone 12 Pro on iOS 27 for the native probe
-        run: |
-          python3 - <<'PY'
-          import json, os, subprocess
-          runtimes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'runtimes', '--json']))['runtimes']
-          runtime = next(r for r in runtimes if r.get('isAvailable') and r['version'].split('.')[0] == '27' and r['identifier'].endswith('iOS-27-0'))
-          print('Testing', runtime['name'], runtime['version'], runtime['buildversion'], flush=True)
-          device = subprocess.check_output(['xcrun', 'simctl', 'create', 'Hither-JSI-iOS27', 'com.apple.CoreSimulator.SimDeviceType.iPhone-12-Pro', runtime['identifier']], text=True).strip()
-          # This Foundation/Swift actor probe does not use OS services. Standalone
-          # execution keeps first-boot system migration out of this native gate.
-          with open(os.environ['GITHUB_ENV'], 'a') as handle:
-              handle.write('JSI_SIMULATOR=' + device + '\n')
-              handle.write('JSI_RUNTIME_BUILD=' + runtime['buildversion'] + '\n')
-          PY
-      - name: Verify iOS 27 UI regression and background-thread rejection
-        run: python3 scripts/verify-jsi-simulator.py --simulator "$JSI_SIMULATOR" --output "$RUNNER_TEMP/hither-jsi-ios27" --standalone --runtime-build "$JSI_RUNTIME_BUILD"
-
   benchmark-workers:
     needs: scope
     if: github.event_name == 'workflow_dispatch' && inputs.benchmark && inputs.benchmark_kind != 'cache'
@@ -549,7 +467,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, macos-26, xcode-27]
+        runner: [ubuntu-latest]
         pair: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -662,7 +580,7 @@ jobs:
           retention-days: 14
 
   ci-required:
-    needs: [scope, verify, mobile-checks, backend, jsi-ui-runtime, jsi-ios27-runtime]
+    needs: [scope, verify, mobile-checks, backend]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

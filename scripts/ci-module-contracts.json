@@ -1,49 +1,21 @@
 {
   "schemaVersion": 1,
-  "version": 4,
+  "version": 5,
   "fullFallbackPaths": [
-    "supabase/",
-    "apps/mobile/modules/",
-    "apps/mobile/ios/",
-    "apps/mobile/targets/",
-    "apps/mobile/src/__tests__/native/",
-    ".github/",
-    "scripts/",
-    "apps/mobile/scripts/",
-    "apps/mobile/test/",
-    "apps/mobile/patches/",
-    "apps/mobile/package.json",
-    "apps/mobile/package-lock.json",
-    "apps/mobile/jest.config.js",
-    "apps/mobile/jest.config.components.js",
-    "apps/mobile/tsconfig.json",
-    "apps/mobile/metro.config.js",
-    "apps/mobile/babel.config.js",
-    "apps/mobile/eslint.config.js",
-    "apps/mobile/app.config.js",
-    "apps/mobile/app.json",
-    "apps/mobile/eas.json",
-    "apps/mobile/plugins/",
-    "apps/mobile/index.ts",
-    "apps/mobile/App.tsx",
-    "apps/mobile/src/types/",
-    "apps/mobile/src/api/",
-    "apps/mobile/src/state/",
-    "apps/mobile/src/providers/",
-    "apps/mobile/src/contexts/",
-    "apps/mobile/src/native/",
-    "supabase/migrations/",
-    "supabase/functions/_shared/",
-    "release/",
-    "apps/mobile/app.config.ts",
-    "apps/mobile/react-native.config.js",
-    "apps/mobile/.env.example"
+    ".github/workflows/ci.yml",
+    ".github/actions/",
+    "scripts/check-ci-required.py",
+    "scripts/check-workflow-scope.py",
+    "scripts/ci-module-contracts.json",
+    "scripts/ci-shadow-plan.mjs",
+    "scripts/find-validated-tree.py",
+    "scripts/install-mobile-dependencies.sh"
   ],
   "modules": [
     {
       "id": "mobile",
       "paths": [
-        "apps/mobile/src/"
+        "apps/mobile/"
       ],
       "groups": [
         "node",
@@ -77,9 +49,23 @@
         "supabase/"
       ],
       "groups": [
+        "backend",
+        "node",
+        "test-meta"
+      ],
+      "consumers": []
+    },
+    {
+      "id": "edge-functions",
+      "paths": [
+        "supabase/functions/"
+      ],
+      "groups": [
         "backend"
       ],
-      "consumers": ["mobile"]
+      "consumers": [
+        "mobile"
+      ]
     },
     {
       "id": "native",
@@ -96,9 +82,7 @@
         "typecheck",
         "runtime-alignment",
         "expo-dependencies",
-        "expo-doctor",
-        "jsi-ui-runtime",
-        "jsi-ios27-runtime"
+        "expo-doctor"
       ],
       "consumers": [
         "mobile"
@@ -107,7 +91,8 @@
     {
       "id": "auth-web",
       "paths": [
-        "apps/legal-site/"
+        "apps/legal-site/",
+        "scripts/auth-web-recovery-check.mjs"
       ],
       "groups": [
         "auth-web"
@@ -119,7 +104,22 @@
       "paths": [
         "docs/",
         "README.md",
-        "AGENTS.md"
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".cursor/skills/",
+        ".agents/skills/"
+      ],
+      "groups": [
+        "workflow-tooling"
+      ],
+      "consumers": []
+    },
+    {
+      "id": "release-tooling",
+      "paths": [
+        "scripts/",
+        ".github/",
+        "release/"
       ],
       "groups": [
         "workflow-tooling"
@@ -136,8 +136,7 @@
         "supabase/migrations/"
       ],
       "consumers": [
-        "mobile",
-        "backend"
+        "mobile"
       ]
     },
     {
@@ -150,7 +149,6 @@
       ],
       "consumers": [
         "mobile",
-        "backend",
         "native"
       ]
     },
@@ -173,7 +171,6 @@
       ],
       "consumers": [
         "mobile",
-        "backend",
         "native"
       ]
     }

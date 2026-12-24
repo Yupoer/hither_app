@@ -1,0 +1,29 @@
+#!/bin/bash
+# Native checks that need a Mac. Run on the local Mac after changing Swift modules or JSI patches; CI has no macOS runner.
+# Usage: npm run verify:native [-- <iOS simulator udid>]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+tests=src/__tests__/native
+activity=modules/hither-live-activity/ios
+simulator=${1:-$(xcrun simctl list devices available --json | python3 -c '
+import json, sys
+devices = [d for runtime, group in sorted(json.load(sys.stdin)["devices"].items()) if ".iOS-" in runtime for d in group]
+print(devices[-1]["udid"] if devices else "")')}
+[ -n "$simulator" ] || { echo "No iOS simulator is installed"; exit 1; }
+
+swiftc -swift-version 5 "$activity/HitherLiveActivitySnapshot.swift" "$tests/HitherLiveActivitySnapshotTests.swift" -o "$out/snapshot"
+"$out/snapshot"
+swiftc -swift-version 5 -sanitize=thread "$activity/HitherLiveActivityObservers.swift" "$tests/HitherLiveActivityObserversTests.swift" -o "$out/observers"
+"$out/observers"
+python3 scripts/build-jsi-executor-probe.py "$out/probe" --host --release
+"$out/probe" ui many
+if "$out/probe" wrong > "$out/wrong.log" 2>&1; then
+  echo "Unexpected acceptance of an arbitrary background thread"
+  exit 1
+fi
+grep -E 'data race detected|JavaScriptActor operations must be run' "$out/wrong.log"
+python3 scripts/verify-jsi-simulator.py --simulator "$simulator" --output "$out/simulator" --standalone
+(cd ../.. && python3 -B scripts/test_ios_launch_debugger.py NativeCleanupTests.test_real_darwin_zombie_group_is_reaped_before_signaling)
+echo "Native checks passed"
