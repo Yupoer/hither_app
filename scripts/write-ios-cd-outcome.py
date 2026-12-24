@@ -10,12 +10,11 @@ import sys
 import tempfile
 
 
-MODES = {"inspect-release", "preflight", "validate-release", "ota", "build-only", "submit"}
+MODES = {"inspect-release", "ota"}
 PHASES = {"dispatch", "setup", "ci_admission", "backend_prerequisite", "inventory",
-          "ota_compatibility", "ota_publication", "ota_readback", "release_launch",
-          "signed_build", "ipa_verification", "eas_upload", "apple_processing", "device_acceptance"}
+          "ota_compatibility", "ota_publication", "ota_readback"}
 STATUSES = {"not_run", "passed", "failed", "unknown"}
-MUTATIONS = {"ota_publication", "signed_build", "eas_upload"}
+MUTATIONS = {"ota_publication"}
 IDENTITY_KEYS = {"sourceSha", "runId", "runAttempt", "mode"}
 KEYS = IDENTITY_KEYS | {"phase", "status"}
 
@@ -104,7 +103,7 @@ def finalize(journal, identity, job_status, outcome):
         last = record_outcome(journal, identity, "dispatch", "failed")
     elif job_status != "success":
         if last["status"] == "unknown":
-            status = "unknown" if last["phase"] in MUTATIONS | {"apple_processing", "device_acceptance"} or job_status == "cancelled" else "failed"
+            status = "unknown" if last["phase"] in MUTATIONS or job_status == "cancelled" else "failed"
             last = record_outcome(journal, identity, last["phase"], status)
         else:
             last = record_outcome(journal, identity, "setup", "unknown" if job_status == "cancelled" else "failed")

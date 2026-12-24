@@ -57,7 +57,7 @@ class CdOutcomeTests(unittest.TestCase):
         for job_status in ("failure", "cancelled"):
             with self.subTest(job_status=job_status):
                 self.journal.unlink(missing_ok=True)
-                self.assertEqual(self.run_writer("--phase", "eas_upload", "--status", "unknown").returncode, 0)
+                self.assertEqual(self.run_writer("--phase", "ota_publication", "--status", "unknown").returncode, 0)
                 result = self.run_writer("--finalize", "--job-status", job_status,
                                          "--outcome", str(self.root / "outcome.json"))
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -77,12 +77,6 @@ class CdOutcomeTests(unittest.TestCase):
         self.assertEqual(self.run_writer("--finalize", "--job-status", "failure",
                                         "--outcome", str(self.root / "outcome.json")).returncode, 0)
         self.assertEqual(self.events()[-1]["status"], "failed")
-
-    def test_apple_processing_stays_unknown_after_a_later_artifact_failure(self):
-        self.assertEqual(self.run_writer("--phase", "apple_processing", "--status", "unknown").returncode, 0)
-        self.assertEqual(self.run_writer("--finalize", "--job-status", "failure",
-                                        "--outcome", str(self.root / "outcome.json")).returncode, 0)
-        self.assertEqual(self.events()[-1]["status"], "unknown")
 
     def test_invalid_final_journal_is_sanitized_and_still_fails(self):
         self.journal.write_text('{"private": "https://private.invalid/token-private-sentinel"}\n')
@@ -111,7 +105,7 @@ class CdOutcomeTests(unittest.TestCase):
         self.assertEqual(self.run_writer("--phase", "setup", "--status", "unknown").returncode, 0)
         original = self.journal.read_bytes()
         for identity in ({"GITHUB_RUN_ATTEMPT": "2"}, {"GITHUB_RUN_ID": "67890"},
-                         {"SOURCE_SHA": "b" * 40}, {"RELEASE_MODE": "submit"}):
+                         {"SOURCE_SHA": "b" * 40}, {"RELEASE_MODE": "inspect-release"}):
             result = self.run_writer("--phase", "setup", "--status", "passed", identity=identity)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(self.journal.read_bytes(), original)

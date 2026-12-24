@@ -1,5 +1,5 @@
 {
-  "udid": "6E2BF7DA-611A-41D3-ACCD-DBB8B32E4D5F",
+  "udid": "3DFB6136-AA6B-4D51-990F-97BAFB790AD5",
   "bundleId": "app.hither.mobile",
   "appRoot": "../..",
   "entry": "scripts/sim-verify/demo-entry.tsx",
@@ -30,13 +30,7 @@
   },
   "sheet": {
     "stage-manager": {
-      "cols": 4,
-      "crop": {
-        "w": 1700,
-        "h": 1250,
-        "x": 174,
-        "y": 143
-      }
+      "cols": 4
     }
   }
 }

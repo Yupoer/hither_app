@@ -69,11 +69,11 @@ class DispatchTests(unittest.TestCase):
                 patch.object(release, "capture", return_value=f"https://github.com/{release.REPOSITORY}/actions/runs/123"), \
                 patch.object(release, "watch_dispatch") as watch:
             directory = Path(tmp)
-            release.dispatch("build-only", SOURCE, directory)
+            release.dispatch("inspect-release", SOURCE, directory)
             with patch.object(release, "capture", side_effect=AssertionError("duplicate dispatch")):
-                release.dispatch("build-only", SOURCE, directory)
+                release.dispatch("inspect-release", SOURCE, directory)
             self.assertEqual(watch.call_count, 2)
-            watch.assert_called_with("123", "build-only", SOURCE, directory.resolve())
+            watch.assert_called_with("123", "inspect-release", SOURCE, directory.resolve())
 
     def test_unacknowledged_dispatch_blocks_another_request(self):
         with tempfile.TemporaryDirectory() as tmp, \
@@ -81,9 +81,9 @@ class DispatchTests(unittest.TestCase):
                 patch.object(release, "capture", side_effect=subprocess.CalledProcessError(1, "gh")) as request:
             directory = Path(tmp)
             with self.assertRaises(subprocess.CalledProcessError):
-                release.dispatch("build-only", SOURCE, directory)
+                release.dispatch("inspect-release", SOURCE, directory)
             with self.assertRaisesRegex(RuntimeError, "existing dispatch"):
-                release.dispatch("build-only", SOURCE, directory)
+                release.dispatch("inspect-release", SOURCE, directory)
             self.assertEqual(request.call_count, 1)
 
     def test_ineligible_ota_never_dispatches(self):
