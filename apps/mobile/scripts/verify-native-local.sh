@@ -1,6 +1,6 @@
 #!/bin/bash
 # Native checks that need a Mac. Run on the local Mac after changing Swift modules or JSI patches; CI has no macOS runner.
-# Usage: npm run verify:native [-- <iOS simulator udid>]
+# Usage: npm run verify:native [-- <udid of a shut down iOS simulator>]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
@@ -9,9 +9,9 @@ tests=src/__tests__/native
 activity=modules/hither-live-activity/ios
 simulator=${1:-$(xcrun simctl list devices available --json | python3 -c '
 import json, sys
-devices = [d for runtime, group in sorted(json.load(sys.stdin)["devices"].items()) if ".iOS-" in runtime for d in group]
+devices = [d for runtime, group in sorted(json.load(sys.stdin)["devices"].items()) if ".iOS-" in runtime for d in group if d["state"] == "Shutdown"]
 print(devices[-1]["udid"] if devices else "")')}
-[ -n "$simulator" ] || { echo "No iOS simulator is installed"; exit 1; }
+[ -n "$simulator" ] || { echo "Shut down one iOS simulator first; the probe hangs in a booted one"; exit 1; }
 
 swiftc -swift-version 5 "$activity/HitherLiveActivitySnapshot.swift" "$tests/HitherLiveActivitySnapshotTests.swift" -o "$out/snapshot"
 "$out/snapshot"

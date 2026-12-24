@@ -2147,7 +2147,7 @@
     {
       "parent": 291,
       "child": 291,
-      "acceptance": "The optimized native executor accepts a multithreaded main-thread UI runtime with nested calls and typed errors, while rejecting arbitrary background threads; the CI jsi-ui-runtime job executes this probe.",
+      "acceptance": "The optimized native executor accepts a multithreaded main-thread UI runtime with nested calls and typed errors, while rejecting arbitrary background threads; npm run verify:native executes this probe on the local Mac.",
       "testFile": "scripts/test-jsi-executor.swift",
       "testNamePattern": "UI runtime main-thread/nested/typed-throw=PASS"
     },
