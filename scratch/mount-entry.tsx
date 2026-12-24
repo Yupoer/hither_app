@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useSharedValue } from 'react-native-reanimated';
 import GroupMap, { type GroupMapHandle } from '../../src/components/GroupMap';
+import SheetPresentation from '../../src/components/SheetPresentation';
 import { MotionView } from '../../src/components/MotionView';
 import { D6HomeChrome, useD6Numbers, type D6Pane } from '../../src/screens/MapScreen/components/D6HomeChrome';
 import { nativeD6PaneAvailable } from '../../src/native/d6Pane';
@@ -19,9 +20,11 @@ Appearance.setColorScheme('dark');
 
 type Scene = 'plain' | 'hold' | 'launch' | 'team' | 'modal' | 'remap';
 type Routes = { Entry: undefined; Auth: undefined; Map: { created: boolean } | undefined };
-type Step = 'none' | 'open' | 'pane' | 'reload' | 'suspend' | 'commands';
+type Step = 'none' | 'open' | 'pane' | 'reload' | 'sheet' | 'suspend' | 'commands';
 const SCENE = (Settings.get('HitherScene') ?? 'team') as Scene;
 const STEP = (Settings.get('HitherStep') ?? 'none') as Step;
+const RELOADED = 'HitherReloaded';
+const LAUNCH = String(Settings.get('HitherLaunch') ?? '');
 const ORIGIN = { latitude: 25.0614, longitude: 121.5536 };
 const ME: MemberLocation = {
   userId: 'demo-me', name: '小狐狸', role: 'leader', status: 'active', avatar: '🦊', avatarColor: '#F3C443',
@@ -35,9 +38,15 @@ function Home() {
   const celebration = useSharedValue(0);
   const [pane, setPane] = useState<D6Pane | null>(STEP === 'pane' || STEP === 'open' ? 'team' : null);
   const [covered, setCovered] = useState(false);
+  const [settings, setSettings] = useState(false);
+  useMountEffect(() => {
+    if (STEP !== 'sheet' || Settings.get(RELOADED) === LAUNCH) return;
+    const timer = setTimeout(() => setSettings(true), 1_000);
+    return () => clearTimeout(timer);
+  });
   const members = useMemo(() => [ME], []);
   useMountEffect(() => {
-    if (STEP === 'none' || STEP === 'open' || STEP === 'reload') return;
+    if (STEP === 'none' || STEP === 'open' || STEP === 'reload' || STEP === 'sheet') return;
     const timers = [
       setTimeout(() => setCovered(true), 2_000),
       setTimeout(() => { setCovered(false); setPane(null); }, 4_000),
@@ -57,6 +66,7 @@ function Home() {
         onAction={() => undefined} onStop={async () => true} onProfile={() => undefined} onCommands={() => undefined}
         onFit={() => mapRef.current?.fitToMembers()} onLocate={() => mapRef.current?.centerOn(ORIGIN)}
         onTopHeight={() => undefined} itinerary={null} team={null} />
+      <SheetPresentation visible={settings} onClose={() => setSettings(false)}><View style={styles.fill} /></SheetPresentation>
     </View>
   );
 }
@@ -117,8 +127,6 @@ const SCENES: Record<Scene, () => React.ReactElement> = {
   remap: () => <MotionView enter="fade" style={styles.fill}><Navigator initial="Map" /></MotionView>,
 };
 
-const RELOADED = 'HitherReloaded';
-const LAUNCH = String(Settings.get('HitherLaunch') ?? '');
 
 function reloadOnce() {
   if (Settings.get(RELOADED) === LAUNCH) { console.error('[mount] after reload'); return; }
@@ -131,7 +139,7 @@ function reloadOnce() {
 function Root() {
   useMountEffect(() => {
     console.error(`[mount] ${SCENE} nativePane=${nativeD6PaneAvailable}`);
-    if (STEP === 'reload') reloadOnce();
+    if (STEP === 'reload' || STEP === 'sheet') reloadOnce();
   });
   return (
     <GestureHandlerRootView style={styles.root}>
