@@ -182,9 +182,11 @@ test('backend sources read nothing outside supabase, so app changes can skip the
   }
 });
 
-test('no pull request or push job waits for a macOS runner', () => {
-  const workflow = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  assert.doesNotMatch(workflow, /macos|xcode|simctl/i);
+test('no workflow waits for a macOS runner', () => {
+  const directory = new URL('../.github/workflows/', import.meta.url);
+  for (const file of fs.readdirSync(directory)) {
+    assert.doesNotMatch(fs.readFileSync(new URL(file, directory), 'utf8'), /macos|xcode|simctl/i, file);
+  }
 });
 
 test('a master push of an already validated tree skips every product job', () => {
