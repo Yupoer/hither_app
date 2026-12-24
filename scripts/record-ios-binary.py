@@ -36,18 +36,16 @@ def api(path, body):
                               input=json.dumps(body)))
 
 
-def open_pr(files, number):
-    branch = f"release/ios-build-{number}"
-    title = f"chore(release): record iOS production build {number}"
+def push_branch(files, branch, title):
+    refs = json.loads(capture("gh", "api", f"repos/{REPOSITORY}/git/matching-refs/heads/{branch}"))
+    if any(ref["ref"] == f"refs/heads/{branch}" for ref in refs):
+        return
     head = json.loads(capture("gh", "api", f"repos/{REPOSITORY}/git/ref/heads/master"))["object"]["sha"]
     base_tree = json.loads(capture("gh", "api", f"repos/{REPOSITORY}/git/commits/{head}"))["tree"]["sha"]
     tree = api("git/trees", {"base_tree": base_tree, "tree": [
         {"path": path, "mode": "100644", "type": "blob", "content": content} for path, content in files.items()]})
     commit = api("git/commits", {"message": title, "tree": tree["sha"], "parents": [head]})
     api("git/refs", {"ref": f"refs/heads/{branch}", "sha": commit["sha"]})
-    capture("gh", "pr", "create", "--repo", REPOSITORY, "--base", "master", "--head", branch, "--title", title,
-            "--body", "Written by the Mac submit flow after the upload.\n\n<!-- hither-test-meta parent: pure-chore -->\n")
-    return branch
 
 
 def merge_when_green(branch):
@@ -68,7 +66,16 @@ def merge_when_green(branch):
 
 
 def record(build):
-    print(merge_when_green(open_pr(record_files(build), build["build"])), flush=True)
+    """Safe to rerun: an existing branch or PR for this build is reused."""
+    files = record_files(build)
+    branch = f"release/ios-build-{build['build']}"
+    title = f"chore(release): record iOS production build {build['build']}"
+    if not json.loads(capture("gh", "pr", "list", "--repo", REPOSITORY, "--head", branch, "--state", "all",
+                              "--json", "url")):
+        push_branch(files, branch, title)
+        capture("gh", "pr", "create", "--repo", REPOSITORY, "--base", "master", "--head", branch, "--title", title,
+                "--body", "Written by the Mac submit flow after the upload.\n\n<!-- hither-test-meta parent: pure-chore -->\n")
+    print(merge_when_green(branch), flush=True)
 
 
 def main(argv=None):

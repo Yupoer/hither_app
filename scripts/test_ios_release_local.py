@@ -282,6 +282,21 @@ class LocalReleaseTests(unittest.TestCase):
             self.assertEqual(LOCAL.RECORD.merge_when_green('release/ios-build-1'), 'pr-url')
         self.assertEqual([call.args[0][2] for call in run.call_args_list], ['update-branch', 'merge'])
 
+    def test_rerunning_the_record_step_reuses_its_branch_and_pr(self):
+        build = {'channel': 'production', 'easUpload': 'uploaded', 'sourceSha': SOURCE, 'build': '10',
+                 'appVersion': '0.1.16', 'runtimeVersion': '0.1.16', 'ipaSha256': 'b' * 64}
+        for existing_prs in ([], [{'url': 'pr-url'}]):
+            replies = [json.dumps(existing_prs)]
+            if not existing_prs:
+                replies += [json.dumps([{'ref': 'refs/heads/release/ios-build-10'}]), '']
+            with patch.object(LOCAL.RECORD, 'capture', side_effect=replies) as capture, \
+                    patch.object(LOCAL.RECORD, 'api') as api, \
+                    patch.object(LOCAL.RECORD, 'merge_when_green', return_value='pr-url') as merge:
+                LOCAL.RECORD.record(build)
+            api.assert_not_called()
+            self.assertEqual(capture.call_count, len(replies))
+            merge.assert_called_once_with('release/ios-build-10')
+
     def test_failed_startup_evidence_stops_submission(self):
         arguments = ['--source-sha', SOURCE, '--release-dir', str(self.output), '--submit', '--backend-verified']
         receipt = {'sourceSha': SOURCE, 'easUpload': 'not_attempted'}
