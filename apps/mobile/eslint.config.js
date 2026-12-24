@@ -320,6 +320,7 @@ module.exports = defineConfig([
       'no-restricted-syntax': ['error',
         { selector: `${NAVIGATION_GRADE_ACCURACY}[object.name=/Accuracy$/]`, message: 'Location accuracy is capped at High (see docs/product-decision-log.md).' },
         { selector: `${NAVIGATION_GRADE_ACCURACY}[object.property.name=/Accuracy$/]`, message: 'Location accuracy is capped at High (see docs/product-decision-log.md).' },
+        { selector: "JSXOpeningElement[name.name=/View$/]:not([name.name=/^NativeD6/]) > JSXAttribute[name.name='testID'][value.value=/^d6-native-/]", message: 'The native pane keeps moving a removed slot, and React Native reuses a plain View elsewhere. Use NativeD6SlotView.' },
       ],
       'no-restricted-imports': ['error', { patterns: [{
         group: ['**/googleMapsProxy'],
