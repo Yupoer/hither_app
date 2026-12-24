@@ -1624,10 +1624,6 @@ export default function MapScreen({ route, navigation }: Props) {
   const arrivalFeedbackShownRef = useRef<string | null>(null);
   /** In-flight complete-stop dest ids — ignore re-entry until settled (SUG-2). */
   const completingDestIdsRef = useRef<Set<string>>(new Set());
-  /**
-   * Dest ids we already auto-completed (or started) from remote all-arrived —
-   * prevents effect re-fire storms. Cleared on failure so retry is possible.
-   */
   const [arrivalCelebrateDestId, setArrivalCelebrateDestId] = useState<string | null>(null);
   const homeCelebration = useSharedValue(0);
   const playHomeCelebration = useCallback(() => {
