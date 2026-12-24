@@ -37,6 +37,7 @@ GATE = load_helper('local_release_launch_gate', 'run-ios-release-launch.py')
 SYMBOLS = load_helper('local_release_symbols', 'retain-ios-debug-symbols.py')
 RELEASE = load_helper('local_release_admission', 'ios_release.py')
 UPLOAD = load_helper('local_release_upload', 'ios-release-upload.py')
+RECORD = load_helper('local_release_record', 'record-ios-binary.py')
 
 
 def run(command, *, cwd=MOBILE, env=None, log=None, timeout=600):
@@ -448,7 +449,14 @@ def main(argv=None):
         submission = submit(REPO, output, verification, config)
         receipt[upload_state] = submission.get('easStatus', submission.get('status'))
         write_json(output / 'local-build.json', receipt)
-        return UPLOAD.show_submission(submission)
+        code = UPLOAD.show_submission(submission)
+        if receipt[upload_state] == 'uploaded':
+            try:
+                RECORD.record(receipt)
+            except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+                print(f'Upload succeeded, but the binary record was not merged: {error}\n'
+                      f'Run scripts/record-ios-binary.py --release-dir {output}', file=sys.stderr)
+        return code
 
 
 if __name__ == '__main__':

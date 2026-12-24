@@ -1,3 +1,4 @@
+import json
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -238,7 +239,8 @@ class LocalReleaseTests(unittest.TestCase):
                 patch.object(LOCAL.UPLOAD, 'read_source', return_value=config),
                 patch.object(LOCAL.RELEASE, 'require_master_ci', return_value={'sourceSha': SOURCE}),
                 patch.object(LOCAL, 'build_ipa', return_value=(receipt, verification)),
-                patch.object(LOCAL, 'run'), patch.object(LOCAL.UPLOAD, 'submit_ipa', return_value={'easStatus': 'uploaded'})]
+                patch.object(LOCAL, 'run'), patch.object(LOCAL.UPLOAD, 'submit_ipa', return_value={'easStatus': 'uploaded'}),
+                patch.object(LOCAL.RECORD, 'record')]
 
     def test_submit_uploads_a_fresh_build_without_a_prompt_once_startup_passes(self):
         arguments = ['--source-sha', SOURCE, '--release-dir', str(self.output), '--submit', '--backend-verified']
@@ -247,7 +249,7 @@ class LocalReleaseTests(unittest.TestCase):
         verification = {**VERIFICATION, 'ipaSha256': 'b' * 64, 'ipa': str(self.output / 'Hither.ipa')}
         patches = self.submit_patches(receipt, verification, config)
         with patches[0] as clean, patches[1], patches[2], patches[3], patches[4] as build, patches[5] as run, \
-                patches[6] as submit, patch('builtins.input') as prompt:
+                patches[6] as submit, patches[7] as record, patch('builtins.input') as prompt:
             def confirm(output, source, checked):
                 self.assertIn('env:exec', run.call_args.args[0])
                 self.assertEqual(LOCAL.read_json(self.output / 'local-build.json')['visualReview'], 'pending')
@@ -257,6 +259,7 @@ class LocalReleaseTests(unittest.TestCase):
             with patch.object(LOCAL, 'confirm_submission', side_effect=confirm):
                 self.assertEqual(LOCAL.main(arguments), 0)
             prompt.assert_not_called()
+            record.assert_called_once_with(receipt)
             self.assertTrue(build.call_args.kwargs['fresh'])
             self.assertEqual(clean.call_count, 3)
             submit.assert_called_once_with(LOCAL.REPO, self.output.resolve(), verification, config)
@@ -266,6 +269,18 @@ class LocalReleaseTests(unittest.TestCase):
                 LOCAL.main(arguments)
             build.assert_called_once()
             submit.assert_called_once()
+
+    def test_record_pr_is_updated_until_current_then_merged(self):
+        states = iter(['BEHIND', 'BLOCKED', 'CLEAN', None])
+
+        def view(*command, **_):
+            state = next(states)
+            return json.dumps({'state': 'OPEN' if state else 'MERGED', 'mergeStateStatus': state, 'url': 'pr-url'})
+
+        with patch.object(LOCAL.RECORD, 'capture', side_effect=view), patch.object(LOCAL.RECORD.time, 'sleep'), \
+                patch.object(LOCAL.RECORD.subprocess, 'run') as run:
+            self.assertEqual(LOCAL.RECORD.merge_when_green('release/ios-build-1'), 'pr-url')
+        self.assertEqual([call.args[0][2] for call in run.call_args_list], ['update-branch', 'merge'])
 
     def test_failed_startup_evidence_stops_submission(self):
         arguments = ['--source-sha', SOURCE, '--release-dir', str(self.output), '--submit', '--backend-verified']
