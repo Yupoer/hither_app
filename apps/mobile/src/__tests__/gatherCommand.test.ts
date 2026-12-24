@@ -427,7 +427,6 @@ describe('planCompleteGatheringApply (#195)', () => {
       planCompleteGatheringApply({
         alreadyClosed: false,
         rpcInFlight: false,
-        remoteAutoCompleted: false,
       }),
     ).toMatchObject({
       callRpc: true,
@@ -440,7 +439,6 @@ describe('planCompleteGatheringApply (#195)', () => {
       planCompleteGatheringApply({
         alreadyClosed: true,
         rpcInFlight: false,
-        remoteAutoCompleted: true,
       }),
     ).toMatchObject({
       callRpc: false,
@@ -448,19 +446,6 @@ describe('planCompleteGatheringApply (#195)', () => {
       startCardExit: true,
       refreshHistory: true,
       reason: 'already_closed',
-    });
-    expect(
-      planCompleteGatheringApply({
-        alreadyClosed: false,
-        rpcInFlight: false,
-        remoteAutoCompleted: true,
-      }),
-    ).toMatchObject({
-      callRpc: true,
-      applyLocalClosedAt: true,
-      startCardExit: true,
-      refreshHistory: true,
-      reason: 'rpc',
     });
   });
 

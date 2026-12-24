@@ -804,8 +804,6 @@ export const en: Record<keyof ZhDict, string> = {
   'passive.title': 'Passive mode',
   'passive.switchBack': 'Full interface',
   'passive.enter': 'Passive mode',
-  'gathering.autoCompleteTitle': 'Gathering point completed',
-  'gathering.autoCompleteBody': '“{title}” auto-completed (everyone arrived)',
   'gathering.completeMissingTitle': 'Complete gathering point',
   'gathering.completeMissingMessage':
     'Members arrived ({arrived}/{total}). Complete this gathering point?',
@@ -844,6 +842,8 @@ export const en: Record<keyof ZhDict, string> = {
   'passive.noAutoConsent':
     'Passive mode never infers consent, payment, voting, or safety approval from silence. Help requires an explicit tap.',
   'settings.homeItineraryDefaultExpandedHint': 'Opens the itinerary halfway when you enter the map.',
+  'settings.manualCompletion': 'Complete stops manually',
+  'settings.manualCompletionHint': 'When off, a stop completes and notifies everyone once the whole group arrives. Only the leader can change this.',
   'settings.gatherCardTitleMarquee': 'Marquee gathering titles',
   'settings.gatherCardTitleMarqueeHint':
     'When a collapsed card title is too long, scroll it so the full name can be read.',

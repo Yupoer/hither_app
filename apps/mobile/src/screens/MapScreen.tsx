@@ -96,6 +96,7 @@ import { getLearnedWalkingSpeedMps, subscribeWalkingPace } from '../state/walkin
 import { DEFAULT_WALKING_SPEED_MPS } from '../utils/walkingPace';
 import { liveFootprints, readFootprints, recordFootprint, subscribeFootprints, summarizeFootprints,
   type FootprintPoint } from '../state/journeyFootprints';
+import { footprintReplaySpeed } from '../utils/footprintTrail';
 import { D6FootprintReview } from './MapScreen/components/D6FootprintReview';
 import type { SettingsPage } from './MapScreen/components/SettingsOverlay';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -1623,11 +1624,6 @@ export default function MapScreen({ route, navigation }: Props) {
   const arrivalFeedbackShownRef = useRef<string | null>(null);
   /** In-flight complete-stop dest ids — ignore re-entry until settled (SUG-2). */
   const completingDestIdsRef = useRef<Set<string>>(new Set());
-  /**
-   * Dest ids we already auto-completed (or started) from remote all-arrived —
-   * prevents effect re-fire storms. Cleared on failure so retry is possible.
-   */
-  const remoteAutoCompleteDestIdsRef = useRef<Set<string>>(new Set());
   const [arrivalCelebrateDestId, setArrivalCelebrateDestId] = useState<string | null>(null);
   const homeCelebration = useSharedValue(0);
   const playHomeCelebration = useCallback(() => {
@@ -1719,6 +1715,14 @@ export default function MapScreen({ route, navigation }: Props) {
    * Full visible carousel order (open + hold/exit). Open-only ranks collide when
    * a second card closes while the first is still exiting (#149 Sol r3).
    */
+  const nextStopPromptInputRef = useRef({ allScopedDestinations, dailyAccommodations, groupId, canEditItinerary, meetRedMin, t });
+  nextStopPromptInputRef.current = { allScopedDestinations, dailyAccommodations, groupId, canEditItinerary, meetRedMin, t };
+  const promptAfterStopCompleted = useCallback((completed: Destination) => {
+    const input = nextStopPromptInputRef.current;
+    if (!input.canEditItinerary || !input.groupId) return;
+    void promptNextStopTime({ completed, destinations: input.allScopedDestinations, dailyAccommodations: input.dailyAccommodations,
+      groupId: input.groupId, redMinutes: input.meetRedMin, t: input.t });
+  }, []);
   const arrivalCardsLifecycle = (
     <MapArrivalCardsResource
       allScopedDestinations={allScopedDestinations}
@@ -1730,7 +1734,6 @@ export default function MapScreen({ route, navigation }: Props) {
       setArrivalExitSnapshots={setArrivalExitSnapshots}
       setArrivalCelebrateDestId={setArrivalCelebrateDestId}
       knownClosedDestIdsRef={knownClosedDestIdsRef}
-      remoteAutoCompleteDestIdsRef={remoteAutoCompleteDestIdsRef}
       state={state}
       groupId={groupId}
       loading={loading}
@@ -1738,6 +1741,7 @@ export default function MapScreen({ route, navigation }: Props) {
       uiVisible={uiVisible}
       openDestinations={openDestinations}
       startArrivalCardExit={startArrivalCardExit}
+      onStopClosed={promptAfterStopCompleted}
       arrivalExitRecords={arrivalExitRecords}
     />
   );
@@ -3138,17 +3142,8 @@ export default function MapScreen({ route, navigation }: Props) {
     }
   }, [handleGatherPointRequest, refresh, removeStartRequest, resolvingGatherRequestId, t]);
 
-  const nextStopPromptInputRef = useRef({ allScopedDestinations, dailyAccommodations, groupId, canEditItinerary, meetRedMin, t });
-  nextStopPromptInputRef.current = { allScopedDestinations, dailyAccommodations, groupId, canEditItinerary, meetRedMin, t };
-  const promptAfterStopCompleted = useCallback((completed: Destination) => {
-    const input = nextStopPromptInputRef.current;
-    if (!input.canEditItinerary || !input.groupId) return;
-    void promptNextStopTime({ completed, destinations: input.allScopedDestinations, dailyAccommodations: input.dailyAccommodations,
-      groupId: input.groupId, redMinutes: input.meetRedMin, t: input.t });
-  }, []);
-  const { lifecycle: gatheringCompletionLifecycle, promptCompleteAfterArrival, runCompleteGatheringStop } = useGatheringCompletion({
+  const { promptCompleteAfterArrival, runCompleteGatheringStop } = useGatheringCompletion({
     onStopCompleted: promptAfterStopCompleted,
-    manualCompletion: d6Enabled,
     groupId,
     user,
     canEditItinerary,
@@ -3159,7 +3154,6 @@ export default function MapScreen({ route, navigation }: Props) {
     arrivalContextRef,
     allScopedDestinations,
     completingDestIdsRef,
-    remoteAutoCompleteDestIdsRef,
     sessionEligibleMembers,
     activeDestinationArrivals,
     refreshLocalSnapshot,
@@ -3173,7 +3167,6 @@ export default function MapScreen({ route, navigation }: Props) {
     loadGatheringWorkflow,
     loadHistory,
     members,
-    navTargetId,
   });
 
   // Shared arrive feedback: center check animation (1.6s) + haptic.
@@ -4595,6 +4588,8 @@ export default function MapScreen({ route, navigation }: Props) {
       summary={footprintReview.points
         ? summarizeFootprints(footprintReview.points, footprintReview.stop.coordinates, localArrivalRadiusM, footprintReview.stop.closedAt)
         : null}
+      replaySpeed={footprintReview.points && footprintReview.points.length > 1
+        ? footprintReplaySpeed(footprintReview.points[footprintReview.points.length - 1].t - footprintReview.points[0].t) : null}
       onExit={() => setFootprintReview(null)} />
   ) : undefined;
   const homeSelectionActions = homeSelection && homePane === 'itinerary' ? (
@@ -4749,7 +4744,6 @@ export default function MapScreen({ route, navigation }: Props) {
     <React.Fragment key="visit-history">{visitHistoryLifecycle}</React.Fragment>
     <React.Fragment key="straggler-reporting">{stragglerReportingLifecycle}</React.Fragment>
     <React.Fragment key="coordination">{coordination.lifecycle}</React.Fragment>
-    <React.Fragment key="gathering-completion">{gatheringCompletionLifecycle}</React.Fragment>
     <React.Fragment key="subgroup-actions">{subgroupActionsLifecycle}</React.Fragment>
     <React.Fragment key="store-entitlements">{storeEntitlementsLifecycle}</React.Fragment>
     <React.Fragment key="gather-card-expansion">{gatherCardExpansionLifecycle}</React.Fragment>
@@ -5031,6 +5025,7 @@ export default function MapScreen({ route, navigation }: Props) {
           // to the selected card so ETA still makes sense.
           routePoints={selfRoute?.points}
           footprints={footprintReview ? footprintReview.points ?? undefined : footprintOwner ? liveFootprintDots : undefined}
+          footprintReplay={footprintReview != null}
           selfCoordinates={deviceCoords}
           routeColor={accent}
           // Settled detent only (not heightSV) so we don't re-render the map

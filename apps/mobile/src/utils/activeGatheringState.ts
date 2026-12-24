@@ -358,6 +358,13 @@ export function deriveActiveGatheringFromGroupState(
   );
 }
 
+export function isGatheringStopClosed(
+  gathering: ActiveGatheringState,
+  destinations: Destination[],
+): boolean {
+  return destinations.some((dest) => dest.id === gathering.activeDestinationId && Boolean(dest.closedAt));
+}
+
 /** Project gathering onto legacy Group fields for existing UI. */
 export function applyGatheringToGroup(
   group: Group,

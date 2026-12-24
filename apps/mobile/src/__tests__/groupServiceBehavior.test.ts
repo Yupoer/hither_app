@@ -70,6 +70,7 @@ import {
   setJourneyTarget,
   setSolo,
   setStragglerConfig,
+  setManualCompletion,
   updateGroupAvatar,
   updateGroupIdentity,
   updateGroupTripDetails,
@@ -453,6 +454,8 @@ describe('GroupService mutations and demo branches', () => {
     await setJourneyStatus('g-1', 'going');
     await setJourneyTarget('g-1', 'd-1');
     await setStragglerConfig('g-1', false, 900);
+    await setManualCompletion('g-1', true);
+    expect(mockedSupabase.rpc).toHaveBeenLastCalledWith('set_manual_completion', { p_group_id: 'g-1', p_enabled: true });
     await reportStraggler('g-1', 'u-2', 901);
     await updateGroupTripDetails('g-1', 4, '2026-11-01');
     expect(mockEnqueueTripDetails).toHaveBeenCalledWith({ groupId: 'g-1', tripDays: 4, departureDate: '2026-11-01' });

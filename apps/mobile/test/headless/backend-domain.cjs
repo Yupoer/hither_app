@@ -12,7 +12,7 @@ const schemas = {
   public_profiles: { fields: 'id nickname avatar avatar_color', modes: ['select'] },
   profiles: { fields: 'id nickname avatar avatar_color pro created_at pro_plan pro_purchased_at pro_expires_at anonymous_expires_at preferences onboarding', write: 'nickname avatar avatar_color preferences onboarding', owner: 'id', modes: ['select', 'update', 'upsert'], conflict: 'id' },
   memberships: { fields: 'group_id user_id role status solo subgroup_id created_at', modes: ['select', 'delete'] },
-  groups: { fields: 'id name invite_code avatar avatar_color created_by created_at journey_status active_destination_id journey_started_at straggler_alerts straggler_threshold_m trip_days departure_date accommodation_auto_add', write: 'name avatar avatar_color journey_status straggler_alerts straggler_threshold_m', modes: ['select', 'update'] },
+  groups: { fields: 'id name invite_code avatar avatar_color created_by created_at journey_status active_destination_id journey_started_at straggler_alerts straggler_threshold_m trip_days departure_date accommodation_auto_add manual_completion', write: 'name avatar avatar_color journey_status straggler_alerts straggler_threshold_m', modes: ['select', 'update'] },
   itinerary_items: { fields: 'id group_id title address latitude longitude position day meet_at meet_red_minutes subgroup_id closed_at closed_by_session_id emoji marker_color kind stay_anchor provider_place_id', write: 'emoji marker_color meet_at meet_red_minutes', modes: ['select', 'update'] },
   subgroups: { fields: 'id group_id name mode leader_id parent_subgroup_id created_at', modes: ['select'] },
   subgroup_invites: { fields: 'id group_id subgroup_id inviter_id invitee_id status created_at', modes: ['select'] },
@@ -239,7 +239,7 @@ function execute(b, operation) {
     if (!userId) return fail('not_authenticated');
     if (anonymousExpired(b, userId)) return fail('anonymous access expired', 'P0401');
     if (typeof args.p_name !== 'string' || !args.p_name.trim()) return fail('invalid_name', '22023');
-    const group = { id: randomUUID(), name: args.p_name.trim(), invite_code: generateInviteCode(), created_by: userId, created_at: iso(b), journey_status: 'paused', active_destination_id: null, journey_started_at: null, trip_days: 1, departure_date: iso(b).slice(0, 10), accommodation_auto_add: true };
+    const group = { id: randomUUID(), name: args.p_name.trim(), invite_code: generateInviteCode(), created_by: userId, created_at: iso(b), journey_status: 'paused', active_destination_id: null, journey_started_at: null, trip_days: 1, departure_date: iso(b).slice(0, 10), accommodation_auto_add: true, manual_completion: false };
     b.groups.set(group.id, group);
     b.memberships.push({ group_id: group.id, user_id: userId, role: 'leader', status: 'active', solo: false, subgroup_id: null, created_at: iso(b) });
     if (b.authUsers?.get(userId)?.is_anonymous && b.profiles.has(userId) && !b.profiles.get(userId).anonymous_expires_at) b.profiles.get(userId).anonymous_expires_at = new Date(b.now + 14 * 86400000).toISOString();

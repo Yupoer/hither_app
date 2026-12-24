@@ -195,6 +195,8 @@ export interface Group {
   stragglerAlerts: boolean;
   /** Distance in metres beyond which a member counts as a straggler. */
   stragglerThresholdM: number;
+  /** Server-owned: when false, the server completes a stop once everyone has arrived. */
+  manualCompletion?: boolean;
   /** Number of days for the trip (used for grouping destinations). */
   tripDays?: number;
   /** Start date of the trip (ISO-8601). */

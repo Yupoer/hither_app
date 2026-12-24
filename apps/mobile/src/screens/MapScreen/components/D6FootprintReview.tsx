@@ -9,7 +9,7 @@ import { APP_TEXT_LINE_HEIGHT, APP_TEXT_SIZE } from '../../../theme/typeScale';
 
 const METRIC_COLOR = '#7993FF';
 const EXIT_RED = '#FF453A';
-const FACT_TINT = { time: '#AAC0FF', distance: '#F9D48F' };
+const FACT_TINT = { time: '#AAC0FF', distance: '#F9D48F', replay: '#9BE7C4' };
 
 function clock(ms: number, zh: boolean): string {
   return new Date(ms).toLocaleTimeString(zh ? 'zh-TW' : 'en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -21,9 +21,10 @@ function durationParts(ms: number): { hours: number; minutes: number; totalMinut
 }
 
 /** Replaces the top gathering card header while a completed stop's own trail is shown on the map. */
-export function D6FootprintReview({ stop, summary, loading, displayFont, zh, onExit }: {
+export function D6FootprintReview({ stop, summary, replaySpeed, loading, displayFont, zh, onExit }: {
   stop: Destination;
   summary: FootprintSummary | null;
+  replaySpeed: number | null;
   loading: boolean;
   displayFont?: string;
   zh: boolean;
@@ -83,6 +84,12 @@ export function D6FootprintReview({ stop, summary, loading, displayFont, zh, onE
             <View style={styles.fact}>
               <Ionicons name="footsteps-outline" size={16} color={FACT_TINT.distance} />
               <HitherText style={styles.factText}>{formatDistance(summary.distanceM)}</HitherText>
+            </View>
+          ) : null}
+          {replaySpeed != null ? (
+            <View style={styles.fact} accessible accessibilityLabel={zh ? `回放速度 ${Math.round(replaySpeed)} 倍` : `Replay speed ${Math.round(replaySpeed)} times`}>
+              <Ionicons name="play-forward-outline" size={16} color={FACT_TINT.replay} />
+              <HitherText style={styles.factText} testID="d6-footprint-review-speed">{`${Math.round(replaySpeed)}×`}</HitherText>
             </View>
           ) : null}
         </View>
