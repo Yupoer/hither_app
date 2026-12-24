@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the OTA release gate against real Git history."""
 
+import importlib.util
 import json
 from pathlib import Path
 import plistlib
@@ -153,6 +154,20 @@ class IosOtaCompatibilityTests(unittest.TestCase):
         self.write("release/ios-production-binary.json", json.dumps(record))
         self.commit("record reviewed compatibility without binary provenance")
         return record
+
+    def test_the_record_written_after_an_upload_passes_the_gate(self):
+        spec = importlib.util.spec_from_file_location("record_binary", Path(__file__).with_name("record-ios-binary.py"))
+        record_binary = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(record_binary)
+        build = {"channel": "production", "easUpload": "uploaded", "sourceSha": self.binary_source, "build": "78",
+                 "appVersion": "0.1.13", "runtimeVersion": "0.1.13", "ipaSha256": "a" * 64}
+        for name, content in record_binary.record_files(build).items():
+            self.write(name, content)
+        self.commit("record uploaded binary")
+        code, result = self.gate()
+        self.assertEqual((code, result["reason"], result["baselineBuildNumber"]), (0, "compatible", "78"))
+        with self.assertRaises(ValueError):
+            record_binary.record_files({**build, "easUpload": "unknown"})
 
     def test_pure_ui_change_can_use_matching_binary(self):
         self.write(SCREEN, "import { View } from 'react-native';\nexport const label = '';\n")
