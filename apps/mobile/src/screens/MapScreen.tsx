@@ -96,6 +96,7 @@ import { getLearnedWalkingSpeedMps, subscribeWalkingPace } from '../state/walkin
 import { DEFAULT_WALKING_SPEED_MPS } from '../utils/walkingPace';
 import { liveFootprints, readFootprints, recordFootprint, subscribeFootprints, summarizeFootprints,
   type FootprintPoint } from '../state/journeyFootprints';
+import { footprintReplaySpeed } from '../utils/footprintTrail';
 import { D6FootprintReview } from './MapScreen/components/D6FootprintReview';
 import type { SettingsPage } from './MapScreen/components/SettingsOverlay';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -4591,6 +4592,8 @@ export default function MapScreen({ route, navigation }: Props) {
       summary={footprintReview.points
         ? summarizeFootprints(footprintReview.points, footprintReview.stop.coordinates, localArrivalRadiusM, footprintReview.stop.closedAt)
         : null}
+      replaySpeed={footprintReview.points && footprintReview.points.length > 1
+        ? footprintReplaySpeed(footprintReview.points[footprintReview.points.length - 1].t - footprintReview.points[0].t) : null}
       onExit={() => setFootprintReview(null)} />
   ) : undefined;
   const homeSelectionActions = homeSelection && homePane === 'itinerary' ? (
@@ -5026,6 +5029,7 @@ export default function MapScreen({ route, navigation }: Props) {
           // to the selected card so ETA still makes sense.
           routePoints={selfRoute?.points}
           footprints={footprintReview ? footprintReview.points ?? undefined : footprintOwner ? liveFootprintDots : undefined}
+          footprintReplay={footprintReview != null}
           selfCoordinates={deviceCoords}
           routeColor={accent}
           // Settled detent only (not heightSV) so we don't re-render the map
