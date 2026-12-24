@@ -106,7 +106,7 @@ for (const [name, id, kind] of [['label', 'custom-command-label', 'changeText'],
 
 for (const [symbol, ids] of [['createGroup', 'G01'], ['joinGroup', 'G02'], ['updateGroupAvatar', 'G03'],
   ['getMyJoinedGroups', 'G04,T04,T05'], ['leaveGroups', 'G05'], ['kickGroupMember', 'G06'],
-  ['setJourneyStatus', 'G07'], ['setJourneyTarget', 'G08'], ['setStragglerConfig', 'G09'],
+  ['setJourneyStatus', 'G07'], ['setJourneyTarget', 'G08'], ['setStragglerConfig', 'G09'], ['setManualCompletion', 'G13'],
   ['reportStraggler', 'G10'], ['updateGroupTripDetails', 'G11'], ['setSolo', 'G12'], ['selfSplit', 'G12'], ['selfMerge', 'G12']]) {
   exported(`group.${symbol}`, ids, 'src/api/services/GroupService.ts', symbol);
 }
@@ -200,7 +200,7 @@ exports.scenarios = [
   scenario('B09', 'older same-account team lookup', 'An older same-account team response cannot replace the current group entitlement or premium projection.'),
   scenario('D01,D02', 'submits trimmed feedback', 'Invalid and duplicate sends are disabled; exact trimmed feedback reaches transport; auto-close fires once after 1000ms.'),
   scenario('D01,D02', 'retains failed feedback', 'Network failure keeps the form; retry succeeds; manual close and unmount cancel the deferred close.'),
-  scenario('G01,G02,G03,G04,G05,G06,G07,G08,G09,G10', 'runs group lifecycle services', 'Create/join, safe avatar projection, actor-scoped lite reads, owner-scoped verified leave, kick-code rotation, journey fields and leader-only straggler transport retain unrelated membership.'),
+  scenario('G01,G02,G03,G04,G05,G06,G07,G08,G09,G10,G13', 'runs group lifecycle services', 'Create/join, safe avatar projection, actor-scoped lite reads, owner-scoped verified leave, kick-code rotation, journey fields and leader-only straggler transport and the server-owned manual completion switch retain unrelated membership.'),
   scenario('T01,T02,T03,T04,T05,T06,T09,T11,T12', 'routes home actions', 'Create, paste-to-join, cached team cards, retry, and one team leaving through horizontal swipe retain the other team.'),
   scenario('T07,T08', 'enters a saved team while profile enrichment is pending without overwriting the nickname', 'Saved-team entry reaches Map while profile enrichment is pending. It does not overwrite the existing profile nickname, and the late public identity restores the session name.'),
   scenario('G12,S01,S02,S03,S04,S05', 'sends, enriches, declines and accepts', 'Split maps a real subgroup; invitation reads enrich names; decline preserves membership; accept updates membership; merge restores the parent scope.'),

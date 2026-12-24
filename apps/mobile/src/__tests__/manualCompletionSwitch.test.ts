@@ -7,6 +7,7 @@ jest.mock('react-native', () => ({ Alert: { alert: jest.fn() } }));
 jest.mock('../api/services/GroupService', () => ({ setManualCompletion: (id: string, enabled: boolean) => mockSetManualCompletion(id, enabled) }));
 jest.mock('../components/SystemToggle', () => ({ __esModule: true, default: () => null }));
 jest.mock('../i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('../utils/operationError', () => ({ getOperationErrorMessage: () => 'failed' }));
 
 import SystemToggle from '../components/SystemToggle';
 import { ManualCompletionSwitch } from '../screens/MapScreen/components/ManualCompletionSwitch';
@@ -40,7 +41,7 @@ describe('ManualCompletionSwitch', () => {
     act(() => { tree = create(render()); });
     await act(async () => { toggle().onValueChange(true); });
     expect(toggle().value).toBe(false);
-    expect(Alert.alert).toHaveBeenCalledWith('map.setFailedTitle', expect.any(String));
+    expect(Alert.alert).toHaveBeenCalledWith('map.setFailedTitle', 'failed');
   });
 
   it('is read-only for followers', () => {

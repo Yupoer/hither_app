@@ -1,7 +1,7 @@
 import { reportLocationSourceHealth } from '../native/locationSourceHealth';
 import { notifyJourneyApproach } from './journeyNotifications';
 import { resolveEtaSnapshot } from '../utils/liveActivityEta';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import type { LocationAccess } from './locationPrivacy';
 import { captureLocationAccess, isLocationAccessCurrent, subscribeLocationAccessChanges, isLocationAccessEnabled, isLocationAccessPending, setLocationSharingConsent, LOCATION_SHARING_KEY } from './locationPrivacy';
 import { backgroundLocationAdapter, observeNativeJourneyLocation } from '../native/backgroundLocation';

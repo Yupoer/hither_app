@@ -164,7 +164,7 @@ describe.each(['ios', 'android'])('external-only Store/native scenarios on %s', 
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('N04 N05 N07 N08 executes permission fallback, date scheduling and auto-completion platform policy', async () => {
+  it('N04 N05 N07 executes permission fallback and date scheduling', async () => {
     const notifications = require('../native/notifications');
     await native.input({ kind: 'notificationsConfigure', patch: { nativeToken: ' native-device-token ' } });
     await expect(notifications.getDevicePushToken()).resolves.toBe('native-device-token');
