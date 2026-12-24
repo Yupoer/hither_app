@@ -4863,13 +4863,31 @@
     "file": "src/i18n/locales/en.ts",
     "kind": "export",
     "name": "en",
-    "hash": "a00994d7d244d7b2d28940fca201d827ea5cca8d512c8ed9c74291bc99196a54"
+    "hash": "ff47435d2d78255ad31990f6c474330d8088a7b9e0c50b080fadc3f0d1ac6fa7"
   },
   {
     "file": "src/i18n/locales/zh.ts",
     "kind": "export",
     "name": "zh",
-    "hash": "d3fe708d2cacd7249835ad1f927326af3f9e7377b3f7548d11ecaab0afd55dc1"
+    "hash": "e9f44e45fa5ccb7ad260c0dc1170f03d9d39c8b32d90e82b5685ed4454d95cc1"
+  },
+  {
+    "file": "src/native/appIntents.ts",
+    "kind": "export",
+    "name": "subscribeInvocations",
+    "hash": "cabd1e520e5e4961b00eea6f0d6205ef2f3c4412b14ab0099f81d74d9345d219"
+  },
+  {
+    "file": "src/native/appIntents.ts",
+    "kind": "lifecycle",
+    "name": "HitherAppIntents.addListener",
+    "hash": "1f8dd3a53b96cf68d3aeb66aa32004976f2382a94c8799bc24c9d1e5bcc215e9"
+  },
+  {
+    "file": "src/native/appIntents.ts",
+    "kind": "export",
+    "name": "completeInvocation",
+    "hash": "0a34845eee9655de501aead50afee35a1f381d8f5ff80aeee9c6e8861730ade3"
   },
   {
     "file": "src/native/backgroundLocation.ts",
@@ -5602,6 +5620,12 @@
     "kind": "callback",
     "name": "onRestored",
     "hash": "59431ec6fc7b4457232d38321071a8168678e3f15734513244dea50dec21fc2a"
+  },
+  {
+    "file": "src/navigation/RootNavigator.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "f206b194630dd7fe7c641950341ca7e2e22ddcabf500382feb502f8f7939ce3f"
   },
   {
     "file": "src/navigation/RootNavigator.tsx",
@@ -6501,7 +6525,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "176b67f3cff19bbc467c17021c69836f025f4e2bdde5ab937531dba341f723cb"
+    "hash": "ae4ca6f1d92f4fb7862671e93e0430d80a6869e67267f6142526cb4ae40a50cd"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -6766,6 +6790,12 @@
     "kind": "callback",
     "name": "onConsume",
     "hash": "2084bedea9c0aa6785dc2fd3908573438bec85fae0d88910e1fbf93460193bdc"
+  },
+  {
+    "file": "src/screens/MapScreen.tsx",
+    "kind": "callback",
+    "name": "onItineraryChange",
+    "hash": "ec0d1930bb648ee6eec18a02ea24a18e7607c09a467afffca28871b016859398"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -8098,6 +8128,30 @@
     "kind": "callback",
     "name": "onPress",
     "hash": "a1f5df083a615b5acf671128629bb61fd95a57fa07de2719b311e8eb64264538"
+  },
+  {
+    "file": "src/screens/MapScreen/components/AppIntentInbox.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "9f29bf167de36b4014e403505afb1a24d064b0a0fb37ddfebeee06eb3fc08b47"
+  },
+  {
+    "file": "src/screens/MapScreen/components/AppIntentInbox.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "090907aa14bb025dd8d77dcdf73e2f44e2e93e7cf3dc4dbab608e587902dffac"
+  },
+  {
+    "file": "src/screens/MapScreen/components/AppIntentInbox.tsx",
+    "kind": "export",
+    "name": "AppIntentInbox",
+    "hash": "5dc822a62771edda2dd7e0b6fe53f93825517783623eaa2a87491db238b5d503"
+  },
+  {
+    "file": "src/screens/MapScreen/components/AppIntentInbox.tsx",
+    "kind": "callback",
+    "name": "onInvocation",
+    "hash": "98762028c0db29cf1437d5e0c17ed6ad61f30ffd9ba1e6fb7ae683dd75dfb977"
   },
   {
     "file": "src/screens/MapScreen/components/ArrivalCardExitShell.tsx",
@@ -12693,7 +12747,7 @@
     "file": "src/screens/MapScreen/hooks/useJourneyNavigation.ts",
     "kind": "export",
     "name": "useJourneyNavigation",
-    "hash": "574eedf4cb7ee67f09e0ae49dfab311aac6b5dead902098c7011707ddbc4f4ff"
+    "hash": "ea586a25494f6b080b0fe8e125c1da2236df7ebb60fe2657654a6d3862d250a8"
   },
   {
     "file": "src/screens/MapScreen/hooks/useJourneyNavigation.ts",
@@ -15802,6 +15856,18 @@
     "kind": "export",
     "name": "advanceRouteToCoordinate",
     "hash": "c901cdf77e5cb6d0c695c4d73daa20d3f02ff5721c22c40be9f0422540c0d70f"
+  },
+  {
+    "file": "src/utils/appIntents.ts",
+    "kind": "export",
+    "name": "parseAppIntent",
+    "hash": "7dff6eb4cfc0afec7da3aca172461ffea255e597f419076ec430cdbfc8216d44"
+  },
+  {
+    "file": "src/utils/appIntents.ts",
+    "kind": "export",
+    "name": "answerAppIntent",
+    "hash": "7708b671100a894ee4d5fc4215569df2c25cdae7e626c9c3eb840b5904d8e223"
   },
   {
     "file": "src/utils/approachNotify.ts",

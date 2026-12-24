@@ -245,7 +245,18 @@ exports.createExternalNative = function createExternalNative({ platform, strict 
     } : undefined,
     addListener: platform === 'ios' ? (name, listener) => listen(locationEvents, name, listener) : undefined,
   });
+  const appIntentEvents = listeners(['onInvocation']);
+  const waitingIntents = [];
   const nativeModules = {
+    HitherAppIntents: platform === 'ios' ? boundary('HitherAppIntents', {
+      addListener: (name, listener) => listen(appIntentEvents, name, listener),
+      pendingInvocations: () => structuredClone(waitingIntents),
+      claimInvocation: id => {
+        const index = waitingIntents.findIndex(invocation => invocation.id === id);
+        return index >= 0 && waitingIntents.splice(index, 1).length === 1;
+      },
+      completeInvocation: (id, ok, message) => effect('appIntents.complete', { id, ok, message }),
+    }) : null,
     HitherLocation: profile.nativeLocation === true ? locationModule : null,
     HitherNotifications: profile.notifications === false ? null : boundary('HitherNotifications', {
       getDevicePushToken: async () => {
@@ -261,7 +272,7 @@ exports.createExternalNative = function createExternalNative({ platform, strict 
     modules, nativeModules,
     handles: kind => ['iapConfigure', 'iapPurchase', 'iapError', 'adsConfigure', 'adEvent', 'notificationsConfigure',
       'notification', 'liveConfigure', 'liveExisting', 'livePushToken', 'livePushToStart',
-      'nativeLocationConfigure', 'nativeLocation', 'nativeLocationError'].includes(kind),
+      'nativeLocationConfigure', 'nativeLocation', 'nativeLocationError', 'appIntent'].includes(kind),
     async input(input) {
       switch (input.kind) {
         case 'nativeLocationConfigure':
@@ -306,6 +317,9 @@ exports.createExternalNative = function createExternalNative({ platform, strict 
           effect('notifications.presentation', result);
           emit(notificationEvents, 'received', notification); return result;
         }
+        case 'appIntent':
+          waitingIntents.push(structuredClone(input.invocation));
+          emit(appIntentEvents, 'onInvocation'); return;
         case 'liveConfigure': settings(live, input.patch ?? {}); return;
         case 'liveExisting':
           assert(Array.isArray(input.activities));

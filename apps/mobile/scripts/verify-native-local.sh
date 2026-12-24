@@ -17,6 +17,8 @@ swiftc -swift-version 5 "$activity/HitherLiveActivitySnapshot.swift" "$tests/Hit
 "$out/snapshot"
 swiftc -swift-version 5 -sanitize=thread "$activity/HitherLiveActivityObservers.swift" "$tests/HitherLiveActivityObserversTests.swift" -o "$out/observers"
 "$out/observers"
+swiftc -swift-version 5 -sanitize=thread modules/hither-app-intents/ios/HitherIntentBridge.swift "$tests/HitherIntentBridgeTests.swift" -o "$out/intent-bridge"
+"$out/intent-bridge"
 python3 scripts/build-jsi-executor-probe.py "$out/probe" --host --release
 "$out/probe" ui many
 if "$out/probe" wrong > "$out/wrong.log" 2>&1; then

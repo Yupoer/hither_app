@@ -17,6 +17,8 @@ import WaveLoading from '../components/WaveLoading';
 import { readInviteLink, readLastActiveTeam, writeLastActiveTeam } from './teamEntry';
 import { ENTRY_BACKGROUND, EntryBackdrop } from '../screens/entry/EntryVisuals';
 import { MotionView } from '../components/MotionView';
+import { getActiveLanguage, translate } from '../i18n';
+import * as appIntents from '../native/appIntents';
 
 type EntryParams = { rejectedInviteKey?: string } | undefined;
 export type RootStackParamList = {
@@ -75,6 +77,8 @@ function TeamStack({ actorId, consumedInitialInvite }: { actorId: string | undef
           <View style={styles.fill}>
             <EntryNavigationResources navigation={navigation} route={route} actorId={actorId} consumedInitialInvite={consumedInitialInvite} />
             {entryBackdrop ? <EntryBackdrop active /> : null}
+            {state.routes.some(item => item.name === 'Map') ? null
+              : <EntryAppIntents key={actorId ?? 'signed-out'} signedIn={Boolean(actorId)} />}
             {children}
           </View>
         );
@@ -111,6 +115,14 @@ function TeamStack({ actorId, consumedInitialInvite }: { actorId: string | undef
       <Stack.Screen name="MyTeams" component={MyTeamsScreen} options={{ contentStyle: styles.transparent }} />
     </Stack.Navigator>
   );
+}
+
+function EntryAppIntents({ signedIn }: { signedIn: boolean }) {
+  useMountEffect(() => appIntents.subscribeInvocations(({ id }) => {
+    const message = translate(getActiveLanguage(), signedIn ? 'appIntent.noTeam' : 'appIntent.signedOut');
+    appIntents.completeInvocation(id, { ok: false, message });
+  }));
+  return null;
 }
 
 function RestoreTeam({ actorId, onRestored }: { actorId: string; onRestored: (result: Membership | null) => void }) {
