@@ -74,7 +74,7 @@ const mockuseStragglerReporting = { lifecycle: mockLifecycle('straggler'), strag
 jest.mock('../screens/MapScreen/hooks/useStragglerReporting', () => ({ useStragglerReporting: () => mockuseStragglerReporting }));
 const mockuseCoordinationRequests = { lifecycle: mockLifecycle('coordination'), requests: mockEmpty };
 jest.mock('../screens/MapScreen/hooks/useCoordinationRequests', () => ({ useCoordinationRequests: () => mockuseCoordinationRequests }));
-const mockuseGatheringCompletion = { lifecycle: mockLifecycle('completion'), promptCompleteAfterArrival: jest.fn() };
+const mockuseGatheringCompletion = { promptCompleteAfterArrival: jest.fn() };
 jest.mock('../screens/MapScreen/hooks/useGatheringCompletion', () => ({ useGatheringCompletion: () => mockuseGatheringCompletion }));
 const mockuseGroupActions = { goHomeCreateOrJoin: jest.fn(), openProfile: jest.fn() };
 jest.mock('../screens/MapScreen/hooks/useGroupActions', () => ({ useGroupActions: () => mockuseGroupActions }));

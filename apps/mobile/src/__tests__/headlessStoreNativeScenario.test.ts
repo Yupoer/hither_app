@@ -179,9 +179,6 @@ describe.each(['ios', 'android'])('external-only Store/native scenarios on %s', 
     await notifications.cancelScheduledNotification(id);
     await notifications.cancelScheduledNotification('stale-id');
     expect(native.observe().scheduled).toEqual([]);
-    const branch = await notifications.notifyThisDeviceAutoComplete({ title: 'Complete' });
-    expect(branch).toBe(platform === 'ios' ? 'remote_expected' : 'local');
-    expect(native.observe().scheduled).toHaveLength(platform === 'ios' ? 0 : 1);
   });
 
   it('N05 N06 suppresses iOS approach foreground presentation and deduplicates the actual handler', async () => {

@@ -962,7 +962,7 @@ export function reconcileBackgroundNavigation(groupId: string, fromLocationTask 
       destinationId: target.id, destination: target.coordinates,
       navigationSessionId: next.session.id, sessionExpiresAt: next.session.expiresAt,
       gatheringTitle: target.title, powerMode: 'journey', teamNavigationActive: true,
-      requiresLeaderCompletion: Platform.OS === 'ios',
+      requiresLeaderCompletion: true,
       navigationMemberIds: next.navigationMemberIds, arrivedMemberIds: next.arrivedMemberIds, arrivalCorrections: next.arrivalCorrections,
       leaderId: next.leaderId,
       arrivalRadiusMeters: next.session.destination.arrivalRadiusMeters, initialDistanceM,

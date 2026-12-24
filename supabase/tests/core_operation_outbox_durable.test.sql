@@ -12,11 +12,12 @@ insert into auth.users (id, email) values
   ('33333333-3333-4333-8333-333333333333', 'durable-subgroup-follower@example.test'),
   ('44444444-4444-4444-8444-444444444444', 'durable-subgroup-leader@example.test');
 
-insert into public.groups (id, name, invite_code, created_by) values (
+insert into public.groups (id, name, invite_code, created_by, manual_completion) values (
   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
   'Durable outbox trip',
   'DUR001',
-  '11111111-1111-4111-8111-111111111111'
+  '11111111-1111-4111-8111-111111111111',
+  true
 );
 
 -- The regression creates more than the free five open points; grant the

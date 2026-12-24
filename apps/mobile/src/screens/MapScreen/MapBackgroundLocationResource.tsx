@@ -258,7 +258,7 @@ function MapBackgroundLocationJob({ input, applyNativeIntent, permissionOwnerAct
       target: navTarget ?? undefined,
       // The shared completion helper handles all-member completion separately from arrival.
       completeSolo: false,
-      requiresLeaderCompletion: Platform.OS === 'ios',
+      requiresLeaderCompletion: true,
       groupId,
       navigationSessionId: backgroundNavigationSessionId,
       destinationId: navTarget?.id ?? 'group-presence',

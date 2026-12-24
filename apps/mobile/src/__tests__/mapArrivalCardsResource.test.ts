@@ -14,9 +14,9 @@ function cardInput(): MapArrivalCardsInput {
   return { allScopedDestinations: open, arrivalExitContextRef: { current: 'context' }, arrivalExitContext: 'context',
     arrivalExitTimersRef: { current: new Map() }, celebrateClearTimersRef: { current: new Map() },
     setArrivalExitRecords: jest.fn(), setArrivalExitSnapshots: jest.fn(), setArrivalCelebrateDestId: jest.fn(),
-    knownClosedDestIdsRef: { current: null }, remoteAutoCompleteDestIdsRef: { current: new Set() },
+    knownClosedDestIdsRef: { current: null },
     state: { group: { id: 'group' } }, groupId: 'group', loading: false, prevVisibleDestOrderRef: { current: [] },
-    uiVisible: true, openDestinations: open, startArrivalCardExit: jest.fn(), arrivalExitRecords: new Map() };
+    uiVisible: true, openDestinations: open, startArrivalCardExit: jest.fn(), onStopClosed: jest.fn(), arrivalExitRecords: new Map() };
 }
 
 function addTimers(input: MapArrivalCardsInput, onFire = jest.fn()) {
@@ -44,9 +44,11 @@ describe('Map completed card resource', () => {
     act(() => tree?.update(React.createElement(MapArrivalCardsResource, next)));
     expect(input.startArrivalCardExit).toHaveBeenCalledTimes(1);
     expect(input.startArrivalCardExit).toHaveBeenCalledWith(closedA, 0);
+    expect(input.onStopClosed).toHaveBeenCalledWith(closedA);
     expect(input.prevVisibleDestOrderRef.current).toEqual(['a', 'b']);
     act(() => tree?.update(React.createElement(MapArrivalCardsResource, { ...next, allScopedDestinations: [...next.allScopedDestinations] })));
     expect(input.startArrivalCardExit).toHaveBeenCalledTimes(1);
+    expect(input.onStopClosed).toHaveBeenCalledTimes(1);
   });
 
   it('cancels foreground exit and celebrate timers before hidden observation and never replays hidden completions', () => {
@@ -69,10 +71,8 @@ describe('Map completed card resource', () => {
   it('clears only the stable card owner resources on context replacement and final unmount', () => {
     const input = cardInput();
     act(() => { tree = create(React.createElement(MapArrivalCardsResource, input)); });
-    input.remoteAutoCompleteDestIdsRef.current.add('a');
     addTimers(input);
     act(() => tree?.update(React.createElement(MapArrivalCardsResource, { ...input, arrivalExitContext: 'other-scope' })));
-    expect(input.remoteAutoCompleteDestIdsRef.current.size).toBe(0);
     expect(input.arrivalExitContextRef.current).toBe('other-scope');
     expect(jest.getTimerCount()).toBe(0);
     addTimers(input);
