@@ -14,6 +14,8 @@ const fixtures = [
     code: 'function Capsule() { return <MapRecenterControl />; } const A = () => <V entering={FadeIn}><Capsule /></V>;' },
   { name: 'glass inside a fading modal', rule: GLASS, rejected: true,
     code: 'const A = () => <Modal animationType="fade"><SwiftUIGlassSurface /></Modal>;' },
+  { name: 'every screen inside an entering fade', rule: GLASS, rejected: true,
+    code: 'const A = () => <MotionView enter="fade"><NavigationContainer><RootNavigator /></NavigationContainer></MotionView>;' },
   { name: 'glass that slides', rule: GLASS, rejected: false,
     code: 'const A = () => { const s = useAnimatedStyle(() => ({ transform: [{ translateX: p.get() }] })); return <V style={s}><D6Surface /></V>; };' },
   { name: 'content fading above glass', rule: GLASS, rejected: false,

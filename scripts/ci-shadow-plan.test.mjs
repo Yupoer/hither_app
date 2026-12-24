@@ -9,7 +9,7 @@ const manifest = () => ({ schemaVersion: 1, version: 1, fullFallbackPaths: ['con
   modules: [
     { id: 'producer', paths: ['source/'], groups: ['node'], consumers: [] },
     { id: 'middle', paths: ['middle/'], groups: ['backend'], consumers: ['last'] },
-    { id: 'last', paths: ['last/'], groups: ['jsi-ui-runtime'], consumers: ['middle'] },
+    { id: 'last', paths: ['last/'], groups: ['components'], consumers: ['middle'] },
   ], contracts: [{ id: 'payload', producerPaths: ['source/'], consumers: ['middle'] }] });
 const plan = (changes, overrides = {}) => buildShadowPlan({ identity, changes, baseManifest: manifest(), headManifest: manifest(), eligibleAppPaths: ['src/unimported.ts'], ...overrides });
 
@@ -18,7 +18,7 @@ test('contract consumers expand transitively, terminate cycles and retain indepe
   assert.equal(report.shadowOnly, true);
   assert.deepEqual(report.affectedModules, ['last', 'middle', 'producer']);
   assert.deepEqual(report.contracts, ['payload']);
-  assert.ok(['node', 'backend', 'jsi-ui-runtime'].every(group => report.proposedGroups.includes(group)));
+  assert.ok(['node', 'backend', 'components'].every(group => report.proposedGroups.includes(group)));
   assert.deepEqual(report.coverageEligibleAppPaths, ['src/unimported.ts']);
   assert.deepEqual(report.fallbackReasons, []);
 });
@@ -93,7 +93,7 @@ test('checked-in registry covers coarse current runtimes and explicitly marks in
   const report = plan([{ status: 'M', path: 'apps/mobile/src/utils/example.ts' }], { baseManifest: registry, headManifest: registry });
   assert.deepEqual(report.fallbackReasons, []);
   assert.ok(report.proposedGroups.includes('node'));
-  for (const path of ['.github/workflows/ci.yml', 'apps/mobile/package-lock.json', 'apps/mobile/src/types/coreData.ts', 'apps/mobile/test/headless/app.cjs', 'supabase/functions/_shared/appStoreServerApi.ts']) {
+  for (const path of ['.github/workflows/ci.yml', '.github/actions/setup-mobile/action.yml', 'scripts/ci-shadow-plan.mjs', 'scripts/install-mobile-dependencies.sh', 'unknown.ts']) {
     assert.deepEqual(plan([{ status: 'M', path }], { baseManifest: registry, headManifest: registry }).proposedGroups, ALL_GROUPS);
   }
 });
@@ -144,13 +144,48 @@ test('formal registry follows the source map and selects its verification inputs
   assert.ok(Object.values(decide('workflow_dispatch', false, []).expectedJobs).every(Boolean));
   assert.ok(Object.values(decide('push', true, ['apps/mobile/src/utils/a.ts']).expectedJobs).every(Boolean));
   assert.ok(Object.values(decide('pull_request', false, ['README.md']).expectedJobs).every(value => !value));
-  assert.deepEqual(Object.entries(decide('pull_request', true, ['apps/mobile/src/utils/a.ts']).expectedJobs).filter(([,v]) => v).map(([job]) => job), ['verify', 'mobile-checks']);
-  assert.deepEqual(Object.entries(decide('pull_request', true, ['apps/legal-site/auth.js']).expectedJobs).filter(([,v]) => v).map(([job]) => job), ['verify', 'mobile-checks']);
+  const app = ['verify', 'mobile-checks'];
+  const all = ['verify', 'mobile-checks', 'backend'];
+  for (const [paths, jobs] of [
+    [['apps/mobile/src/utils/a.ts'], app],
+    [['apps/mobile/src/state/groupSync.ts'], app],
+    [['apps/mobile/src/native/notifications.ts'], app],
+    [['apps/mobile/App.tsx', 'apps/mobile/test/headless/app.cjs', 'apps/mobile/package.json'], app],
+    [['apps/mobile/modules/a.swift', 'apps/mobile/src/__tests__/native/Probe.swift'], app],
+    [['apps/legal-site/auth.js'], app],
+    [['supabase/tests/a.test.sql'], ['verify', 'backend']],
+    [['supabase/migrations/a.sql'], all],
+    [['supabase/functions/send-push/index.ts'], all],
+    [['apps/mobile/src/utils/a.ts', 'supabase/tests/a.test.sql'], all],
+    [['scripts/plan-auto-ota.py', '.github/workflows/claude-fix.yml', 'release/ios-production-binary.json'], ['verify']],
+    [['.github/workflows/ci.yml'], all],
+    [['unknown.ts'], all],
+  ]) {
+    assert.deepEqual(Object.entries(decide('pull_request', true, paths).expectedJobs).filter(([, v]) => v).map(([job]) => job), jobs, paths.join());
+  }
   for (const file of ['apps/mobile/src/utils/a.ts', 'apps/legal-site/auth.js']) {
     assert.ok(!decide('pull_request', true, [file]).groups.includes('location-sync-formal'), file);
   }
-  for (const file of ['supabase/functions/send-push/index.ts', 'apps/mobile/modules/a.ts', 'apps/mobile/src/__tests__/native/Probe.swift', 'unknown.ts', 'apps/mobile/package.json']) {
-    assert.ok(Object.values(decide('pull_request', true, [file]).expectedJobs).every(Boolean), file);
+});
+
+test('backend sources read nothing outside supabase, so app changes can skip the backend job', () => {
+  const root = new URL('../', import.meta.url);
+  const sources = execFileSync('git', ['ls-files', '-z', 'supabase'], { cwd: root, encoding: 'utf8' }).split('\0')
+    .filter(file => /\.(?:[cm]?[jt]s|sh|json)$/.test(file));
+  assert.ok(sources.length > 0);
+  for (const file of sources) {
+    const text = fs.readFileSync(new URL(file, root), 'utf8');
+    for (const [, target] of text.matchAll(/['"`]((?:\.\.\/)+[^'"`\s]*)['"`]/g)) {
+      assert.ok(new URL(target, new URL(file, 'file:///repo/')).pathname.startsWith('/repo/supabase'), `${file} reads ${target}`);
+    }
+    assert.doesNotMatch(text, /['"`](?:\.\/)?(?:apps|scripts|docs|release)\//, file);
+  }
+});
+
+test('no workflow waits for a macOS runner', () => {
+  const directory = new URL('../.github/workflows/', import.meta.url);
+  for (const file of fs.readdirSync(directory)) {
+    assert.doesNotMatch(fs.readFileSync(new URL(file, directory), 'utf8'), /macos|xcode|simctl/i, file);
   }
 });
 

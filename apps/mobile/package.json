@@ -33,6 +33,7 @@
     "update:preview": "eas update --channel preview",
     "update:production": "eas update --channel production",
     "check:quick": "node scripts/check-quick.mjs",
+    "verify:native": "bash scripts/verify-native-local.sh",
     "pr:create": "node ../../scripts/pr-meta.mjs create",
     "pr:meta": "node ../../scripts/pr-meta.mjs"
   },
