@@ -61,7 +61,12 @@ exports.install = function install({ mobileRoot }) {
   function publish(filename, contents) {
     const temporary = `${filename}.${process.pid}.${crypto.randomUUID()}.tmp`;
     fs.writeFileSync(temporary, contents);
-    fs.renameSync(temporary, filename);
+    try {
+      fs.renameSync(temporary, filename);
+    } catch (error) {
+      if (error.code !== 'EPERM' || !fs.existsSync(filename)) throw error;
+      fs.rmSync(temporary);
+    }
   }
 
   function initializeTransformer() {
