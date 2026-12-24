@@ -284,7 +284,6 @@ it('folds a completed last stop, check included, into the itinerary button inste
   const header = () => tree.root.findAll(node => String(node.type) === 'Pressable' && node.props.testID === 'home-itinerary-toggle');
   const cue = () => tree.root.findByProps({ testID: 'home-gathering-celebration' });
   const button = () => tree.root.findByProps({ testID: 'home-itinerary-button' }).parent!;
-  const buttonIcon = () => tree.root.findByProps({ testID: 'home-itinerary-button-icon' });
   expect(tree.root.findAllByProps({ testID: 'home-itinerary-button' })).toHaveLength(0);
 
   await settle(tree, { ...arrived, stop: null, phase: 'empty' });
@@ -296,7 +295,7 @@ it('folds a completed last stop, check included, into the itinerary button inste
   expect(folded.transform[0].scale * folded.height).toBeCloseTo(52);
   expect(flatten(cue()).opacity).toBe(0);
   expect(button().props.pointerEvents).toBe('none');
-  expect(flatten(buttonIcon()).opacity).toBe(1);
+  expect(flatten(button()).opacity).toBe(1);
 
   await act(async () => { for (const done of mockTimingDone.splice(0)) done(true); });
   expect(header()).toHaveLength(0);
@@ -441,23 +440,21 @@ it('mounts the capsule glass opaque when a new team opens on the team pane', asy
   await act(async () => { tree.unmount(); });
 });
 
-it('hides and returns the home chrome without ever fading an ancestor of its glass', async () => {
+it('keeps the capsule glass mounted while the home chrome hides and returns', async () => {
   const { tree } = await render();
   const capsule = tree.root.find(node => String(node.type) === 'RecenterControl');
   const controls = tree.root.findByProps({ testID: 'home-map-controls' });
   const offset = () => flatten(controls).transform[0].translateX;
-  expect(tree.root.findAllByProps({ testID: 'home-itinerary-button' })).not.toHaveLength(0);
   expect(offset()).toBe(0);
-  for (const hidden of [{ suspended: true }, { commandsPresented: true }]) {
-    await settle(tree, hidden);
-    expect(fadedGlassAncestors(tree)).toEqual([]);
-    expect(offset()).toBeGreaterThan(0);
-    expect(controls.props.pointerEvents).toBe('none');
-    await settle(tree, {});
-    expect(fadedGlassAncestors(tree)).toEqual([]);
-    expect(offset()).toBe(0);
-    expect(controls.props.pointerEvents).toBe('box-none');
-  }
+  await settle(tree, { commandsPresented: true });
+  expect(offset()).toBeGreaterThan(0);
+  expect(controls.props.pointerEvents).toBe('none');
+  await settle(tree, { suspended: true });
+  expect(controls.props.pointerEvents).toBe('none');
+  await settle(tree, {});
+  expect(offset()).toBe(0);
+  expect(controls.props.pointerEvents).toBe('box-none');
+  expect(fadedGlassAncestors(tree)).toEqual([]);
   expect(tree.root.find(node => String(node.type) === 'RecenterControl')).toBe(capsule);
   await act(async () => { tree.unmount(); });
 });

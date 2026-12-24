@@ -8967,6 +8967,12 @@
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
+    "hash": "4131101c8e2de0e51c8cb8f66b3b138264de2526967c9908830894fcc382287d"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
     "hash": "2043b26b90937cdbff01c30f0490a70bb246ec6f135794ef77dcddb86f1c82df"
   },
   {
