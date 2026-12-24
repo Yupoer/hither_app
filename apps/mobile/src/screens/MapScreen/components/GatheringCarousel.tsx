@@ -101,7 +101,7 @@ export interface GatheringCarouselProps {
   sharedTargetId: string | null;
   navigationSessionId: string | null;
   showDenseChrome: boolean;
-  startNavigation: (dest: Destination, index: number) => Promise<void>;
+  startNavigation: (dest: Destination, index: number) => Promise<unknown>;
   styles: MapStyles;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
   toggleGatheringCard: (id: string) => void;

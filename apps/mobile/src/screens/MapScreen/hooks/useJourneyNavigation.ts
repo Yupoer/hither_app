@@ -4,6 +4,7 @@ import { showOperationFailure } from '../../../state/appNotice';
 import * as Crypto from 'expo-crypto';
 import { createElement, Fragment, useState, useMemo, useCallback, useRef, type Dispatch, type SetStateAction, type RefObject } from 'react';
 import { Alert, Linking, Platform, type ScrollView } from 'react-native';
+import type { JourneyStart } from '../../../utils/appIntents';
 import { getOperationErrorMessage } from '../../../utils/operationError';
 import { distanceMeters } from '../../../utils/geo';
 import { canEvaluateSynchronizedArrival } from '../../../utils/synchronizedArrival';
@@ -565,9 +566,11 @@ export function useJourneyNavigation({
     return result;
   }, [isLeader, locallyStopped, navTargetId, groupId, actorId, startLocalRoutePlan, runTeamStart, runTeamEnd, createRequestId, navigationSession, endedContext, setSelectedIndex, mapRef, onLocalSessionIdChange, frameStartedDestination]);
 
-  const checkLocationAndStart = useCallback(async (dest: Destination, index: number, switchFromDestinationId?: string) => {
+  const checkLocationAndStart = useCallback(async (
+    dest: Destination, index: number, switchFromDestinationId?: string,
+  ): Promise<JourneyStart> => {
     if (startAttemptRef.current?.destinationId === dest.id
-      && startAttemptRef.current.groupId === groupId && startAttemptRef.current.actorId === actorId) return;
+      && startAttemptRef.current.groupId === groupId && startAttemptRef.current.actorId === actorId) return 'interrupted';
     const attemptId = ++startAttemptSequenceRef.current;
     const isCurrent = () => startAttemptRef.current?.id === attemptId && mountedRef.current
       && currentGroupRef.current === groupId && currentActorRef.current === actorId
@@ -576,7 +579,7 @@ export function useJourneyNavigation({
     try {
       const readiness = getStartLocation();
       const location = 'kind' in readiness ? readiness : await readiness;
-      if (!isCurrent()) return;
+      if (!isCurrent()) return 'interrupted';
       if (location.kind !== 'available') {
         const permissionDenied = location.kind === 'permissionDenied';
         const buttons = [{ text: t('common.ok'), style: 'cancel' as const }];
@@ -587,7 +590,7 @@ export function useJourneyNavigation({
           openSettings ? [...buttons, { text: t('location.openSettings'), onPress: () => {
             void openSettings().catch(() => Alert.alert(t('nav.startUnavailableTitle'), t('interaction.error')));
           } }] : buttons);
-        return;
+        return permissionDenied ? 'permission_denied' : 'services_disabled';
       }
       const { fix } = location;
       const radius = arrivalRadiusRef.current;
@@ -595,18 +598,19 @@ export function useJourneyNavigation({
         accuracyM: fix.accuracy, radiusM: radius }) ? fix.coordinates : undefined;
       if (isLeader && origin && distanceMeters(origin, dest.coordinates) < radius) {
         Alert.alert(t('nav.startUnavailableTitle'), t('nav.alreadyWithinArrivalRange'));
-        return;
+        return 'within_arrival_range';
       }
-      void enqueueTeamCommand('start', dest, index, switchFromDestinationId, origin);
+      return { saved: enqueueTeamCommand('start', dest, index, switchFromDestinationId, origin) };
     } catch {
       if (isCurrent()) Alert.alert(t('nav.startUnavailableTitle'), t('interaction.error'));
+      return 'failed';
     } finally {
       if (startAttemptRef.current?.id === attemptId) startAttemptRef.current = null;
     }
   }, [actorId, enqueueTeamCommand, getStartLocation, groupId, isLeader, t]);
 
   const startNavigation = useCallback(
-    async (dest: Destination, index: number) => {
+    async (dest: Destination, index: number): Promise<JourneyStart> => {
       if (isLeader) {
         // Resolve the current target independently of its local dismissal.
         // A suppressed active server row still must be explicitly switched.
@@ -619,10 +623,10 @@ export function useJourneyNavigation({
           : navigationSession?.status === 'active' ? navigationSession.destinationId
           : cached?.journeyPhase === 'en_route' ? cached.activeDestinationId
           : legacySharedTargetId;
-        if (currentId === dest.id && !locallyStopped) return;
+        if (currentId === dest.id && !locallyStopped) return 'already_started';
         if (currentId && currentId !== dest.id) {
           const promptKey = JSON.stringify([actorId, groupId, currentId, dest.id]);
-          if (switchPromptRef.current === promptKey) return;
+          if (switchPromptRef.current === promptKey) return 'confirm_switch';
           switchPromptRef.current = promptKey;
           const dismiss = () => { if (switchPromptRef.current === promptKey) switchPromptRef.current = null; };
           const currentName = navigationDestinations.find(d => d.id === currentId)?.title
@@ -636,10 +640,10 @@ export function useJourneyNavigation({
               }
             } },
           ], { cancelable: true, onDismiss: dismiss });
-          return;
+          return 'confirm_switch';
         }
       }
-      await checkLocationAndStart(dest, index);
+      return checkLocationAndStart(dest, index);
     },
     [checkLocationAndStart, isLeader, locallyStopped, groupId, actorId, gatheringCacheKey, optimisticTeamTargetId,
       navigationSession, legacySharedTargetId, navigationDestinations, t],

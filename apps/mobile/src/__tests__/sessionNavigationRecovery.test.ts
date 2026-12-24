@@ -24,6 +24,7 @@ jest.mock('../components/WaveLoading', () => 'WaveLoading');
 jest.mock('../navigation/teamEntry', () => ({ readLastActiveTeam: (actorId: string) => mockGetTeam(actorId) }));
 jest.mock('../screens/entry/EntryVisuals', () => ({ ENTRY_BACKGROUND: '#0F1220' }));
 jest.mock('../auth/callbacks', () => ({}));
+jest.mock('../native/appIntents', () => ({ subscribeInvocations: () => () => undefined }));
 jest.mock('../api/services/GroupService', () => ({
   getMyJoinedGroups: async () => [{ group: mockGroup, role: 'leader' }],
 }));

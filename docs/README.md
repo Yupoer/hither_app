@@ -11,6 +11,7 @@
 | [`PRODUCT.md`](./PRODUCT.md) | 依目前 App 實作整理的產品定位、核心流程與能力邊界 |
 | [`product-decision-log.md`](./product-decision-log.md) | 已確認／未定案的產品決策與取捨（文件衝突時以此為準） |
 | [`current-app-functional-architecture.md`](./current-app-functional-architecture.md) | 模組地圖：目錄擁有權、local-first 資料流、iOS／Android 平台能力 |
+| [`app-intents.md`](./app-intents.md) | Siri、捷徑與 Apple Intelligence：支援的 Intent、限制、待決事項與驗證步驟 |
 | [`android-release-runbook.md`](./android-release-runbook.md) | Android EAS build／secrets／驗收指令手冊 |
 
 ## Hither Design System

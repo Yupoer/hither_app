@@ -1,6 +1,5 @@
 import ExpoModulesCore
 import MapKit
-import Contacts
 
 // Failure contract:
 //   - searchPlaces: reject() on error.
@@ -22,27 +21,21 @@ public class HitherMapsModule: Module {
     Name("HitherMaps")
 
     AsyncFunction("searchPlaces") { (query: String, region: [String: Any]?, promise: Promise) in
-      let request = MKLocalSearch.Request()
-      request.naturalLanguageQuery = query
-      if let r = Self.coordinateRegion(from: region) {
-        request.region = r
-      }
-      MKLocalSearch(request: request).start { response, error in
-        if let error = error {
+      let bias = Self.coordinateRegion(from: region)
+      Task {
+        do {
+          let places = try await HitherPlaceSearch.places(matching: query, region: bias)
+          promise.resolve(places.map { place -> [String: Any] in
+            [
+              "id": "\(place.latitude),\(place.longitude)",
+              "name": place.name,
+              "address": place.address,
+              "coordinates": ["latitude": place.latitude, "longitude": place.longitude],
+            ]
+          })
+        } catch {
           promise.reject("ERR_MAPS_SEARCH", error.localizedDescription)
-          return
         }
-        let items = response?.mapItems ?? []
-        let results: [[String: Any]] = items.map { item in
-          let coord = item.placemark.coordinate
-          return [
-            "id": "\(coord.latitude),\(coord.longitude)",
-            "name": item.name ?? item.placemark.name ?? query,
-            "address": Self.address(for: item.placemark),
-            "coordinates": ["latitude": coord.latitude, "longitude": coord.longitude],
-          ]
-        }
-        promise.resolve(results)
       }
     }
 
@@ -137,12 +130,5 @@ public class HitherMapsModule: Module {
       let latDelta = (dict?["latitudeDelta"] as? NSNumber)?.doubleValue,
       let lonDelta = (dict?["longitudeDelta"] as? NSNumber)?.doubleValue else { return nil }
     return MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta))
-  }
-
-  private static func address(for placemark: MKPlacemark) -> String {
-    if let postal = placemark.postalAddress {
-      return CNPostalAddressFormatter.string(from: postal, style: .mailingAddress).replacingOccurrences(of: "\n", with: ", ")
-    }
-    return placemark.title ?? ""
   }
 }

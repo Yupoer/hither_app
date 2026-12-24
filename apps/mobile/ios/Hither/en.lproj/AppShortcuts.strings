@@ -1,0 +1,14 @@
+"Set the gathering point in ${applicationName}" = "Set the gathering point in ${applicationName}";
+"Set a ${applicationName} gathering point" = "Set a ${applicationName} gathering point";
+"Add a gathering point in ${applicationName}" = "Add a gathering point in ${applicationName}";
+"Add a stop in ${applicationName}" = "Add a stop in ${applicationName}";
+"Set the gathering time in ${applicationName}" = "Set the gathering time in ${applicationName}";
+"Set the ${applicationName} gathering time" = "Set the ${applicationName} gathering time";
+"Start the journey in ${applicationName}" = "Start the journey in ${applicationName}";
+"Start ${applicationName}" = "Start ${applicationName}";
+"End the journey in ${applicationName}" = "End the journey in ${applicationName}";
+"Stop ${applicationName}" = "Stop ${applicationName}";
+"Send ${command} in ${applicationName}" = "Send ${command} in ${applicationName}";
+"Send a quick command in ${applicationName}" = "Send a quick command in ${applicationName}";
+"Search places in ${applicationName}" = "Search places in ${applicationName}";
+"Find a place in ${applicationName}" = "Find a place in ${applicationName}";

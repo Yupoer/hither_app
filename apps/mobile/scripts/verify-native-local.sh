@@ -21,6 +21,8 @@ swiftc -swift-version 5 modules/hither-metrics/ios/HitherPaneGeometry.swift "$te
 "$out/pane"
 swiftc -swift-version 5 modules/hither-location/ios/LocationDeliveryPolicy.swift scripts/test-location-delivery-policy.swift -o "$out/location"
 "$out/location"
+swiftc -swift-version 5 -sanitize=thread modules/hither-app-intents/ios/HitherIntentBridge.swift "$tests/HitherIntentBridgeTests.swift" -o "$out/intent-bridge"
+"$out/intent-bridge"
 python3 scripts/build-jsi-executor-probe.py "$out/probe" --host --release
 "$out/probe" ui many
 if "$out/probe" wrong > "$out/wrong.log" 2>&1; then
