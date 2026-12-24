@@ -26,6 +26,8 @@ import Pressable from './MotionPressable';
 import { Ionicons } from '@expo/vector-icons';
 import MapView, { Circle, Marker, Polyline, type Camera, type Region } from 'react-native-maps';
 import type { Coordinates, Destination, MemberLocation } from '../types';
+import type { FootprintPoint } from '../state/journeyFootprints';
+import { FootprintTrail } from './FootprintTrail';
 import { displayMemberAvatar } from '../constants/avatars';
 import { usePreferences, useTheme } from '../state/PreferencesContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -149,14 +151,6 @@ const BAND_SETTLE_TOLERANCE_POINTS = 6;
 const BAND_SETTLE_DELAY_MS = 60;
 const BAND_SETTLE_DURATION_MS = 180;
 
-/** Google Maps-style dotted footprint trail: crisp small sky-blue dots with a subtle dark halo. */
-const FOOTPRINT_COLOR = '#8AB4F8';
-const FOOTPRINT_HALO_COLOR = '#162447CC';
-const FOOTPRINT_WIDTH = 4;
-const FOOTPRINT_HALO_WIDTH = 5.5;
-/** Zero-length dashes with round caps render as circular dots spaced by the gap. */
-const FOOTPRINT_DOTS = [0, 8];
-
 export interface GroupMapHandle {
   /** Frame the next gathering point (used on first data load). */
   recenter: () => void;
@@ -208,8 +202,10 @@ export interface GroupMapProps {
   /** First available user location, used before a gathering point exists. */
   initialCenter?: Coordinates;
   routePoints?: Coordinates[];
-  /** This traveller's own trail, drawn as evenly spaced dots. */
-  footprints?: readonly Coordinates[];
+  /** This traveller's own trail, drawn as one dot per time step. */
+  footprints?: readonly FootprintPoint[];
+  /** Loops an arrow along the trail instead of fading its dots by age. */
+  footprintReplay?: boolean;
   /** Latest self GPS sample used to trim the planned polyline locally. */
   selfCoordinates?: Coordinates | null;
   routeColor?: string;
@@ -848,6 +844,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     cameraState,
     routePoints,
     footprints,
+    footprintReplay = false,
     selfCoordinates = null,
     routeColor,
     activeDestinationId = null,
@@ -886,6 +883,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   const [remountUsed, setRemountUsed] = useState(false);
   const [showFallback, setShowFallback] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [mapHeading, setMapHeading] = useState(cameraState?.current.camera?.heading ?? 0);
   const foreground = useForegroundUi();
   const visible = useVisibleUi();
   const appActive = visible && active;
@@ -1131,7 +1129,9 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       cameraState.current.centeredMode = centeredModeRef.current;
       const surface = mapRef.current;
       void surface?.getCamera().then(camera => {
-        if (surface === mapRef.current) cameraState.current.camera = camera;
+        if (surface !== mapRef.current) return;
+        cameraState.current.camera = camera;
+        setMapHeading(camera.heading ?? 0);
       }).catch(() => undefined);
     }
     const nextViewport = routeViewportFromRegion({
@@ -1375,25 +1375,13 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     >
       {homePresentation?.arrivalArea ? <ArrivalAreaCircle {...homePresentation.arrivalArea} /> : null}
       {footprints && footprints.length > 1 ? (
-        <>
-          <Polyline
-            coordinates={footprints as Coordinates[]}
-            strokeColor={FOOTPRINT_HALO_COLOR}
-            strokeWidth={FOOTPRINT_HALO_WIDTH}
-            lineCap="round"
-            lineJoin="round"
-            lineDashPattern={FOOTPRINT_DOTS}
-          />
-          <Polyline
-            testID="group-map-footprints"
-            coordinates={footprints as Coordinates[]}
-            strokeColor={FOOTPRINT_COLOR}
-            strokeWidth={FOOTPRINT_WIDTH}
-            lineCap="round"
-            lineJoin="round"
-            lineDashPattern={FOOTPRINT_DOTS}
-          />
-        </>
+        <FootprintTrail
+          points={footprints}
+          metersPerPoint={routeMetersPerPixel(settledRouteViewport)}
+          replay={footprintReplay}
+          playing={appActive && foreground && !reduceMotion}
+          mapHeading={mapHeading}
+        />
       ) : null}
       {displayRoute.length > 1 ? (
         <Polyline

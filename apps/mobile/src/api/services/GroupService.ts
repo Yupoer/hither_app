@@ -67,6 +67,7 @@ export interface GroupRow {
   trip_days?: number | null;
   departure_date?: string | null;
   accommodation_auto_add?: boolean | null;
+  manual_completion?: boolean | null;
 }
 
 export interface MembershipRow {
@@ -129,6 +130,7 @@ export function mapGroup(row: GroupRow): Group {
     journeyStartedAt: row.journey_started_at ?? undefined,
     stragglerAlerts: row.straggler_alerts ?? true,
     stragglerThresholdM: row.straggler_threshold_m ?? 500,
+    manualCompletion: row.manual_completion ?? false,
     tripDays: row.trip_days ?? undefined,
     departureDate: row.departure_date ?? undefined,
     accommodationAutoAdd: row.accommodation_auto_add ?? true,
@@ -260,7 +262,7 @@ export async function updateGroupIdentity(
     .from('groups')
     .update(patch)
     .eq('id', groupId)
-    .select('id, name, invite_code, avatar, avatar_color, created_by, created_at, journey_status, active_destination_id, journey_started_at, straggler_alerts, straggler_threshold_m, trip_days, departure_date, accommodation_auto_add')
+    .select('id, name, invite_code, avatar, avatar_color, created_by, created_at, journey_status, active_destination_id, journey_started_at, straggler_alerts, straggler_threshold_m, trip_days, departure_date, accommodation_auto_add, manual_completion')
     .single();
   orThrow(error);
   invalidateMyJoinedGroupsCache();
@@ -330,7 +332,7 @@ export async function getGroupState(groupId: string): Promise<GroupState> {
     supabase
       .from('groups')
       .select(
-        'id, name, invite_code, avatar, avatar_color, created_by, created_at, journey_status, active_destination_id, journey_started_at, straggler_alerts, straggler_threshold_m, trip_days, departure_date, accommodation_auto_add',
+        'id, name, invite_code, avatar, avatar_color, created_by, created_at, journey_status, active_destination_id, journey_started_at, straggler_alerts, straggler_threshold_m, trip_days, departure_date, accommodation_auto_add, manual_completion',
       )
       .eq('id', groupId)
       .single(),
@@ -760,6 +762,11 @@ export async function setStragglerConfig(
     .from('groups')
     .update({ straggler_alerts: enabled, straggler_threshold_m: thresholdM })
     .eq('id', groupId);
+  orThrow(error);
+}
+
+export async function setManualCompletion(groupId: string, enabled: boolean): Promise<void> {
+  const { error } = await supabase.rpc('set_manual_completion', { p_group_id: groupId, p_enabled: enabled });
   orThrow(error);
 }
 

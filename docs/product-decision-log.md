@@ -1,6 +1,6 @@
 # Hither 產品決策紀錄
 
-最後更新：2026-11-05
+最後更新：2026-12-24
 
 本文件記錄已確認的產品策略、尚未定案的方案與主要取捨。若舊文件與本文件衝突，以較新的已確認決策為準；程式現況以程式碼與測試為準。  
 任務與 Spec 不寫在本目錄，一律走 **GitHub Issues／PRs**。
@@ -21,6 +21,7 @@
 - 單一集合點依序為 `pending → en_route → completed`。
 - 可按操作只有「開始」與「結束」；「前往中」是開始後的不可按顯示狀態。
 - 完成目前集合點並換下一個集合點時，上一點維持 `completed`，下一點在按開始前維持 `pending`。
+- 2026-12-24 使用者確認：全員抵達時預設自動完成該集合點，並推播給該行程的成員；總隊長可在設定開啟「手動完成集合點」改回按鈕完成。判定與通知只由後端執行（`groups.manual_completion`），App 只顯示開關與結果。
 - travel mode、粗略 ETA、個人位置、抵達與進度是 user-scoped，不得改寫全隊 phase 或集合點 status。
 
 ### 導航與協調
@@ -39,6 +40,7 @@
 - 前景、背景與開始行程的一次性取樣，App 要求的最高精度為一般定位 `High`，即 Expo accuracy 4。禁止 `Highest`、`BestForNavigation`、fitness 或 automotive navigation 定位模式。背景使用 `activityType: 1`，原生串流使用 `.default`。JS 端由 `apps/mobile/eslint.config.js` 的 Accuracy 規則、Swift 端由 `scripts/check-native-location-accuracy.mjs` 在 CI 強制。
 - 定位授權的前景／背景範圍與感測精度是不同設定。背景授權不代表導航級精度；地圖的原生藍點由 MapKit 管理，App 不另行要求導航級精度。
 - 這些設定變更須有使用者明確要求。粒子大小、數量與速度屬可調外觀參數，不改動上述定位與控制契約。
+- 2026-12-24 使用者確認：徒步足跡以等時間間隔的點呈現速度（密＝慢、疏＝快）並上色輔助；新足跡明亮，3 到 5 分鐘間連續變暗變透明。歷史回顧循環播放，最低 60 倍速，單輪最長 30 秒。常數集中於 `apps/mobile/src/utils/footprintTrail.ts`。
 - 2026-12-15 使用者確認：Liquid Glass 背景不因高溫（thermal `serious`／`critical`）或低電量模式改成實色。省電只能降低動畫、粒子等選用視覺效果，不得移除毛玻璃材質；「減少透明度」輔助設定仍使用實色。
 - 2026-12-24 使用者確認：所有 Liquid Glass 背景共用同一組參數（`regular`、不染色、深色），不另外疊漸層、染色或細框。背景用 `SwiftUIGlassSurface`；跟著手指改變大小的面板用同參數的 `D6NativeSurface`；iPhone 系統彈窗用系統自己的玻璃。按鈕是可互動的玻璃，不在此限。由 `apps/mobile/eslint.config.js` 在 CI 強制。
 

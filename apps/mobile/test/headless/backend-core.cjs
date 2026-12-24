@@ -237,7 +237,25 @@ function apply(b, { args: a, userId, navigationOrigin = 'manual' }) {
   const versionRow = b.tables.core_entity_versions.find(r => r.group_id === group.id && r.entity_type === a.p_entity_type && r.entity_id === a.p_entity_id);
   const row = { group_id: group.id, entity_type: a.p_entity_type, entity_id: a.p_entity_id, entity_version: version, state: entity ?? {} };
   if (versionRow) Object.assign(versionRow, row); else b.tables.core_entity_versions.push(row);
+  if (['record_arrival', 'leader_correct_arrival', 'set_solo'].includes(type)) autoCompleteArrived(b, group.id);
   return ok(receipt);
 }
 
-module.exports = { apply, addDestination, itineraryState };
+function autoCompleteArrived(b, groupId) {
+  if (b.groups.get(groupId).manual_completion) return;
+  for (const session of [...b.sessions.values()].filter(s => s.group_id === groupId && s.status === 'active')) {
+    const scope = session.scope_subgroup_id ?? null;
+    const eligible = b.memberships.filter(m => m.group_id === groupId && !m.solo && (m.subgroup_id ?? null) === scope
+      && b.tables.navigation_member_states.some(n => n.navigation_session_id === session.id && n.user_id === m.user_id));
+    if (!eligible.length || eligible.some(m => !b.tables.destination_arrivals.some(r => r.destination_id === session.destination_id
+      && r.user_id === m.user_id && r.navigation_session_id === session.id && r.arrived_at != null))) continue;
+    const captain = b.memberships.find(m => m.group_id === groupId && scopeAllowed(b, groupId, scope, m.user_id));
+    const result = apply(b, { userId: captain.user_id, args: { p_operation_id: randomUUID(), p_group_id: groupId, p_actor_id: captain.user_id,
+      p_entity_type: 'itinerary', p_entity_id: groupId, p_entity_version: 0, p_operation_type: 'complete_destination',
+      p_payload: { destinationId: session.destination_id, sessionId: session.id, reason: 'all_arrived', subgroupId: scope },
+      p_sequence: 1, p_dependency_ids: [], p_created_at: iso(b) } });
+    assert.equal(result.data?.status, 'accepted', 'Automatic completion contract');
+  }
+}
+
+module.exports = { apply, addDestination, autoCompleteArrived, itineraryState };

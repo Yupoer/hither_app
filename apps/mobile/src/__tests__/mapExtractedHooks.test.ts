@@ -4,7 +4,6 @@ import { getNotificationPreferences, setNotificationPreferences, setSolo, saveOn
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '../types';
 import { useGatheringCompletion, type UseGatheringCompletionInput } from '../screens/MapScreen/hooks/useGatheringCompletion';
 import { enqueueJourneyCompletion } from '../state/journeyCompletion';
-import { notifyThisDeviceAutoComplete } from '../native/notifications';
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { useStoreEntitlements, type UseStoreEntitlementsInput } from '../screens/MapScreen/hooks/useStoreEntitlements';
@@ -21,7 +20,6 @@ import { markOnboardingReplayForHome } from '../onboarding/sync';
 import { useStragglerAlerts } from '../state/useStragglerAlerts';
 
 jest.mock('../state/journeyCompletion', () => ({ enqueueJourneyCompletion: jest.fn() }));
-jest.mock('../native/notifications', () => ({ notifyThisDeviceAutoComplete: jest.fn(async () => undefined) }));
 jest.mock('react-native', () => ({ AppState: { addEventListener: jest.fn(() => ({ remove: jest.fn() })) }, Alert: { alert: jest.fn() }, Share: { share: jest.fn() } }));
 jest.mock('../api/supabase', () => ({ supabase: {
   channel: jest.fn(() => ({ on: jest.fn().mockReturnThis(), subscribe: jest.fn().mockReturnThis() })),
@@ -255,13 +253,13 @@ function completionInput(): UseGatheringCompletionInput {
     resolveCurrentNavigationSessionId: () => 'session', arrivalContext: 'current',
     mapMountedRef: { current: true }, arrivalContextRef: { current: 'current' },
     allScopedDestinations: [completionStop], completingDestIdsRef: { current: new Set() },
-    remoteAutoCompleteDestIdsRef: { current: new Set() }, sessionEligibleMembers: [],
+    sessionEligibleMembers: [],
     activeDestinationArrivals: [], refreshLocalSnapshot: jest.fn(async () => true), t,
     routeDraft: { latestDestinations: () => null, setDestinations: jest.fn() },
     prevVisibleDestOrderRef: { current: [] }, startArrivalCardExit: jest.fn(),
     stopRemovedDestination: jest.fn(), navigationSessionState: { refresh: jest.fn(async () => null) },
     refresh: jest.fn(async () => true), loadGatheringWorkflow: jest.fn(async () => undefined),
-    loadHistory: jest.fn(async () => undefined), members: [], navTargetId: null,
+    loadHistory: jest.fn(async () => undefined), members: [],
   };
 }
 
@@ -282,86 +280,43 @@ function manualCompletionInput(): UseGatheringCompletionInput {
 describe('MapScreen gathering completion', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('completes the active scoped stop once when the final committed arrival is rendered', async () => {
+  it('leaves the final arrival to the server and completes it only when the leader taps complete', async () => {
     const stop = { ...completionStop, subgroupId: 'flock' };
     const otherStop = { ...completionStop, id: 'other-stop' };
     let sessionId: string | null = 'session';
     const input: UseGatheringCompletionInput = {
-      ...manualCompletionInput(), allScopedDestinations: [otherStop, stop], navTargetId: 'stop',
+      ...manualCompletionInput(), allScopedDestinations: [otherStop, stop],
       resolveCurrentNavigationSessionId: () => sessionId,
       refreshLocalSnapshot: jest.fn(async () => { sessionId = null; return true; }),
       sessionEligibleMembers: [
         ...manualCompletionInput().sessionEligibleMembers.map(member => ({ ...member, subgroupId: 'flock' })),
         { userId: 'outside', name: 'Outside', role: 'follower', status: 'active', lastUpdated: '2026-10-23T00:00:00Z' },
       ],
-      activeDestinationArrivals: [
-        { id: 'leader-arrival', groupId: 'team', destinationId: 'stop', userId: 'leader', arrivedAt: '2026-10-23T00:00:00Z', source: 'manual', markedBy: 'leader' },
-        { id: 'elsewhere', groupId: 'team', destinationId: 'other-stop', userId: 'member', arrivedAt: '2026-10-23T00:00:00Z', source: 'manual', markedBy: 'member' },
-      ],
+      activeDestinationArrivals: ['leader', 'member'].map(userId => ({
+        id: `${userId}-arrival`, groupId: 'team', destinationId: 'stop', userId,
+        arrivedAt: '2026-10-23T00:00:00Z', source: 'manual', markedBy: userId,
+      })),
       routeDraft: { latestDestinations: () => [otherStop, stop], setDestinations: jest.fn() },
       prevVisibleDestOrderRef: { current: ['other-stop', 'stop'] },
     };
-    const pending = deferred<Awaited<ReturnType<typeof enqueueJourneyCompletion>>>();
-    jest.mocked(enqueueJourneyCompletion).mockReturnValueOnce(pending.promise);
+    jest.mocked(enqueueJourneyCompletion).mockResolvedValueOnce(completionOperation);
     const mounted = await mountHook(useGatheringCompletion, input);
+    await act(async () => { mounted.value.promptCompleteAfterArrival(stop, { includeSelf: true }); });
     expect(enqueueJourneyCompletion).not.toHaveBeenCalled();
-    expect(input.stopRemovedDestination).not.toHaveBeenCalled();
-    const finalArrivals = [...input.activeDestinationArrivals,
-      { id: 'member-arrival', groupId: 'team', destinationId: 'stop', userId: 'member', arrivedAt: '2026-10-23T00:01:00Z', source: 'manual', markedBy: 'member' } satisfies UseGatheringCompletionInput['activeDestinationArrivals'][number],
-    ];
-    await mounted.update({ ...input, activeDestinationArrivals: finalArrivals });
+    await act(async () => { mounted.value.promptCompleteAfterArrival(stop); });
     expect(enqueueJourneyCompletion).toHaveBeenCalledTimes(1);
     expect(enqueueJourneyCompletion).toHaveBeenCalledWith(expect.objectContaining({
       groupId: 'team', destinationId: 'stop', navigationSessionId: 'session',
       scopeSubgroupId: 'flock', navigationMemberIds: ['leader', 'member'],
       arrivedMemberIds: ['leader', 'member'], force: false,
     }));
-    await mounted.update({ ...input, activeDestinationArrivals: [...finalArrivals] });
-    expect(enqueueJourneyCompletion).toHaveBeenCalledTimes(1);
-    await act(async () => { pending.resolve(completionOperation); });
     expect(input.routeDraft.setDestinations).toHaveBeenCalledWith([
       otherStop, expect.objectContaining({ id: 'stop', closedAt: expect.any(String) }),
     ]);
     expect(input.startArrivalCardExit).toHaveBeenCalledWith(expect.objectContaining({ id: 'stop', closedAt: expect.any(String) }), 1);
     expect(input.stopRemovedDestination).toHaveBeenCalledWith('stop', 'session');
     expect(input.loadHistory).toHaveBeenCalledTimes(1);
-    expect(notifyThisDeviceAutoComplete).toHaveBeenCalledTimes(1);
-    expect(notifyThisDeviceAutoComplete).toHaveBeenCalledWith({
-      title: 'gathering.autoCompleteTitle', body: 'gathering.autoCompleteBody',
-      data: { kind: 'gathering_auto_complete', destinationId: 'stop' },
-    });
-    const closedStop = { ...stop, closedAt: '2026-10-23T00:01:00Z' };
-    await act(async () => { mounted.value.promptCompleteAfterArrival(closedStop); });
-    await mounted.update({ ...input, allScopedDestinations: [otherStop, closedStop], activeDestinationArrivals: finalArrivals });
-    expect(enqueueJourneyCompletion).toHaveBeenCalledTimes(1);
-    expect(notifyThisDeviceAutoComplete).toHaveBeenCalledTimes(1);
     expect(Alert.alert).not.toHaveBeenCalled();
-    await mounted.unmount();
-  });
-
-  it('keeps a remotely completed roster open after enqueue failure and retries on the next committed snapshot', async () => {
-    const input: UseGatheringCompletionInput = {
-      ...manualCompletionInput(), navTargetId: 'stop',
-      activeDestinationArrivals: ['leader', 'member'].map(userId => ({
-        id: `${userId}-arrival`, groupId: 'team', destinationId: 'stop', userId,
-        arrivedAt: '2026-10-23T00:00:00Z', source: 'manual', markedBy: userId,
-      })),
-    };
-    jest.mocked(enqueueJourneyCompletion).mockRejectedValueOnce(new Error('disk failed')).mockResolvedValueOnce(completionOperation);
-    const mounted = await mountHook(useGatheringCompletion, input);
-    expect(enqueueJourneyCompletion).toHaveBeenCalledTimes(1);
-    expect(Alert.alert).toHaveBeenCalledWith('map.setFailedTitle', expect.any(String));
-    expect(input.refreshLocalSnapshot).not.toHaveBeenCalled();
-    expect(input.startArrivalCardExit).not.toHaveBeenCalled();
-    expect(input.stopRemovedDestination).not.toHaveBeenCalled();
-    expect(input.loadHistory).not.toHaveBeenCalled();
-    expect(notifyThisDeviceAutoComplete).not.toHaveBeenCalled();
-    await mounted.update({ ...input, activeDestinationArrivals: [...input.activeDestinationArrivals] });
-    expect(enqueueJourneyCompletion).toHaveBeenCalledTimes(2);
-    expect(enqueueJourneyCompletion).toHaveBeenLastCalledWith(expect.objectContaining({ navigationSessionId: 'session', force: false }));
-    expect(input.stopRemovedDestination).toHaveBeenCalledWith('stop', 'session');
-    expect(input.loadHistory).toHaveBeenCalledTimes(1);
-    expect(notifyThisDeviceAutoComplete).toHaveBeenCalledTimes(1);
     await mounted.unmount();
   });
 
@@ -386,7 +341,6 @@ describe('MapScreen gathering completion', () => {
     }));
     expect(input.stopRemovedDestination).toHaveBeenCalledWith('stop', 'session');
     expect(input.loadHistory).toHaveBeenCalledTimes(1);
-    expect(notifyThisDeviceAutoComplete).not.toHaveBeenCalled();
     await mounted.unmount();
   });
 

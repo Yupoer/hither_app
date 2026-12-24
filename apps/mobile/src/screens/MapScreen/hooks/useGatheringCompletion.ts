@@ -1,5 +1,4 @@
-import React, { createElement, Fragment, useState, useCallback, useRef, } from 'react';
-import { useMountEffect } from '../../../hooks/useMountEffect';
+import React, { useCallback, useRef } from 'react';
 import { Alert } from 'react-native';
 import type { TranslationKey } from '../../../i18n';
 import type { Destination, DestinationArrival, MemberLocation, User } from '../../../types';
@@ -11,10 +10,8 @@ import { getOperationErrorMessage } from '../../../utils/operationError';
 import { logError } from '../../../utils/activityLog';
 import { applyLocalClosedAt, deriveScopedArrivalCounts, planCompleteGatheringApply, resolveCompletePrompt } from '../../../utils/gatherCommand';
 import { resolveExitIndexAtStart } from '../../../utils/arrivalCardExit';
-import * as notifications from '../../../native/notifications';
 
 export interface UseGatheringCompletionInput {
-  manualCompletion?: boolean;
   groupId: string | null;
   user: User | null;
   canEditItinerary: boolean;
@@ -25,7 +22,6 @@ export interface UseGatheringCompletionInput {
   arrivalContextRef: React.RefObject<string>;
   allScopedDestinations: Destination[];
   completingDestIdsRef: React.RefObject<Set<string>>;
-  remoteAutoCompleteDestIdsRef: React.RefObject<Set<string>>;
   sessionEligibleMembers: MemberLocation[];
   activeDestinationArrivals: DestinationArrival[];
   refreshLocalSnapshot: () => Promise<boolean>;
@@ -39,13 +35,11 @@ export interface UseGatheringCompletionInput {
   loadGatheringWorkflow: () => Promise<void>;
   loadHistory: () => Promise<void>;
   members: MemberLocation[];
-  navTargetId: string | null;
   /** Called after this device's leader closed a stop, not for a remote or repeated close. */
   onStopCompleted?: (destination: Destination) => void;
 }
 
 export function useGatheringCompletion({
-  manualCompletion = false,
   groupId,
   user,
   canEditItinerary,
@@ -56,7 +50,6 @@ export function useGatheringCompletion({
   arrivalContextRef,
   allScopedDestinations,
   completingDestIdsRef,
-  remoteAutoCompleteDestIdsRef,
   sessionEligibleMembers,
   activeDestinationArrivals,
   refreshLocalSnapshot,
@@ -70,7 +63,6 @@ export function useGatheringCompletion({
   loadGatheringWorkflow,
   loadHistory,
   members,
-  navTargetId,
   onStopCompleted,
 }: UseGatheringCompletionInput) {
   const latestAuthorityRef = useRef({ groupId, userId: user?.id, canEditItinerary,
@@ -104,7 +96,6 @@ export function useGatheringCompletion({
     const plan = planCompleteGatheringApply({
       alreadyClosed,
       rpcInFlight: completingDestIdsRef.current.has(destination.id),
-      remoteAutoCompleted: remoteAutoCompleteDestIdsRef.current.has(destination.id),
     });
     if (!alreadyClosed && !sessionId) return false;
     const closedAt = destination.closedAt ?? new Date().toISOString();
@@ -183,24 +174,6 @@ export function useGatheringCompletion({
   ]);
 
 
-  /** Shared auto-complete: guard + complete RPC + this-device notify (native boundary). */
-  const executeAutoCompleteStop = useCallback(async (destination: Destination) => {
-    const alreadyTracked = remoteAutoCompleteDestIdsRef.current.has(destination.id);
-    remoteAutoCompleteDestIdsRef.current.add(destination.id);
-    const ok = await runCompleteGatheringStop(destination, false);
-    if (!ok) {
-      remoteAutoCompleteDestIdsRef.current.delete(destination.id);
-      return;
-    }
-    if (alreadyTracked) return;
-    // Platform path lives in native/notifications (not MapScreen Platform.OS).
-    void notifications.notifyThisDeviceAutoComplete({
-      title: t('gathering.autoCompleteTitle'),
-      body: t('gathering.autoCompleteBody', { title: destination.title }),
-      data: { kind: 'gathering_auto_complete', destinationId: destination.id },
-    }).catch(() => undefined);
-  }, [runCompleteGatheringStop, t]);
-
   const promptCompleteAfterArrival = useCallback((destination: Destination, opts?: {
     /**
      * Only true after a successful local arrival write.
@@ -247,10 +220,9 @@ export function useGatheringCompletion({
     });
     if (prompt.kind === 'none') return;
 
-    // All arrived → auto-complete + this-device notification. No confirm dialog.
-    // Already-closed is the same apply path (never a silent no-op).
+    if (prompt.kind === 'auto_complete' && opts?.includeSelf) return;
     if (prompt.kind === 'auto_complete' || prompt.kind === 'already_complete') {
-      void executeAutoCompleteStop(destination);
+      void runCompleteGatheringStop(destination, false);
       return;
     }
 
@@ -307,7 +279,6 @@ export function useGatheringCompletion({
     arrivalContext,
     groupId,
     resolveCurrentNavigationSessionId,
-    executeAutoCompleteStop,
     canEditItinerary,
     loadGatheringWorkflow,
     members,
@@ -318,74 +289,5 @@ export function useGatheringCompletion({
     user?.id,
   ]);
 
-  // Remote final arrival (Realtime / workflow reload): leader auto-completes when
-  // every *scoped* member has an arrival row — no personal-arrive path required.
-  const committedGatheringCompletionLifecycle = manualCompletion ? null : createElement(CommittedGatheringCompletion, { canEditItinerary, groupId, allScopedDestinations, navTargetId, remoteAutoCompleteDestIdsRef, completingDestIdsRef, activeDestinationArrivals, sessionEligibleMembers, t, executeAutoCompleteStop, members });
-
-  return {
-    lifecycle: createElement(Fragment, { key: 'gathering-completion-runtime' }, committedGatheringCompletionLifecycle), runCompleteGatheringStop, promptCompleteAfterArrival };
-}
-
-function CommittedGatheringCompletion({ canEditItinerary, groupId, allScopedDestinations, navTargetId, remoteAutoCompleteDestIdsRef, completingDestIdsRef, activeDestinationArrivals, sessionEligibleMembers, t, executeAutoCompleteStop, members }: {
-  canEditItinerary: boolean;
-  groupId: string | null;
-  allScopedDestinations: Destination[];
-  navTargetId: string | null;
-  remoteAutoCompleteDestIdsRef: React.RefObject<Set<string>>;
-  completingDestIdsRef: React.RefObject<Set<string>>;
-  activeDestinationArrivals: DestinationArrival[];
-  sessionEligibleMembers: MemberLocation[];
-  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
-  executeAutoCompleteStop: (destination: Destination) => Promise<void>;
-  members: MemberLocation[];
-}) {
-  const [committedGatheringCompletionInputs, setCommittedGatheringCompletionInputs] = useState(() => ({ generation: 0, allScopedDestinations, activeDestinationArrivals, executeAutoCompleteStop, navTargetId, sessionEligibleMembers, groupId, canEditItinerary, members, t }));
-  if (!(Object.is(committedGatheringCompletionInputs.allScopedDestinations, allScopedDestinations) && Object.is(committedGatheringCompletionInputs.activeDestinationArrivals, activeDestinationArrivals) && Object.is(committedGatheringCompletionInputs.executeAutoCompleteStop, executeAutoCompleteStop) && Object.is(committedGatheringCompletionInputs.navTargetId, navTargetId) && Object.is(committedGatheringCompletionInputs.sessionEligibleMembers, sessionEligibleMembers) && Object.is(committedGatheringCompletionInputs.groupId, groupId) && Object.is(committedGatheringCompletionInputs.canEditItinerary, canEditItinerary) && Object.is(committedGatheringCompletionInputs.members, members) && Object.is(committedGatheringCompletionInputs.t, t))) {
-    setCommittedGatheringCompletionInputs({ generation: committedGatheringCompletionInputs.generation + 1, allScopedDestinations, activeDestinationArrivals, executeAutoCompleteStop, navTargetId, sessionEligibleMembers, groupId, canEditItinerary, members, t });
-  }
-  return createElement(CommittedGatheringCompletionCommit, { key: committedGatheringCompletionInputs.generation, canEditItinerary, groupId, allScopedDestinations, navTargetId, remoteAutoCompleteDestIdsRef, completingDestIdsRef, activeDestinationArrivals, sessionEligibleMembers, t, executeAutoCompleteStop, members });
-}
-
-function CommittedGatheringCompletionCommit({ canEditItinerary, groupId, allScopedDestinations, navTargetId, remoteAutoCompleteDestIdsRef, completingDestIdsRef, activeDestinationArrivals, sessionEligibleMembers, t, executeAutoCompleteStop, members }: {
-  canEditItinerary: boolean;
-  groupId: string | null;
-  allScopedDestinations: Destination[];
-  navTargetId: string | null;
-  remoteAutoCompleteDestIdsRef: React.RefObject<Set<string>>;
-  completingDestIdsRef: React.RefObject<Set<string>>;
-  activeDestinationArrivals: DestinationArrival[];
-  sessionEligibleMembers: MemberLocation[];
-  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
-  executeAutoCompleteStop: (destination: Destination) => Promise<void>;
-  members: MemberLocation[];
-}) {
-  useMountEffect(() => {
-    if (!canEditItinerary || !groupId) return;
-    for (const destination of allScopedDestinations) {
-      if (destination.id !== navTargetId) continue;
-      if (destination.closedAt) {
-        remoteAutoCompleteDestIdsRef.current.delete(destination.id);
-        continue;
-      }
-      if (remoteAutoCompleteDestIdsRef.current.has(destination.id)) continue;
-      if (completingDestIdsRef.current.has(destination.id)) continue;
-
-      const arrivedIds = new Set(
-        activeDestinationArrivals
-          .filter((a) => a.destinationId === destination.id)
-          .map((a) => a.userId),
-      );
-      const counts = deriveScopedArrivalCounts({
-        members: sessionEligibleMembers,
-        destinationSubgroupId: destination.subgroupId,
-        arrivedUserIds: arrivedIds,
-        // Remote path: only committed arrivals, never invent self.
-        includeUserId: null,
-        travelerFallback: t('group.travelerFallback'),
-      });
-      if (!counts.allArrived) continue;
-      void executeAutoCompleteStop(destination);
-    }
-  });
-  return null;
+  return { runCompleteGatheringStop, promptCompleteAfterArrival };
 }

@@ -55,7 +55,7 @@ for (const [symbol, ids] of [['savePushToken', 'N03'], ['sendCommand', 'N16'],
   exported(`notifications.service.${symbol}`, ids, 'src/api/services/NotificationService.ts', symbol);
 }
 for (const [symbol, ids] of [['getDevicePushToken', 'N04'], ['scheduleLocalNotification', 'N05'],
-  ['scheduleLocalNotificationAt', 'N07'], ['cancelScheduledNotification', 'N07'], ['notifyThisDeviceAutoComplete', 'N08']]) {
+  ['scheduleLocalNotificationAt', 'N07'], ['cancelScheduledNotification', 'N07']]) {
   exported(`notifications.native.${symbol}`, ids, 'src/native/notifications.ts', symbol);
 }
 for (const symbol of ['notifyJourneyOperator', 'notifyJourneyApproach']) {
@@ -116,7 +116,7 @@ exports.scenarios.push(...[
   ['W06', 'initializes the actual adapter', 'Named, default and lowercase SDK factories.'],
   ['W06,B05', 'fails closed for explicitly unavailable', 'Missing native packages cannot create ad or purchase effects.'],
   ['W08,W09', 'distinguishes no fill', 'Empty inventory, dismissed ad, load timeout and listener cleanup.'],
-  ['N04,N05,N07,N08', 'executes permission fallback', 'Native token normalization, denied OS permission, date scheduling and platform completion path.'],
+  ['N04,N05,N07', 'executes permission fallback', 'Native token normalization, denied OS permission and date scheduling.'],
   ['N05,N06', 'suppresses iOS approach', 'Actual foreground handler dedupe and locked/background approach gates.'],
   ['N15', 'persists the actual journey delivery claim', 'Concurrent and process-reload dedupe, failed delivery permits retry.'],
 ].map(([inventory, pattern, assertions]) => ({ inventory: inventory.split(','),

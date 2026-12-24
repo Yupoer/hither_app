@@ -69,6 +69,7 @@ export {
   setJourneyStatus,
   setJourneyTarget,
   setStragglerConfig,
+  setManualCompletion,
   reportStraggler,
   updateGroupTripDetails,
   setSolo,

@@ -74,7 +74,7 @@ const mockuseStragglerReporting = { lifecycle: mockLifecycle('straggler'), strag
 jest.mock('../screens/MapScreen/hooks/useStragglerReporting', () => ({ useStragglerReporting: () => mockuseStragglerReporting }));
 const mockuseCoordinationRequests = { lifecycle: mockLifecycle('coordination'), requests: mockEmpty };
 jest.mock('../screens/MapScreen/hooks/useCoordinationRequests', () => ({ useCoordinationRequests: () => mockuseCoordinationRequests }));
-const mockuseGatheringCompletion = { lifecycle: mockLifecycle('completion'), promptCompleteAfterArrival: jest.fn() };
+const mockuseGatheringCompletion = { promptCompleteAfterArrival: jest.fn() };
 jest.mock('../screens/MapScreen/hooks/useGatheringCompletion', () => ({ useGatheringCompletion: () => mockuseGatheringCompletion }));
 const mockuseGroupActions = { goHomeCreateOrJoin: jest.fn(), openProfile: jest.fn() };
 jest.mock('../screens/MapScreen/hooks/useGroupActions', () => ({ useGroupActions: () => mockuseGroupActions }));
@@ -245,7 +245,7 @@ it('mounts real resources through every MapScreen return and preserves the nativ
     addListener: jest.fn(), removeListener: jest.fn(), push: jest.fn(), replace: jest.fn(), pop: jest.fn(), popToTop: jest.fn(), popTo: jest.fn() };
   const props = { route: { key: 'map', name: 'Map' as const, params: { groupId: 'group' } }, navigation };
   const diagnostics = jest.spyOn(console, 'error');
-  const expectedLifecycles = ["carousel","completion","coordination","device-location","gather-card","gathering-workflow","group-role","group-state","group-tour","history","journey","live-activity","location-refresh","mapkit","meet-time","member-inbox","navigation","organizer","pending-place","presence","route-draft","route-tour","store","straggler","subgroup"];
+  const expectedLifecycles = ["carousel","coordination","device-location","gather-card","gathering-workflow","group-role","group-state","group-tour","history","journey","live-activity","location-refresh","mapkit","meet-time","member-inbox","navigation","organizer","pending-place","presence","route-draft","route-tour","store","straggler","subgroup"];
   function assertLifecycles() {
     expect([...mockLifecycles.entries()].sort()).toEqual(expectedLifecycles.map(name => [name, 1]));
     expect(mockLifecycleMounts).toHaveBeenCalledTimes(expectedLifecycles.length);

@@ -345,7 +345,6 @@ export interface CompleteApplyPlan {
 export function planCompleteGatheringApply(input: {
   alreadyClosed: boolean;
   rpcInFlight: boolean;
-  remoteAutoCompleted: boolean;
 }): CompleteApplyPlan {
   if (input.alreadyClosed) {
     return {
