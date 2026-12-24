@@ -12,15 +12,19 @@ import { MotionView } from '../../src/components/MotionView';
 import { D6HomeChrome, useD6Numbers, type D6Pane } from '../../src/screens/MapScreen/components/D6HomeChrome';
 import { nativeD6PaneAvailable } from '../../src/native/d6Pane';
 import { PreferencesProvider } from '../../src/state/PreferencesContext';
+import * as Location from 'expo-location';
+import * as TaskManager from 'expo-task-manager';
 import * as Updates from 'expo-updates';
 import { useMountEffect } from '../../src/hooks/useMountEffect';
 import type { MemberLocation } from '../../src/types';
 
 Appearance.setColorScheme('dark');
+const WAKE_TASK = 'mount-entry-wake';
+TaskManager.defineTask(WAKE_TASK, async () => { console.error(`[mount] wake task state=${AppState.currentState}`); });
 
 type Scene = 'plain' | 'hold' | 'launch' | 'team' | 'modal' | 'remap';
 type Routes = { Entry: undefined; Auth: undefined; Map: { created: boolean } | undefined };
-type Step = 'none' | 'open' | 'pane' | 'reload' | 'sheet' | 'bgmount' | 'bgreload' | 'suspend' | 'commands';
+type Step = 'none' | 'open' | 'pane' | 'reload' | 'sheet' | 'bgmount' | 'bgreload' | 'suspend' | 'commands' | 'bglaunch';
 const SCENE = (Settings.get('HitherScene') ?? 'team') as Scene;
 const STEP = (Settings.get('HitherStep') ?? 'none') as Step;
 const RELOADED = 'HitherReloaded';
@@ -46,7 +50,7 @@ function Home() {
   });
   const members = useMemo(() => [ME], []);
   useMountEffect(() => {
-    if (STEP === 'none' || STEP === 'bgmount' || STEP === 'bgreload' || STEP === 'open' || STEP === 'reload' || STEP === 'sheet') return;
+    if (STEP === 'none' || STEP === 'bglaunch' || STEP === 'bgmount' || STEP === 'bgreload' || STEP === 'open' || STEP === 'reload' || STEP === 'sheet') return;
     const timers = [
       setTimeout(() => setCovered(true), 2_000),
       setTimeout(() => { setCovered(false); setPane(null); }, 4_000),
@@ -150,7 +154,9 @@ function Root() {
     return () => subscription.remove();
   });
   useMountEffect(() => {
-    console.error(`[mount] ${SCENE} nativePane=${nativeD6PaneAvailable}`);
+    console.error(`[mount] ${SCENE} nativePane=${nativeD6PaneAvailable} state=${AppState.currentState}`);
+    if (STEP === 'bglaunch') void Location.startLocationUpdatesAsync(WAKE_TASK, { accuracy: Location.Accuracy.High, distanceInterval: 10 })
+      .then(() => console.error('[mount] wake registered'), (error: unknown) => console.error(`[mount] wake failed ${String(error)}`));
     if (STEP === 'reload' || STEP === 'sheet') reloadOnce();
   });
   return (
