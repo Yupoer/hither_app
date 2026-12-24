@@ -114,7 +114,7 @@ const noReactEffects = {
 };
 
 const GLASS_COMPONENTS = new Set(['D6HomeChrome', 'D6Surface', 'GlassView', 'MapRecenterControl', 'NativeD6SurfaceView', 'NativeGlassButton',
-  'SheetHeaderAction', 'SwiftUIGlassSurface']);
+  'RootNavigator', 'SheetHeaderAction', 'SwiftUIGlassSurface']);
 
 const noFadingGlass = {
   meta: {
@@ -303,6 +303,11 @@ module.exports = defineConfig([
     files: ['src/**/*.{js,jsx,ts,tsx}'],
     plugins: { hither: { rules: { 'no-react-effects': noReactEffects, 'no-fading-glass': noFadingGlass, 'no-square-shadow': squareShadow } } },
     rules: { 'hither/no-react-effects': 'error', 'hither/no-fading-glass': 'error', 'hither/no-square-shadow': 'error' },
+  },
+  {
+    files: ['App.tsx'],
+    plugins: { hither: { rules: { 'no-fading-glass': noFadingGlass } } },
+    rules: { 'hither/no-fading-glass': 'error' },
   },
   {
     files: ['src/**/*.{js,jsx,ts,tsx}', 'App.tsx', 'index.ts'],
