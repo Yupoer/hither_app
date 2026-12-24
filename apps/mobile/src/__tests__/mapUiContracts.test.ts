@@ -751,12 +751,8 @@ describe('map UI placement contracts', () => {
     expect(mapScreen).not.toContain('onOpenCustomQuickCommand={openCustomQuickCommand}');
   });
 
-  it('auto-completes when all arrived and confirms missing with x/x destructive complete', () => {
+  it('leaves all-arrived completion to the server and confirms missing with x/x destructive complete', () => {
     expect(mapScreen).toContain("prompt.kind === 'auto_complete'");
-    // This-device notify via native boundary (no Platform.OS in MapScreen).
-    expect(mapScreen).toContain('notifyThisDeviceAutoComplete');
-    expect(mapScreen).not.toMatch(/notifyThisDeviceAutoComplete[\s\S]{0,200}Platform\.OS/);
-    expect(mapScreen).toContain("t('gathering.autoCompleteTitle')");
     expect(mapScreen).toContain('arrivedCount');
     expect(mapScreen).toContain('totalCount');
     // Scoped counts (subgroup destination must not count whole group).
@@ -765,9 +761,6 @@ describe('map UI placement contracts', () => {
     // Card people chip uses scoped totals (not members.length).
     expect(carousel).toContain('cardArrival.arrivedCount');
     expect(carousel).toContain('cardArrival.totalCount');
-    // Remote final arrival (not only personal-arrive path).
-    expect(mapScreen).toContain('remoteAutoCompleteDestIdsRef');
-    expect(mapScreen).toContain('executeAutoCompleteStop');
     // Complete only after arrival write succeeds; failed write clears optimistic self.
     expect(mapScreen).toContain('promptComplete: false');
     expect(mapScreen).toContain('setArrivalCelebrateDestId(cur => cur === destination.id ? null : cur)');

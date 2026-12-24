@@ -298,7 +298,7 @@ describe('useJourneyNavigation', () => {
       return navigation.lifecycle;
     }
     act(() => { create(React.createElement(Harness)); });
-    await act(async () => { await navigation?.startNavigation(later, 1); });
+    await act(async () => { await expect(navigation?.startNavigation(later, 1)).resolves.toBe('confirm_switch'); });
 
     expect(enqueueLeaderGatheringSwitch).toHaveBeenCalledWith(
       'group-1',

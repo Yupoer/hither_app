@@ -190,46 +190,6 @@ export async function scheduleLocalNotification(
 }
 
 /**
- * This-device alert when the leader auto-completes a gathering stop.
- *
- * Spec:
- * - Android → always local notification
- * - iOS → APNs / existing push path when a device token is registered
- *   (`complete_gathering_stop` notifies the acting leader via `target_user_id`);
- *   local notification only as fallback when no token (Expo Go / permission)
- *
- * Platform branching lives in this native boundary — UI screens must not call
- * `Platform.OS` for this decision.
- *
- * @returns which path was used (for contracts / diagnostics)
- */
-export async function notifyThisDeviceAutoComplete(
-  input: LocalNotificationInput,
-): Promise<'local' | 'remote_expected' | 'none'> {
-  try {
-    if (Platform.OS === 'android') {
-      const id = await scheduleLocalNotification(input);
-      return id ? 'local' : 'none';
-    }
-
-    // iOS: prefer remote APNs when the device already registered a push token.
-    const token = await getDevicePushToken();
-    if (token) {
-      // Remote path is owned by complete_gathering_stop → notify_push → APNs.
-      // Do not also schedule local (avoids double banners).
-      return 'remote_expected';
-    }
-
-    // No token (Expo Go / denied): local fallback so the leader still gets feedback.
-    const id = await scheduleLocalNotification(input);
-    return id ? 'local' : 'none';
-  } catch {
-    console.warn('[native/notifications] notifyThisDeviceAutoComplete failed');
-    return 'none';
-  }
-}
-
-/**
  * Schedule a local notification to fire AT a future date (OS-scheduled, so it
  * fires even if the app is backgrounded or closed — the OS also vibrates per
  * the user's notification settings). Returns the id, or null if the date is

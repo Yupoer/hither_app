@@ -302,8 +302,8 @@
   {
     "file": "src/api/client.ts",
     "kind": "export-alias",
-    "name": "{\n  mapGroup,\n  mapMember,\n  mapSubgroup,\n  mapSubgroupInvite,\n  createGroup,\n  updateGroupAvatar,\n  endGroup,\n  joinGroup,\n  getGroupState,\n  getGroupRecoverySnapshot,\n  setJourneyStatus,\n  setJourneyTarget,\n  setStragglerConfig,\n  reportStraggler,\n  updateGroupTripDetails,\n  setSolo,\n  selfSplit,\n  selfMerge,\n  getMyJoinedGroups,\n  getCachedMyJoinedGroups,\n  invalidateMyJoinedGroupsCache,\n  leaveGroups,\n  kickGroupMember,\n}",
-    "hash": "6cb771cadda7e51d994803400546f696944714c8cb2a48c5a789eda12ea3625a"
+    "name": "{\n  mapGroup,\n  mapMember,\n  mapSubgroup,\n  mapSubgroupInvite,\n  createGroup,\n  updateGroupAvatar,\n  endGroup,\n  joinGroup,\n  getGroupState,\n  getGroupRecoverySnapshot,\n  setJourneyStatus,\n  setJourneyTarget,\n  setStragglerConfig,\n  setManualCompletion,\n  reportStraggler,\n  updateGroupTripDetails,\n  setSolo,\n  selfSplit,\n  selfMerge,\n  getMyJoinedGroups,\n  getCachedMyJoinedGroups,\n  invalidateMyJoinedGroupsCache,\n  leaveGroups,\n  kickGroupMember,\n}",
+    "hash": "d548ed84f579fcffb0e7dfcfb527d78c7ce272bc62ea2bf5a57c5793f426d9b1"
   },
   {
     "file": "src/api/client.ts",
@@ -993,7 +993,7 @@
     "file": "src/api/services/GroupService.ts",
     "kind": "export",
     "name": "mapGroup",
-    "hash": "2b0d9c2f874de40c8feacef3faeb26bd266d7174142444a242910c0a3a6304ee"
+    "hash": "c3f511139b0ed7c1317e65012920432e31fb162033d1f87aa01e8c8b3cfca48c"
   },
   {
     "file": "src/api/services/GroupService.ts",
@@ -1029,7 +1029,7 @@
     "file": "src/api/services/GroupService.ts",
     "kind": "export",
     "name": "updateGroupIdentity",
-    "hash": "bf6ac33d232af6bbd4b0d1437bdf9a1b9f951770d306fcad7bdc962e26a19e1f"
+    "hash": "020a60e5c4c2ea17555c8dad06708aa963ba51a6f6c60a95c5cea7c281e834ad"
   },
   {
     "file": "src/api/services/GroupService.ts",
@@ -1047,7 +1047,7 @@
     "file": "src/api/services/GroupService.ts",
     "kind": "export",
     "name": "getGroupState",
-    "hash": "50f6f262a61f3f40dc9eecf0dc5a9158459b392f2626186b30c5d06d567eb89e"
+    "hash": "bd0527a60dc3edd4ca3c11bc0fa252a985843a73bf3f6a8676e1f4df06f2deee"
   },
   {
     "file": "src/api/services/GroupService.ts",
@@ -1120,6 +1120,12 @@
     "kind": "export",
     "name": "setStragglerConfig",
     "hash": "387825db29d113e3f7b824441bcdf88e3f8fb48a077c3f54f341fa7eb79cc4d0"
+  },
+  {
+    "file": "src/api/services/GroupService.ts",
+    "kind": "export",
+    "name": "setManualCompletion",
+    "hash": "bee6223615df30731ea4a6d9af8b702272124925e63f684626fb4b53dfa6942e"
   },
   {
     "file": "src/api/services/GroupService.ts",
@@ -2632,6 +2638,36 @@
     "kind": "callback",
     "name": "onPress",
     "hash": "2619c62b8b8b5dc4f22e44ffde64f3596d923ddf75510f426ed795d492ce2280"
+  },
+  {
+    "file": "src/components/FootprintTrail.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "b17e7ef9cde3212f918f7b49a01478b0289a23b53d2549685be76b511b4d920d"
+  },
+  {
+    "file": "src/components/FootprintTrail.tsx",
+    "kind": "callback",
+    "name": "onDone",
+    "hash": "a8bb1d935b9708e18194eb377badc56831f008facd8203f3d37070570c9551e4"
+  },
+  {
+    "file": "src/components/FootprintTrail.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "34b5dfd589b23962f9aa28ea93b16b18085b56e865d5f6810505b0a912545e6f"
+  },
+  {
+    "file": "src/components/FootprintTrail.tsx",
+    "kind": "callback",
+    "name": "onFrame",
+    "hash": "76c65c853508ef9e6dd9ff67bb56b32fc64df8abf4d4dc896cc7dd6ce81421b9"
+  },
+  {
+    "file": "src/components/FootprintTrail.tsx",
+    "kind": "export",
+    "name": "FootprintTrail",
+    "hash": "1aa4f2eaf4bae0906ad1cb6d442312e23e8cdcc732ecca080f540225dd0c9997"
   },
   {
     "file": "src/components/GoogleGIcon.tsx",
@@ -4863,13 +4899,31 @@
     "file": "src/i18n/locales/en.ts",
     "kind": "export",
     "name": "en",
-    "hash": "a00994d7d244d7b2d28940fca201d827ea5cca8d512c8ed9c74291bc99196a54"
+    "hash": "23b95ddd0b312c5dadfd2b7912e1005dd48852280a1f3d29377d7daaa241cef0"
   },
   {
     "file": "src/i18n/locales/zh.ts",
     "kind": "export",
     "name": "zh",
-    "hash": "d3fe708d2cacd7249835ad1f927326af3f9e7377b3f7548d11ecaab0afd55dc1"
+    "hash": "a3293a5bcec580b259ce7754a061ad04fbc83d01eb35d1ad4068774c3ab8329f"
+  },
+  {
+    "file": "src/native/appIntents.ts",
+    "kind": "export",
+    "name": "subscribeInvocations",
+    "hash": "cabd1e520e5e4961b00eea6f0d6205ef2f3c4412b14ab0099f81d74d9345d219"
+  },
+  {
+    "file": "src/native/appIntents.ts",
+    "kind": "lifecycle",
+    "name": "HitherAppIntents.addListener",
+    "hash": "1f8dd3a53b96cf68d3aeb66aa32004976f2382a94c8799bc24c9d1e5bcc215e9"
+  },
+  {
+    "file": "src/native/appIntents.ts",
+    "kind": "export",
+    "name": "completeInvocation",
+    "hash": "0a34845eee9655de501aead50afee35a1f381d8f5ff80aeee9c6e8861730ade3"
   },
   {
     "file": "src/native/backgroundLocation.ts",
@@ -5438,12 +5492,6 @@
   {
     "file": "src/native/notifications.ts",
     "kind": "export",
-    "name": "notifyThisDeviceAutoComplete",
-    "hash": "55e7ebef787e112c1d7697ab8d537a38e0760c0eb0cd3ae8bc5062f52e4e66bd"
-  },
-  {
-    "file": "src/native/notifications.ts",
-    "kind": "export",
     "name": "scheduleLocalNotificationAt",
     "hash": "10e1690427479328a93a6243c706d1e1084936c9ca3086ecc73f5b02b4fa299f"
   },
@@ -5602,6 +5650,12 @@
     "kind": "callback",
     "name": "onRestored",
     "hash": "59431ec6fc7b4457232d38321071a8168678e3f15734513244dea50dec21fc2a"
+  },
+  {
+    "file": "src/navigation/RootNavigator.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "f206b194630dd7fe7c641950341ca7e2e22ddcabf500382feb502f8f7939ce3f"
   },
   {
     "file": "src/navigation/RootNavigator.tsx",
@@ -6501,7 +6555,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "176b67f3cff19bbc467c17021c69836f025f4e2bdde5ab937531dba341f723cb"
+    "hash": "725c825623d5eb5a2c8eedf283b8f8ad158b9625b9f3ac1b189453fb7127f667"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -6520,6 +6574,12 @@
     "kind": "lifecycle",
     "name": "useFocusEffect",
     "hash": "2dbbf5c4ae35d93e52847b41024277083fcbca6f1919d63ddc64fd692adefb20"
+  },
+  {
+    "file": "src/screens/MapScreen.tsx",
+    "kind": "callback",
+    "name": "onStopClosed",
+    "hash": "05d187c01653eff75ea9b071562ccbc1b0bd927a15caf4e88ba1f74727b4fec6"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -6766,6 +6826,12 @@
     "kind": "callback",
     "name": "onConsume",
     "hash": "2084bedea9c0aa6785dc2fd3908573438bec85fae0d88910e1fbf93460193bdc"
+  },
+  {
+    "file": "src/screens/MapScreen.tsx",
+    "kind": "callback",
+    "name": "onItineraryChange",
+    "hash": "ec0d1930bb648ee6eec18a02ea24a18e7607c09a467afffca28871b016859398"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -7701,7 +7767,7 @@
     "file": "src/screens/MapScreen/MapArrivalCardsResource.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "618fa1fe4962f1f8deb5b1413538eead7e81968daa76b0cc7bdcc059812ed9fa"
+    "hash": "0c01026faf59f14a5676801623983d1378dad0b3d337bc0f8a43b5acec2e8d4f"
   },
   {
     "file": "src/screens/MapScreen/MapBackgroundLocationResource.tsx",
@@ -7719,7 +7785,7 @@
     "file": "src/screens/MapScreen/MapBackgroundLocationResource.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "fc6e5c767b7c07c50b51a5e081acdee0ffd989bd5ae842ae02e6b38e1dea71cf"
+    "hash": "3124905f955f873e7c5da6b85ea5036fd1340641530f206e1907e9b29dc0fae2"
   },
   {
     "file": "src/screens/MapScreen/MapForegroundArrivalResource.tsx",
@@ -8100,6 +8166,30 @@
     "hash": "a1f5df083a615b5acf671128629bb61fd95a57fa07de2719b311e8eb64264538"
   },
   {
+    "file": "src/screens/MapScreen/components/AppIntentInbox.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "9f29bf167de36b4014e403505afb1a24d064b0a0fb37ddfebeee06eb3fc08b47"
+  },
+  {
+    "file": "src/screens/MapScreen/components/AppIntentInbox.tsx",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "090907aa14bb025dd8d77dcdf73e2f44e2e93e7cf3dc4dbab608e587902dffac"
+  },
+  {
+    "file": "src/screens/MapScreen/components/AppIntentInbox.tsx",
+    "kind": "export",
+    "name": "AppIntentInbox",
+    "hash": "57562359cd61a7cc6c91ef7f67aeb3f3253f5a0e28d7e7ee8e2a5f0d88157f5e"
+  },
+  {
+    "file": "src/screens/MapScreen/components/AppIntentInbox.tsx",
+    "kind": "callback",
+    "name": "onInvocation",
+    "hash": "98762028c0db29cf1437d5e0c17ed6ad61f30ffd9ba1e6fb7ae683dd75dfb977"
+  },
+  {
     "file": "src/screens/MapScreen/components/ArrivalCardExitShell.tsx",
     "kind": "export",
     "name": "ArrivalCardExitShell",
@@ -8289,7 +8379,7 @@
     "file": "src/screens/MapScreen/components/D6FootprintReview.tsx",
     "kind": "export",
     "name": "D6FootprintReview",
-    "hash": "38fade587238d73fb21623581d82478858ca81b179ff7c46569b5fe491578c89"
+    "hash": "46b880a79ed62f3ed09dc9285039a8dae90b9adaea90da8ee02012093d87ddff"
   },
   {
     "file": "src/screens/MapScreen/components/D6FootprintReview.tsx",
@@ -11046,6 +11136,18 @@
     "hash": "b1eb86329cb2f3c90da8c25f259482d3aa48ec9656f245002a2e5cb1ba2ce70d"
   },
   {
+    "file": "src/screens/MapScreen/components/ManualCompletionSwitch.tsx",
+    "kind": "export",
+    "name": "ManualCompletionSwitch",
+    "hash": "ca5abf0a689c5344b0899ec16a2e62dd668540e63c749517df7eceba1822ff4b"
+  },
+  {
+    "file": "src/screens/MapScreen/components/ManualCompletionSwitch.tsx",
+    "kind": "callback",
+    "name": "onValueChange",
+    "hash": "b17aeb74cc0d750b105f840e582c19ea074c2a920c9d85d27d003ad3aa408e9b"
+  },
+  {
     "file": "src/screens/MapScreen/components/MarqueeSpeedSlider.ios.tsx",
     "kind": "export",
     "name": "MarqueeSpeedSlider",
@@ -12603,13 +12705,7 @@
     "file": "src/screens/MapScreen/hooks/useGatheringCompletion.ts",
     "kind": "export",
     "name": "useGatheringCompletion",
-    "hash": "d97b80c02e000ab3d59466bc33aa2749a7c19610c7fe7b5db0de82060651c222"
-  },
-  {
-    "file": "src/screens/MapScreen/hooks/useGatheringCompletion.ts",
-    "kind": "lifecycle",
-    "name": "useMountEffect",
-    "hash": "ce2fb51698e802629b7d33fa6b24f060e410a8c0120f6fdd8e1accdacbea598c"
+    "hash": "ea1f25e63bc18cf5aa31f1c8b2a84d2d35f376ea31485b7a381a4705d8361ddd"
   },
   {
     "file": "src/screens/MapScreen/hooks/useGatheringWorkflow.ts",
@@ -12693,7 +12789,7 @@
     "file": "src/screens/MapScreen/hooks/useJourneyNavigation.ts",
     "kind": "export",
     "name": "useJourneyNavigation",
-    "hash": "574eedf4cb7ee67f09e0ae49dfab311aac6b5dead902098c7011707ddbc4f4ff"
+    "hash": "ea586a25494f6b080b0fe8e125c1da2236df7ebb60fe2657654a6d3862d250a8"
   },
   {
     "file": "src/screens/MapScreen/hooks/useJourneyNavigation.ts",
@@ -13599,7 +13695,7 @@
     "file": "src/state/backgroundJourney.ts",
     "kind": "export",
     "name": "reconcileBackgroundNavigation",
-    "hash": "7a05855ff31e894e9970abc1321dd262f9a1c275505b2699665298b8dcfdda79"
+    "hash": "fca490d76d074409bac31fbcebc1d9bb1e54e7e34b8d5a5ce5d8210b44ac5548"
   },
   {
     "file": "src/state/backgroundJourneyController.ts",
@@ -13713,7 +13809,7 @@
     "file": "src/state/coreDataStore.ts",
     "kind": "export",
     "name": "createCoreDataStore",
-    "hash": "cfcfea3c597385a1dfd4626afd330a4a72e7fdb014d979753af224b69194b5fc"
+    "hash": "9d101c9747d52a6df057de7b1da7bf400048fc4b812b7e769855ce8c31389b17"
   },
   {
     "file": "src/state/coreDataStore.ts",
@@ -15740,6 +15836,12 @@
   {
     "file": "src/utils/activeGatheringState.ts",
     "kind": "export",
+    "name": "isGatheringStopClosed",
+    "hash": "a33ddcfefc12be821cc0904f8a1b103a568987dca8cd95308b9d8b5367203c26"
+  },
+  {
+    "file": "src/utils/activeGatheringState.ts",
+    "kind": "export",
     "name": "applyGatheringToGroup",
     "hash": "1762f99886c179be8da0cca043ebb30a902ca6fbca06a1b723049bb1db01f9a7"
   },
@@ -15802,6 +15904,18 @@
     "kind": "export",
     "name": "advanceRouteToCoordinate",
     "hash": "c901cdf77e5cb6d0c695c4d73daa20d3f02ff5721c22c40be9f0422540c0d70f"
+  },
+  {
+    "file": "src/utils/appIntents.ts",
+    "kind": "export",
+    "name": "parseAppIntent",
+    "hash": "7dff6eb4cfc0afec7da3aca172461ffea255e597f419076ec430cdbfc8216d44"
+  },
+  {
+    "file": "src/utils/appIntents.ts",
+    "kind": "export",
+    "name": "answerAppIntent",
+    "hash": "7708b671100a894ee4d5fc4215569df2c25cdae7e626c9c3eb840b5904d8e223"
   },
   {
     "file": "src/utils/approachNotify.ts",
@@ -16206,6 +16320,48 @@
     "hash": "9b23e0741ca48652505343620dc1bb57d387adbb3fad596db6e8dee91760e75d"
   },
   {
+    "file": "src/utils/footprintTrail.ts",
+    "kind": "export",
+    "name": "footprintDotIntervalMs",
+    "hash": "57437124dd652633b21080f517a3278a586e78654e1c983922e4ce170e3c4c88"
+  },
+  {
+    "file": "src/utils/footprintTrail.ts",
+    "kind": "export",
+    "name": "footprintDots",
+    "hash": "4abf2ea3456dfb7c194e8af440ceda7817078fdeedbb8d2e2d03f1645e36b09c"
+  },
+  {
+    "file": "src/utils/footprintTrail.ts",
+    "kind": "export",
+    "name": "footprintFreshness",
+    "hash": "554852c7e8fc87c3999195611ee807ec5d48f08b9cd6d9c9f5169dc0c99db791"
+  },
+  {
+    "file": "src/utils/footprintTrail.ts",
+    "kind": "export",
+    "name": "footprintDotStyle",
+    "hash": "3727846ebac95daba8ee722ec243922e04c95abf8acd60b7928679d905cd1b9e"
+  },
+  {
+    "file": "src/utils/footprintTrail.ts",
+    "kind": "export",
+    "name": "footprintReplaySpeed",
+    "hash": "d92f2f258cce2369569a4f0b06308f74c71bd1dd85b49d1b98f84297cb28b845"
+  },
+  {
+    "file": "src/utils/footprintTrail.ts",
+    "kind": "export",
+    "name": "footprintReplayLoopMs",
+    "hash": "b24557b78c13ab1e77f66835ce165bf44c9b4b0f6898ff33722f9eaf1fdf7e15"
+  },
+  {
+    "file": "src/utils/footprintTrail.ts",
+    "kind": "export",
+    "name": "footprintReplayFrame",
+    "hash": "390ececd3aeec4f6c05255edc05e37b700b0072712a9defef5bc20d73b4ae17e"
+  },
+  {
     "file": "src/utils/gatherCommand.ts",
     "kind": "export",
     "name": "deriveCardNavFlags",
@@ -16245,7 +16401,7 @@
     "file": "src/utils/gatherCommand.ts",
     "kind": "export",
     "name": "planCompleteGatheringApply",
-    "hash": "1a1933a121e0e5ad1d9c2860043c5a9fd6ddce0c6a2931c146fdb61aff0fefa5"
+    "hash": "9c337603f840bb672e55ca580c4213d2ef0418183c9226e1ef79284d208069f8"
   },
   {
     "file": "src/utils/gatherCommand.ts",

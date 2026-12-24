@@ -175,6 +175,16 @@ function execute(b, operation) {
     group[name === 'set_accommodation_auto_add' ? 'accommodation_auto_add' : 'active_destination_id'] = name === 'set_accommodation_auto_add' ? args.p_enabled : args.p_destination_id;
     b.publish('groups', group, 'UPDATE', oldGroup); return ok(null);
   }
+  if (name === 'set_manual_completion') {
+    keys(args, 'p_group_id p_enabled');
+    if (!leader(b, args.p_group_id, userId)) return fail('not_leader', '42501');
+    const group = b.groups.get(args.p_group_id);
+    const oldGroup = structuredClone(group);
+    group.manual_completion = args.p_enabled;
+    b.publish('groups', group, 'UPDATE', oldGroup);
+    require('./backend-core.cjs').autoCompleteArrived(b, group.id);
+    return ok(null);
+  }
   if (name === 'ingest_diagnostic_batch') {
     keys(args, 'p_events'); const acceptedIds = [];
     for (const event of args.p_events) { assert(typeof event.id === 'string' && typeof event.event === 'string' && typeof event.deviceId === 'string'); b.diagnostics.set(`${userId}:${event.id}`, structuredClone(event)); acceptedIds.push(event.id); }

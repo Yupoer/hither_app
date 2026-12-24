@@ -180,6 +180,20 @@ describe('OTA-04 core snapshot store (ticket 01)', () => {
     expect(newer.destinations).toEqual([]);
   });
 
+  it('drops a retained start once the server has closed its stop at the same gathering version', async () => {
+    const store = createCoreDataStore(new MemoryCoreDataDatabase(), () => 10_000);
+    await store.saveRemoteGroupState(makeState({
+      group: makeGroup({ journeyStatus: 'going', activeDestinationId: 'd1' }) }), { gatheringVersion: 3 });
+    const paused = makeState({ group: makeGroup({ journeyStatus: 'paused' }) });
+
+    const lagging = await store.saveRemoteGroupState(paused, { gatheringVersion: 3 });
+    expect(lagging.activeGathering).toMatchObject({ journeyPhase: 'en_route', activeDestinationId: 'd1' });
+
+    const closed = await store.saveRemoteGroupState({ ...paused, destinations: paused.destinations.map(dest =>
+      dest.id === 'd1' ? { ...dest, closedAt: '2026-12-24T01:00:00.000Z' } : dest) }, { gatheringVersion: 3 });
+    expect(closed.activeGathering).toMatchObject({ journeyPhase: 'staying', activeDestinationId: null, entityVersion: 3 });
+  });
+
   it('seeds entity version at 0 (server empty entity contract)', async () => {
     const store = createCoreDataStore(new MemoryCoreDataDatabase(), () => 10_000);
     const saved = await store.saveRemoteGroupState(makeState());

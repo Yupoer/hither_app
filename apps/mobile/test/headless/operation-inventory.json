@@ -283,6 +283,11 @@
       "source": "`setSolo`, `selfSplit`, `selfMerge`"
     },
     {
+      "id": "G13",
+      "area": "Group domain entry points",
+      "source": "`setManualCompletion`"
+    },
+    {
       "id": "S01",
       "area": "Subgroup invitations",
       "source": "`api/services/SubgroupService.ts::inviteToSubgroup`"
@@ -671,11 +676,6 @@
       "id": "N07",
       "area": "Notifications",
       "source": "`scheduleLocalNotificationAt,cancelScheduledNotification`"
-    },
-    {
-      "id": "N08",
-      "area": "Notifications",
-      "source": "`notifyThisDeviceAutoComplete`"
     },
     {
       "id": "N09",
@@ -1085,7 +1085,7 @@
     {
       "id": "MAP-GATHER-05",
       "area": "Independent slice C: gathering, arrivals, history and suggestion inbox",
-      "source": "M:4178 `promptCompleteAfterArrival` -> :4161 `executeAutoCompleteStop`"
+      "source": "M:4178 `promptCompleteAfterArrival`"
     },
     {
       "id": "MAP-ARRIVAL-06",

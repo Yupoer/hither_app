@@ -23,6 +23,7 @@ import type {
 import {
   deriveActiveGatheringFromGroupState,
   groupStateFromSnapshotParts,
+  isGatheringStopClosed,
 } from '../utils/activeGatheringState';
 import { getHitherDatabase } from './hitherDatabase';
 import { projectOperationGroupState } from './coreOperationProjection';
@@ -903,7 +904,8 @@ export function createCoreDataStore(
           if (
             existing
             && existing.activeGathering.entityVersion >= snapshot.activeGathering.entityVersion
-            && (pendingGathering || existing.activeGathering.entityVersion > 0)
+            && (pendingGathering || (existing.activeGathering.entityVersion > 0
+              && !isGatheringStopClosed(existing.activeGathering, snapshot.destinations)))
           ) {
             // A pending or ACKed gathering keeps its committed phase until a
             // coherent higher remote version replaces it. An older recovery

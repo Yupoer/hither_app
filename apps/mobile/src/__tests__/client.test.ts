@@ -106,6 +106,7 @@ describe('pure mappers (snake_case row -> camelCase type)', () => {
       journeyStartedAt: '2026-07-13T10:00:00Z',
       stragglerAlerts: true,
       stragglerThresholdM: 500,
+      manualCompletion: false,
       tripDays: undefined,
       departureDate: undefined,
       accommodationAutoAdd: true,

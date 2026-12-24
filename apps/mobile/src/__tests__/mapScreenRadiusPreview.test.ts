@@ -47,7 +47,7 @@ jest.mock('../screens/MapScreen/hooks/useMeetTimeEditor', () => ({ useMeetTimeEd
 jest.mock('../screens/MapScreen/hooks/useVisitHistory', () => ({ useVisitHistory: () => ({ lifecycle: null, historyGroups: mockEmpty, loadHistory: mockAsync }) }));
 jest.mock('../screens/MapScreen/hooks/useStragglerReporting', () => ({ useStragglerReporting: () => ({ lifecycle: null, stragglers: mockEmpty }) }));
 jest.mock('../screens/MapScreen/hooks/useCoordinationRequests', () => ({ useCoordinationRequests: () => ({ lifecycle: null, requests: mockEmpty }) }));
-jest.mock('../screens/MapScreen/hooks/useGatheringCompletion', () => ({ useGatheringCompletion: () => ({ lifecycle: null, promptCompleteAfterArrival: jest.fn() }) }));
+jest.mock('../screens/MapScreen/hooks/useGatheringCompletion', () => ({ useGatheringCompletion: () => ({ promptCompleteAfterArrival: jest.fn() }) }));
 const mockGroupActions = { goHomeCreateOrJoin: jest.fn(), openProfile: jest.fn() };
 jest.mock('../screens/MapScreen/hooks/useGroupActions', () => ({ useGroupActions: () => mockGroupActions }));
 jest.mock('../screens/MapScreen/hooks/useSubgroupActions', () => ({ useSubgroupActions: () => ({ lifecycle: null, subgroups: mockEmpty,
@@ -200,6 +200,7 @@ jest.mock('../state/locationPrivacy', () => ({ captureLocationAccess: mockAsync 
 jest.mock('../native/maps', () => ({ platformizedMapViewProps: () => ({}), platformizedMapLifecycle: () => () => undefined }));
 jest.mock('../native/mapTransitDefaults', () => ({ defaultMapTransitProps: () => ({}) }));
 jest.mock('../native/d6Pane', () => ({ NativeD6SurfaceView: null, NativeD6PaneView: null, nativeD6PaneAvailable: false }));
+jest.mock('../native/appIntents', () => ({ subscribeInvocations: () => () => undefined }));
 jest.mock('../native/backgroundLocation', () => ({ prepareNativeJourneyLocation: mockAsync }));
 jest.mock('../state/journeyNotifications', () => ({ notifyJourneyOperator: mockAsync, notifyJourneyApproach: mockAsync }));
 jest.mock('../state/diagnostics', () => ({ diagnostics: { write: mockAsync } }));

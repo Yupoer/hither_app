@@ -48,6 +48,7 @@ import {
   subscribeCoreOutboxChanges,
 } from './coreDataSync';
 import type { ActiveGatheringState, CoreOperation } from '../types/coreData';
+import { isGatheringStopClosed } from '../utils/activeGatheringState';
 
 /** Full-reload poll while the group realtime channel is not SUBSCRIBED. */
 export const GROUP_POLL_INTERVAL_MS = 30_000;
@@ -396,7 +397,8 @@ function useGroupStateOwner(
           const recoveryGatheringVersion = recovery.entityVersions[`active_gathering:${groupId}`];
           const durableAhead = durable && typeof recoveryGatheringVersion === 'number'
             && durable.activeGathering.entityVersion > 0
-            && durable.activeGathering.entityVersion >= recoveryGatheringVersion;
+            && durable.activeGathering.entityVersion >= recoveryGatheringVersion
+            && !isGatheringStopClosed(durable.activeGathering, next.destinations);
           const pendingGathering = openOperationsRef.current.some(
             (operation) => isLeaderGatheringOperation(operation),
           );
