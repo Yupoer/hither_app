@@ -1,0 +1,9 @@
+#!/bin/bash
+export EXPO_PUBLIC_SUPABASE_URL=https://demo.invalid EXPO_PUBLIC_SUPABASE_ANON_KEY=demo
+cd /Volumes/1T/MacData/Desktop/Hither/hither_app/.worktrees/glass-repro/apps/mobile
+A=~/.claude/skills/visual-verify/scripts/ios-sim.mjs
+node $A --config scripts/sim-verify/journey.config.json --out /tmp/simcheck/journey --force-build > /tmp/simcheck/j.log 2>&1; echo JEND $? >> /tmp/simcheck/j.log
+xcrun simctl shutdown 037C06FA-8B47-4E04-BCE2-0AB5D9DB71DF
+xcrun simctl bootstatus 3DFB6136-AA6B-4D51-990F-97BAFB790AD5 -b > /dev/null 2>&1
+for i in $(seq 1 40); do [ $(sysctl -n vm.loadavg | awk '{print int($2)}') -lt 8 ] && break; sleep 10; done
+node $A --config scripts/sim-verify/sim-verify.config.json --out /tmp/simcheck/ipad --force-build > /tmp/simcheck/i.log 2>&1; echo IEND $? >> /tmp/simcheck/i.log

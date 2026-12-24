@@ -495,7 +495,7 @@ def check(repo, source_sha, manifest_path, *, baseline_sha=None, artifacts_dir=N
                     or manifest.get("channel") != "production"
                     or not isinstance(manifest.get("buildNumber"), str)
                     or not manifest["buildNumber"].isdigit()
-                    or manifest.get("appleState") not in {"IN_BETA_TESTING", "READY_FOR_SALE"}):
+                    or manifest.get("appleState") not in {"UPLOADED", "IN_BETA_TESTING", "READY_FOR_SALE"}):
                 result["reason"] = "invalid_binary_record"
                 return result
             evidence = manifest.get("evidence")

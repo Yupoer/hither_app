@@ -26,10 +26,12 @@ production OTA and the recorded binary, then takes one of these decisions.
 | `needs_binary` | The compatibility gate rejects the source. | Build for TestFlight, then update the binary record. |
 | `needs_operator` | `supabase/migrations` or `supabase/functions` changed since the delivered bundle, or the live OTA is not on `master`. | Deploy and verify the backend, then dispatch `ota` with `backend_verified=true`. |
 
-The last two decisions leave a warning on the run and publish nothing. After each
-TestFlight build becomes available, update
-[the binary record](../release/ios-production-binary.json). A stale record blocks
-every automatic OTA with `needs_binary`.
+The last two decisions leave a warning on the run and publish nothing. After a
+successful upload, the Mac submit flow opens a PR that sets
+[the binary record](../release/ios-production-binary.json) to the new build with
+state `UPLOADED`, and merges it once CI passes. If that step fails, run
+`python3 -B scripts/record-ios-binary.py --release-dir "$release_dir"`. A stale
+record blocks every automatic OTA with `needs_binary`.
 
 ## Release scripts
 
@@ -108,8 +110,8 @@ watch the existing run.
 5. Check Apple processing and device acceptance separately. If the invocation
    is interrupted or the upload status is unclear, preserve the release directory
    and use `--submission-status` or the private submission logs, then reconcile
-   the result in App Store Connect before a new attempt. Update the binary record
-   after reviewing Apple evidence.
+   the result in App Store Connect before a new attempt. The submit flow records
+   the uploaded build itself.
 
 ## Install CI and CD dependencies
 
