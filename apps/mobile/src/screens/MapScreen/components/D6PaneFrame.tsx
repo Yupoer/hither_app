@@ -1,7 +1,7 @@
 import React, { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View, processColor } from 'react-native';
 import Animated, { useAnimatedRef, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
-import { NativeD6PaneView, NativeD6SurfaceView } from '../../../native/d6Pane';
+import { NativeD6PaneView, NativeD6SlotView, NativeD6SurfaceView } from '../../../native/d6Pane';
 import { D6_SURFACE_COLORS, D6_SURFACE_BORDER_COLOR, D6_SURFACE_SOLID_COLOR, MAP_FLOATING_GRABBER_HEIGHT } from '../../../components/mapSheetChrome';
 import { ScrollEdgeFade } from '../../../components/ScrollEdgeFade';
 import { useVisibleUi } from '../../../state/foregroundUi';
@@ -75,7 +75,7 @@ const D6PaneShell = memo(function D6PaneShell({ panel, direction, cornerRadius, 
   const overlayLayer = <Animated.View ref={overlayRef} collapsable={false} pointerEvents="none" style={styles.overlay}>
     {open && visible ? overlay : null}
   </Animated.View>;
-  if (!NativeD6PaneView || !NativeD6SurfaceView) return <D6PaneInteractionContext.Provider value={interaction}>
+  if (!NativeD6PaneView || !NativeD6SlotView || !NativeD6SurfaceView) return <D6PaneInteractionContext.Provider value={interaction}>
     <Animated.View pointerEvents="box-none" style={[style, styles.clipped, animatedStyle]}>
       {surface}
       {direction === 1 ? draggableHeader : grabber}
@@ -94,14 +94,16 @@ const D6PaneShell = memo(function D6PaneShell({ panel, direction, cornerRadius, 
         colors={D6_SURFACE_COLORS.thin.map(processColor)} cornerRadius={cornerRadius}
         borderWidth={StyleSheet.hairlineWidth} borderColor={D6_SURFACE_BORDER_COLOR} solidColor={D6_SURFACE_SOLID_COLOR}
         blurIntensity={48} /> : null}
-      {hasHeader ? <View collapsable={false} testID="d6-native-header" style={styles.slot}>{draggableHeader}</View> : null}
-      <View ref={bodyRef} collapsable={false} testID="d6-native-body" pointerEvents={open ? 'auto' : 'none'} accessibilityElementsHidden={!open}
+      {hasHeader ? <NativeD6SlotView testID="d6-native-header" style={styles.slot}>{draggableHeader}</NativeD6SlotView> : null}
+      <NativeD6SlotView testID="d6-native-body" pointerEvents={open ? 'auto' : 'none'} accessibilityElementsHidden={!open}
         style={[styles.slot, { top: direction === 1 ? fixedHeight : grabberHeight,
-          height: Math.max(0, layoutHeight - closed), overflow: 'hidden' }]}>{paneContent}</View>
-      <View collapsable={false} testID="d6-native-grabber" style={[styles.slot, {
+          height: Math.max(0, layoutHeight - closed), overflow: 'hidden' }]}>
+        <View ref={bodyRef} collapsable={false} style={StyleSheet.absoluteFill}>{paneContent}</View>
+      </NativeD6SlotView>
+      <NativeD6SlotView testID="d6-native-grabber" style={[styles.slot, {
         top: direction === 1 ? full - grabberHeight : 0, height: grabberHeight,
-      }]}>{grabber}</View>
-      {hasFooter ? <View collapsable={false} testID="d6-native-footer" style={[styles.slot, { top: full - fixedHeight, height: fixedHeight }]}>{draggableFooter}</View> : null}
+      }]}>{grabber}</NativeD6SlotView>
+      {hasFooter ? <NativeD6SlotView testID="d6-native-footer" style={[styles.slot, { top: full - fixedHeight, height: fixedHeight }]}>{draggableFooter}</NativeD6SlotView> : null}
     </NativeD6PaneView>
     {overlayLayer}
   </D6PaneInteractionContext.Provider>;

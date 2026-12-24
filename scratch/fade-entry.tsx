@@ -28,10 +28,10 @@ function Start() {
   useMountEffect(() => { setTimeout(() => navigation.reset({ index: 0, routes: [{ name: 'Page' }] }), 1_000); });
   return <View style={styles.root} />;
 }
-function Pages({ initial }: { initial: keyof Routes }) {
+function Pages({ initial, options }: { initial: keyof Routes; options?: object }) {
   return <NavigationContainer><Stack.Navigator initialRouteName={initial} screenOptions={{ headerShown: false }}>
     <Stack.Screen name="Start" component={Start} />
-    <Stack.Screen name="Page" component={Page} options={{ animation: 'fade', animationTypeForReplace: 'push' }} />
+    <Stack.Screen name="Page" component={Page} options={{ animation: 'fade', animationTypeForReplace: 'push', ...options }} />
   </Stack.Navigator></NavigationContainer>;
 }
 function Splash({ children }: { children: React.ReactNode }) {
@@ -55,6 +55,8 @@ const MODES: Record<string, () => React.ReactElement> = {
   slowbare: () => <Animated.View entering={FadeIn.duration(1500)} style={{ flex: 1 }}><Page /></Animated.View>,
   appbare: () => <MotionView enter="fade" style={{ flex: 1 }}><Page /></MotionView>,
   stack: () => <Pages initial="Start" />,
+  stackslow: () => <Pages initial="Start" options={{ animationDuration: 1500 }} />,
+  stacknone: () => <Pages initial="Start" options={{ animation: 'none' }} />,
 };
 function Root() {
   useMountEffect(() => {
