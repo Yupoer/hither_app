@@ -1,7 +1,7 @@
 #!/bin/bash
 export EXPO_PUBLIC_SUPABASE_URL=https://demo.invalid EXPO_PUBLIC_SUPABASE_ANON_KEY=demo
 mkdir -p /tmp/simcheck/tmp; export TMPDIR=/tmp/simcheck/tmp
-cd /Volumes/1T/MacData/Desktop/Hither/hither_app/.worktrees/glass-repro/apps/mobile; git checkout -q -f --detach c7fcadb9
+cd /Volumes/1T/MacData/Desktop/Hither/hither_app/.worktrees/glass-repro/apps/mobile; git fetch -q origin; git checkout -q -f --detach cdc7c638d69e65ffdd25fe1e8497fb73ee3787b5; git checkout -q c7fcadb9 -- scripts/sim-verify/sim-verify.config.json
 A=~/.claude/skills/visual-verify/scripts/ios-sim.mjs
 
 
