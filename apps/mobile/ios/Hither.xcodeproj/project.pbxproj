@@ -67,9 +67,7 @@
 		845F67678166AA52F4EB2E47 /* en */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = en; path = Hither/en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		91433FD042A4D2AA1A724811 /* en */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = en; path = Hither/en.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		9145222D82191570E4A5CDBA /* HitherNavigationSchemas.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = HitherNavigationSchemas.swift; path = Hither/HitherNavigationSchemas.swift; sourceTree = "<group>"; };
-		A1B2E0B0F2A4E3A6D0EE110A /* zh-Hant */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "Hither/zh-Hant.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = Hither/SplashScreen.storyboard; sourceTree = "<group>"; };
-		B33807D8F7BB007A6D1F7C47 /* zh-Hant */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "Hither/zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
 		C50DC8504E008607DDDC4B27 /* HitherIntents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = HitherIntents.swift; path = Hither/HitherIntents.swift; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = undefined; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
@@ -314,7 +312,6 @@
 			knownRegions = (
 				en,
 				Base,
-				"zh-Hant",
 			);
 			mainGroup = 83CBB9F61A601CBA00E9B192;
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
@@ -562,7 +559,6 @@
 			isa = PBXVariantGroup;
 			children = (
 				845F67678166AA52F4EB2E47 /* en */,
-				B33807D8F7BB007A6D1F7C47 /* zh-Hant */,
 			);
 			name = Localizable.strings;
 			sourceTree = "<group>";
@@ -571,7 +567,6 @@
 			isa = PBXVariantGroup;
 			children = (
 				91433FD042A4D2AA1A724811 /* en */,
-				A1B2E0B0F2A4E3A6D0EE110A /* zh-Hant */,
 			);
 			name = AppShortcuts.strings;
 			sourceTree = "<group>";

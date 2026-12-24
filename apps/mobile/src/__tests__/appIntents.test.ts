@@ -201,12 +201,7 @@ describe('Swift and TypeScript agreement', () => {
     }
   });
 
-  it.each(['Localizable.strings', 'AppShortcuts.strings'])('translates every entry of %s', (file) => {
-    expect(keys(`zh-Hant.lproj/${file}`)).toEqual(keys(`en.lproj/${file}`));
-    expect(keys(`en.lproj/${file}`).length).toBeGreaterThan(0);
-  });
-
-  it('translates every Siri phrase', () => {
+  it('lists every Siri phrase for translation', () => {
     const phrases = [...ios('HitherAppShortcuts.swift').matchAll(/"([^"\n]*\\\(\.applicationName\)[^"\n]*)"/g)]
       .map(match => match[1].replace('\\(.applicationName)', '${applicationName}').replace('\\(\\.$command)', '${command}'));
     expect(phrases.length).toBeGreaterThan(0);
