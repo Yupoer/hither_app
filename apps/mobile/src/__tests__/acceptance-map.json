@@ -1974,7 +1974,7 @@
       "child": 281,
       "acceptance": "Native glass underlays and sibling form drafts stay mounted through background",
       "testFile": "foregroundSheetLifecycle.test.ts",
-      "testNamePattern": "keeps the same native glass hosts"
+      "testNamePattern": "keeps the same native glass host"
     },
     {
       "parent": 281,

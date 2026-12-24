@@ -10,7 +10,7 @@ const keyboardListeners = new Map<string, (event: any) => void>();
 jest.mock('../a11y/useFontScaleBucket', () => ({ useFontLayout: () => mockLayout }));
 jest.mock('../state/foregroundUi', () => ({ useForegroundUi: () => true }));
 jest.mock('../i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('../native', () => ({ liquidGlass: { isLiquidGlassAvailable: () => mockLiquidGlassAvailable() } }));
+jest.mock('../native', () => ({ liquidGlass: { GlassView: 'GlassView', isLiquidGlassAvailable: () => mockLiquidGlassAvailable() } }));
 jest.mock('@expo/ui/swift-ui', () => ({ Host: 'Host', Button: 'Button', Text: 'SwiftText', VStack: 'VStack', HStack: 'HStack', Spacer: 'Spacer' }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => Object.fromEntries(['accessibilityLabel', 'background', 'buttonStyle', 'buttonBorderShape', 'cornerRadius', 'disabled', 'dynamicTypeSize', 'font', 'foregroundColor', 'frame', 'glassEffect', 'padding', 'lineLimit', 'minimumScaleFactor'].map((name) => [name, (value: unknown) => ({ name, value })])));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) }));
