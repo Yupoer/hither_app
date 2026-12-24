@@ -12,7 +12,7 @@ name: CI
 #
 # Store/TestFlight release must pass runtime alignment so incompatible native
 # binaries cannot load an OTA built for a different engine/RN/Hermes set.
-# EAS Build/Submit remains a separate release step (not auto-triggered here).
+# A successful master push run starts cd-ios-auto-ota.yml. EAS Build/Submit stays a manual release step.
 #
 # On failure on the default branch, the `open-issue` job files a deduped GitHub issue
 # labelled `ci-failure` + `claude-fix` for triage. A maintainer can dispatch the
@@ -80,6 +80,7 @@ jobs:
           python3 -B scripts/test_ios_ota_compatibility.py
           python3 -B scripts/test_ios_ota_publication.py
           python3 -B scripts/test_ios_cd_routing.py
+          python3 -B scripts/test_auto_ota.py
           python3 -B scripts/test_ios_cd_outcome.py
           python3 -B scripts/test_ios_cd_attempt.py
           python3 -B scripts/test_ios_debug_symbols.py
