@@ -31,7 +31,8 @@ import { ProfileEditor } from './ProfileEditor';
 import HomeTeamsPage, { HomeTeamCard } from './HomeTeamsPage';
 import { useIdentityEditor } from './useIdentityEditor';
 import { D6Surface, useD6Numbers } from './D6HomeChrome';
-import { MAP_SHEET_CORNER_RADIUS, SETTINGS_CHEVRON_COLOR, SETTINGS_CHEVRON_SIZE, SHEET_CORNER_BUTTON_INSET } from '../../../components/mapSheetChrome';
+import EditBadge from '../../../components/EditBadge';
+import { MAP_SHEET_ACTION_HIT_SIZE, MAP_SHEET_CORNER_RADIUS, SETTINGS_CHEVRON_COLOR, SETTINGS_CHEVRON_SIZE, SETTINGS_SHEET_CONTENT_INSET, SHEET_CORNER_BUTTON_INSET } from '../../../components/mapSheetChrome';
 import MarqueeSpeedSlider from './MarqueeSpeedSlider';
 import { useSettingsUpdate } from './useSettingsUpdate';
 import SheetHeaderAction from '../../../components/SheetHeaderAction';
@@ -103,6 +104,7 @@ function Row({ label, value, action, divider, icon, destructive, accent, testID 
 }
 
 const SETTINGS_SHEET_RATIO = 1;
+const PROFILE_CLOSE_GAP = 8;
 /** The roll call is a modal of its own, so it opens once the settings sheet has left. */
 const ROLL_CALL_DEMO_AFTER_CLOSE_MS = 700;
 const WIDE_SIDEBAR_IPAD_WIDTH = 244;
@@ -240,9 +242,9 @@ function HomeSettingsContent({
             accessibilityLabel={user?.name ? `${t('profile.title')}，${user.name}` : t('profile.title')} testID="settings-page-profile">
             <View style={[styles.profileAvatar, { backgroundColor: avatar.color }, profileStatusColor ? { borderColor: profileStatusColor } : null]}>
               <HitherText typeRole="emoji" style={styles.profileEmoji}>{avatar.emoji}</HitherText>
+              <EditBadge />
             </View>
             <HitherText typeRole="title" style={styles.profileName} numberOfLines={2}>{user?.name}</HitherText>
-            <Ionicons name="chevron-forward" size={SETTINGS_CHEVRON_SIZE} color={colors.secondary} />
           </Pressable>
           {group ? <HomeTeamCard team={group} count={memberCount} onPress={() => go('team')} /> : null}
           <Box>
@@ -895,7 +897,8 @@ const styles = StyleSheet.create({
   speedSetting: { paddingVertical: 10, gap: 6 },
   updateAction: { marginBottom: 12 },
   destructive: { color: colors.destructive },
-  profileHeader: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, paddingTop: 2, paddingBottom: 16 },
+  profileHeader: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, paddingTop: 2, paddingBottom: 16,
+    marginRight: SHEET_CORNER_BUTTON_INSET + MAP_SHEET_ACTION_HIT_SIZE + PROFILE_CLOSE_GAP - SETTINGS_SHEET_CONTENT_INSET },
   profileAvatar: { width: 64, height: 64, borderRadius: 32, borderWidth: 3, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   profileEmoji: { fontSize: 36 },
   profileName: { flex: 1, color: colors.white, fontSize: APP_TEXT_SIZE.title, fontWeight: '800' },

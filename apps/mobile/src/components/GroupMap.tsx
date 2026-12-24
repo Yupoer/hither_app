@@ -1,5 +1,4 @@
 import { APP_TEXT_SIZE } from '../theme/typeScale';
-import { MAP_ISLAND_HEIGHT } from './mapSheetChrome';
 import { useMemberMarkerMotion } from './useMemberMarkerMotion';
 import { useMountEffect } from '../hooks/useMountEffect';
 import React, {
@@ -1149,18 +1148,12 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
     ));
   }, [cameraState, windowWidth]);
 
-  const appleLogoInsets = useMemo(
-    () => (hasHomePresentation
-      ? (adaptiveLayout.wide || leftOverlap != null)
-        ? { top: 0, left: adaptiveLayout.leftEdge, right: 0, bottom: adaptiveLayout.bottomEdge }
-        : { top: 0, left: 12, right: 0, bottom: Math.max(24, insetBottom - 8) + MAP_ISLAND_HEIGHT + 4 }
-      : mapViewProps.appleLogoInsets),
-    [hasHomePresentation, adaptiveLayout.wide, adaptiveLayout.leftEdge, adaptiveLayout.bottomEdge, leftOverlap, insetBottom, mapViewProps.appleLogoInsets],
-  );
-
+  const wideHome = adaptiveLayout.wide || leftOverlap != null;
   const homeMapPadding = useMemo(
-    () => ({ top: 0, left: 12, bottom: Math.max(128, insetBottom + 96), right: 0 }),
-    [insetBottom],
+    () => (wideHome
+      ? { top: 0, left: adaptiveLayout.leftEdge, bottom: adaptiveLayout.bottomEdge, right: 0 }
+      : { top: 0, left: 12, bottom: Math.max(128, insetBottom + 96), right: 0 }),
+    [wideHome, adaptiveLayout.leftEdge, adaptiveLayout.bottomEdge, insetBottom],
   );
 
   /**
@@ -1368,7 +1361,7 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       showsUserLocation={showsUserLocation && !hidden}
       showsMyLocationButton={false}
       showsCompass={!homePresentation && (mapChrome.compassVisible ?? true)}
-      appleLogoInsets={appleLogoInsets}
+      appleLogoInsets={hasHomePresentation ? undefined : mapViewProps.appleLogoInsets}
       mapPadding={homePresentation ? homeMapPadding : undefined}
       onPress={hasHomePresentation ? handleMapPress : undefined}
       pitchEnabled

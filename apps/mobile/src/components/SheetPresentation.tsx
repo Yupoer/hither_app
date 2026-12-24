@@ -69,6 +69,8 @@ export type SheetPresentationProps = {
   allowBackgroundInteraction?: boolean;
   dismissDisabled?: boolean;
   dragIndicator?: 'visible' | 'hidden';
+  /** Lets content run under the bottom safe area to the sheet's own edge; the content then keeps its last row clear of it. */
+  contentToBottomEdge?: boolean;
   wideWidth?: number;
   wideHeight?: number;
   wideFlushContent?: boolean;

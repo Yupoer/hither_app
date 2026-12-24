@@ -102,9 +102,9 @@ const COMPACT_FADE_SPAN = 0.2;
 const CARD_FOLD_HOLD_MS = 900;
 const CARD_FOLD_MS = 480;
 const CONTROLS_ISLAND_GAP = 16;
-/** Matching the island gap keeps the controls opaque at rest and starts their fade as soon as the island rises. */
-const CONTROLS_FADE_BAND = CONTROLS_ISLAND_GAP;
-const CONTROLS_FADE_MS = 160;
+/** Matching the island gap keeps the controls in place at rest and slides them off as soon as the island rises. */
+const CONTROLS_SLIDE_BAND = CONTROLS_ISLAND_GAP;
+const SIDE_HIDE_OVERSHOOT = 24;
 const D6_COUNTDOWN_COLOR = '#7993FF';
 /** Lightens saturated accents on dark glass so countdown metrics stay crisp across themes. */
 function accentCountdownColor(accent: string): string {
@@ -156,7 +156,7 @@ export function d6DayColor(day: number | null, colors: Readonly<Record<number, s
   return day == null || day < 1 ? '#64716E' : colors[day] ?? D6_DAY_PALETTE[(day - 1) % D6_DAY_PALETTE.length];
 }
 
-export const D6Surface = React.memo(function D6Surface({ radius, thick = false }: { radius: number; thick?: boolean }) {
+export const D6Surface = React.memo(function D6Surface({ radius, thick = false, outlined = true }: { radius: number; thick?: boolean; outlined?: boolean }) {
   const [reduced, setReduced] = useState(false);
   useMountEffect(() => {
     let mounted = true;
@@ -168,6 +168,7 @@ export const D6Surface = React.memo(function D6Surface({ radius, thick = false }
   });
   if (reduced) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: D6_SURFACE_SOLID_COLOR }]} />;
   const colors = D6_SURFACE_COLORS[thick ? 'thick' : 'thin'];
+  const borderWidth = outlined ? StyleSheet.hairlineWidth : 0;
   if (NativeD6SurfaceView) {
     return (
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
@@ -176,7 +177,7 @@ export const D6Surface = React.memo(function D6Surface({ radius, thick = false }
           style={StyleSheet.absoluteFill}
           colors={colors.map(processColor)}
           cornerRadius={radius}
-          borderWidth={StyleSheet.hairlineWidth}
+          borderWidth={borderWidth}
           borderColor={D6_SURFACE_BORDER_COLOR}
           solidColor={D6_SURFACE_SOLID_COLOR}
           blurIntensity={thick ? 72 : 48}
@@ -193,9 +194,9 @@ export const D6Surface = React.memo(function D6Surface({ radius, thick = false }
         <BlurView style={StyleSheet.absoluteFill} intensity={thick ? 72 : 48} tint="dark" />
       )}
       {NativeD6GradientView ? <NativeD6GradientView colors={colors.map(processColor)} cornerRadius={radius}
-        borderWidth={StyleSheet.hairlineWidth} borderColor={D6_SURFACE_BORDER_COLOR} style={StyleSheet.absoluteFill} /> : <LinearGradient
+        borderWidth={borderWidth} borderColor={D6_SURFACE_BORDER_COLOR} style={StyleSheet.absoluteFill} /> : <LinearGradient
         colors={colors}
-        style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: StyleSheet.hairlineWidth, borderColor: D6_SURFACE_BORDER_COLOR }]}
+        style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth, borderColor: D6_SURFACE_BORDER_COLOR }]}
       />}
     </View>
   );
@@ -876,9 +877,9 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const itineraryCollapsed = compact && !showItinerary;
   const topHeight = top.height;
   const islandHeight = island.height;
-  const islandOffset = useSharedValue(islandHidden ? 1 : 0);
-  const presence = useSharedValue(suspended ? 0 : 1);
-  const presenceStyle = useAnimatedStyle(() => ({ opacity: presence.get() }));
+  const dockHidden = islandHidden || suspended;
+  const islandOffset = useSharedValue(dockHidden ? 1 : 0);
+  const topOffset = useSharedValue(suspended ? 1 : 0);
   const cueScale = useAnimatedStyle(() => ({ transform: [{ scale: 0.76 + celebration.get() * 0.24 }] }));
   const islandHideSpan = Math.max(1, Math.min(teamOpenHeight - islandClosed, COMPACT_ISLAND_HIDE_SPAN));
   const islandExpandProgress = useDerivedValue(() => {
@@ -893,11 +894,14 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
     },
   );
   const topReciprocallyHidden = teamOpen || topHiddenByTeam;
+  // iOS 26 glass mounted under an ancestor whose opacity animates up from 0 stays see-through after the fade ends,
+  // so everything that carries glass here leaves and returns by sliding; only content above the glass ever fades.
   const topLift = useAnimatedStyle(() => {
-    const progress = islandExpandProgress.get();
-    return {
-      transform: [{ translateY: progress <= 0 ? 0 : -progress * (topEdge + topVisibleHeight + TOP_HIDE_OVERSHOOT) }],
-    };
+    const lift = Math.max(
+      islandExpandProgress.get() * (topEdge + topVisibleHeight + TOP_HIDE_OVERSHOOT),
+      topOffset.get() * (topEdge + Math.max(topVisibleHeight, topHeight.get()) + TOP_HIDE_OVERSHOOT),
+    );
+    return { transform: [{ translateY: lift <= 0 ? 0 : -lift }] };
   });
   const topHideThreshold = screenHeight * COMPACT_TOP_HIDE_THRESHOLD;
   const islandTopEdge = screenHeight - bottom - islandClosed;
@@ -933,8 +937,8 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
     const frame = compactFrame.get();
     return { width: cardWidth, height: frame.height, borderRadius: frame.radius, transform: [{ scale: frame.scale }] };
   });
-  // iOS 26 glass mounted under an ancestor whose opacity animates up from 0 stays see-through after the fade ends.
-  // Only the content fades; the glass surface stays opaque and is unmounted while the card is folded into the button.
+  // The card and the calendar button hand one glass surface over: the card holds it until it is fully folded,
+  // then the button mounts its own at the same place and size.
   const contentOpacity = useDerivedValue(() => Math.min(1, Math.max(0, (cardShape.get() - COMPACT_FADE_START) / COMPACT_FADE_SPAN)));
   const itineraryContentFade = useAnimatedStyle(() => ({ opacity: contentOpacity.get() }));
   // The completion check is card content: it scales, clips and fades with the card, so it never outlives it.
@@ -948,7 +952,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   }));
   const controlsBottom = bottom + islandClosed + CONTROLS_ISLAND_GAP;
   // Screen-space gap between the map controls and the nearer pane edge, negative while a pane overlaps them.
-  // It runs on the UI thread so the controls fade with a drag and return as soon as the pane clears them.
+  // It runs on the UI thread so the controls slide off with a drag and return as soon as the pane clears them.
   const controlsClearance = useDerivedValue(() => {
     const controlsFloor = screenHeight - controlsBottom;
     const frame = compactFrame.get();
@@ -959,13 +963,16 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   useAnimatedReaction(() => controlsClearance.get() <= 0, (covered, previous) => {
     if (covered !== previous) runOnJS(setControlsCovered)(covered);
   });
-  const controlsFade = useAnimatedStyle(() => ({
-    opacity: Math.min(1, Math.max(0, controlsClearance.get() / CONTROLS_FADE_BAND)),
-  }));
+  const controlsSpan = MAP_RECENTER_CAPSULE_WIDTH + layout.compactSideInset + SIDE_HIDE_OVERSHOOT;
+  const controlsShift = useAnimatedStyle(() => {
+    const covered = 1 - Math.min(1, Math.max(0, controlsClearance.get() / CONTROLS_SLIDE_BAND));
+    return { transform: [{ translateX: Math.max(covered, islandOffset.get()) * controlsSpan }] };
+  });
+  const controlsHidden = controlsCovered || dockHidden;
   const islandShift = useAnimatedStyle(() => {
     const hideProgress = Math.max(islandOffset.get(), topExpandProgress.get());
     return {
-      transform: [{ translateY: hideProgress * (islandClosed + bottom + ISLAND_HIDE_OVERSHOOT) }],
+      transform: [{ translateY: hideProgress * (Math.max(islandClosed, islandHeight.get()) + bottom + ISLAND_HIDE_OVERSHOOT) }],
     };
   });
   const topStyle = useMemo(() => [styles.top, { width: cardWidth }], [cardWidth]);
@@ -989,12 +996,12 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   return (
     <Reanimated.View pointerEvents={interactive ? 'box-none' : 'none'}
       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
-      style={[styles.layer, presenceStyle]}>
+      style={styles.layer}>
       {top.lifecycle}
       {island.lifecycle}
       <SyncPane key={pane ?? 'none'} pane={openPane} value={pane} />
-      <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
-      <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
+      <SlideOffset key={`island:${dockHidden}`} offset={islandOffset} hidden={dockHidden} reduceMotion={props.reduceMotion} />
+      <SlideOffset key={`top:${suspended}`} offset={topOffset} hidden={suspended} reduceMotion={props.reduceMotion} />
       {compact ? <CompactTopHeight report={onTopHeight} /> : null}
       {leaving ? <FoldLeavingCard key={leaving.id} progress={cardExit} paneHeight={topPaneHeight}
         reduceMotion={props.reduceMotion} onFolded={finishFold} /> : null}
@@ -1048,22 +1055,23 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           </Reanimated.View>
         </Reanimated.View>
         {morphing ? <Reanimated.View pointerEvents={itineraryCollapsed ? 'auto' : 'none'}
-          style={[styles.itineraryButton, { top: topEdge, right: layout.compactSideInset }, itineraryButtonMorph]}>
+          style={[styles.itineraryButton, { top: topEdge, right: layout.compactSideInset }]}>
           <MotionPressable testID="home-itinerary-button" accessibilityRole="button" onPress={openItineraryButton}
             accessibilityLabel={zh ? '查看行程' : 'View itinerary'} style={styles.itineraryButtonHit}>
-            <D6Surface radius={ITINERARY_BUTTON_SIZE / 2} />
-            <Ionicons name="calendar-outline" size={23} color="#fff" />
+            {itinerarySurfaceShown ? null : <D6Surface radius={ITINERARY_BUTTON_SIZE / 2} />}
+            <Reanimated.View testID="home-itinerary-button-icon" style={itineraryButtonMorph}>
+              <Ionicons name="calendar-outline" size={23} color="#fff" />
+            </Reanimated.View>
           </MotionPressable>
         </Reanimated.View> : null}
       </Reanimated.View>
-      {!suspended && !islandHidden ? <Reanimated.View entering={FadeIn.duration(CONTROLS_FADE_MS)} exiting={FadeOut.duration(CONTROLS_FADE_MS)}
-        pointerEvents={controlsCovered ? 'none' : 'box-none'} testID="home-map-controls"
-        accessibilityElementsHidden={controlsCovered} importantForAccessibility={controlsCovered ? 'no-hide-descendants' : 'auto'}
+      <Reanimated.View pointerEvents={controlsHidden ? 'none' : 'box-none'} testID="home-map-controls"
+        accessibilityElementsHidden={controlsHidden} importantForAccessibility={controlsHidden ? 'no-hide-descendants' : 'auto'}
         onLayout={({ nativeEvent: { layout: { height } } }) => setControlsHeight(height)}
-        style={[styles.controls, { right: layout.compactSideInset, bottom: controlsBottom }, controlsFade]}>
+        style={[styles.controls, { right: layout.compactSideInset, bottom: controlsBottom }, controlsShift]}>
         <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
           locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={CAPSULE_SURFACE} />
-      </Reanimated.View> : null}
+      </Reanimated.View>
       <Reanimated.View
         testID="home-compact-island-container"
         pointerEvents={islandReciprocallyHidden ? 'none' : 'box-none'}
@@ -1214,9 +1222,13 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
     wideActions.onTopHeight(height);
   }, [wideActions]);
 
-  const islandOffset = useSharedValue(islandHidden ? 1 : 0);
-  const presence = useSharedValue(suspended ? 0 : 1);
-  const presenceStyle = useAnimatedStyle(() => ({ opacity: presence.get() }));
+  const dockHidden = islandHidden || suspended;
+  const islandOffset = useSharedValue(dockHidden ? 1 : 0);
+  const leftOffset = useSharedValue(suspended ? 1 : 0);
+  const leftSpan = layout.leftEdge + layout.panelWidth + SIDE_HIDE_OVERSHOOT;
+  const leftShift = useAnimatedStyle(() => ({ transform: [{ translateX: -leftOffset.get() * leftSpan }] }));
+  const rightSpan = layout.rightEdge + ADAPTIVE_CONTROLS_WIDTH + SIDE_HIDE_OVERSHOOT;
+  const rightShift = useAnimatedStyle(() => ({ transform: [{ translateX: islandOffset.get() * rightSpan }] }));
   const currentLeftKind: WideLeftKind = teamOpen
     ? 'team'
     : (compact && !topOpen)
@@ -1348,11 +1360,12 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
     <WideSlotContext.Provider value={slots}>
     <Reanimated.View pointerEvents={interactive ? 'box-none' : 'none'}
       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
-      style={[styles.layer, presenceStyle]}>
-      <IslandVisibility key={`island:${islandHidden}`} offset={islandOffset} hidden={islandHidden} reduceMotion={props.reduceMotion} />
-      <FadePresence key={`presence:${suspended}`} value={presence} shown={!suspended} reduceMotion={props.reduceMotion} />
+      style={styles.layer}>
+      <SlideOffset key={`island:${dockHidden}`} offset={islandOffset} hidden={dockHidden} reduceMotion={props.reduceMotion} />
+      <SlideOffset key={`left:${suspended}`} offset={leftOffset} hidden={suspended} reduceMotion={props.reduceMotion} />
       {(swapActive || glideActive) && !swapArmed ? <SwapArmFallback key={`swap-arm:${transition.id}`} onArm={armCurrentSwap} /> : null}
       {compact ? <CompactTopHeight report={wideActions.onTopHeight} /> : null}
+      <Reanimated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, leftShift]}>
       {showItineraryPane ? (
         draggableItinerary && stop ? (
           <D6WideDraggableItineraryPane
@@ -1451,7 +1464,10 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           onExitComplete={teamExitMode !== 'none' ? handleCurrentTransitionComplete : undefined}
         />
       ) : null}
-      {!suspended && !islandHidden ? (
+      </Reanimated.View>
+      <Reanimated.View testID="home-wide-right-controls" pointerEvents={dockHidden ? 'none' : 'box-none'}
+        accessibilityElementsHidden={dockHidden} importantForAccessibility={dockHidden ? 'no-hide-descendants' : 'auto'}
+        style={[StyleSheet.absoluteFill, styles.wideDockLayer, rightShift]}>
         <WidePaneButtons
           rightEdge={layout.rightEdge}
           bottom={layout.widePaneButtonsBottom}
@@ -1463,8 +1479,6 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           onItineraryPress={handleItineraryButtonPress}
           onTeamPress={handleTeamButtonPress}
         />
-      ) : null}
-      {!suspended && !islandHidden ? (
         <WideMapControls
           rightEdge={layout.rightEdge}
           bottom={layout.controlsBottom}
@@ -1472,7 +1486,7 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           onFit={wideActions.onFit}
           onLocate={wideActions.onLocate}
         />
-      ) : null}
+      </Reanimated.View>
       <Reanimated.View pointerEvents={islandHidden ? 'none' : 'box-none'}
         accessibilityElementsHidden={islandHidden} importantForAccessibility={islandHidden ? 'no-hide-descendants' : 'auto'}
         style={[StyleSheet.absoluteFill, styles.wideDockLayer, islandShift]}>
@@ -1599,13 +1613,10 @@ const WideMapControls = React.memo(function WideMapControls({
   onLocate: () => void;
 }) {
   return (
-    <Reanimated.View entering={FadeIn.duration(CONTROLS_FADE_MS)} exiting={FadeOut.duration(CONTROLS_FADE_MS)}
-      pointerEvents="box-none" testID="home-map-controls"
-      accessibilityElementsHidden={false} importantForAccessibility="auto"
-      style={[styles.controls, { right: rightEdge, bottom, opacity: 1, zIndex: 3 }]}>
+    <View pointerEvents="box-none" testID="home-map-controls" style={[styles.controls, { right: rightEdge, bottom, zIndex: 3 }]}>
       <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
         locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={CAPSULE_SURFACE} />
-    </Reanimated.View>
+    </View>
   );
 });
 
@@ -2093,6 +2104,7 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
   const zIndex = swapExiting ? (swapPhase === 1 ? 4 : 1) : collapsing ? 5 : incomingZIndex;
 
   return (
+    // eslint-disable-next-line hither/no-fading-glass -- the pane mounts opaque; opacity only drops on exit or collapse
     <Reanimated.View
       testID={swapExiting ? 'home-wide-swap-exiting' : 'home-wide-itinerary-pane'}
       onLayout={onSwapReady}
@@ -2368,6 +2380,7 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
   const zIndex = swapExiting ? (swapPhase === 1 ? 4 : 1) : incomingZIndex;
 
   return (
+    // eslint-disable-next-line hither/no-fading-glass -- the pane mounts opaque; opacity only drops on exit or collapse
     <Reanimated.View
       testID={swapExiting ? 'home-wide-swap-exiting' : 'home-wide-itinerary-pane'}
       onLayout={onSwapReady}
@@ -2561,6 +2574,7 @@ const D6WideTeamPane = React.memo(function D6WideTeamPane({
       : incomingZIndex;
 
   return (
+    // eslint-disable-next-line hither/no-fading-glass -- the pane mounts opaque; opacity only drops on exit or collapse
     <Reanimated.View
       testID={testID}
       onLayout={onSwapReady}
@@ -2622,25 +2636,17 @@ function SyncWideSheetHeight({ sheetHeight, targetHeight, target, isDragging, re
 
 const ISLAND_SURFACE = <D6Surface radius={MAP_ISLAND_CORNER_RADIUS} />;
 /** The recenter capsule shares the card and island surface, so all home chrome reads at one transparency. */
-const CAPSULE_SURFACE = <D6Surface radius={MAP_RECENTER_CAPSULE_WIDTH / 2} />;
+const CAPSULE_SURFACE = <D6Surface radius={MAP_RECENTER_CAPSULE_WIDTH / 2} outlined={false} />;
 
 function SyncPane({ pane, value }: { pane: SharedValue<D6Pane | null>; value: D6Pane | null }) {
   useMountEffect(() => { pane.set(value); });
   return null;
 }
 
-function IslandVisibility({ offset, hidden, reduceMotion }: { offset: SharedValue<number>; hidden: boolean; reduceMotion: boolean }) {
+function SlideOffset({ offset, hidden, reduceMotion }: { offset: SharedValue<number>; hidden: boolean; reduceMotion: boolean }) {
   useMountEffect(() => {
     const target = hidden ? 1 : 0;
     offset.set(reduceMotion ? target : withTiming(target, { duration: hidden ? 240 : 320, easing: Easing.out(Easing.cubic) }));
-  });
-  return null;
-}
-
-function FadePresence({ value, shown, reduceMotion }: { value: SharedValue<number>; shown: boolean; reduceMotion: boolean }) {
-  useMountEffect(() => {
-    const target = shown ? 1 : 0;
-    value.set(reduceMotion ? target : withTiming(target, { duration: shown ? 180 : 120, easing: Easing.out(Easing.cubic) }));
   });
   return null;
 }
@@ -2773,7 +2779,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff1f', alignItems: 'center', justifyContent: 'center' },
   commandBolt: { position: 'absolute', top: 6, left: 7 },
   cta: { flex: 1, minHeight: MAP_ISLAND_ACTION_HEIGHT, borderRadius: MAP_ISLAND_ACTION_HEIGHT / 2 },
-  ctaGoingShadow: { boxShadow: [{ offsetX: 0, offsetY: JOURNEY_BUTTON_DEPTH, blurRadius: 0, color: '#00000066' }] },
+  ctaGoingShadow: { borderRadius: MAP_ISLAND_ACTION_HEIGHT / 2, boxShadow: [{ offsetX: 0, offsetY: JOURNEY_BUTTON_DEPTH, blurRadius: 0, color: '#00000066' }] },
   ctaFace: { flex: 1, minHeight: MAP_ISLAND_ACTION_HEIGHT, borderRadius: MAP_ISLAND_ACTION_HEIGHT / 2, overflow: 'hidden',
     backgroundColor: '#ffffff1f',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 8 },

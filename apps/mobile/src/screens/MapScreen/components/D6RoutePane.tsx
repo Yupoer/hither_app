@@ -777,6 +777,7 @@ export const D6RoutePane = memo(function D6RoutePane({
           {popupContent}
         </SheetPresentation>
       ) : popup ? (
+        // eslint-disable-next-line hither/no-fading-glass -- never rendered on iOS
         <Modal animationType="fade" transparent statusBarTranslucent visible supportedOrientations={[...MODAL_SUPPORTED_ORIENTATIONS]} onRequestClose={() => closePopup()}>
           <GestureHandlerRootView style={styles.root}>
             <View style={[styles.popoverRoot, { paddingBottom: Math.max(insets.bottom, 24), paddingTop: insets.top + 8 }]}>

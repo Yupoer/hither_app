@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Canvas, Path } from '@shopify/react-native-skia';
 import React, { useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -203,6 +203,7 @@ function ArrivalTimer({ delayMs, onReady }: { delayMs: number; onReady: () => vo
 export function RollCallModal(props: RollCallModalProps) {
   const { rollCall, t } = props;
   const adaptive = useAdaptiveLayout();
+  const { height: windowHeight } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const [closing, setClosing] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -287,8 +288,7 @@ export function RollCallModal(props: RollCallModalProps) {
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, appear.value) }));
   const cardStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, appear.value),
-    transform: [{ scale: reducedMotion ? 1 : 0.96 + 0.04 * appear.value }],
+    transform: [{ translateY: reducedMotion ? 0 : (1 - appear.value) * windowHeight }],
   }));
   const chevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${(chevron.value - 1) * 90}deg` }] }));
   const layout = reducedMotion || !settled ? undefined : motionLayout;

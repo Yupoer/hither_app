@@ -217,7 +217,7 @@ describe('iOS D6 Map', () => {
       await world.waitFor(device, (value: Observation) => field(value, 'd6-stop-stay') && !field(value, 'd6-stop-stay')?.disabled, 'assignment finished');
       await setStay(false);
       await world.waitFor(device, () => world.backend.tables.daily_accommodations.length === 0, 'cleared accommodation');
-      const details = await world.waitFor(device, (value: Observation) => !field(value, 'd6-stop-stay')?.disabled && textOf(value).includes('Icon'), 'open regular stop');
+      const details = await world.waitFor(device, (value: Observation) => !field(value, 'd6-stop-stay')?.disabled && !!field(value, 'd6-stop-icon'), 'open regular stop');
       expect(field(details, 'd6-stop-close')).toBeDefined();
       expect(world.backend.itinerary.find((row: { id: string }) => row.id === DESTINATION)?.day).toBe(1);
     } finally { await world.close(); }

@@ -113,6 +113,68 @@ const noReactEffects = {
   },
 };
 
+const GLASS_COMPONENTS = new Set(['D6HomeChrome', 'D6Surface', 'GlassView', 'MapRecenterControl', 'NativeD6SurfaceView', 'NativeGlassButton',
+  'SheetHeaderAction', 'SwiftUIGlassSurface']);
+
+const noFadingGlass = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      forbidden: 'iOS 26 glass under an ancestor that fades up from opacity 0 stays see-through. Move the glass out of the faded element and fade only its content, or slide the element instead.',
+    },
+  },
+  create(context) {
+    const source = context.sourceCode;
+    const definitions = (node) => {
+      let scope = source.getScope(node);
+      while (scope && !scope.set.has(node.name)) scope = scope.upper;
+      return scope?.set.get(node.name)?.defs.filter(def => def.type === 'Variable' || def.type === 'FunctionName')
+        .map(def => def.type === 'Variable' ? def.node.init : def.node.body).filter(Boolean) ?? [];
+    };
+    const some = (node, match, seen = new Set()) => {
+      if (!node || seen.has(node)) return false;
+      seen.add(node);
+      if (match(node)) return true;
+      if ((node.type === 'JSXIdentifier' || node.type === 'Identifier') && definitions(node).some(def => some(def, match, seen))) return true;
+      return (source.visitorKeys[node.type] ?? []).some(key => [node[key]].flat().some(child => child && some(child, match, seen)));
+    };
+    const isGlass = (node) => node.type === 'JSXIdentifier' && GLASS_COMPONENTS.has(node.name);
+    const fadesOpacity = (node) => node.type === 'CallExpression' && node.callee.name === 'useAnimatedStyle' &&
+      some(node.arguments[0], child => child.type === 'Property' && child.key.name === 'opacity' && child.value.type !== 'Literal');
+    const fades = (attribute) => {
+      if (attribute.type !== 'JSXAttribute') return false;
+      if (attribute.name.name === 'enter' || attribute.name.name === 'entering') return !some(attribute.value, node =>
+        node.type === 'Identifier' && /^(Slide|Zoom)In/.test(node.name));
+      if (attribute.name.name === 'animationType') return attribute.value.value === 'fade';
+      return attribute.name.name === 'style' && some(attribute.value, fadesOpacity);
+    };
+    return {
+      JSXElement(node) {
+        if (node.openingElement.attributes.some(fades) && node.children.some(child => some(child, isGlass))) {
+          context.report({ node: node.openingElement, messageId: 'forbidden' });
+        }
+      },
+    };
+  },
+};
+
+const squareShadow = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: { forbidden: 'A boxShadow without borderRadius draws a rectangle behind rounded content. Give the style the radius of what it holds.' },
+  },
+  create(context) {
+    return {
+      "CallExpression[callee.object.name='StyleSheet'][callee.property.name='create'] > ObjectExpression > Property > ObjectExpression"(node) {
+        const has = name => node.properties.some(property => property.type === 'Property' && property.key.name === name);
+        if (has('boxShadow') && !has('borderRadius')) context.report({ node, messageId: 'forbidden' });
+      },
+    };
+  },
+};
+
 const LEGACY_REACT_COMPILER_EXCEPTIONS = {
   'react-hooks/refs': [
     'src/components/AmicroButton.tsx',
@@ -239,8 +301,8 @@ module.exports = defineConfig([
   })),
   {
     files: ['src/**/*.{js,jsx,ts,tsx}'],
-    plugins: { hither: { rules: { 'no-react-effects': noReactEffects } } },
-    rules: { 'hither/no-react-effects': 'error' },
+    plugins: { hither: { rules: { 'no-react-effects': noReactEffects, 'no-fading-glass': noFadingGlass, 'no-square-shadow': squareShadow } } },
+    rules: { 'hither/no-react-effects': 'error', 'hither/no-fading-glass': 'error', 'hither/no-square-shadow': 'error' },
   },
   {
     files: ['src/**/*.{js,jsx,ts,tsx}', 'App.tsx', 'index.ts'],

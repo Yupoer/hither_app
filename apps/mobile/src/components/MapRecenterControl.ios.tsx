@@ -16,7 +16,7 @@ export default function MapRecenterControl({
   surface,
 }: MapRecenterControlProps) {
   return (
-    <View style={[styles.root, surface == null && styles.border, style]}>
+    <View style={[styles.root, style]}>
       {surface ?? <SwiftUIGlassSurface shape="capsule" style={StyleSheet.absoluteFill} />}
       <Pressable
         style={styles.button}
@@ -27,7 +27,6 @@ export default function MapRecenterControl({
       >
         <Ionicons name="expand-outline" size={20} color={glass.textPrimary} />
       </Pressable>
-      <View style={styles.divider} />
       <Pressable
         style={styles.button}
         onPress={onLocate}
@@ -48,8 +47,6 @@ const styles = StyleSheet.create({
     borderRadius: MAP_RECENTER_CAPSULE_WIDTH / 2,
     overflow: 'hidden',
   },
-  border: { borderWidth: StyleSheet.hairlineWidth, borderColor: glass.hairlineSoft },
-  button: { width: 50, height: 47, alignItems: 'center', justifyContent: 'center' },
+  button: { width: 50, height: 48, alignItems: 'center', justifyContent: 'center' },
   locateIcon: { transform: [{ translateX: -1.5 }, { translateY: 2 }] },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: glass.hairlineStrong },
 });

@@ -159,6 +159,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     minWidth: 216,
     maxWidth: '78%',
+    borderRadius: DROPDOWN_RADIUS,
     boxShadow: '0 10px 28px rgba(0,0,0,.45)',
   },
   dropdownCard: { borderRadius: DROPDOWN_RADIUS, overflow: 'hidden' },

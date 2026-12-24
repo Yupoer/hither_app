@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
+  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -38,7 +39,7 @@ export const PRESENTED_SHEET_CONTENT_TOP = 16;
 const SUPPORTED_ORIENTATIONS = [...MODAL_SUPPORTED_ORIENTATIONS];
 const DIALOG_GLASS_TINT = 'rgba(28, 38, 36, 0.32)';
 const DIALOG_SPRING = { damping: 24, stiffness: 320, mass: 0.85 } as const;
-const DIALOG_EXIT_MS = 180;
+const DIALOG_EXIT_MS = 220;
 
 function resolveWideDialogHeight(detent: SheetDetent | undefined, maxHeight: number): number {
   if (detent == null) return maxHeight;
@@ -51,21 +52,26 @@ function WideDialogMotion({
   visible,
   reducedMotion,
   progress,
+  onHidden,
 }: {
   visible: boolean;
   reducedMotion: boolean;
   progress: SharedValue<number>;
+  onHidden: () => void;
 }) {
   useMountEffect(() => {
     if (reducedMotion) {
       progress.set(visible ? 1 : 0);
+      if (!visible) onHidden();
       return;
     }
     if (visible) {
       progress.set(0);
       progress.set(withSpring(1, DIALOG_SPRING));
     } else {
-      progress.set(withTiming(0, { duration: DIALOG_EXIT_MS, easing: Easing.out(Easing.cubic) }));
+      progress.set(withTiming(0, { duration: DIALOG_EXIT_MS, easing: Easing.in(Easing.cubic) }, finished => {
+        if (finished) runOnJS(onHidden)();
+      }));
     }
   });
   return null;
@@ -86,6 +92,81 @@ const SYSTEM_MATERIAL: ShapeStyle = { type: 'material', material: 'thin' };
 
 const DEFAULT_DETENTS: readonly SheetDetent[] = [{ fraction: 0.84 }];
 
+function WideDialog({ visible, onClose, onDismiss, onOpenComplete, testID, detents, selection, backgroundColor, useSystemBackground,
+  surfaceTint, dismissDisabled, contentToBottomEdge, wideWidth, wideHeight, wideFlushContent, children }: SheetPresentationProps) {
+  const { width, height } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
+  const layout = computeAdaptiveLayout({ width, height });
+  const [presented, setPresented] = useState(visible);
+  if (visible && !presented) setPresented(true);
+  const progress = useSharedValue(0);
+  const scrimFade = useAnimatedStyle(() => ({ opacity: Math.min(1, progress.get()) }));
+  const cardSlide = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.get()) * height }] }));
+  const dialogWidth = Math.min(Math.max(240, width - 32), wideWidth ?? layout.dialogWidth);
+  const derivedHeight = resolveWideDialogHeight(selection ?? detents?.[0], layout.dialogMaxHeight);
+  const dialogHeight = Math.min(layout.dialogMaxHeight, Math.max(280, wideHeight ?? derivedHeight));
+  const requestClose = dismissDisabled ? undefined : onClose;
+  const cardBackground = useSystemBackground ? undefined : backgroundColor;
+  return (
+    <Modal
+      transparent
+      visible={presented}
+      animationType="none"
+      supportedOrientations={SUPPORTED_ORIENTATIONS}
+      onShow={onOpenComplete}
+      onDismiss={onDismiss}
+      onRequestClose={requestClose}
+    >
+      <WideDialogMotion key={String(visible)} visible={visible} reducedMotion={reducedMotion} progress={progress} onHidden={() => setPresented(false)} />
+      <GestureHandlerRootView style={styles.dialogGestureRoot}>
+        <View style={styles.dialogLayer}>
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dialogScrim, scrimFade]} />
+          <Pressable
+            testID={testID ? `${testID}-backdrop` : 'sheet-dialog-backdrop'}
+            style={StyleSheet.absoluteFill}
+            onPress={requestClose}
+            accessible={false}
+          />
+          <Animated.View
+            testID={testID}
+            style={[
+              styles.dialogCard,
+              {
+                width: dialogWidth,
+                height: dialogHeight,
+                maxHeight: layout.dialogMaxHeight,
+              },
+              cardBackground != null && { backgroundColor: cardBackground },
+              cardSlide,
+            ]}
+          >
+            {useSystemBackground ? (
+              <>
+                <SwiftUIGlassSurface
+                  shape="roundedRectangle"
+                  cornerRadius={MAP_SHEET_CORNER_RADIUS}
+                  fallbackTintColor={D6_SURFACE_SOLID_COLOR}
+                  style={StyleSheet.absoluteFill}
+                />
+                <View
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    { backgroundColor: surfaceTint?.[0] ?? DIALOG_GLASS_TINT },
+                  ]}
+                />
+              </>
+            ) : null}
+            <View style={[styles.dialogContent, wideFlushContent && styles.dialogContentFlush, contentToBottomEdge && styles.bottomEdgeContent]}>
+              {children}
+            </View>
+          </Animated.View>
+        </View>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
+
 export default function SheetPresentation({
   visible,
   onClose,
@@ -101,91 +182,28 @@ export default function SheetPresentation({
   allowBackgroundInteraction = false,
   dismissDisabled = false,
   dragIndicator,
+  contentToBottomEdge = false,
   wideWidth,
   wideHeight,
   wideFlushContent = false,
   children,
 }: SheetPresentationProps) {
   const { width, height } = useWindowDimensions();
-  const reducedMotion = useReducedMotion();
-  const progress = useSharedValue(visible ? 1 : 0);
-  const cardMotionStyle = useAnimatedStyle(() => {
-    const value = progress.get();
-    return {
-      opacity: Math.min(1, value),
-      transform: [{ scale: reducedMotion ? 1 : 0.94 + 0.06 * value }],
-    };
-  });
-  const layout = computeAdaptiveLayout({ width, height });
-
-  if (layout.wide) {
-    const dialogWidth = Math.min(Math.max(240, width - 32), wideWidth ?? layout.dialogWidth);
-    const derivedHeight = resolveWideDialogHeight(selection ?? detents?.[0], layout.dialogMaxHeight);
-    const dialogHeight = Math.min(layout.dialogMaxHeight, Math.max(280, wideHeight ?? derivedHeight));
-    const requestClose = dismissDisabled ? undefined : onClose;
-    const cardBackground = useSystemBackground ? undefined : backgroundColor;
+  if (computeAdaptiveLayout({ width, height }).wide) {
     return (
-      <Modal
-        transparent
-        visible={visible}
-        animationType="fade"
-        supportedOrientations={SUPPORTED_ORIENTATIONS}
-        onShow={onOpenComplete}
-        onDismiss={onDismiss}
-        onRequestClose={requestClose}
-      >
-        <WideDialogMotion key={String(visible)} visible={visible} reducedMotion={reducedMotion} progress={progress} />
-        <GestureHandlerRootView style={styles.dialogGestureRoot}>
-          <View style={styles.dialogLayer}>
-            <Pressable
-              testID={testID ? `${testID}-backdrop` : 'sheet-dialog-backdrop'}
-              style={StyleSheet.absoluteFill}
-              onPress={requestClose}
-              accessible={false}
-            />
-            <Animated.View
-              testID={testID}
-              style={[
-                styles.dialogCard,
-                {
-                  width: dialogWidth,
-                  height: dialogHeight,
-                  maxHeight: layout.dialogMaxHeight,
-                },
-                cardBackground != null && { backgroundColor: cardBackground },
-                cardMotionStyle,
-              ]}
-            >
-              {useSystemBackground ? (
-                <>
-                  <SwiftUIGlassSurface
-                    shape="roundedRectangle"
-                    cornerRadius={MAP_SHEET_CORNER_RADIUS}
-                    fallbackTintColor={D6_SURFACE_SOLID_COLOR}
-                    style={StyleSheet.absoluteFill}
-                  />
-                  <View
-                    pointerEvents="none"
-                    style={[
-                      StyleSheet.absoluteFill,
-                      { backgroundColor: surfaceTint?.[0] ?? DIALOG_GLASS_TINT },
-                    ]}
-                  />
-                </>
-              ) : null}
-              <View style={[styles.dialogContent, wideFlushContent && styles.dialogContentFlush]}>
-                {children}
-              </View>
-            </Animated.View>
-          </View>
-        </GestureHandlerRootView>
-      </Modal>
+      <WideDialog visible={visible} onClose={onClose} onDismiss={onDismiss} onOpenComplete={onOpenComplete} testID={testID}
+        detents={detents} selection={selection} backgroundColor={backgroundColor} useSystemBackground={useSystemBackground}
+        surfaceTint={surfaceTint} dismissDisabled={dismissDisabled} contentToBottomEdge={contentToBottomEdge}
+        wideWidth={wideWidth} wideHeight={wideHeight} wideFlushContent={wideFlushContent}>
+        {children}
+      </WideDialog>
     );
   }
 
   const usesSystemInsets = Number.parseInt(String(Platform.Version), 10) >= 26;
   const indicator = dragIndicator ?? (dismissDisabled && detents.length === 1 ? 'hidden' : 'visible');
   const hideIndicatorInset = usesSystemInsets && indicator === 'hidden';
+  const reachesBottomEdge = hideIndicatorInset || (usesSystemInsets && contentToBottomEdge);
   const surfaceLayers: ShapeStyle[] = useSystemBackground
     ? [SYSTEM_MATERIAL, ...(surfaceTint ? [{ type: 'linearGradient' as const, colors: [...surfaceTint], startPoint: { x: 0.5, y: 0 }, endPoint: { x: 0.5, y: 1 } }] : [])]
     : [backgroundColor];
@@ -210,7 +228,7 @@ export default function SheetPresentation({
           interactiveDismissDisabled(dismissDisabled),
           ...(onOpenComplete ? [onAppear(onOpenComplete)] : []),
         ]}>
-          <ZStack modifiers={hideIndicatorInset ? [ignoreSafeArea({ edges: 'bottom' })] : undefined}>
+          <ZStack modifiers={reachesBottomEdge ? [ignoreSafeArea({ edges: 'bottom' })] : undefined}>
           {usesSystemInsets ? surfaceLayers.map((style, index) => (
             <ConcentricRectangle key={index} corners={SHEET_CORNERS} modifiers={[foregroundStyle(style), ignoreSafeArea({ edges: 'bottom' })]} />
           )) : null}
@@ -220,6 +238,7 @@ export default function SheetPresentation({
                 styles.content,
                 usesSystemInsets ? styles.systemContent : [styles.insetSurface, { backgroundColor }],
                 hideIndicatorInset && styles.noIndicatorContent,
+                reachesBottomEdge && styles.bottomEdgeContent,
               ]}>
                 {children}
               </View>
@@ -238,7 +257,8 @@ const styles = StyleSheet.create({
   inset: { paddingHorizontal: MAP_FLOATING_EDGE_INSET, paddingBottom: 8 },
   content: { flex: 1, paddingTop: PRESENTED_SHEET_CONTENT_TOP },
   systemContent: { paddingBottom: 8 },
-  noIndicatorContent: { paddingTop: 0, paddingBottom: 0 },
+  noIndicatorContent: { paddingTop: 0 },
+  bottomEdgeContent: { paddingBottom: 0 },
   insetSurface: {
     borderRadius: MAP_SHEET_CORNER_RADIUS,
     overflow: 'hidden',
@@ -248,8 +268,8 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#00000070',
   },
+  dialogScrim: { backgroundColor: '#00000070' },
   dialogCard: {
     borderRadius: MAP_SHEET_CORNER_RADIUS,
     overflow: 'hidden',
