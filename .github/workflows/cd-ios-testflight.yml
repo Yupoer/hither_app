@@ -8,19 +8,15 @@ on:
         required: true
         type: string
       mode:
-        description: Inspect release metadata, publish OTA, or select a cloud native mode
+        description: Inspect release metadata or publish an OTA
         required: true
         default: inspect-release
         type: choice
         options:
           - inspect-release
           - ota
-          - preflight
-          - validate-release
-          - build-only
-          - submit
       backend_verified:
-        description: Confirm required production backend changes are applied and verified before OTA or submit
+        description: Confirm required production backend changes are applied and verified before OTA
         required: false
         default: false
         type: boolean
@@ -29,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ contains(fromJSON('["ota","build-only","submit","validate-release"]'), inputs.mode) && 'cd-ios-production' || format('cd-ios-diagnostic-{0}-{1}', github.run_id, github.run_attempt) }}
+  group: ${{ inputs.mode == 'ota' && 'cd-ios-production' || format('cd-ios-diagnostic-{0}-{1}', github.run_id, github.run_attempt) }}
   cancel-in-progress: false
 
 jobs:
@@ -143,7 +139,7 @@ jobs:
           source = os.environ.get('SOURCE_SHA', '')
           source = source if re.fullmatch(r'[0-9a-f]{40}', source) else None
           mode = os.environ.get('RELEASE_MODE', '')
-          mode = mode if mode in {'inspect-release', 'preflight', 'validate-release', 'ota', 'build-only', 'submit'} else None
+          mode = mode if mode in {'inspect-release', 'ota'} else None
           helper = Path('scripts/write-ios-cd-outcome.py')
           if os.environ.get('SOURCE_TRUSTED') == 'success' and helper.is_file() and source is not None and mode is not None:
               spec = importlib.util.spec_from_file_location('cd_outcome', helper)
@@ -178,9 +174,9 @@ jobs:
           retention-days: 14
 
   ios:
-    if: inputs.mode != 'inspect-release'
-    runs-on: ${{ inputs.mode == 'ota' && 'ubuntu-latest' || 'xcode-27' }}
-    timeout-minutes: 180
+    if: inputs.mode == 'ota'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
@@ -190,7 +186,6 @@ jobs:
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
       RELEASE_MODE: ${{ inputs.mode }}
-      DEVELOPER_DIR: ${{ inputs.mode != 'ota' && '/Applications/Xcode_27.0.app/Contents/Developer' || '' }}
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
     steps:
@@ -199,11 +194,8 @@ jobs:
         run: |
           [[ "$GITHUB_REF" == refs/heads/master ]] || { echo 'Dispatch from master only'; exit 1; }
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'source_sha must be a full lowercase SHA'; exit 1; }
-          [[ "$RELEASE_MODE" == ota || "$RELEASE_MODE" == preflight || "$RELEASE_MODE" == validate-release || "$RELEASE_MODE" == build-only || "$RELEASE_MODE" == submit ]] || exit 1
-          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]] || { echo 'A valid GitHub run attempt is required'; exit 1; }
-          if [[ "$RELEASE_MODE" == ota || "$RELEASE_MODE" == build-only || "$RELEASE_MODE" == submit ]]; then
-            [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || { echo 'Write-mode reruns are blocked; inspect the earlier outcome before a fresh dispatch'; exit 1; }
-          fi
+          [[ "$RELEASE_MODE" == ota ]] || exit 1
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || { echo 'Write-mode reruns are blocked; inspect the earlier outcome before a fresh dispatch'; exit 1; }
 
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -224,33 +216,6 @@ jobs:
           python3 scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase dispatch --status passed
           python3 scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase setup --status unknown
 
-      - name: Verify native Xcode environment
-        if: inputs.mode != 'ota'
-        working-directory: .
-        run: |
-          test -d "$DEVELOPER_DIR"
-          xcodebuild -version | grep -E '^Xcode 27\.0(\.[0-9]+)?$'
-          sw_vers
-          xcrun --sdk iphoneos --show-sdk-version
-          xcrun simctl list runtimes
-
-      - name: Pin CocoaPods to checked-in lockfile
-        if: inputs.mode == 'preflight' || inputs.mode == 'validate-release' || inputs.mode == 'build-only' || inputs.mode == 'submit'
-        run: |
-          [[ "$(tail -n 1 ios/Podfile.lock)" == 'COCOAPODS: 1.16.2' ]] || exit 1
-          if ! gem list -i cocoapods -v 1.16.2; then
-            gem install cocoapods --version 1.16.2 --user-install --no-document
-          fi
-          tool_dir="$RUNNER_TEMP/hither-cocoapods"
-          mkdir -p "$tool_dir"
-          cat > "$tool_dir/pod" <<'SH'
-          #!/bin/sh
-          exec ruby -e 'require "rubygems"; gem "cocoapods", "= 1.16.2"; load Gem.bin_path("cocoapods", "pod", "= 1.16.2")' -- "$@"
-          SH
-          chmod +x "$tool_dir/pod"
-          printf '%s\n' "$tool_dir" >> "$GITHUB_PATH"
-          PATH="$tool_dir:$PATH" pod --version | grep -Fx '1.16.2'
-
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22.16.0
@@ -259,7 +224,6 @@ jobs:
           bun-version: 1.4.4
 
       - name: Verify exact-source master CI
-        if: inputs.mode == 'ota' || inputs.mode == 'validate-release' || inputs.mode == 'build-only' || inputs.mode == 'submit'
         working-directory: .
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -274,13 +238,9 @@ jobs:
           bash ../../scripts/install-mobile-dependencies.sh
           bun run verify:runtime
           bunx --package eas-cli@21.0.2 eas --version
-          if [[ "$RELEASE_MODE" == preflight ]]; then
-            python3 scripts/build-jsi-executor-probe.py "$RUNNER_TEMP/hither-ios-preflight-probe" --release
-          fi
           python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase setup --status passed
 
       - name: Verify production release prerequisites
-        if: inputs.mode == 'ota' || inputs.mode == 'submit'
         env:
           BACKEND_VERIFIED: ${{ inputs.backend_verified }}
         run: |
@@ -289,7 +249,6 @@ jobs:
           python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase backend_prerequisite --status passed
 
       - name: Verify OTA compatibility and current master
-        if: inputs.mode == 'ota'
         working-directory: .
         run: |
           python3 scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase ota_compatibility --status unknown
@@ -308,7 +267,6 @@ jobs:
           python3 scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase ota_compatibility --status passed
 
       - name: Prepare production iOS OTA intent
-        if: inputs.mode == 'ota'
         env:
           EXPO_TOKEN: ${{ secrets.HITHER_GITHUB_ACTIONS }}
         run: |
@@ -327,7 +285,6 @@ jobs:
 
       - name: Upload OTA mutation intent
         id: ota_intent_upload
-        if: inputs.mode == 'ota'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hither-ios-cd-intent-${{ github.run_id }}-${{ github.run_attempt }}-ota_publication
@@ -336,7 +293,6 @@ jobs:
           retention-days: 14
 
       - name: Publish and verify production iOS OTA
-        if: inputs.mode == 'ota'
         env:
           EXPO_TOKEN: ${{ secrets.HITHER_GITHUB_ACTIONS }}
           INTENT_RETAINED: ${{ steps.ota_intent_upload.outcome }}
@@ -371,288 +327,10 @@ jobs:
 
       - name: Upload OTA receipt
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        if: inputs.mode == 'ota'
         with:
           name: hither-ios-ota-receipt-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/hither-ota-receipt.json
           if-no-files-found: error
-          retention-days: 14
-
-      - name: Build and cold-launch full Release simulator app
-        if: inputs.mode == 'validate-release' || inputs.mode == 'build-only' || inputs.mode == 'submit'
-        env:
-          EXPO_TOKEN: ${{ secrets.HITHER_GITHUB_ACTIONS }}
-        run: |
-          python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase release_launch --status unknown
-          test -n "$EXPO_TOKEN" || { echo 'GitHub Actions HITHER_GITHUB_ACTIONS secret is required for Expo'; exit 1; }
-          bunx --package eas-cli@21.0.2 eas env:exec production \
-            "EAS_BUILD_PROFILE=production python3 ../../scripts/run-ios-release-launch.py --source-sha $SOURCE_SHA --receipt $RUNNER_TEMP/hither-release-launch-receipt.json" \
-            --non-interactive
-          python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase release_launch --status passed
-          cat "$RUNNER_TEMP/hither-release-launch-receipt.json" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload Release launch receipt
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        if: inputs.mode == 'validate-release' || inputs.mode == 'build-only' || inputs.mode == 'submit'
-        with:
-          name: hither-ios-release-launch-receipt-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hither-release-launch-receipt.json
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Encrypt Release launch screenshots
-        if: inputs.mode == 'validate-release' || inputs.mode == 'build-only' || inputs.mode == 'submit'
-        run: |
-          tar -C "$RUNNER_TEMP/hither-release-launch" -cf "$RUNNER_TEMP/hither-release-screenshots.tar" \
-            cold-start-1.png cold-start-2.png
-          openssl cms -encrypt -binary -aes256 -outform DER \
-            -in "$RUNNER_TEMP/hither-release-screenshots.tar" \
-            -out "$RUNNER_TEMP/hither-release-screenshots.encrypted.der" \
-            ../../scripts/hither-debug-symbols-recipient.pem
-
-      - name: Upload encrypted Release launch screenshots
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        if: inputs.mode == 'validate-release' || inputs.mode == 'build-only' || inputs.mode == 'submit'
-        with:
-          name: hither-ios-release-screenshots-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hither-release-screenshots.encrypted.der
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload sanitized Release launch failure diagnostic
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        if: failure() && (inputs.mode == 'validate-release' || inputs.mode == 'build-only' || inputs.mode == 'submit')
-        with:
-          name: hither-ios-release-launch-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hither-release-launch-diagnostic.json
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Encrypt Release launch failure evidence
-        if: failure() && (inputs.mode == 'validate-release' || inputs.mode == 'build-only' || inputs.mode == 'submit')
-        env:
-          EXPO_TOKEN: ${{ secrets.HITHER_GITHUB_ACTIONS }}
-        run: |
-          bunx --package eas-cli@21.0.2 eas env:exec production "python3 -" --non-interactive <<'PY'
-          import io, json, os, tarfile
-          from pathlib import Path
-          root = Path(os.environ['RUNNER_TEMP'])
-          products = root / 'hither-release-derived/Build/Products/Release-iphonesimulator'
-          candidates = [root / 'hither-release-launch', products / 'Hither.app']
-          candidates.extend(sorted(products.rglob('*.dSYM')))
-          available = [path for path in candidates if path.exists()]
-          manifest = {'sourceSha': os.environ['SOURCE_SHA'], 'runId': os.environ['GITHUB_RUN_ID'],
-                      'runAttempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
-                      'paths': [path.relative_to(root).as_posix() for path in available]}
-          contents = json.dumps(manifest, sort_keys=True).encode()
-          redactions = [value.encode() for key in ('EXPO_TOKEN', 'EXPO_PUBLIC_SUPABASE_ANON_KEY')
-                        if (value := os.environ.get(key))]
-          with tarfile.open(root / 'hither-release-failure.tar.gz', 'w:gz') as bundle:
-              for path in available:
-                  members = [path, *sorted(path.rglob('*'))] if path.is_dir() else [path]
-                  for member in members:
-                      entry = bundle.gettarinfo(str(member), arcname=member.relative_to(root).as_posix())
-                      if entry.isfile():
-                          if member.is_relative_to(root / 'hither-release-launch') and member.suffix in {'.log', '.json', '.jsonl', '.txt', '.ips'}:
-                              data = member.read_bytes()
-                              for secret in redactions:
-                                  data = data.replace(secret, b'[REDACTED]')
-                              entry.size = len(data)
-                              bundle.addfile(entry, io.BytesIO(data))
-                          else:
-                              with member.open('rb') as stream:
-                                  bundle.addfile(entry, stream)
-                      else:
-                          bundle.addfile(entry)
-              entry = tarfile.TarInfo('failure-evidence.json')
-              entry.size = len(contents)
-              bundle.addfile(entry, io.BytesIO(contents))
-          PY
-          openssl cms -encrypt -binary -aes256 -outform DER \
-            -in "$RUNNER_TEMP/hither-release-failure.tar.gz" \
-            -out "$RUNNER_TEMP/hither-release-failure.encrypted.der" \
-            ../../scripts/hither-debug-symbols-recipient.pem
-
-      - name: Upload encrypted Release launch failure evidence
-        if: failure() && (inputs.mode == 'validate-release' || inputs.mode == 'build-only' || inputs.mode == 'submit')
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: hither-ios-release-failure-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hither-release-failure.encrypted.der
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Prepare signed build intent
-        if: inputs.mode == 'build-only' || inputs.mode == 'submit'
-        run: |
-          python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" \
-            --phase signed_build --status unknown --intent "$RUNNER_TEMP/hither-ios-cd-intent-signed_build.json"
-
-      - name: Upload signed build mutation intent
-        id: build_intent_upload
-        if: inputs.mode == 'build-only' || inputs.mode == 'submit'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: hither-ios-cd-intent-${{ github.run_id }}-${{ github.run_attempt }}-signed_build
-          path: ${{ runner.temp }}/hither-ios-cd-intent-signed_build.json
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Build signed production IPA on this runner
-        if: inputs.mode == 'build-only' || inputs.mode == 'submit'
-        env:
-          EXPO_TOKEN: ${{ secrets.HITHER_GITHUB_ACTIONS }}
-          INTENT_RETAINED: ${{ steps.build_intent_upload.outcome }}
-          GYM_ARCHIVE_PATH: ${{ runner.temp }}/hither-signed-production.xcarchive
-        run: |
-          [[ "$INTENT_RETAINED" == success ]] || { echo 'Signed build intent retention is required'; exit 1; }
-          test -n "$EXPO_TOKEN" || { echo 'GitHub Actions HITHER_GITHUB_ACTIONS secret is required for Expo'; exit 1; }
-          bunx --package eas-cli@21.0.2 eas whoami
-          bunx --package eas-cli@21.0.2 eas build --platform ios --profile production --local \
-            --non-interactive --output "$RUNNER_TEMP/Hither-production.ipa"
-          python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase signed_build --status passed
-
-      - name: Verify IPA and record source
-        if: inputs.mode == 'build-only' || inputs.mode == 'submit'
-        run: |
-          python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase ipa_verification --status unknown
-          ipa="$RUNNER_TEMP/Hither-production.ipa"
-          test -s "$ipa"
-          unzip -tq "$ipa" >/dev/null
-          ditto -x -k "$ipa" "$RUNNER_TEMP/hither-ipa"
-          shopt -s nullglob
-          apps=("$RUNNER_TEMP/hither-ipa/Payload/"*.app)
-          [[ ${#apps[@]} -eq 1 ]]
-          app=${apps[0]}
-          [[ "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" == app.hither.mobile ]]
-          widgets=("$app/PlugIns/"*.appex)
-          [[ ${#widgets[@]} -eq 1 ]]
-          widget=${widgets[0]}
-          [[ "$(plutil -extract CFBundleIdentifier raw "$widget/Info.plist")" == app.hither.mobile.widget ]]
-          codesign --verify --deep --strict "$app"
-          python3 - "$app/Expo.plist" "$app/Info.plist" "$RUNNER_TEMP/hither-release-launch-receipt.json" <<'PY'
-          import json, os, plistlib, sys
-          from pathlib import Path
-          config = json.loads(Path('app.json').read_text())['expo']
-          with open(sys.argv[1], 'rb') as stream:
-              updates = plistlib.load(stream)
-          with open(sys.argv[2], 'rb') as stream:
-              info = plistlib.load(stream)
-          launch = json.loads(Path(sys.argv[3]).read_text())
-          assert updates.get('EXUpdatesEnabled') is True
-          assert updates.get('EXUpdatesRuntimeVersion') == config['runtimeVersion']
-          assert updates.get('EXUpdatesURL') == config['updates']['url']
-          assert updates.get('EXUpdatesRequestHeaders', {}).get('expo-channel-name') == 'production'
-          assert info.get('CFBundleShortVersionString') == config['version'] == launch['appVersion']
-          assert launch['sourceSha'] == os.environ['SOURCE_SHA']
-          assert launch['validationScope'] == 'source_equivalent_release_simulator'
-          print('Signed IPA source version, updates channel, and runtime match Release simulator gate')
-          PY
-          version=$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")
-          build=$(plutil -extract CFBundleVersion raw "$app/Info.plist")
-          runtime=$(plutil -extract EXUpdatesRuntimeVersion raw "$app/Expo.plist")
-          [[ "$build" =~ ^[0-9]+$ ]]
-          digest=$(shasum -a 256 "$ipa" | cut -d ' ' -f 1)
-          printf 'source_sha=%s\nmode=%s\nversion=%s\nbuild=%s\nruntime=%s\nchannel=%s\nipa_sha256=%s\nrun_id=%s\n' \
-            "$SOURCE_SHA" "$RELEASE_MODE" "$version" "$build" "$runtime" production "$digest" "$GITHUB_RUN_ID" \
-            > "$RUNNER_TEMP/hither-receipt.txt"
-          cat "$RUNNER_TEMP/hither-receipt.txt" >> "$GITHUB_STEP_SUMMARY"
-          python3 ../../scripts/retain-ios-debug-symbols.py \
-            --archive "$RUNNER_TEMP/hither-signed-production.xcarchive" \
-            --app "$app" --widget "$widget" --ipa "$ipa" \
-            --output "$RUNNER_TEMP/hither-ios-debug-symbols"
-          python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase ipa_verification --status passed
-
-      - name: Upload build receipt
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        if: inputs.mode == 'build-only' || inputs.mode == 'submit'
-        with:
-          name: hither-ios-receipt-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hither-receipt.txt
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Encrypt verified production IPA
-        if: inputs.mode == 'build-only' || inputs.mode == 'submit'
-        run: |
-          openssl cms -encrypt -binary -aes256 -outform DER \
-            -in "$RUNNER_TEMP/Hither-production.ipa" \
-            -out "$RUNNER_TEMP/Hither-production.ipa.encrypted.der" \
-            ../../scripts/hither-debug-symbols-recipient.pem
-
-      - name: Upload encrypted production IPA
-        if: inputs.mode == 'build-only' || inputs.mode == 'submit'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: hither-ios-ipa-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/Hither-production.ipa.encrypted.der
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Encrypt matched native debug symbols
-        if: inputs.mode == 'build-only' || inputs.mode == 'submit'
-        run: |
-          tar -C "$RUNNER_TEMP/hither-ios-debug-symbols" -cf "$RUNNER_TEMP/hither-ios-debug-symbols.tar" \
-            manifest.json Hither.app.dSYM HitherActivityWidget.appex.dSYM
-          openssl cms -encrypt -binary -aes256 -outform DER \
-            -in "$RUNNER_TEMP/hither-ios-debug-symbols.tar" \
-            -out "$RUNNER_TEMP/hither-ios-debug-symbols.encrypted.der" \
-            ../../scripts/hither-debug-symbols-recipient.pem
-
-      - name: Upload encrypted native debug symbols
-        if: inputs.mode == 'build-only' || inputs.mode == 'submit'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: hither-ios-symbols-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hither-ios-debug-symbols.encrypted.der
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Prepare TestFlight upload intent
-        if: inputs.mode == 'submit'
-        run: |
-          python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" \
-            --phase eas_upload --status unknown --intent "$RUNNER_TEMP/hither-ios-cd-intent-eas_upload.json"
-
-      - name: Upload TestFlight mutation intent
-        id: submit_intent_upload
-        if: inputs.mode == 'submit'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: hither-ios-cd-intent-${{ github.run_id }}-${{ github.run_attempt }}-eas_upload
-          path: ${{ runner.temp }}/hither-ios-cd-intent-eas_upload.json
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload this IPA to TestFlight
-        if: inputs.mode == 'submit'
-        env:
-          EXPO_TOKEN: ${{ secrets.HITHER_GITHUB_ACTIONS }}
-          INTENT_RETAINED: ${{ steps.submit_intent_upload.outcome }}
-        run: |
-          [[ "$INTENT_RETAINED" == success ]] || { echo 'TestFlight upload intent retention is required'; exit 1; }
-          bunx --package eas-cli@21.0.2 eas submit --platform ios --profile production \
-            --path "$RUNNER_TEMP/Hither-production.ipa" --non-interactive --wait
-          python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase eas_upload --status passed
-          python3 ../../scripts/write-ios-cd-outcome.py --journal "$RUNNER_TEMP/hither-ios-cd-journal.jsonl" --phase apple_processing --status unknown
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          root = Path(os.environ['RUNNER_TEMP'])
-          event = json.loads((root / 'hither-ios-cd-journal.jsonl').read_text().splitlines()[-1])
-          receipt = {key: event[key] for key in ('sourceSha', 'runId', 'runAttempt', 'mode')}
-          receipt.update(easUpload='reported_complete', appleProcessing='unknown', deviceAcceptance='not_verified')
-          (root / 'hither-ios-upload-receipt.json').write_text(json.dumps(receipt, sort_keys=True) + '\n')
-          PY
-          cat "$RUNNER_TEMP/hither-ios-upload-receipt.json" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload TestFlight submission receipt
-        if: always() && inputs.mode == 'submit'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: hither-ios-upload-receipt-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hither-ios-upload-receipt.json
-          if-no-files-found: ignore
           retention-days: 14
 
       - name: Finalize iOS attempt outcome
@@ -671,7 +349,7 @@ jobs:
           source = os.environ.get('SOURCE_SHA', '')
           source = source if re.fullmatch(r'[0-9a-f]{40}', source) else None
           mode = os.environ.get('RELEASE_MODE', '')
-          mode = mode if mode in {'inspect-release', 'preflight', 'validate-release', 'ota', 'build-only', 'submit'} else None
+          mode = mode if mode in {'inspect-release', 'ota'} else None
           helper = Path('scripts/write-ios-cd-outcome.py')
           if os.environ.get('SOURCE_TRUSTED') == 'success' and helper.is_file() and source is not None and mode is not None:
               spec = importlib.util.spec_from_file_location('cd_outcome', helper)
