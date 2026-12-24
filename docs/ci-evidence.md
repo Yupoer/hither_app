@@ -32,7 +32,7 @@ Behavior fixtures prove command branching, argument policy, freshness and failur
 
 ## Exact-source master CI prerequisite for CD
 
-The CD prerequisite runs `scripts/check-release-ci.mjs` after Node 22 setup and before dependency installation for `ota`, `validate-release`, `build-only` and `submit`. `inspect-release` and quick `preflight` remain available without CI evidence. Existing source ancestry, OTA current-master, compatibility, backend, launch, signing and publication gates still apply.
+The CD prerequisite runs `scripts/check-release-ci.mjs` after Node 22 setup and before dependency installation for `ota`. `inspect-release` remains available without CI evidence. Existing source ancestry, OTA current-master, compatibility, backend, launch, signing and publication gates still apply.
 
 The reader makes authenticated GET requests only to `api.github.com`, with the existing workflow token exposed only to that step. Only the `ios` job adds `actions: read` alongside `contents: read`. It validates the full lowercase source SHA and repository name/ID, then lists the CI workflow runs with exact `head_sha`, `push` and `master` filters. Returned workflow path, both repository identities and all source/event/branch fields must match. The newest matching run, ordered by creation time and then numeric run ID, must be completed and successful. An older green result cannot hide a newer pending, cancelled or failed matching run.
 

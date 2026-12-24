@@ -1,5 +1,5 @@
 {
-  "udid": "B9069E6E-3E61-4DF9-B1A4-0D80AD6DB492",
+  "udid": "037C06FA-8B47-4E04-BCE2-0AB5D9DB71DF",
   "bundleId": "app.hither.mobile",
   "appRoot": "../..",
   "entry": "scripts/sim-verify/journey-entry.tsx",

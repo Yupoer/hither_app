@@ -36,8 +36,7 @@ update = {'id': '00000000-0000-4000-8000-000000001001',
           'branch': 'production', 'runtimeVersion': '0.1.13', 'platform': 'IOS',
           'gitCommitHash': os.environ['SOURCE_SHA'],
           'message': 'hither release ' + os.environ['SOURCE_SHA'], 'isRollBackToEmbedded': False}
-phase = ('ota_publication' if 'env:exec' in args else 'signed_build' if 'build' in args
-         else 'eas_upload' if 'submit' in args else None)
+phase = 'ota_publication' if 'env:exec' in args else None
 if phase:
     with (root / 'accepted.jsonl').open('a') as stream:
         stream.write(json.dumps({'phase': phase, 'args': args}) + '\n')
@@ -45,10 +44,8 @@ if phase:
         sys.exit(17)
     if fault == 'malformed_response':
         print('not-json-private-sentinel')
-    elif phase == 'ota_publication':
+    else:
         print(json.dumps([update]))
-    elif phase == 'signed_build':
-        Path(args[args.index('--output') + 1]).write_bytes(b'controlled-fake-ipa')
 elif 'whoami' in args:
     if fault == 'auth_error':
         sys.exit(19)
@@ -124,8 +121,7 @@ class CdAttemptTests(unittest.TestCase):
         return events
 
     def prepare(self, phase, transport=True):
-        names = {"ota_publication": "Prepare production iOS OTA intent", "signed_build": "Prepare signed build intent",
-                 "eas_upload": "Prepare TestFlight upload intent"}
+        names = {"ota_publication": "Prepare production iOS OTA intent"}
         name = names[phase]
         if name in STEPS:
             result = self.run_step(name)
@@ -170,30 +166,19 @@ class CdAttemptTests(unittest.TestCase):
                 self.assertFalse((self.root / "hither-ota-receipt.json").exists())
                 self.assertEqual(len(self.accepted()), 1)
 
-    def test_all_mutations_require_successful_intent_transport(self):
-        for phase, mode, name in (("ota_publication", "ota", "Publish and verify production iOS OTA"),
-                                  ("signed_build", "build-only", "Build signed production IPA on this runner"),
-                                  ("eas_upload", "submit", "Upload this IPA to TestFlight")):
-            with self.subTest(phase=phase):
-                self.setUp()
-                self.env["RELEASE_MODE"] = mode
-                self.prepare(phase, transport=False)
-                self.assertNotEqual(self.run_step(name).returncode, 0)
-                self.assertEqual(self.accepted(), [])
+    def test_publication_requires_successful_intent_transport(self):
+        self.prepare("ota_publication", transport=False)
+        self.assertNotEqual(self.run_step("Publish and verify production iOS OTA").returncode, 0)
+        self.assertEqual(self.accepted(), [])
 
-    def test_write_mode_reruns_fail_before_provider_mutation(self):
-        for mode in ("ota", "build-only", "submit"):
-            for attempt in ("2", "", "not-a-number"):
-                with self.subTest(mode=mode, attempt=attempt):
-                    self.env.update(RELEASE_MODE=mode, GITHUB_RUN_ATTEMPT=attempt)
-                    result = self.run_step("Validate trusted dispatch")
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertEqual(self.accepted(), [])
-        self.env["GITHUB_RUN_ATTEMPT"] = "2"
-        for mode in ("preflight", "validate-release"):
-            self.env["RELEASE_MODE"] = mode
-            self.assertEqual(self.run_step("Validate trusted dispatch").returncode, 0)
-        self.env["RELEASE_MODE"] = "inspect-release"
+    def test_ota_reruns_and_removed_modes_fail_before_provider_mutation(self):
+        for mode, attempt in (("ota", "2"), ("ota", ""), ("ota", "not-a-number"), ("submit", "1")):
+            with self.subTest(mode=mode, attempt=attempt):
+                self.env.update(RELEASE_MODE=mode, GITHUB_RUN_ATTEMPT=attempt)
+                self.assertNotEqual(self.run_step("Validate trusted dispatch").returncode, 0)
+        self.env.update(RELEASE_MODE="ota", GITHUB_RUN_ATTEMPT="1")
+        self.assertEqual(self.run_step("Validate trusted dispatch").returncode, 0)
+        self.env.update(RELEASE_MODE="inspect-release", GITHUB_RUN_ATTEMPT="2")
         self.assertEqual(self.run_step("Validate inventory dispatch").returncode, 0)
 
     def test_ci_admission_failure_propagates_and_retains_its_phase(self):
@@ -207,21 +192,6 @@ class CdAttemptTests(unittest.TestCase):
     def test_trusted_source_without_the_new_helper_uses_safe_fallback(self):
         self.finalize(cwd=self.root)
         self.assertEqual((self.events()[-1]["phase"], self.events()[-1]["status"]), ("dispatch", "failed"))
-
-    def test_submit_wait_success_is_upload_complete_with_apple_unknown(self):
-        self.env["RELEASE_MODE"] = "submit"
-        self.prepare("eas_upload")
-        self.assertEqual(self.run_step("Upload this IPA to TestFlight").returncode, 0)
-        self.env["JOB_STATUS"] = "success"
-        self.finalize()
-        events = {(event["phase"], event["status"]) for event in self.events()}
-        self.assertIn(("eas_upload", "passed"), events)
-        self.assertIn(("apple_processing", "unknown"), events)
-        receipt = json.loads((self.root / "hither-ios-upload-receipt.json").read_text())
-        self.assertEqual(receipt["easUpload"], "reported_complete")
-        self.assertEqual(receipt["appleProcessing"], "unknown")
-        self.assertEqual(self.accepted()[0]["args"][self.accepted()[0]["args"].index("--path") + 1],
-                         str(self.root / "Hither-production.ipa"))
 
     def test_successful_ota_retains_receipt_and_independent_immutable_intent(self):
         self.prepare("ota_publication")
@@ -245,18 +215,6 @@ class CdAttemptTests(unittest.TestCase):
         self.assertFalse((self.root / "hither-ios-cd-outcome.json").exists())
         self.assertEqual(json.loads(retained.read_text())["status"], "unknown")
         self.assertEqual(len(self.accepted()), 1)
-
-    def test_submit_and_build_accept_then_error_stay_unknown(self):
-        for phase, mode, name in (("eas_upload", "submit", "Upload this IPA to TestFlight"),
-                                  ("signed_build", "build-only", "Build signed production IPA on this runner")):
-            with self.subTest(phase=phase):
-                self.setUp()
-                self.env.update(RELEASE_MODE=mode, HITHER_FAKE_FAULT="accept_then_error")
-                self.prepare(phase)
-                self.assertEqual(self.run_step(name).returncode, 17)
-                self.finalize()
-                self.assertEqual((self.events()[-1]["phase"], self.events()[-1]["status"]), (phase, "unknown"))
-                self.assertFalse((self.root / "hither-ios-upload-receipt.json").exists())
 
     def test_inventory_success_without_receipt_still_fails(self):
         checkout = self.root / "checkout"

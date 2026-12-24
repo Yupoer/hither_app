@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react';
 import { Platform, type ViewProps, type processColor } from 'react-native';
 import { requireOptionalNativeModule, requireNativeViewManager } from 'expo-modules-core';
 import Animated from 'react-native-reanimated';
@@ -25,6 +26,12 @@ export const NativeD6GradientView = nativeD6PaneAvailable
     borderWidth: number;
     borderColor: string;
   }>('HitherMetrics', 'PaneGradient') : null;
+
+/**
+ * The native pane keeps placing its slots after React removes them. React Native recycles a plain View into the next
+ * tree, where that stale placement moves unrelated content; Expo views are never recycled.
+ */
+export const NativeD6SlotView = NativeD6GradientView as ComponentType<ViewProps> | null;
 
 export const NativeD6SurfaceView = nativeD6PaneAvailable
   ? requireNativeViewManager<ViewProps & {
