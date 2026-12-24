@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
+const glassComponents = require('./eslint-glass-components');
 
 const noReactEffects = {
   meta: {
@@ -113,8 +114,7 @@ const noReactEffects = {
   },
 };
 
-const GLASS_COMPONENTS = new Set(['D6HomeChrome', 'D6Surface', 'GlassView', 'MapRecenterControl', 'NativeD6SurfaceView', 'NativeGlassButton',
-  'RootNavigator', 'SheetHeaderAction', 'SwiftUIGlassSurface']);
+const GLASS_COMPONENTS = glassComponents(path.join(__dirname, 'src'));
 
 const noFadingGlass = {
   meta: {

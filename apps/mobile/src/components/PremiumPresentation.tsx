@@ -653,15 +653,15 @@ export default React.memo(function PremiumPresentation({
           >
             <Text style={[styles.restoreText, { color: accent }]}>{t('paywall.redeemAction')}</Text>
           </Pressable>
-          {/* eslint-disable-next-line hither/no-fading-glass -- existing modal fade, not yet checked on an iOS 26 device */}
           <Modal
             visible={redeemOpen}
             transparent
-            animationType="fade"
+            animationType="none"
             onRequestClose={() => setRedeemOpen(false)}
           >
             <View style={styles.redeemModalRoot}>
-              <Pressable style={styles.redeemBackdrop} onPress={() => setRedeemOpen(false)} />
+              <MotionView enter="fade" pointerEvents="none" style={styles.redeemBackdrop} />
+              <Pressable style={StyleSheet.absoluteFill} onPress={() => setRedeemOpen(false)} />
               <GlassView
                 glassStyle="regular"
                 style={styles.redeemCard}

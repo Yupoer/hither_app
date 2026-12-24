@@ -64,6 +64,7 @@ import { getColorForDay, STAY_MARKER_EMOJI } from '../utils/destinationMarkerChr
 import { liquidGlass } from '../native';
 import SettingsChildSheet from '../screens/MapScreen/components/SettingsChildSheet';
 import OverflowMarquee from './OverflowMarquee';
+import { MotionView } from './MotionView';
 import { classifyOperationError } from '../utils/operationError';
 
 const REORDER_VISUAL_SCALE = 1;
@@ -1681,9 +1682,9 @@ export default function DestinationReorderList({
             </View>
       </SettingsChildSheet>
 
-      {/* eslint-disable-next-line hither/no-fading-glass -- existing modal fade, not yet checked on an iOS 26 device */}
-      <Modal visible={colorPickerDay !== null} transparent animationType="fade">
+      <Modal visible={colorPickerDay !== null} transparent animationType="none">
          <Pressable style={styles.modalOverlay} onPress={() => setColorPickerDay(null)}>
+            <MotionView enter="fade" pointerEvents="none" style={styles.modalScrim} />
             <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
                <liquidGlass.GlassView
                   glassStyle="regular"
@@ -2883,9 +2884,9 @@ const makeStyles = (colors: Palette) =>
       fontSize: APP_TEXT_SIZE.caption,
       flexShrink: 1,
     },
+    modalScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.5)' },
     modalOverlay: {
       flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.5)',
       justifyContent: 'center',
       alignItems: 'center',
     },

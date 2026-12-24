@@ -12,6 +12,8 @@ const fixtures = [
     code: 'const A = () => { const s = useAnimatedStyle(() => ({ opacity: p.get() })); return <V style={[x, s]}><SwiftUIGlassSurface /></V>; };' },
   { name: 'glass behind a same-file component', rule: GLASS, rejected: true,
     code: 'function Capsule() { return <MapRecenterControl />; } const A = () => <V entering={FadeIn}><Capsule /></V>;' },
+  { name: 'glass behind an imported component', rule: GLASS, rejected: true,
+    code: "import D6RouteMenu from './D6RouteMenu'; const A = () => <MotionView enter=\"fade\"><D6RouteMenu /></MotionView>;" },
   { name: 'glass inside a fading modal', rule: GLASS, rejected: true,
     code: 'const A = () => <Modal animationType="fade"><SwiftUIGlassSurface /></Modal>;' },
   { name: 'every screen inside an entering fade', rule: GLASS, rejected: true,

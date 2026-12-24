@@ -434,6 +434,7 @@ export const D6MembersPane = React.memo(function D6MembersPane({
           subgroupActions.push({ id: 'leave', title: t('subgroup.leaveTeam') });
         }
         return (
+          // eslint-disable-next-line hither/no-fading-glass -- only my own row holds glass, and it renders outside these cards
           <Animated.View
             key={subgroup.id}
             entering={reducedMotion ? undefined : FadeInDown.duration(280)}
