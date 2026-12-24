@@ -1,0 +1,22 @@
+python3 scripts/test_workflow_scope.py
+python3 scripts/test_ci_required.py
+python3 -B scripts/test_claude_fix_security.py
+python3 -B scripts/test_ci_trigger_matrix.py
+python3 -B scripts/test_find_validated_tree.py
+python3 -B scripts/test_ios_ota_compatibility.py
+python3 -B scripts/test_ios_ota_publication.py
+python3 -B scripts/test_ios_cd_routing.py
+python3 -B scripts/test_auto_ota.py
+python3 -B scripts/test_ios_cd_outcome.py
+python3 -B scripts/test_ios_cd_attempt.py
+python3 -B scripts/test_ios_debug_symbols.py
+python3 -B scripts/test_ios_release_inventory.py
+python3 -B scripts/test_ios_release_launch_gate.py
+python3 -B scripts/test_ios_release_scripts.py
+python3 -B scripts/test_ios_release_local.py
+python3 -B scripts/test_ios_release_upload.py
+node scripts/test-ci-meta.mjs
+node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-release-ci.test.mjs
+node scripts/check-skill-refs.mjs
+node scripts/check-native-location-accuracy.mjs
+bash -n scripts/install-git-hooks.sh scripts/ota-auto-ship.sh scripts/task-end-ship.sh scripts/install-mobile-dependencies.sh
