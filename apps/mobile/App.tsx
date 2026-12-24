@@ -324,7 +324,7 @@ function ThemedNavigation() {
   };
 
   return (
-    <MotionView key="navigation" enter="fade" style={{ flex: 1 }}>
+    <View key="navigation" style={{ flex: 1 }}>
       <NavigationContainer
         ref={navigationRef}
         theme={navTheme}
@@ -350,7 +350,7 @@ function ThemedNavigation() {
         <RootNavigator />
         <StatusBar style="light" />
       </NavigationContainer>
-    </MotionView>
+    </View>
   );
 }
 
