@@ -61,9 +61,10 @@ import {
   type DestinationEmojiCategory,
 } from '../utils/destinationEmojiColor';
 import { getColorForDay, STAY_MARKER_EMOJI } from '../utils/destinationMarkerChrome';
-import { liquidGlass } from '../native';
+import SwiftUIGlassSurface from './SwiftUIGlassSurface';
 import SettingsChildSheet from '../screens/MapScreen/components/SettingsChildSheet';
 import OverflowMarquee from './OverflowMarquee';
+import { MotionView } from './MotionView';
 import { classifyOperationError } from '../utils/operationError';
 
 const REORDER_VISUAL_SCALE = 1;
@@ -1668,7 +1669,8 @@ export default function DestinationReorderList({
                </View>
                <View style={styles.modalRow}>
                   <Text style={styles.modalLabel}>{t('trip.totalDays')}</Text>
-                  <liquidGlass.GlassView glassStyle="regular" style={styles.daysControls}>
+                  <View style={styles.daysControls}>
+                     <SwiftUIGlassSurface cornerRadius={radius.md} style={StyleSheet.absoluteFill} />
                      <Pressable testID="route-days-decrease" onPress={() => setEditDays(Math.max(1, editDays - 1))} style={styles.daysBtn}>
                         <Text style={styles.daysBtnText}>-</Text>
                      </Pressable>
@@ -1676,20 +1678,16 @@ export default function DestinationReorderList({
                      <Pressable testID="route-days-increase" onPress={() => setEditDays(editDays + 1)} style={styles.daysBtn}>
                         <Text style={styles.daysBtnText}>+</Text>
                      </Pressable>
-                  </liquidGlass.GlassView>
+                  </View>
                </View>
             </View>
       </SettingsChildSheet>
 
-      {/* eslint-disable-next-line hither/no-fading-glass -- existing modal fade, not yet checked on an iOS 26 device */}
-      <Modal visible={colorPickerDay !== null} transparent animationType="fade">
+      <Modal visible={colorPickerDay !== null} transparent animationType="none">
          <Pressable style={styles.modalOverlay} onPress={() => setColorPickerDay(null)}>
+            <MotionView enter="fade" pointerEvents="none" style={styles.modalScrim} />
             <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
-               <liquidGlass.GlassView
-                  glassStyle="regular"
-                  style={StyleSheet.absoluteFill}
-                  pointerEvents="none"
-               />
+               <SwiftUIGlassSurface cornerRadius={radius.lg} style={StyleSheet.absoluteFill} />
                <Text style={styles.modalTitle}>{t('trip.dayFlagColor', { day: colorPickerDay ?? 1 })}</Text>
                <View style={styles.colorPickerContainer}>
                   {DAY_COLORS.map(c => (
@@ -2883,9 +2881,9 @@ const makeStyles = (colors: Palette) =>
       fontSize: APP_TEXT_SIZE.caption,
       flexShrink: 1,
     },
+    modalScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.5)' },
     modalOverlay: {
       flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.5)',
       justifyContent: 'center',
       alignItems: 'center',
     },

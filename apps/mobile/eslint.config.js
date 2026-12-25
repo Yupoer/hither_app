@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
+const glassComponents = require('./eslint-glass-components');
 
 const noReactEffects = {
   meta: {
@@ -113,8 +114,7 @@ const noReactEffects = {
   },
 };
 
-const GLASS_COMPONENTS = new Set(['D6HomeChrome', 'D6Surface', 'GlassView', 'MapRecenterControl', 'NativeD6SurfaceView', 'NativeGlassButton',
-  'RootNavigator', 'SheetHeaderAction', 'SwiftUIGlassSurface']);
+const GLASS_COMPONENTS = glassComponents(path.join(__dirname, 'src'));
 
 const noFadingGlass = {
   meta: {
@@ -282,6 +282,21 @@ for (const [rule, files] of Object.entries(LEGACY_REACT_COMPILER_EXCEPTIONS)) {
 const NAVIGATION_GRADE_ACCURACY =
   "MemberExpression[property.name=/^(Highest|BestForNavigation)$/]";
 
+const RESTRICTED_SYNTAX = [
+  { selector: `${NAVIGATION_GRADE_ACCURACY}[object.name=/Accuracy$/]`, message: 'Location accuracy is capped at High (see docs/product-decision-log.md).' },
+  { selector: `${NAVIGATION_GRADE_ACCURACY}[object.property.name=/Accuracy$/]`, message: 'Location accuracy is capped at High (see docs/product-decision-log.md).' },
+  { selector: "JSXOpeningElement[name.name=/View$/]:not([name.name=/^NativeD6/]) > JSXAttribute[name.name='testID'][value.value=/^d6-native-/]", message: 'The native pane keeps moving a removed slot, and React Native reuses a plain View elsewhere. Use NativeD6SlotView.' },
+];
+
+const ONE_GLASS = 'Glass backgrounds share one material (see docs/product-decision-log.md). Use SwiftUIGlassSurface, or D6NativeSurface for a pane that resizes under a finger.';
+const GLASS_BACKGROUNDS = [
+  { selector: "JSXOpeningElement[name.name='GlassView']", message: ONE_GLASS },
+  { selector: "JSXOpeningElement[name.property.name='GlassView']", message: ONE_GLASS },
+  { selector: "JSXOpeningElement[name.name='NativeD6SurfaceView']", message: ONE_GLASS },
+  { selector: "CallExpression[callee.name='glassEffect']:not(:has(Property[key.name='interactive'][value.value=true]))", message: ONE_GLASS },
+  { selector: "CallExpression[callee.name='glassEffect'] Property[key.name='tint']", message: ONE_GLASS },
+];
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -317,15 +332,18 @@ module.exports = defineConfig([
       '@typescript-eslint/ban-ts-comment': ['error', {
         'ts-ignore': true, 'ts-nocheck': true, 'ts-expect-error': true,
       }],
-      'no-restricted-syntax': ['error',
-        { selector: `${NAVIGATION_GRADE_ACCURACY}[object.name=/Accuracy$/]`, message: 'Location accuracy is capped at High (see docs/product-decision-log.md).' },
-        { selector: `${NAVIGATION_GRADE_ACCURACY}[object.property.name=/Accuracy$/]`, message: 'Location accuracy is capped at High (see docs/product-decision-log.md).' },
-      ],
-      'no-restricted-imports': ['error', { patterns: [{
+      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX, ...GLASS_BACKGROUNDS],
+      'no-restricted-imports': ['error', { paths: [{
+        name: 'expo-glass-effect', importNames: ['GlassView'], message: ONE_GLASS,
+      }], patterns: [{
         group: ['**/googleMapsProxy'],
         message: 'Map search and routes go through src/native/maps.ts.',
       }] }],
     },
+  },
+  {
+    files: ['src/components/SwiftUIGlassSurface.tsx', 'src/components/SwiftUIGlassSurface.ios.tsx', 'src/screens/MapScreen/components/D6NativeSurface.tsx'],
+    rules: { 'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX] },
   },
   {
     files: ['src/native/maps.ts'],

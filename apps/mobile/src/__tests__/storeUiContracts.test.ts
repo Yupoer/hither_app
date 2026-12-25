@@ -78,7 +78,7 @@ describe('four-pane store navigation contracts', () => {
     expect(storePane).toContain('personalPremiumActive: boolean');
     expect(storePane).toContain('{PAID_CONTENT_ENABLED && !personalPremiumActive ? (');
     expect(mapScreen).toContain('personalPremiumActive={premiumProjection.personalPremiumActive}');
-    expect(reorderList).toContain('liquidGlass.GlassView glassStyle="regular" style={styles.daysControls}');
+    expect(reorderList).toMatch(/style=\{styles\.daysControls\}>\s*<SwiftUIGlassSurface/);
     expect(reorderList).not.toMatch(/daysControls:\s*\{[\s\S]*?backgroundColor:\s*colors\.glass/);
   });
 

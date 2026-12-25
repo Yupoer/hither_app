@@ -1,10 +1,11 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Host, Button, Text as SwiftText, VStack, HStack, Spacer } from '@expo/ui/swift-ui';
-import { accessibilityLabel, background, buttonStyle, buttonBorderShape, cornerRadius,
-  disabled as disabledModifier, dynamicTypeSize, font, foregroundColor, frame, glassEffect, padding, lineLimit, minimumScaleFactor } from '@expo/ui/swift-ui/modifiers';
+import { accessibilityLabel, buttonStyle, buttonBorderShape,
+  disabled as disabledModifier, dynamicTypeSize, font, foregroundColor, frame, padding, lineLimit, minimumScaleFactor } from '@expo/ui/swift-ui/modifiers';
 import { liquidGlass } from '../native';
 import { glass } from '../glass';
+import SwiftUIGlassSurface from '../components/SwiftUIGlassSurface';
 import type { TourCardProps } from './TourCard';
 import ReactNativeTourCard from './ReactNativeTourCard';
 
@@ -19,10 +20,6 @@ export default function TourCard(props: TourCardProps) {
 function SwiftUITourCard({ title, body, ctaLabel, prevLabel, canGoPrev, ctaDisabled,
   onPrev, onNext, accessibilityLabel: a11yLabel, maxHeight, textScale = 1, fontScale = 1 }: TourCardProps) {
   const glassAvailable = liquidGlass.isLiquidGlassAvailable();
-  const surfaceModifiers = glassAvailable
-    ? [glassEffect({ glass: { variant: 'regular', interactive: false, tint: '#4B5362' },
-      shape: 'roundedRectangle', cornerRadius: 16 })]
-    : [background(glass.tourCard), cornerRadius(16)];
   const buttonModifiers = (prominent: boolean) => [
     buttonStyle(glassAvailable ? prominent ? 'glassProminent' : 'glass' : prominent ? 'borderedProminent' : 'bordered'),
     font({ size: 20 * textScale * fontScale, weight: 'semibold' }),
@@ -32,9 +29,7 @@ function SwiftUITourCard({ title, body, ctaLabel, prevLabel, canGoPrev, ctaDisab
   const typeModifiers = [dynamicTypeSize({ min: 'large', max: 'large' })];
   return (
     <View style={{ maxHeight, borderRadius: 16, overflow: 'hidden' }} accessibilityRole="summary" accessibilityLabel={a11yLabel}>
-      <Host style={StyleSheet.absoluteFill} matchContents={false} pointerEvents="none" colorScheme="dark">
-        <VStack modifiers={[frame({ minWidth: 0, maxWidth: Infinity, minHeight: 0, maxHeight: Infinity }), ...surfaceModifiers]}><Spacer /></VStack>
-      </Host>
+      <SwiftUIGlassSurface cornerRadius={16} fallbackTintColor={glass.tourCard} style={StyleSheet.absoluteFill} />
       <ScrollView testID="tour-copy" style={{ flexGrow: 0, flexShrink: 1 }}>
         <Host style={{ width: '100%' }} matchContents={{ vertical: true }} colorScheme="dark" modifiers={typeModifiers}>
           <VStack spacing={8} alignment="leading" modifiers={[frame({ minWidth: 0, maxWidth: Infinity }), padding({ top: 16, leading: 18, trailing: 18, bottom: 8 })]}>

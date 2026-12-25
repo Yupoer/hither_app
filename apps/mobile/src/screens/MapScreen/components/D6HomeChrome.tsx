@@ -9,7 +9,6 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
-  processColor,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -40,7 +39,9 @@ import MapRecenterControl from '../../../components/MapRecenterControl';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useForegroundUi, useVisibleUi } from '../../../state/foregroundUi';
 import { liquidGlass } from '../../../native';
-import { NativeD6GradientView, NativeD6SurfaceView } from '../../../native/d6Pane';
+import { NativeD6SurfaceView } from '../../../native/d6Pane';
+import { useReduceTransparency } from '../../../hooks/useReduceTransparency';
+import { D6NativeSurface } from './D6NativeSurface';
 import { startJourneyHoldHaptics } from '../../../native/journeyHoldHaptics';
 import { formatDistance, type TravelMode } from '../../../utils/geo';
 import { D6_DAY_PALETTE } from '../d6Itinerary';
@@ -156,48 +157,25 @@ export function d6DayColor(day: number | null, colors: Readonly<Record<number, s
   return day == null || day < 1 ? '#64716E' : colors[day] ?? D6_DAY_PALETTE[(day - 1) % D6_DAY_PALETTE.length];
 }
 
-export const D6Surface = React.memo(function D6Surface({ radius, thick = false, outlined = true }: { radius: number; thick?: boolean; outlined?: boolean }) {
-  const [reduced, setReduced] = useState(false);
-  useMountEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceTransparencyEnabled?.().then(value => {
-      if (mounted) setReduced(value);
-    });
-    const subscription = AccessibilityInfo.addEventListener?.('reduceTransparencyChanged', setReduced);
-    return () => { mounted = false; subscription?.remove(); };
-  });
+/** `resizes` keeps the glass in UIKit where its size follows a pane or it is handed over from one. */
+export const D6Surface = React.memo(function D6Surface({ radius, thick = false, outlined = true, resizes = false }: {
+  radius: number;
+  thick?: boolean;
+  outlined?: boolean;
+  resizes?: boolean;
+}) {
+  const reduced = useReduceTransparency();
   if (reduced) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: D6_SURFACE_SOLID_COLOR }]} />;
-  const colors = D6_SURFACE_COLORS[thick ? 'thick' : 'thin'];
+  const glassAvailable = liquidGlass.isLiquidGlassAvailable();
+  if (glassAvailable && !(resizes && NativeD6SurfaceView)) return <SwiftUIGlassSurface style={StyleSheet.absoluteFill} cornerRadius={radius} />;
   const borderWidth = outlined ? StyleSheet.hairlineWidth : 0;
-  if (NativeD6SurfaceView) {
-    return (
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
-        <NativeD6SurfaceView
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-          colors={colors.map(processColor)}
-          cornerRadius={radius}
-          borderWidth={borderWidth}
-          borderColor={D6_SURFACE_BORDER_COLOR}
-          solidColor={D6_SURFACE_SOLID_COLOR}
-          blurIntensity={thick ? 72 : 48}
-        />
-      </View>
-    );
-  }
-  const native = liquidGlass.isLiquidGlassAvailable();
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
-      {native ? (
-        <SwiftUIGlassSurface style={StyleSheet.absoluteFill} cornerRadius={radius} />
-      ) : (
+      {NativeD6SurfaceView ? <D6NativeSurface radius={radius} thick={thick} outlined={outlined} /> : <>
         <BlurView style={StyleSheet.absoluteFill} intensity={thick ? 72 : 48} tint="dark" />
-      )}
-      {NativeD6GradientView ? <NativeD6GradientView colors={colors.map(processColor)} cornerRadius={radius}
-        borderWidth={borderWidth} borderColor={D6_SURFACE_BORDER_COLOR} style={StyleSheet.absoluteFill} /> : <LinearGradient
-        colors={colors}
-        style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth, borderColor: D6_SURFACE_BORDER_COLOR }]}
-      />}
+        <LinearGradient colors={D6_SURFACE_COLORS[thick ? 'thick' : 'thin']}
+          style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth, borderColor: D6_SURFACE_BORDER_COLOR }]} />
+      </>}
     </View>
   );
 });
@@ -977,7 +955,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   });
   const topStyle = useMemo(() => [styles.top, { width: cardWidth }], [cardWidth]);
   const topSurface = useMemo(
-    () => itinerarySurfaceShown ? <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} /> : null,
+    () => itinerarySurfaceShown ? <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} resizes /> : null,
     [itinerarySurfaceShown],
   );
   const { gesture: topGesture, detent: topDetent, snapTo: topSnapTo, pressCancelled: topPressCancelled } = top;
@@ -1058,7 +1036,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           style={[styles.itineraryButton, { top: topEdge, right: layout.compactSideInset }]}>
           <MotionPressable testID="home-itinerary-button" accessibilityRole="button" onPress={openItineraryButton}
             accessibilityLabel={zh ? '查看行程' : 'View itinerary'} style={styles.itineraryButtonHit}>
-            {itinerarySurfaceShown ? null : <D6Surface radius={ITINERARY_BUTTON_SIZE / 2} />}
+            {itinerarySurfaceShown ? null : <D6Surface radius={ITINERARY_BUTTON_SIZE / 2} resizes />}
             <Reanimated.View testID="home-itinerary-button-icon" style={itineraryButtonMorph}>
               <Ionicons name="calendar-outline" size={23} color="#fff" />
             </Reanimated.View>
@@ -2138,7 +2116,7 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
         morphProgress={morphProgress}
         onComplete={onCollapseComplete}
       />
-      <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
+      <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} resizes />
       <Reanimated.View style={[styles.widePaneInner, contentFadeStyle]}>
         {headerOverride ? (
           <View
@@ -2412,7 +2390,7 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
         isDragging={isDragging}
         reduceMotion={reduceMotion}
       />
-      <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
+      <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} resizes />
       <GestureDetector gesture={headerPan}>
         <View collapsable={false}>
           <MotionPressable
@@ -2607,7 +2585,7 @@ const D6WideTeamPane = React.memo(function D6WideTeamPane({
           onComplete={onExitComplete}
         />
       ) : null}
-      <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} />
+      <D6Surface radius={MAP_GATHERING_CORNER_RADIUS} resizes />
       <Reanimated.View collapsable={false} testID="d6-team-viewport" style={[styles.wideTeamBody, contentFadeStyle]}>
         <View style={styles.wideTeamContent}>
           {WIDE_TEAM_BODY}
@@ -2634,7 +2612,7 @@ function SyncWideSheetHeight({ sheetHeight, targetHeight, target, isDragging, re
   return null;
 }
 
-const ISLAND_SURFACE = <D6Surface radius={MAP_ISLAND_CORNER_RADIUS} />;
+const ISLAND_SURFACE = <D6Surface radius={MAP_ISLAND_CORNER_RADIUS} resizes />;
 /** The recenter capsule shares the card and island surface, so all home chrome reads at one transparency. */
 const CAPSULE_SURFACE = <D6Surface radius={MAP_RECENTER_CAPSULE_WIDTH / 2} outlined={false} />;
 

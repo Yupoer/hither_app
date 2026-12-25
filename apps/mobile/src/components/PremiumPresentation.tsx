@@ -32,7 +32,7 @@ import {
 } from '../services/premiumPurchaseFlow';
 import { PREMIUM_CATALOG, premiumProductForPlan, type PremiumPlan } from '../premiumCatalog';
 import { glass, accentMix } from '../glass';
-import { GlassView } from '../native/liquidGlass';
+import SwiftUIGlassSurface from './SwiftUIGlassSurface';
 import { getLegalUrl } from '../config/legal';
 import {
   hasEligibleIntroductoryOffer,
@@ -118,6 +118,8 @@ export type PremiumPresentationProps = {
   onRequireRegistration?: () => void;
   onUnlockingChange?: (unlocking: boolean) => void;
 };
+
+const REDEEM_CARD_RADIUS = 18;
 
 export default React.memo(function PremiumPresentation({
   showRestore,
@@ -653,20 +655,17 @@ export default React.memo(function PremiumPresentation({
           >
             <Text style={[styles.restoreText, { color: accent }]}>{t('paywall.redeemAction')}</Text>
           </Pressable>
-          {/* eslint-disable-next-line hither/no-fading-glass -- existing modal fade, not yet checked on an iOS 26 device */}
           <Modal
             visible={redeemOpen}
             transparent
-            animationType="fade"
+            animationType="none"
             onRequestClose={() => setRedeemOpen(false)}
           >
             <View style={styles.redeemModalRoot}>
-              <Pressable style={styles.redeemBackdrop} onPress={() => setRedeemOpen(false)} />
-              <GlassView
-                glassStyle="regular"
-                style={styles.redeemCard}
-                testID="paywall-redeem-modal"
-              >
+              <MotionView enter="fade" pointerEvents="none" style={styles.redeemBackdrop} />
+              <Pressable style={StyleSheet.absoluteFill} onPress={() => setRedeemOpen(false)} />
+              <View style={styles.redeemCard} testID="paywall-redeem-modal">
+                <SwiftUIGlassSurface cornerRadius={REDEEM_CARD_RADIUS} style={StyleSheet.absoluteFill} />
                 <Text style={styles.redeemTitle}>{t('paywall.redeemAction')}</Text>
                 <TextInput
                   style={styles.redeemInput}
@@ -691,7 +690,7 @@ export default React.memo(function PremiumPresentation({
                     <Text style={[styles.restoreText, { color: accent }]}>{t('account.redeemCta')}</Text>
                   )}
                 </Pressable>
-              </GlassView>
+              </View>
             </View>
           </Modal>
         </>
@@ -821,7 +820,7 @@ const styles = StyleSheet.create({
   redeemCard: {
     width: '100%',
     maxWidth: 360,
-    borderRadius: 18,
+    borderRadius: REDEEM_CARD_RADIUS,
     padding: 20,
     gap: 12,
     borderWidth: StyleSheet.hairlineWidth,

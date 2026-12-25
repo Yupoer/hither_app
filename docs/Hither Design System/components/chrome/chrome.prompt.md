@@ -2,7 +2,7 @@
 
 Mirrors `apps/mobile/src/screens/MapScreen/components/D6HomeChrome.tsx`, with geometry from `apps/mobile/src/components/mapSheetChrome.ts`, the header action from `apps/mobile/src/components/SheetHeaderActionContent.ios.tsx`, and recentre from `apps/mobile/src/components/MapRecenterControl.ios.tsx`. Classes are in `chrome.css`, and each rule cites its RN line.
 
-- `.h-surface` is D6Surface: a blur, the D6 gradient and a 0.5pt `#ffffff67` rim. Add `.is-thick` for the settings sheet and `.is-solid` for Reduce Transparency. Set `--radius` per use.
+- `.h-surface` is the D6Surface fallback before iOS 26: a blur, the D6 gradient and a 0.5pt `#ffffff67` rim. On iOS 26 it is untinted regular Liquid Glass with neither. Add `.is-thick` for the settings sheet and `.is-solid` for Reduce Transparency. Set `--radius` per use.
 - `.h-gathering` is the top card. It holds `__head > __main (__title, __facts > .h-fact) + __trailing (.h-metric, .h-day-label)`. Add `.is-going` for the going layout. `.h-metric.is-hot` shows a countdown of 15 minutes or less in `#7993FF` at 1.25×.
 - `.h-island` is the bottom island: `.h-grabber`, then `.h-island__row` with the avatar, `.h-journey` and `.h-island__commands`.
 - `.h-journey > .h-journey__face`: the default is the leader's accent face on a 4pt `#354FC5` ledge. `.is-quiet` is for member waiting states. `.is-going` takes `--progress` from 0 to 1.

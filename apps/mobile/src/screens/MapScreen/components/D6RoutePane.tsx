@@ -666,7 +666,7 @@ export const D6RoutePane = memo(function D6RoutePane({
               </Pressable>
             </MotionView>
           ) : (
-            <MotionView key="menu" enter="fade" exit="fade" style={styles.menu}>
+            <MotionView key="menu" exit="fade" style={styles.menu}>
               <D6RouteMenu label={chinese ? '更多' : 'More'} items={menuItems} onOpenFallback={openMenuPopup} />
             </MotionView>
           )}

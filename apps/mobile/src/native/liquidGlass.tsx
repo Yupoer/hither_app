@@ -7,9 +7,7 @@
 import React from 'react';
 import { StyleSheet, View, type ViewProps } from 'react-native';
 import {
-  GlassView as ExpoGlassView,
   isLiquidGlassAvailable as expoIsLiquidGlassAvailable,
-  type GlassStyle,
 } from 'expo-glass-effect';
 import { BlurView } from 'expo-blur';
 import { useTheme } from '../state/PreferencesContext';
@@ -45,8 +43,6 @@ export function isLiquidGlassAvailable(): boolean {
 }
 
 export interface GlassViewProps extends ViewProps {
-  /** Glass material variant. Default 'regular'. */
-  glassStyle?: GlassStyle;
   /** Optional tint over the glass. Omit for the neutral system material. */
   tintColor?: string;
 }
@@ -56,32 +52,13 @@ export interface GlassViewProps extends ViewProps {
  * avoid a PreferencesContext subscription on every map chrome surface.
  */
 function GlassViewCore({
-  glassStyle = 'regular',
   tintColor,
   fallbackGlass,
   style,
   children,
   ...rest
 }: GlassViewProps & { fallbackGlass?: string }) {
-  // iOS 26+: let the system material render its native Liquid Glass surface.
-  // The app pins the surrounding RN/SwiftUI scheme to dark at startup; no
-  // extra underlay or hand-tuned opacity is added here.
-  if (isLiquidGlassAvailable()) {
-    return (
-      <View style={style} {...rest}>
-        <ExpoGlassView
-          glassEffectStyle={glassStyle}
-          tintColor={tintColor}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-        />
-        {children}
-      </View>
-    );
-  }
-
-  // iOS 16–25 / Android: use the existing UIBlurEffect fallback. Native
-  // Liquid Glass handles supported iOS; this path keeps older runtimes stable.
+  // iOS 16–25 / Android only. iOS 26 backgrounds come from SwiftUIGlassSurface.
   const fill =
     tintColor ?? (fallbackGlass != null ? thinTint(fallbackGlass) : 'rgba(22, 26, 34, 0.28)');
   return (

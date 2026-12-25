@@ -1,9 +1,10 @@
 import { type GroupMapHandle } from '../../../components/GroupMap';
 import NativeGlassButton from '../../../components/NativeGlassButton';
+import SwiftUIGlassSurface from '../../../components/SwiftUIGlassSurface';
 import { type TourTargetId } from '../../../featureTour';
 import { glass } from '../../../glass';
 import { type TranslationKey } from '../../../i18n';
-import { liquidGlass, type PlaceResult } from '../../../native';
+import { type PlaceResult } from '../../../native';
 import { type Coordinates } from '../../../types';
 import { distanceMeters, walkingEtaSeconds, formatDistance } from '../../../utils/geo';
 import { lightTap, selectionTick } from '../../../utils/haptics';
@@ -12,11 +13,11 @@ import { shortEta } from '../../../utils/mapFormatters';
 import { runUiAction } from '../../../utils/uiAction';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { ActivityIndicator, Platform, View, Keyboard } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View, Keyboard } from 'react-native';
 import { AppTextInput as TextInput, AppText as Text } from '../../../components/AppText';
 import Pressable from '../../../components/MotionPressable';
 import Animated from 'react-native-reanimated';
-import type { MapStyles } from '../styles';
+import { CONFIRM_CARD_RADIUS, type MapStyles } from '../styles';
 import type { AnimatedStyleHandle } from 'react-native-reanimated/lib/typescript/hook/commonTypes';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 import type { User } from '../../../types';
@@ -113,11 +114,9 @@ export function AddPlaceConfirmCard({
           style={[styles.confirmCard, { bottom: confirmBottom }, confirmCardStyle]}
           pointerEvents="box-none"
         >
-          <liquidGlass.GlassView
-            glassStyle="regular"
-            tintColor={Platform.OS === 'android' ? glass.cardActive : undefined}
-            style={styles.confirmCardInner}
-          >
+          <View style={styles.confirmCardInner}>
+            <SwiftUIGlassSurface cornerRadius={CONFIRM_CARD_RADIUS} style={StyleSheet.absoluteFill}
+              fallbackTintColor={Platform.OS === 'android' ? glass.cardActive : undefined} />
             <View style={styles.confirmTitleRow}>
               <View style={styles.confirmTextCol}>
                 <TextInput
@@ -245,7 +244,7 @@ export function AddPlaceConfirmCard({
                 </Pressable>
               </View>
             </View>
-          </liquidGlass.GlassView>
+          </View>
         </Animated.View>
       );
     })()}</>

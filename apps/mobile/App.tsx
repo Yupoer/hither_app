@@ -291,6 +291,7 @@ function ThemedNavigation() {
 
   if (isPasswordRecovery || passwordRecoverySuccess) {
     return (
+      // eslint-disable-next-line hither/no-fading-glass -- its SafePressable never takes the native glass form
       <MotionView key="password-recovery" enter="fade" style={{ flex: 1 }}>
         <PasswordRecoveryScreen />
         <StatusBar style="light" />

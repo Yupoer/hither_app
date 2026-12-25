@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SheetHeaderAction from './SheetHeaderAction';
 import SheetPresentation, { PRESENTED_SHEET_CONTENT_TOP } from './SheetPresentation';
 import { MAP_SHEET_CORNER_RADIUS, SHEET_CORNER_ACTION_INSET, sheetCornerHeaderInset } from './mapSheetChrome';
-import { liquidGlass } from '../native';
+import SwiftUIGlassSurface from './SwiftUIGlassSurface';
 import { useTheme } from '../state/PreferencesContext';
 import { useTranslation } from '../i18n';
 import { glass } from '../glass';
@@ -196,15 +196,15 @@ export default React.memo(function CoordinateDestinationSheet({
     >
       <View style={styles.flex}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <liquidGlass.GlassView
-          tintColor={glass.overlay}
+        <View
           style={[
             styles.sheet,
             { paddingBottom: insets.bottom + spacing.lg },
           ]}
         >
+          <SwiftUIGlassSurface cornerRadius={0} fallbackTintColor={glass.overlay} style={StyleSheet.absoluteFill} />
           {form}
-        </liquidGlass.GlassView>
+        </View>
       </View>
     </Modal>
   );

@@ -315,7 +315,7 @@ describe('SheetPresentation adaptive dialog presentation', () => {
 
     it('omits presentationCornerRadius so the floating sheet stays concentric with the physical display bezel', () => {
       render(
-        <SheetPresentationIos visible onClose={jest.fn()} testID="commands-sheet" useSystemBackground surfaceTint={['#000', '#111']}>
+        <SheetPresentationIos visible onClose={jest.fn()} testID="commands-sheet">
           <Text>Commands</Text>
         </SheetPresentationIos>,
       );

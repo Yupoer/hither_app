@@ -1,14 +1,15 @@
 import React, { createContext, memo, useContext, useMemo, useState, type ReactNode } from 'react';
-import { StyleSheet, View, processColor } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedRef, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { NativeD6PaneView, NativeD6SlotView, NativeD6SurfaceView } from '../../../native/d6Pane';
-import { D6_SURFACE_COLORS, D6_SURFACE_BORDER_COLOR, D6_SURFACE_SOLID_COLOR, MAP_FLOATING_GRABBER_HEIGHT } from '../../../components/mapSheetChrome';
+import { MAP_FLOATING_GRABBER_HEIGHT } from '../../../components/mapSheetChrome';
 import { ScrollEdgeFade } from '../../../components/ScrollEdgeFade';
 import { useVisibleUi } from '../../../state/foregroundUi';
 import type { useD6PaneDrag } from './useD6PaneDrag';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { D6PaneScrollContext } from './D6PaneScrollView';
 import { D6PaneInteractionContext } from './D6PaneInteraction';
+import { D6NativeSurface } from './D6NativeSurface';
 
 type Props = {
   panel: ReturnType<typeof useD6PaneDrag>;
@@ -90,10 +91,7 @@ const D6PaneShell = memo(function D6PaneShell({ panel, direction, cornerRadius, 
       closedHeight={closed} referenceHeight={layoutHeight}
       grabberHeight={grabberHeight} direction={direction} cornerRadius={cornerRadius}
       contentVisible={hasBody}>
-      {surface ? <NativeD6SurfaceView testID="d6-native-surface" pointerEvents="none" style={StyleSheet.absoluteFill}
-        colors={D6_SURFACE_COLORS.thin.map(processColor)} cornerRadius={cornerRadius}
-        borderWidth={StyleSheet.hairlineWidth} borderColor={D6_SURFACE_BORDER_COLOR} solidColor={D6_SURFACE_SOLID_COLOR}
-        blurIntensity={48} /> : null}
+      {surface ? <D6NativeSurface testID="d6-native-surface" radius={cornerRadius} /> : null}
       {hasHeader ? <NativeD6SlotView testID="d6-native-header" style={styles.slot}>{draggableHeader}</NativeD6SlotView> : null}
       <NativeD6SlotView testID="d6-native-body" pointerEvents={open ? 'auto' : 'none'} accessibilityElementsHidden={!open}
         style={[styles.slot, { top: direction === 1 ? fixedHeight : grabberHeight,

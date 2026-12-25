@@ -2097,7 +2097,7 @@
     "file": "src/components/DestinationReorderList.tsx",
     "kind": "export",
     "name": "DestinationReorderList",
-    "hash": "658d78cf52fec50d622b755c18091c89bf5c4f899eeb353cf4efc291e580f110"
+    "hash": "186f8a6069573d6d0a406a818ed4202f2d46cfd61bfd5229246a6fa90c04d640"
   },
   {
     "file": "src/components/DestinationReorderList.tsx",
@@ -3297,7 +3297,7 @@
     "file": "src/components/OverlaySheet.tsx",
     "kind": "export",
     "name": "OverlaySheet",
-    "hash": "af77f23c69f484684d036d3050b2e053694db61bf5de79e081ca2aaad64ce21f"
+    "hash": "e986bfd24281197e12e334661f06f2b51527432b5cbad886e3bb44b4f6ead63b"
   },
   {
     "file": "src/components/OverlaySheet.tsx",
@@ -3759,7 +3759,7 @@
     "file": "src/components/SheetPresentation.ios.tsx",
     "kind": "export",
     "name": "SheetPresentation",
-    "hash": "2fa11d2af1e75f03ca1d1ba86dd3ddd035027bc8d5c4aa6c024954e6cf26b682"
+    "hash": "b75a6a7141cb161d5da44fac65ffbf3b153676ee0b62dc4e8257acff92a34588"
   },
   {
     "file": "src/components/SheetPresentation.ios.tsx",
@@ -3855,7 +3855,7 @@
     "file": "src/components/SwiftUIGlassSurface.ios.tsx",
     "kind": "export",
     "name": "SwiftUIGlassSurface",
-    "hash": "22843475e560956f6513ed63f06ffa9ee2cc1ccaf85ccb99bd2bff88416d857f"
+    "hash": "2a9ef177f266163b693b33462ac04260ed915b63e9b9c352c42065058a02eed2"
   },
   {
     "file": "src/components/SwiftUIGlassSurface.tsx",
@@ -3867,7 +3867,7 @@
     "file": "src/components/SwiftUIGlassSurface.tsx",
     "kind": "export",
     "name": "SwiftUIGlassSurface",
-    "hash": "aac1aab514afb903245abbf69933109c37599e448e96db1e4a3eeeb6836597b4"
+    "hash": "487cfbe7bec0955e01149d7b2c2cd1a7399bb1d3dc3a745ee5296360895d831a"
   },
   {
     "file": "src/components/SystemToggle.ios.tsx",
@@ -4852,6 +4852,24 @@
     "kind": "lifecycle",
     "name": "useEffect",
     "hash": "476fdd142861f5912e58c73aa9bb0fffcd03f019d75c8dfddea80a4566824887"
+  },
+  {
+    "file": "src/hooks/useReduceTransparency.ts",
+    "kind": "export",
+    "name": "useReduceTransparency",
+    "hash": "7836fe71ee56d880d4b9dc5969117e0f76be304bc2a2de0d132f592bb0c99a13"
+  },
+  {
+    "file": "src/hooks/useReduceTransparency.ts",
+    "kind": "lifecycle",
+    "name": "useMountEffect",
+    "hash": "7e32d18ff91c37562cf06b8fe7027e348c884c3e5293bc76bf9c84832536222a"
+  },
+  {
+    "file": "src/hooks/useReduceTransparency.ts",
+    "kind": "lifecycle",
+    "name": "AccessibilityInfo.addEventListener",
+    "hash": "67aedda319970eff1c7499f634141abf8aef3b6fdcbe3d0cf2cf53eae2ecf34c"
   },
   {
     "file": "src/i18n/index.ts",
@@ -6555,7 +6573,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "725c825623d5eb5a2c8eedf283b8f8ad158b9625b9f3ac1b189453fb7127f667"
+    "hash": "ffc086e761bb9fd4668b0aff128e64b7bcbe953a2b90c8c5c98305823d88c937"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -8115,7 +8133,7 @@
     "file": "src/screens/MapScreen/components/AddPlaceConfirmCard.tsx",
     "kind": "export",
     "name": "AddPlaceConfirmCard",
-    "hash": "476ca850f2ff1e546873698f34cbc91df91ad640083fef86faf8f8df57ef0264"
+    "hash": "a97649d7bdda33f45173703c3dd5be35aa765385a39b173a3425853cdbc3757e"
   },
   {
     "file": "src/screens/MapScreen/components/AddPlaceConfirmCard.tsx",
@@ -8337,7 +8355,7 @@
     "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
     "kind": "export",
     "name": "AddPlaceChoiceMenu",
-    "hash": "8f71aee0b42b9306e1b181d832b64758f537168956982834412b42c04029806b"
+    "hash": "bc0755dd7c7c84f3f21fc0a0652412d4144602e600bacb1728b5c8bcaa66b075"
   },
   {
     "file": "src/screens/MapScreen/components/D6AddPlaceChoice.tsx",
@@ -8410,18 +8428,6 @@
     "kind": "export",
     "name": "d6DayColor",
     "hash": "14854050a3559680e72fa558e1dde9661be6c9cb20ac104f8af8a153d768debe"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
-    "kind": "lifecycle",
-    "name": "useMountEffect",
-    "hash": "7e32d18ff91c37562cf06b8fe7027e348c884c3e5293bc76bf9c84832536222a"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
-    "kind": "lifecycle",
-    "name": "AccessibilityInfo.addEventListener",
-    "hash": "67aedda319970eff1c7499f634141abf8aef3b6fdcbe3d0cf2cf53eae2ecf34c"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -9252,6 +9258,12 @@
     "hash": "ded50795955c80a26f14360ebec8a4f1f84b1358fe3879e67f660404aae76780"
   },
   {
+    "file": "src/screens/MapScreen/components/D6NativeSurface.tsx",
+    "kind": "export",
+    "name": "D6NativeSurface",
+    "hash": "f86b2f40d8d23a7919c976e3779117e5db90204afa775d8f230a7eb0d2d9b1b2"
+  },
+  {
     "file": "src/screens/MapScreen/components/D6PaneFrame.tsx",
     "kind": "export",
     "name": "D6PaneFrame",
@@ -9915,7 +9927,7 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "export",
     "name": "D6StopCard",
-    "hash": "885c48245835ff1c4b10b0bce00d1d7967992541f587a9696baf4f9014bec03c"
+    "hash": "70b28f3d475c6f82ce909649bcdd40b86bc107bfff95aa926ca781410b21bea6"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -10107,7 +10119,7 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "export",
     "name": "D6AddPlace",
-    "hash": "6ff1a6b3f313d8d9835e75c6c8cfb88745fa458de4df3f2deab6e76b20bcfdda"
+    "hash": "3735c42d3f0eb4c6195a9b9c6877d9184f567caa37453f380d4cbfb7d4e4cf50"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -13119,7 +13131,7 @@
     "file": "src/screens/MapScreen/styles.ts",
     "kind": "export",
     "name": "makeStyles",
-    "hash": "7941d087415ba32a16302a8ac6f150185bedecc2c2a74f9a34a65b1efc148b92"
+    "hash": "7281e1a2bea2025e571138addef1d6a6325c0c99da13101dccaedae00da755fa"
   },
   {
     "file": "src/screens/MyTeamsScreen.tsx",

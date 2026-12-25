@@ -1,9 +1,9 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Pressable from './MotionPressable';
-import { liquidGlass } from '../native';
 import { glass } from '../glass';
 import { MAP_RECENTER_CAPSULE_WIDTH } from './mapSheetChrome';
+import SwiftUIGlassSurface from './SwiftUIGlassSurface';
 import { Ionicons } from '@expo/vector-icons';
 
 export type MapRecenterControlProps = {
@@ -27,9 +27,9 @@ const MapRecenterControl = React.memo(function MapRecenterControl({
 }: MapRecenterControlProps) {
   return (
     <View style={[styles.root, style]}>
-      {surface ?? <liquidGlass.GlassView
-        glassStyle="regular"
-        tintColor={glass.pill}
+      {surface ?? <SwiftUIGlassSurface
+        shape="capsule"
+        fallbackTintColor={glass.pill}
         style={StyleSheet.absoluteFill}
       />}
       <Pressable

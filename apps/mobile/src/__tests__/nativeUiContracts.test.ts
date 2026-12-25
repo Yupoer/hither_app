@@ -106,7 +106,7 @@ describe('iOS native UI contracts', () => {
 
   it('leaves map glass to one native material surface', () => {
     expect(bottomSheet).toContain("glass.sheetOpaque : undefined");
-    expect(bottomSheet).toContain('useSwiftUIGlassSurface');
+    expect(bottomSheet).toContain('<SwiftUIGlassSurface');
     expect(bottomSheet).not.toContain('surfaceOpacity');
     expect(bottomSheet).not.toContain('tintColor="transparent"');
   });

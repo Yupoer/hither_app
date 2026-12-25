@@ -33,7 +33,6 @@ import SheetPresentation, { PRESENTED_SHEET_CONTENT_TOP, type SheetDetent } from
 import { EdgeFadeScrollView } from '../../../components/ScrollEdgeFade';
 import type { VisibleBand } from '../../../components/mapCameraMath';
 import {
-  D6_SURFACE_COLORS,
   MAP_FLOATING_EDGE_INSET,
   MAP_ISLAND_BOTTOM_INSET,
   MAP_ISLAND_SIDE_INSET,
@@ -243,7 +242,7 @@ export function D6StopCard(props: StopCardProps) {
   return (
     <SheetPresentation visible={props.visible} detents={STOP_DETENTS} selection={selection} onSelectionChange={setSelection}
       onClose={props.onClose} onDismiss={props.onDismiss} backgroundColor="transparent" useSystemBackground
-      surfaceTint={D6_SURFACE_COLORS.thin} allowBackgroundInteraction contentToBottomEdge>
+      allowBackgroundInteraction contentToBottomEdge>
       {SYSTEM_SHEET_SURFACE ? null : <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />}
       <StopCardContent key={props.stop.id} {...props} onEdit={handleEdit} />
     </SheetPresentation>
@@ -742,7 +741,7 @@ export function D6AddPlace(props: AddCardProps) {
       </>}
       <SheetPresentation testID="d6-add-sheet" visible={sheetPresented} detents={detents} selection={detents[0]} onClose={onClose}
         onDismiss={() => { setSheetGone(true); onSheetDismiss(); }}
-        dragIndicator="hidden" backgroundColor="transparent" useSystemBackground surfaceTint={D6_SURFACE_COLORS.thin} allowBackgroundInteraction>
+        dragIndicator="hidden" backgroundColor="transparent" useSystemBackground allowBackgroundInteraction>
         {SYSTEM_SHEET_SURFACE ? null : <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />}
         <View testID="d6-add-card" style={[styles.addSheetBody, place && styles.addPlaceBody]}>
           <View collapsable={false} style={[styles.addSwap, !place && styles.addSwapHint]}>

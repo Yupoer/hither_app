@@ -20,7 +20,6 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { liquidGlass } from '../native';
 import { glass } from '../glass';
 import SwiftUIGlassSurface from './SwiftUIGlassSurface';
 import { settleTarget } from './sheetMath';
@@ -199,7 +198,6 @@ export default React.memo(function BottomSheet({
   onContentHeight,
   compactGrabberSpacing = false,
   hideHeaderOnScroll = false,
-  useSwiftUIGlassSurface = false,
   background,
   children,
   testID,
@@ -587,7 +585,7 @@ export default React.memo(function BottomSheet({
       dismiss={dismiss} dismissComplete={dismissComplete} />
     <GestureDetector gesture={pan}>
       <Animated.View testID={testID} style={[styles.sheet, sheetStyle]}>
-        {background ?? (useSwiftUIGlassSurface ? (
+        {background ?? (
           <Animated.View
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, nativeSurfaceStyle]}
@@ -599,14 +597,7 @@ export default React.memo(function BottomSheet({
               style={StyleSheet.absoluteFill}
             />
           </Animated.View>
-        ) : (
-          <liquidGlass.GlassView
-            // iOS uses the untinted system surface; Android keeps the opaque
-            // fallback so map content never leaks through the sheet chrome.
-            tintColor={Platform.OS === 'android' ? glass.sheetOpaque : undefined}
-            style={StyleSheet.absoluteFill}
-          />
-        ))}
+        )}
         <AnimatedScrollView
           ref={scrollRef}
           style={[styles.viewport, pinContentBelowHeader && { top: headerH }]}
