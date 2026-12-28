@@ -75,8 +75,8 @@ export interface ApnsResult {
 export interface AlertPayload {
   title: string;
   body: string;
-  /** UNNotificationCategory identifier registered by the app for action buttons. */
   category?: string;
+  collapseId?: string;
   data?: Record<string, unknown>;
 }
 
@@ -151,12 +151,19 @@ function apnsHost(cfg: ApnsConfig): string {
     : "api.sandbox.push.apple.com";
 }
 
+function sanitizeCollapseId(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const ascii = raw.replace(/[^\x20-\x7e]/g, "").trim().slice(0, 64);
+  return ascii.length > 0 ? ascii : undefined;
+}
+
 export function buildAlertRequest(
   cfg: ApnsConfig,
   jwt: string,
   deviceToken: string,
   payload: AlertPayload,
 ): { url: string; init: RequestInit } {
+  const collapseId = sanitizeCollapseId(payload.collapseId);
   return {
     url: `https://${apnsHost(cfg)}/3/device/${deviceToken}`,
     init: {
@@ -166,6 +173,7 @@ export function buildAlertRequest(
         "apns-topic": cfg.bundleId,
         "apns-push-type": "alert",
         "apns-priority": "10",
+        ...(collapseId ? { "apns-collapse-id": collapseId } : {}),
         "content-type": "application/json",
       },
       body: JSON.stringify({

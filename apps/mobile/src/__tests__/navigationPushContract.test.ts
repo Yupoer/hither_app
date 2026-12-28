@@ -67,7 +67,7 @@ describe('navigation ActivityKit push orchestration', () => {
     expect(fcm).toContain('buildFcmMessage');
     expect(fcm).toContain('FIREBASE_SERVICE_ACCOUNT_JSON');
     expect(fcm).toContain('isFcmDeadToken');
-    expect(handler).toContain('select("user_id, token, platform")');
+    expect(handler).toContain('select("user_id, token, platform, device_id, updated_at")');
     expect(handler).toContain('platform === "android"');
     expect(handler).toContain('sendFcm');
     expect(handler).toContain('apnsSent');

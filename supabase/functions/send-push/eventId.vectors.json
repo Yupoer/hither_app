@@ -235,5 +235,25 @@
     "push": {
       "eventId": "member_left:g1:alert-2:peer:"
     }
+  },
+  {
+    "name": "meet_warning aligns mobile local and pg_cron push",
+    "mobile": {
+      "category": "meet_warning",
+      "groupId": "g1",
+      "destinationId": "dest-1",
+      "version": "2026-07-15T10:00:00.000Z"
+    },
+    "deno": {
+      "category": "meet_warning",
+      "group_id": "g1",
+      "sender_id": "leader-1",
+      "destination_id": "dest-1",
+      "meet_at": "2026-07-15T10:00:00+00:00"
+    },
+    "expected": "meet_warning:g1:dest-1::1784109600000",
+    "push": {
+      "eventId": "meet_warning:g1:dest-1::1784109600000"
+    }
   }
 ]

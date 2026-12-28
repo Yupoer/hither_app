@@ -64,12 +64,19 @@ describe('ActivityKit remote push contract', () => {
   });
 
   it('keeps app and widget ContentState shapes synchronized', () => {
+    expect(appAttributes).toBe(widgetAttributes);
     expect(contentStateShape(appAttributes)).toBe(contentStateShape(widgetAttributes));
     expect(contentStateShape(appAttributes)).toContain('memberArrived: [Bool]?');
     expect(contentStateShape(appAttributes)).toContain('destinationEmoji: String?');
     expect(contentStateShape(appAttributes)).toContain('language: String?');
     expect(contentStateShape(appAttributes)).toContain('destinationId: String?');
     expect(contentStateShape(appAttributes)).toContain('personalArrivalAtMs: Double?');
+    expect(appAttributes).toContain('case meetCountdown, enRoute, late, arrivedWaiting, allArrived');
+    expect(appAttributes).toContain('var durationText: String');
+    expect(appAttributes).toContain('var compactLabel: String');
+    expect(appAttributes).toContain('var minimalLabel: String');
+    expect(appAttributes).toContain('var countdownTarget: Date?');
+    expect(appAttributes).toContain('var overflowMemberCount: Int');
   });
 
   it('serializes native foreground/headless updates through the same snapshot merge', () => {
@@ -190,7 +197,24 @@ describe('ActivityKit remote push contract', () => {
     expect(widget).toContain('.activityBackgroundTint(ActivityPalette.cardTint)');
     expect(widget).toContain('.activitySystemActionForegroundColor(.white)');
     expect(widget).not.toContain('StopBadge(presentation: presentation, size: 26)');
-    expect(widget).not.toContain('Text(timerInterval:');
+    expect(widget).toContain('Text(timerInterval:');
+    expect(widget).toContain('countsDown: true');
+    expect(widget).toContain('MemberFacesRow(');
+    expect(widget).toContain('presentation.durationText');
+    expect(widget).toContain('presentation.compactLabel');
+    expect(widget).toContain('presentation.minimalLabel');
+    expect(widget).toContain('Departing soon');
+    expect(widget).toContain('即將出發');
+    expect(widget).toContain('May be late');
+    expect(widget).toContain('可能遲到');
+    expect(widget).not.toContain('Text(minutes.formatted())');
+    const detailLineBlock = widget.match(/var detailLine: String \{[\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(detailLineBlock).not.toContain('已到');
+    expect(detailLineBlock).not.toContain(' arrived');
+    expect(nativeModule).toContain('case .meetCountdown, .enRoute: return nil');
+    expect(jsBridge).toContain("phase?: 'meetCountdown' | 'enRoute' | 'late' | 'arrivedWaiting' | 'allArrived';");
+    expect(liveHook).toContain("status === 'meet_countdown'");
+    expect(liveHook).toContain('state.phase,');
     expect(widget).toContain('var displayColor: Color { accent }');
     expect(widget).not.toContain('0xFF9F0A');
   });

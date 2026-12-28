@@ -44,7 +44,7 @@ import { useReduceTransparency } from '../../../hooks/useReduceTransparency';
 import { D6NativeSurface } from './D6NativeSurface';
 import { startJourneyHoldHaptics } from '../../../native/journeyHoldHaptics';
 import { formatDistance, type TravelMode } from '../../../utils/geo';
-import { D6_DAY_PALETTE } from '../d6Itinerary';
+import { D6_DAY_PALETTE, D6_DAY_STRIP_HEIGHT } from '../d6Itinerary';
 import type { Destination } from '../../../types';
 import { d6MeetingDisplay, d6TravelTime } from '../d6GatheringHeader';
 import { glass } from '../../../glass';
@@ -74,6 +74,7 @@ const PANE_FIT_SLACK = 8;
 /** A day whose list barely outgrows the card scrolls instead of resizing it. */
 const FIT_GROWTH_TOLERANCE = 12;
 const MIN_PANE_BODY = 120;
+const MIN_ITINERARY_BODY = D6_DAY_STRIP_HEIGHT;
 const ISLAND_HIDE_OVERSHOOT = 24;
 const TOP_HIDE_OVERSHOOT = 32;
 const COMPACT_ISLAND_HIDE_SPAN = 180;
@@ -122,13 +123,13 @@ function accentCountdownColor(accent: string): string {
  * when facts wrap to two lines), while trimming Barlow Condensed's asymmetric top and bottom bearings
  * so the figure centers optically inside its stretched block.
  */
-function goingMetricMetrics(textScale: number, value: string | undefined) {
+function goingMetricMetrics(textScale: number, value: string | undefined, hasReminder: boolean) {
   const scale = Math.max(1, Math.min(1.25, textScale || 1));
   const digits = (value ?? '').replace(/\D/g, '').length;
   const baseFont = digits >= 3 ? 64 : 74;
   const fontSize = Math.round(baseFont * scale);
   const lineHeight = Math.ceil(fontSize * 1.28);
-  const marginTop = -Math.round(fontSize * 0.29);
+  const marginTop = -Math.round(fontSize * (hasReminder ? 0.1 : 0.29));
   const marginBottom = -Math.round(fontSize * 0.24);
   const unitSize = Math.round(Math.min(25, Math.max(20, fontSize * 0.26)));
   return {
@@ -218,6 +219,8 @@ const Grabber = React.memo(function Grabber({ gesture, detent, snapTo, pressCanc
   );
 });
 
+export type D6MemberFace = { id: string; emoji: string; color: string; arrived: boolean };
+
 type HeaderProps = {
   phase: D6Journey;
   travelMode: TravelMode;
@@ -225,6 +228,7 @@ type HeaderProps = {
   eta: number | null;
   arrived: number;
   total: number;
+  memberFaces?: readonly D6MemberFace[];
   displayFont?: string;
   marqueeEnabled: boolean;
   marqueeSpeed: number;
@@ -236,11 +240,14 @@ const HEADER_LAYOUT = LinearTransition.duration(420).easing(Easing.inOut(Easing.
 const HEADER_ENTER = FadeIn.duration(320);
 const HEADER_EXIT = FadeOut.duration(180);
 
-const HeaderFacts = React.memo(function HeaderFacts({ phase, travelMode, travelText, distanceText, arrived, total, largeText, zh }: Pick<HeaderProps, 'phase' | 'travelMode' | 'arrived' | 'total' | 'zh'> & {
+const HeaderFacts = React.memo(function HeaderFacts({ phase, travelMode, travelText, distanceText, arrived, total, memberFaces, largeText, zh }: Pick<HeaderProps, 'phase' | 'travelMode' | 'arrived' | 'total' | 'memberFaces' | 'zh'> & {
   travelText: string;
   distanceText: string;
   largeText: boolean;
 }) {
+  const { colors: themeColors } = useTheme();
+  const visibleFaces = memberFaces && memberFaces.length > 0 ? memberFaces.slice(0, 6) : null;
+  const overflowCount = total > 6 ? total - 6 : 0;
   return (
     <Reanimated.View key={phase} entering={HEADER_ENTER} exiting={HEADER_EXIT}
       style={styles.facts}>
@@ -258,10 +265,39 @@ const HeaderFacts = React.memo(function HeaderFacts({ phase, travelMode, travelT
             <GatheringFact largeText={largeText}>{distanceText}</GatheringFact>
           </View>
           {phase === 'going' && total > 0 ? (
-            <View style={styles.fact}>
-              <FactIcon name="people-outline" color={FACT_TINT.people} />
-              <GatheringFact largeText={largeText}>{`${arrived}/${total} ${zh ? '已到' : 'arrived'}`}</GatheringFact>
-            </View>
+            visibleFaces ? (
+              <View
+                accessible
+                testID="d6-home-arrived-avatars"
+                accessibilityLabel={`${arrived}/${total} ${zh ? '已到' : 'arrived'}`}
+                style={styles.memberAvatars}
+              >
+                {visibleFaces.map(face => (
+                  <View
+                    key={face.id}
+                    style={[
+                      styles.memberAvatar,
+                      { backgroundColor: face.color },
+                      face.arrived
+                        ? { opacity: 1, borderWidth: 1.5, borderColor: themeColors.accent }
+                        : styles.memberAvatarUnarrived,
+                    ]}
+                  >
+                    <HitherText typeRole="emoji" style={styles.memberAvatarEmoji}>{face.emoji}</HitherText>
+                  </View>
+                ))}
+                {overflowCount > 0 ? (
+                  <View style={styles.memberOverflowPill}>
+                    <HitherText maxFontSizeMultiplier={1} scaleWithAppText={false} style={styles.memberOverflowText}>{`+${overflowCount}`}</HitherText>
+                  </View>
+                ) : null}
+              </View>
+            ) : (
+              <View style={styles.fact}>
+                <FactIcon name="people-outline" color={FACT_TINT.people} />
+                <GatheringFact largeText={largeText}>{`${arrived}/${total} ${zh ? '已到' : 'arrived'}`}</GatheringFact>
+              </View>
+            )
           ) : null}
         </>
       )}
@@ -275,8 +311,10 @@ const HeaderMetric = React.memo(function HeaderMetric({
   timeValue,
   timeUnit,
   timeHot,
+  timeDays,
   timeHours,
   timeMinutes,
+  reminder,
   displayFont,
   largeText,
   compactGoing,
@@ -285,12 +323,14 @@ const HeaderMetric = React.memo(function HeaderMetric({
   zh,
 }: {
   phase: D6Journey;
-  timeKind: 'status' | 'duration' | 'time';
+  timeKind: 'status' | 'countdown' | 'duration' | 'daysDuration' | 'time';
   timeValue?: string;
   timeUnit?: boolean;
   timeHot?: boolean;
+  timeDays?: number;
   timeHours?: number;
   timeMinutes?: number;
+  reminder?: string;
   displayFont?: string;
   largeText: boolean;
   compactGoing: boolean;
@@ -306,46 +346,91 @@ const HeaderMetric = React.memo(function HeaderMetric({
     [displayFont],
   );
   const fittedGoing = useMemo(
-    () => (compactGoing && timeKind === 'time' && timeUnit ? goingMetricMetrics(textScale, timeValue) : null),
-    [compactGoing, timeKind, timeUnit, textScale, timeValue],
+    () => (compactGoing && (timeKind === 'countdown' || (timeKind === 'time' && timeUnit))
+      ? goingMetricMetrics(textScale, timeValue, Boolean(reminder))
+      : null),
+    [compactGoing, reminder, textScale, timeKind, timeUnit, timeValue],
   );
+  const isCountdown = timeKind === 'countdown';
   return (
-    <Reanimated.View key={`${phase}:${timeKind}`} entering={HEADER_ENTER} exiting={HEADER_EXIT}
-      style={timeKind === 'status' ? styles.timeStatus : styles.timeRow}>
-      {timeKind === 'status' ? <>
-        <Ionicons name="navigate-outline" size={17} color={FACT_TINT.travel} />
-        <HitherText testID="d6-home-meeting-time" style={styles.timeStatusText}>{zh ? '估算中' : 'Calculating'}</HitherText>
-      </> : timeKind === 'duration' ? (
-        <View accessible accessibilityLabel={zh ? `${timeHours} 小時 ${timeMinutes} 分鐘` : `${timeHours} hours ${timeMinutes} minutes`}
-          testID="d6-home-meeting-time" style={styles.durationRow}>
-          <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeHours ?? 0} />
-          <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '時' : 'h'}</HitherText>
-          <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeMinutes ?? 0} />
-          <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '分' : 'm'}</HitherText>
-        </View>
-      ) : <>
-        <OdometerText typeRole="metric" scaleWithAppText={!fittedGoing} allowFontScaling={!largeText && !fittedGoing} reduceMotion={reduceMotion} testID="d6-home-meeting-time" style={[
-          styles.time, largeText && styles.timeLarge, timeUnit && styles.remainingTime,
-          largeText && timeUnit && styles.remainingTimeLarge, fittedGoing?.number, metricFont, timeHot && hotStyle,
-        ]} value={timeValue ?? ''} />
-        {timeUnit ? <HitherText scaleWithAppText={!fittedGoing} allowFontScaling={!largeText && !fittedGoing} style={[
-          styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, fittedGoing?.unit, timeHot && hotStyle,
-        ]}>{unit}</HitherText> : null}
-      </>}
-    </Reanimated.View>
+    <View style={styles.metricColumn}>
+      {reminder ? (
+        <HitherText
+          typeRole="caption"
+          allowFontScaling={!largeText}
+          numberOfLines={1}
+          testID="d6-home-meeting-reminder"
+          style={styles.reminder}
+        >
+          {reminder}
+        </HitherText>
+      ) : null}
+      <Reanimated.View key={`${phase}:${timeKind}`} entering={HEADER_ENTER} exiting={HEADER_EXIT}
+        style={timeKind === 'status' ? styles.timeStatus : styles.timeRow}>
+        {timeKind === 'status' ? <>
+          <Ionicons name="navigate-outline" size={17} color={FACT_TINT.travel} />
+          <HitherText testID="d6-home-meeting-time" style={styles.timeStatusText}>{zh ? '估算中' : 'Calculating'}</HitherText>
+        </> : timeKind === 'duration' ? (
+          <View accessible accessibilityLabel={zh ? `${timeHours} 小時 ${timeMinutes} 分鐘` : `${timeHours} hours ${timeMinutes} minutes`}
+            testID="d6-home-meeting-time" style={styles.durationRow}>
+            <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeHours ?? 0} />
+            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '時' : 'h'}</HitherText>
+            <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeMinutes ?? 0} />
+            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '分' : 'm'}</HitherText>
+          </View>
+        ) : timeKind === 'daysDuration' ? (
+          <View
+            accessible
+            accessibilityLabel={
+              (timeHours ?? 0) > 0
+                ? (zh ? `${timeDays} 天 ${timeHours} 小時` : `${timeDays} days ${timeHours} hours`)
+                : (zh ? `${timeDays} 天` : `${timeDays} days`)
+            }
+            testID="d6-home-meeting-time"
+            style={styles.durationRow}
+          >
+            <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeDays ?? 0} />
+            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '天' : 'd'}</HitherText>
+            {(timeHours ?? 0) > 0 ? <>
+              <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeHours ?? 0} />
+              <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '時' : 'h'}</HitherText>
+            </> : null}
+          </View>
+        ) : <>
+          <OdometerText typeRole="metric" scaleWithAppText={!fittedGoing} allowFontScaling={!largeText && !fittedGoing} reduceMotion={reduceMotion} testID="d6-home-meeting-time" style={[
+            styles.time, largeText && styles.timeLarge, (isCountdown || timeUnit) && styles.remainingTime,
+            largeText && (isCountdown || timeUnit) && styles.remainingTimeLarge, fittedGoing?.number, metricFont, timeHot && hotStyle,
+          ]} value={timeValue ?? ''} />
+          {timeUnit ? <HitherText scaleWithAppText={!fittedGoing} allowFontScaling={!largeText && !fittedGoing} style={[
+            styles.timeUnit, styles.remainingUnit, largeText && styles.remainingUnitLarge, fittedGoing?.unit, timeHot && hotStyle,
+          ]}>{unit}</HitherText> : null}
+        </>}
+      </Reanimated.View>
+    </View>
   );
 });
 
 const Header = React.memo(function Header({ stop, phase, cardWidth,
-  travelMode, distance, eta, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, reduceMotion, zh }: HeaderProps & { stop: Destination; cardWidth: number }) {
+  travelMode, distance, eta, arrived, total, memberFaces, displayFont, marqueeEnabled, marqueeSpeed, reduceMotion, zh }: HeaderProps & { stop: Destination; cardWidth: number }) {
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
+  const [etaAnchor, setEtaAnchor] = useState(() => ({ eta, at: now }));
+  if (etaAnchor.eta !== eta) {
+    setEtaAnchor({ eta, at: now });
+  }
   const { textScale = 1 } = usePreferences();
   const largeText = fontScale > 1.45;
-  const time = d6MeetingDisplay(stop, phase, eta, now, zh ? 'zh-TW' : 'en-GB');
   const going = phase === 'going';
-  const stacked = largeText || (going && cardWidth < 350 - MAP_FLOATING_EDGE_INSET * 2 && time.kind === 'duration');
+  const effectiveEta = going && eta != null && Number.isFinite(eta) && eta >= 0 && eta < 3600
+    ? Math.max(0, eta - Math.max(0, (now - etaAnchor.at) / 1000))
+    : eta;
+  const countdownActive = visible && (
+    (phase === 'ready' && Boolean(stop.meetAt)) ||
+    (going && eta != null && Number.isFinite(eta) && eta >= 0 && eta < 3600)
+  );
+  const time = d6MeetingDisplay(stop, phase, effectiveEta, now, zh ? 'zh-TW' : 'en-GB');
+  const stacked = largeText || (going && cardWidth < 350 - MAP_FLOATING_EDGE_INSET * 2 && (time.kind === 'duration' || time.kind === 'daysDuration'));
   const compactGoing = going && !stacked;
   const hasTime = time.kind !== 'none';
   const itineraryDay = phase === 'ready' && stop.day != null && stop.day > 0 ? stop.day : null;
@@ -362,11 +447,10 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
         }],
     [textScale],
   );
-  // A header mounted mid-journey shows its numbers at once; fades are for changes after mount.
   return (
     <LayoutAnimationConfig skipEntering>
     <View style={[styles.headerRow, stacked && styles.headerRowStacked]}>
-      {visible && stop.meetAt && phase === 'ready' ? <MeetingClock key={stop.meetAt} onTick={setNow} /> : null}
+      {countdownActive ? <MeetingClock key={`${phase}:${stop.meetAt ?? ''}`} onTick={setNow} intervalMs={1000} /> : null}
       <View style={[styles.headerMain,
         !stacked && !going && hasTime && { maxWidth: titleMaxWidth }, stacked && styles.headerMainStacked]}>
         {itineraryDay != null ? <Reanimated.View layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}>
@@ -379,17 +463,19 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
         ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
           numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
         <HeaderFacts phase={phase} travelMode={travelMode} travelText={travelText} distanceText={distanceText} arrived={arrived} total={total}
-          largeText={largeText} zh={zh} />
+          memberFaces={memberFaces} largeText={largeText} zh={zh} />
       </View>
       {time.kind !== 'none' ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
         <HeaderMetric
           phase={phase}
           timeKind={time.kind}
-          timeValue={time.kind === 'time' ? time.value : undefined}
+          timeValue={time.kind === 'countdown' ? time.label : time.kind === 'time' ? time.value : undefined}
           timeUnit={time.kind === 'time' ? time.unit : undefined}
-          timeHot={time.kind === 'time' ? time.hot : undefined}
-          timeHours={time.kind === 'duration' ? time.hours : undefined}
+          timeHot={time.kind === 'countdown' ? time.hot : time.kind === 'time' ? time.hot : undefined}
+          timeDays={time.kind === 'daysDuration' ? time.days : undefined}
+          timeHours={time.kind === 'duration' || time.kind === 'daysDuration' ? time.hours : undefined}
           timeMinutes={time.kind === 'duration' ? time.minutes : undefined}
+          reminder={time.reminder}
           displayFont={displayFont}
           largeText={largeText}
           compactGoing={compactGoing}
@@ -404,27 +490,37 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
 });
 
 const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phase, cardWidth,
-  travelMode, distanceText, etaMinutes, arrived, total, displayFont, marqueeEnabled, marqueeSpeed, reduceMotion, zh }: Omit<HeaderProps, 'distance' | 'eta'> & {
+  travelMode, distanceText, etaSeconds, arrived, total, memberFaces, displayFont, marqueeEnabled, marqueeSpeed, reduceMotion, zh }: Omit<HeaderProps, 'distance' | 'eta'> & {
   stop: Destination;
   cardWidth: number;
   distanceText: string;
-  etaMinutes: number | null;
+  etaSeconds: number | null;
 }) {
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
+  const [etaAnchor, setEtaAnchor] = useState(() => ({ eta: etaSeconds, at: now }));
+  if (etaAnchor.eta !== etaSeconds) {
+    setEtaAnchor({ eta: etaSeconds, at: now });
+  }
   const { textScale = 1 } = usePreferences();
   const largeText = fontScale > 1.45;
-  const quantizedEta = etaMinutes == null ? null : etaMinutes * 60;
-  const time = d6MeetingDisplay(stop, phase, quantizedEta, now, zh ? 'zh-TW' : 'en-GB');
   const going = phase === 'going';
-  const stacked = largeText || (going && cardWidth < 350 - MAP_FLOATING_EDGE_INSET * 2 && time.kind === 'duration');
+  const effectiveEta = going && etaSeconds != null && Number.isFinite(etaSeconds) && etaSeconds >= 0 && etaSeconds < 3600
+    ? Math.max(0, etaSeconds - Math.max(0, (now - etaAnchor.at) / 1000))
+    : etaSeconds;
+  const countdownActive = visible && (
+    (phase === 'ready' && Boolean(stop.meetAt)) ||
+    (going && etaSeconds != null && Number.isFinite(etaSeconds) && etaSeconds >= 0 && etaSeconds < 3600)
+  );
+  const time = d6MeetingDisplay(stop, phase, effectiveEta, now, zh ? 'zh-TW' : 'en-GB');
+  const stacked = largeText || (going && cardWidth < 350 - MAP_FLOATING_EDGE_INSET * 2 && (time.kind === 'duration' || time.kind === 'daysDuration'));
   const compactGoing = going && !stacked;
   const hasTime = time.kind !== 'none';
   const itineraryDay = phase === 'ready' && stop.day != null && stop.day > 0 ? stop.day : null;
   const titleMaxWidth = cardWidth / 2 + 64 - SHEET_CORNER_ACTION_INSET - 1;
   const label = stop.title;
-  const travelText = phase === 'ready' ? d6TravelTime(quantizedEta, zh) : '';
+  const travelText = phase === 'ready' ? d6TravelTime(etaSeconds, zh) : '';
   const titleStyle = useMemo(
     () => textScale === 1
       ? styles.title
@@ -437,7 +533,7 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
   return (
     <LayoutAnimationConfig skipEntering>
     <View style={styles.wideHeader}>
-      {visible && stop.meetAt && phase === 'ready' ? <MeetingClock key={stop.meetAt} onTick={setNow} /> : null}
+      {countdownActive ? <MeetingClock key={`${phase}:${stop.meetAt ?? ''}`} onTick={setNow} intervalMs={1000} /> : null}
       {itineraryDay != null ? (
         <View style={styles.wideHeaderTopRow}>
           <View testID="home-wide-day-pill" style={styles.wideDayPill}>
@@ -455,17 +551,19 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
           ) : <HitherText typeRole="title" allowFontScaling={!largeText} style={[styles.title, largeText && styles.titleLarge]}
             numberOfLines={largeText ? 2 : 1}>{label}</HitherText>}
           <HeaderFacts phase={phase} travelMode={travelMode} travelText={travelText} distanceText={distanceText} arrived={arrived} total={total}
-            largeText={largeText} zh={zh} />
+            memberFaces={memberFaces} largeText={largeText} zh={zh} />
         </View>
         {time.kind !== 'none' ? <View style={[styles.headerTrailing, stacked && styles.headerTrailingStacked]}>
           <HeaderMetric
             phase={phase}
             timeKind={time.kind}
-            timeValue={time.kind === 'time' ? time.value : undefined}
+            timeValue={time.kind === 'countdown' ? time.label : time.kind === 'time' ? time.value : undefined}
             timeUnit={time.kind === 'time' ? time.unit : undefined}
-            timeHot={time.kind === 'time' ? time.hot : undefined}
-            timeHours={time.kind === 'duration' ? time.hours : undefined}
+            timeHot={time.kind === 'countdown' ? time.hot : time.kind === 'time' ? time.hot : undefined}
+            timeDays={time.kind === 'daysDuration' ? time.days : undefined}
+            timeHours={time.kind === 'duration' || time.kind === 'daysDuration' ? time.hours : undefined}
             timeMinutes={time.kind === 'duration' ? time.minutes : undefined}
+            reminder={time.reminder}
             displayFont={displayFont}
             largeText={largeText}
             compactGoing={compactGoing}
@@ -490,11 +588,11 @@ function FactIcon({ name, color }: { name: React.ComponentProps<typeof Ionicons>
   </View>;
 }
 
-function MeetingClock({ onTick }: { onTick: (time: number) => void }) {
+function MeetingClock({ onTick, intervalMs = 1000 }: { onTick: (time: number) => void; intervalMs?: number }) {
   useMountEffect(() => {
     const tick = () => onTick(Date.now());
     const initial = setTimeout(tick, 0);
-    const timer = setInterval(tick, 5000);
+    const timer = setInterval(tick, intervalMs);
     return () => { clearTimeout(initial); clearInterval(timer); };
   });
   return null;
@@ -506,13 +604,14 @@ type CtaProps = {
   asked: boolean;
   busy: boolean;
   progress: number | null;
+  anyArrived?: boolean;
   reduceMotion: boolean;
   zh: boolean;
   onAction: () => void;
   onStop: () => Promise<boolean>;
 };
 
-const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled, canLead, asked, busy, progress, reduceMotion, zh, onAction, onStop, interactive,
+const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled, canLead, asked, busy, progress, anyArrived = false, reduceMotion, zh, onAction, onStop, interactive,
   suspended, lowPowerMode, thermalState }: CtaProps & {
   interactive: boolean;
   pressCancelled: SharedValue<boolean>;
@@ -585,17 +684,21 @@ const JourneyButton = React.memo(function JourneyButton({ phase, pressCancelled,
   function runAction() {
     onAction();
   }
+  const goingLabel = anyArrived ? (zh ? '已抵達' : 'Arrived') : (zh ? '前往中' : 'On the way');
   const label = phase === 'empty'
     ? canLead ? (zh ? '新增集合點' : 'Add a stop') : (zh ? '等待隊長' : 'Waiting for leader')
-    : going ? (zh ? '前往中' : 'On the way')
+    : going ? goingLabel
       : phase === 'arrived' ? canLead ? (zh ? '完成' : 'Finish') : (zh ? '已抵達' : 'Arrived')
         : canLead ? (zh ? '出發' : 'Start')
           : asked ? (zh ? '已通知隊長' : 'Leader notified') : (zh ? '請隊長出發' : 'Ask leader to start');
+  const goingAccessibilityLabel = anyArrived
+    ? (zh ? '已抵達，按住結束導航' : 'Arrived, hold to end navigation')
+    : (zh ? '前往中，按住結束導航' : 'On the way, hold to end navigation');
   return (
     <Pressable
       testID="home-journey-action"
       accessibilityRole="button"
-      accessibilityLabel={going && canLead ? (zh ? '前往中，按住結束導航' : 'On the way, hold to end navigation') : label}
+      accessibilityLabel={going && canLead ? goingAccessibilityLabel : label}
       accessibilityHint={canHold ? (zh ? '按住 1.5 秒' : 'Hold for 1.5 seconds') : undefined}
       accessibilityState={{ disabled: unavailable, busy }}
       disabled={unavailable}
@@ -794,20 +897,20 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const [itineraryFit, setItineraryFit] = useState<ItineraryFit>({ open: topOpen, height: 0 });
   const measuredItinerary = itineraryContent.content == null ? null
     : topClosed + (compact ? COMPACT_BODY_INSET : TOP_BODY_INSET) + itineraryContent.leading + itineraryContent.content + PANE_FIT_SLACK;
-  // The fit survives closing so the next open springs straight to the measured height.
   if (itineraryFit.open !== topOpen) {
     setItineraryFit({ open: topOpen, height: measuredItinerary ?? itineraryFit.height });
-  } else if (measuredItinerary != null && measuredItinerary > itineraryFit.height + FIT_GROWTH_TOLERANCE) {
+  } else if (measuredItinerary != null && Math.abs(measuredItinerary - itineraryFit.height) > FIT_GROWTH_TOLERANCE) {
     setItineraryFit({ ...itineraryFit, height: measuredItinerary });
   }
-  const contentFull = (fit: number, closed: number, maxFull: number) => Math.min(maxFull, Math.max(closed + MIN_PANE_BODY, fit));
-  const stageOneHeight = (fit: number, closed: number, full: number) => fit > screenHeight * STAGE_ONE_LIMIT ? full
-    : Math.min(full, Math.max(closed + MIN_PANE_BODY, fit));
+  const contentFull = (fit: number, closed: number, maxFull: number, minBody: number) =>
+    Math.min(maxFull, Math.max(closed + minBody, fit));
+  const stageOneHeight = (fit: number, closed: number, full: number, minBody: number) =>
+    fit > screenHeight * STAGE_ONE_LIMIT ? full : Math.min(full, Math.max(closed + minBody, fit));
   const teamFit = islandClosed + (teamContent.content ?? 0) + TEAM_BODY_INSET;
-  const topFull = contentFull(itineraryFit.height, topClosed, topMaxFull);
-  const islandFull = contentFull(teamFit, islandClosed, islandMaxFull);
-  const itineraryOpenHeight = stageOneHeight(itineraryFit.height, topClosed, topFull);
-  const teamOpenHeight = stageOneHeight(teamFit, islandClosed, islandFull);
+  const topFull = contentFull(itineraryFit.height, topClosed, topMaxFull, MIN_ITINERARY_BODY);
+  const islandFull = contentFull(teamFit, islandClosed, islandMaxFull, MIN_PANE_BODY);
+  const itineraryOpenHeight = stageOneHeight(itineraryFit.height, topClosed, topFull, MIN_ITINERARY_BODY);
+  const teamOpenHeight = stageOneHeight(teamFit, islandClosed, islandFull, MIN_PANE_BODY);
 
   const changeItinerary = useCallback((open: boolean) => onPaneChange(open ? 'itinerary' : null), [onPaneChange]);
   const changeTeam = useCallback((open: boolean) => onPaneChange(open ? 'team' : null), [onPaneChange]);
@@ -1015,7 +1118,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
                   onTopHeight(height + TOP_GRABBER_HEIGHT);
                 }}>
                 <Header stop={shownStop} phase={shownPhase} cardWidth={cardWidth} travelMode={props.travelMode}
-                  distance={props.distance} eta={props.eta} arrived={props.arrived} total={props.total}
+                  distance={props.distance} eta={props.eta} arrived={props.arrived} total={props.total} memberFaces={props.memberFaces}
                   displayFont={props.displayFont} marqueeEnabled={props.marqueeEnabled} marqueeSpeed={props.marqueeSpeed} reduceMotion={props.reduceMotion} zh={zh} />
               </MotionPressable>
             </Reanimated.View> : undefined}
@@ -1068,11 +1171,13 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           }}>
             {error && !topOpen ? <MotionView enter="rise"><Text accessibilityRole="alert" style={styles.error}>{error}</Text></MotionView> : null}
             {footer ?? <View style={styles.islandRow}>
-              <MotionPressable motion="depth" testID="home-profile" accessibilityRole="button" accessibilityLabel={zh ? '你' : 'You'} onPressIn={lightTap} onPress={event => { if (!cancelledD6Touch(island.pressCancelled.get(), event)) onProfile(); }} style={[styles.avatar, { backgroundColor: selfColor, borderColor: statusColor }]}>
-                <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
+              <MotionPressable motion="depth" testID="home-profile" accessibilityRole="button" accessibilityLabel={zh ? '你' : 'You'} onPressIn={lightTap} onPress={event => { if (!cancelledD6Touch(island.pressCancelled.get(), event)) onProfile(); }} style={[styles.avatar, { borderColor: statusColor }]}>
+                <View testID="home-profile-disc" style={[styles.avatarDisc, { backgroundColor: selfColor }]}>
+                  <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
+                </View>
               </MotionPressable>
               <JourneyButton interactive={interactive} phase={phase} pressCancelled={island.pressCancelled} canLead={canLead} asked={props.asked} busy={props.busy}
-                progress={props.progress} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop}
+                progress={props.progress} anyArrived={props.anyArrived} reduceMotion={props.reduceMotion} zh={zh} onAction={props.onAction} onStop={props.onStop}
                 suspended={props.suspended} lowPowerMode={props.lowPowerMode} thermalState={props.thermalState} />
               <MotionPressable motion="depth" testID="home-commands" accessibilityRole="button" accessibilityLabel={zh ? '快捷指令' : 'Quick commands'} onPressIn={lightTap} onPress={event => { if (!cancelledD6Touch(island.pressCancelled.get(), event)) onCommands(); }} style={styles.commands}>
                 <View>
@@ -1329,7 +1434,11 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
 
   const slots = useMemo<WideSlotContent>(() => ({ itinerary, team, footer }), [itinerary, team, footer]);
   const distanceText = props.distance == null ? '—' : formatDistance(props.distance);
-  const etaMinutes = props.eta == null || !Number.isFinite(props.eta) ? null : Math.max(0, Math.ceil(props.eta / 60));
+  const etaSeconds = props.eta == null || !Number.isFinite(props.eta)
+    ? null
+    : props.eta < 3600
+      ? Math.max(0, Math.floor(props.eta))
+      : Math.max(0, Math.floor(props.eta / 60)) * 60;
   const quantizedProgress = props.progress == null
     ? null
     : Math.round(Math.max(0, Math.min(1, props.progress)) * 200) / 200;
@@ -1366,9 +1475,10 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
             reduceMotion={props.reduceMotion}
             travelMode={props.travelMode}
             distanceText={distanceText}
-            etaMinutes={etaMinutes}
+            etaSeconds={etaSeconds}
             arrived={props.arrived}
             total={props.total}
+            memberFaces={props.memberFaces}
             displayFont={props.displayFont}
             marqueeEnabled={props.marqueeEnabled}
             marqueeSpeed={props.marqueeSpeed}
@@ -1400,9 +1510,10 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
             onCollapseComplete={morphCollapsing ? handleCurrentTransitionComplete : undefined}
             travelMode={props.travelMode}
             distanceText={distanceText}
-            etaMinutes={etaMinutes}
+            etaSeconds={etaSeconds}
             arrived={props.arrived}
             total={props.total}
+            memberFaces={props.memberFaces}
             displayFont={props.displayFont}
             marqueeEnabled={props.marqueeEnabled}
             marqueeSpeed={props.marqueeSpeed}
@@ -1484,6 +1595,7 @@ function D6WideChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
           asked={props.asked}
           busy={props.busy}
           progress={quantizedProgress}
+          anyArrived={props.anyArrived}
           reduceMotion={props.reduceMotion}
           zh={zh}
           suspended={props.suspended}
@@ -1614,6 +1726,7 @@ const WideDock = React.memo(function WideDock({
   asked,
   busy,
   progress,
+  anyArrived,
   reduceMotion,
   zh,
   suspended,
@@ -1639,6 +1752,7 @@ const WideDock = React.memo(function WideDock({
   asked: boolean;
   busy: boolean;
   progress: number | null;
+  anyArrived?: boolean;
   reduceMotion: boolean;
   zh: boolean;
   suspended?: boolean;
@@ -1663,7 +1777,7 @@ const WideDock = React.memo(function WideDock({
       <View style={styles.wideDockRow}>
         <WideDockProfileButton zh={zh} selfEmoji={selfEmoji} selfColor={selfColor} statusColor={statusColor} onProfile={onProfile} />
         <JourneyButton interactive={interactive} phase={phase} pressCancelled={pressCancelled} canLead={canLead} asked={asked} busy={busy}
-          progress={progress} reduceMotion={reduceMotion} zh={zh} onAction={onAction} onStop={onStop}
+          progress={progress} anyArrived={anyArrived} reduceMotion={reduceMotion} zh={zh} onAction={onAction} onStop={onStop}
           suspended={suspended} lowPowerMode={lowPowerMode} thermalState={thermalState} />
         <WideDockCommandsButton zh={zh} onCommands={onCommands} />
       </View>
@@ -1686,8 +1800,10 @@ const WideDockProfileButton = React.memo(function WideDockProfileButton({
 }) {
   return (
     <MotionPressable motion="depth" testID="home-profile" accessibilityRole="button" accessibilityLabel={zh ? '你' : 'You'}
-      onPressIn={lightTap} onPress={onProfile} style={[styles.avatar, { backgroundColor: selfColor, borderColor: statusColor }]}>
-      <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
+      onPressIn={lightTap} onPress={onProfile} style={[styles.avatar, { borderColor: statusColor }]}>
+      <View testID="home-profile-disc" style={[styles.avatarDisc, { backgroundColor: selfColor }]}>
+        <Text allowFontScaling={false} style={styles.avatarEmoji}>{selfEmoji}</Text>
+      </View>
     </MotionPressable>
   );
 });
@@ -1955,9 +2071,10 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
   onCollapseComplete,
   travelMode,
   distanceText,
-  etaMinutes,
+  etaSeconds,
   arrived,
   total,
+  memberFaces,
   displayFont,
   marqueeEnabled,
   marqueeSpeed,
@@ -1969,7 +2086,7 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
 }: Omit<HeaderProps, 'distance' | 'eta'> & {
   stop: Destination | null;
   distanceText: string;
-  etaMinutes: number | null;
+  etaSeconds: number | null;
   headerOverride?: ReactNode;
   left: number;
   top: number;
@@ -2137,9 +2254,10 @@ const D6WideItineraryPane = React.memo(function D6WideItineraryPane({
                 cardWidth={width}
                 travelMode={travelMode}
                 distanceText={distanceText}
-                etaMinutes={etaMinutes}
+                etaSeconds={etaSeconds}
                 arrived={arrived}
                 total={total}
+                memberFaces={memberFaces}
                 displayFont={displayFont}
                 marqueeEnabled={marqueeEnabled}
                 marqueeSpeed={marqueeSpeed}
@@ -2206,9 +2324,10 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
   reduceMotion,
   travelMode,
   distanceText,
-  etaMinutes,
+  etaSeconds,
   arrived,
   total,
+  memberFaces,
   displayFont,
   marqueeEnabled,
   marqueeSpeed,
@@ -2220,7 +2339,7 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
   open: boolean;
   stop: Destination;
   distanceText: string;
-  etaMinutes: number | null;
+  etaSeconds: number | null;
   headerOverride?: ReactNode;
   left: number;
   top: number;
@@ -2413,9 +2532,10 @@ const D6WideDraggableItineraryPane = React.memo(function D6WideDraggableItinerar
                 cardWidth={width}
                 travelMode={travelMode}
                 distanceText={distanceText}
-                etaMinutes={etaMinutes}
+                etaSeconds={etaSeconds}
                 arrived={arrived}
                 total={total}
+                memberFaces={memberFaces}
                 displayFont={displayFont}
                 marqueeEnabled={marqueeEnabled}
                 marqueeSpeed={marqueeSpeed}
@@ -2717,11 +2837,19 @@ const styles = StyleSheet.create({
   factIcon: { width: 18, height: 22, alignItems: 'center', justifyContent: 'center' },
   factText: { color: '#ffffffe8', fontSize: APP_TEXT_SIZE.body, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
   factTextLarge: { fontSize: APP_TEXT_SIZE.title, lineHeight: 29 },
+  memberAvatars: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  memberAvatar: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  memberAvatarUnarrived: { opacity: 0.38 },
+  memberAvatarEmoji: { fontSize: 12, lineHeight: 16 },
+  memberOverflowPill: { minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, backgroundColor: '#ffffff24', alignItems: 'center', justifyContent: 'center' },
+  memberOverflowText: { color: '#ffffffe8', fontSize: 11, lineHeight: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
   headerTrailing: { marginLeft: 'auto', alignItems: 'flex-end', justifyContent: 'center', flexShrink: 0 },
   headerTrailingStacked: { alignSelf: 'flex-end' },
+  metricColumn: { alignItems: 'flex-end', justifyContent: 'center' },
+  reminder: { color: '#ffffffb3', fontSize: 12, lineHeight: 16, fontWeight: '700', textAlign: 'right' },
   timeRow: { flexShrink: 0, flexDirection: 'row', alignItems: 'baseline', gap: 4, marginRight: 2 },
   durationRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
-  durationTime: { lineHeight: 56 },
+  durationTime: { lineHeight: APP_TEXT_LINE_HEIGHT.metric },
   durationUnit: { fontSize: APP_TEXT_SIZE.caption * REMAINING_TIME_SCALE },
   timeStatus: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8,
     borderRadius: 16, backgroundColor: '#B4C7FF1F' },
@@ -2751,8 +2879,9 @@ const styles = StyleSheet.create({
   islandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: MAP_ISLAND_ACTION_HEIGHT,
     marginTop: 'auto', marginBottom: MAP_ISLAND_BOTTOM_INSET },
   avatar: { height: MAP_ISLAND_ACTION_HEIGHT, width: MAP_ISLAND_ACTION_HEIGHT, borderRadius: MAP_ISLAND_ACTION_HEIGHT / 2,
-    borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
-  avatarEmoji: { fontSize: 28 },
+    borderWidth: 2.5, padding: 2.5, backgroundColor: '#14191B', alignItems: 'center', justifyContent: 'center' },
+  avatarDisc: { flex: 1, width: '100%', borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  avatarEmoji: { fontSize: 24, lineHeight: 30 },
   commands: { width: MAP_ISLAND_ACTION_HEIGHT, height: MAP_ISLAND_ACTION_HEIGHT, borderRadius: MAP_ISLAND_ACTION_HEIGHT / 2,
     backgroundColor: '#ffffff1f', alignItems: 'center', justifyContent: 'center' },
   commandBolt: { position: 'absolute', top: 6, left: 7 },

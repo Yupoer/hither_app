@@ -30,7 +30,10 @@ jest.mock('react-native', () => {
       spring: (value: Value, config: { toValue: number }) => { mockSpring(config); return animation(value, config); },
       sequence: () => ({ start() {} }),
     },
-    StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles },
+    StyleSheet: {
+      absoluteFill: {}, create: (styles: unknown) => styles,
+      flatten: (style: unknown) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)),
+    },
     useWindowDimensions: () => ({ height: 900, width: 390, fontScale: 1 }),
   };
 });
@@ -99,12 +102,14 @@ jest.mock('../state/foregroundUi', () => ({ useForegroundUi: () => true, useVisi
 jest.mock('../native', () => ({ liquidGlass: { isLiquidGlassAvailable: () => false } }));
 jest.mock('../native/d6Pane', () => ({ NativeD6GradientView: null }));
 const mockContentReports = new Map<number, (part: { leading?: number; content?: number | null }) => void>();
+const mockOpenHeights = new Map<number, number | undefined>();
 jest.mock('../screens/MapScreen/components/useD6PaneDrag', () => ({
   useD6PaneDrag: ({ closed, open, openHeight, direction, onContentHeight }: {
     closed: number; open: boolean; openHeight?: number; direction: number;
     onContentHeight: (part: { leading?: number; content?: number | null }) => void;
   }) => {
     mockContentReports.set(direction, onContentHeight);
+    mockOpenHeights.set(direction, openHeight);
     return {
       pressCancelled: mockCancelled, detent: open ? 'half' : 'closed', preview: false,
       height: { get: () => open && openHeight != null ? openHeight : closed },
@@ -362,7 +367,7 @@ it('replaces the island with floating selection actions while they are present',
 });
 
 it.each([
-  ['going', undefined, 74],
+  ['going', undefined, 64],
   ['ready', 10, 62.5],
   ['ready', 60, 50],
 ] as const)('scales only the remaining time in phase %s at %s minutes', async (phase, minutes, fontSize) => {
@@ -491,5 +496,126 @@ it('updates the primary CTA and progress fill when the active theme changes', as
     await act(async () => { dusk.tree.unmount(); });
   } finally {
     mockThemeName = 'night';
+  }
+});
+
+it('uses a tight itinerary floor and shrinks the itinerary pane when content shrinks', async () => {
+  const { tree } = await render({ pane: 'itinerary', stop: null });
+  const report = mockContentReports.get(1)!;
+  expect(mockOpenHeights.get(1)).toBe(14 + 70);
+
+  await act(async () => { report({ leading: 70, content: 260 }); });
+  const grownHeight = mockOpenHeights.get(1)!;
+  expect(grownHeight).toBe(14 + 14 + 70 + 260 + 8);
+
+  await act(async () => { report({ leading: 70, content: 8 }); });
+  expect(mockOpenHeights.get(1)).toBe(14 + 14 + 70 + 8 + 8);
+  expect(mockOpenHeights.get(1)!).toBeLessThan(grownHeight);
+  await act(async () => { tree.unmount(); });
+});
+
+it('renders daysDuration, reminder caption, live 1s countdown ticks, and up to 6 member arrival avatars', async () => {
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
+  try {
+    const meetAt = new Date(Date.now() + 300_000).toISOString();
+    const faces = Array.from({ length: 8 }, (_, index) => ({
+      id: `m${index}`,
+      emoji: '🦊',
+      color: '#5FB36B',
+      arrived: index < 2,
+    }));
+    const { tree } = await render({
+      phase: 'going',
+      stop: { ...gatheringStop, meetAt },
+      eta: 594,
+      distance: 420,
+      arrived: 2,
+      total: 8,
+      memberFaces: faces,
+      zh: true,
+    });
+    expect(tree.root.findByProps({ testID: 'd6-home-meeting-time' }).props.value).toBe('9:54');
+    expect(tree.root.findByProps({ testID: 'd6-home-meeting-reminder' }).props.children).toBe('可能遲到');
+
+    const avatars = tree.root.findByProps({ testID: 'd6-home-arrived-avatars' });
+    expect(avatars.props.accessibilityLabel).toBe('2/8 已到');
+    const avatarChildren = avatars.children as ReactTestInstance[];
+    expect(avatarChildren).toHaveLength(7);
+    expect(flatten(avatarChildren[0])).toMatchObject({ opacity: 1, borderWidth: 1.5, width: 22, height: 22 });
+    expect(flatten(avatarChildren[2])).toMatchObject({ opacity: 0.38, width: 22, height: 22 });
+    expect(avatarChildren[6].find(node => String(node.type) === 'Text').props.children).toBe('+2');
+
+    await act(async () => { jest.advanceTimersByTime(1000); });
+    expect(tree.root.findByProps({ testID: 'd6-home-meeting-time' }).props.value).toBe('9:53');
+
+    await settle(tree, {
+      phase: 'going',
+      stop: gatheringStop,
+      eta: 93240,
+      distance: 50000,
+      arrived: 0,
+      total: 3,
+      zh: true,
+    });
+    const daysMetric = tree.root.findByProps({ testID: 'd6-home-meeting-time' });
+    expect(daysMetric.props.accessibilityLabel).toBe('1 天 1 小時');
+    expect(daysMetric.findAll(node => String(node.type) === 'Text').map(node => node.props.children)).toEqual([1, '天', 1, '時']);
+
+    await settle(tree, {
+      phase: 'going',
+      stop: gatheringStop,
+      eta: 172800,
+      distance: 100000,
+      arrived: 0,
+      total: 3,
+      reduceMotion: true,
+      zh: false,
+    });
+    const exactDaysMetric = tree.root.findByProps({ testID: 'd6-home-meeting-time' });
+    expect(exactDaysMetric.props.accessibilityLabel).toBe('2 days');
+    expect(exactDaysMetric.findAll(node => String(node.type) === 'Text').map(node => node.props.children)).toEqual([2, 'd']);
+
+    await act(async () => { tree.unmount(); });
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('separates the compact self avatar status ring from the avatar fill with a dark moat', async () => {
+  const { tree } = await render({ selfColor: '#5FB36B', statusColor: '#34C759' });
+  const profile = tree.root.findByProps({ testID: 'home-profile' });
+  const disc = tree.root.findByProps({ testID: 'home-profile-disc' });
+  expect(flatten(profile)).toMatchObject({
+    width: 50,
+    height: 50,
+    borderWidth: 2.5,
+    borderColor: '#34C759',
+    padding: 2.5,
+    backgroundColor: '#14191B',
+  });
+  expect(flatten(disc)).toMatchObject({
+    flex: 1,
+    width: '100%',
+    borderRadius: 999,
+    backgroundColor: '#5FB36B',
+  });
+  await act(async () => { tree.unmount(); });
+});
+
+it('shows 已抵達 / Arrived on JourneyButton while going when anyArrived is true and preserves hold-to-end', async () => {
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
+  try {
+    const { tree, button } = await render({ phase: 'going', anyArrived: true, canLead: true, zh: true });
+    expect(button().find(node => String(node.type) === 'Text').props.children).toBe('已抵達');
+    expect(button().props.accessibilityLabel).toBe('已抵達，按住結束導航');
+    await act(async () => { button().props.onPressIn(); button().props.onLongPress(); });
+    expect(props.onStop).toHaveBeenCalledTimes(1);
+
+    await settle(tree, { phase: 'going', anyArrived: true, canLead: true, zh: false });
+    expect(button().find(node => String(node.type) === 'Text').props.children).toBe('Arrived');
+    expect(button().props.accessibilityLabel).toBe('Arrived, hold to end navigation');
+    await act(async () => { button().props.onPressOut(); tree.unmount(); });
+  } finally {
+    jest.useRealTimers();
   }
 });

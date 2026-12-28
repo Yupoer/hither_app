@@ -72,6 +72,7 @@ export interface GroupActivityState {
   personalArrivalSequence?: number;
   personalArrivalCorrectionAtMs?: number;
   status?: string;
+  phase?: 'meetCountdown' | 'enRoute' | 'late' | 'arrivedWaiting' | 'allArrived';
   gatheringTitle?: string;
   /** Distance from the user to the gathering point, in metres. */
   distanceMeters?: number;

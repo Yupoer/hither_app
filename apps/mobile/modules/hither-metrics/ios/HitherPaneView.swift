@@ -61,6 +61,11 @@ final class HitherPaneView: ExpoView {
   override func willRemoveSubview(_ subview: UIView) {
     super.willRemoveSubview(subview)
     if subview === surface { surface = nil }
+    if subview === header { header = nil }
+    if subview === body { body = nil }
+    if subview === grabber { grabber = nil }
+    if subview === footer { footer = nil }
+    if subview === decoration { decoration = nil }
     invalidateReference()
   }
 

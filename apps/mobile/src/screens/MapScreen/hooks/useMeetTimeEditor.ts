@@ -1,13 +1,15 @@
-import { createElement, Fragment, useCallback, useMemo, useState } from 'react';
+import { createElement, Fragment, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { setDestinationMeetTime } from '../../../api/client';
 import type { TranslationKey } from '../../../i18n';
 import { notifications } from '../../../native';
 import { DEFAULT_MEET_RED_MIN, MEET_RED_OPTIONS } from '../../../state/PreferencesContext';
+import { isRemotePushRegistered, subscribeRemotePushRegistered } from '../../../state/usePushRegistration';
 import type { Destination } from '../../../types';
 import { alertBuzz } from '../../../utils/haptics';
 import { alignMeetTimeToTripDay, clampDateNotBeforeToday, startOfTodayLocal } from '../../../utils/meetTime';
+import { buildAlignedNotificationEventId } from '../../../utils/notificationDeliveryPolicy';
 import { getOperationErrorMessage } from '../../../utils/operationError';
 
 export interface MeetTimeEditorState {
@@ -151,7 +153,7 @@ export function useMeetTimeEditor({
 }
 
 type MeetTimeRemindersProps = {
-  nextMeet: Destination;
+  nextMeet: Destination | null;
   meetRedMin: number;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
   groupId: string | null;
@@ -159,14 +161,65 @@ type MeetTimeRemindersProps = {
 };
 
 function MeetTimeReminders({ nextMeet, meetRedMin, t, groupId, category }: MeetTimeRemindersProps) {
-  const [meetTimeRemindersInputs, setMeetTimeRemindersInputs] = useState(() => ({ generation: 0, nextMeet_id: nextMeet?.id, nextMeet_meetAt: nextMeet?.meetAt, nextMeet_meetRedMinutes: nextMeet?.meetRedMinutes, nextMeet_title: nextMeet?.title, meetRedMin, t, groupId, category }));
-  if (!(Object.is(meetTimeRemindersInputs.nextMeet_id, nextMeet?.id) && Object.is(meetTimeRemindersInputs.nextMeet_meetAt, nextMeet?.meetAt) && Object.is(meetTimeRemindersInputs.nextMeet_meetRedMinutes, nextMeet?.meetRedMinutes) && Object.is(meetTimeRemindersInputs.nextMeet_title, nextMeet?.title) && Object.is(meetTimeRemindersInputs.meetRedMin, meetRedMin) && Object.is(meetTimeRemindersInputs.t, t) && meetTimeRemindersInputs.groupId === groupId && meetTimeRemindersInputs.category === category)) {
-    setMeetTimeRemindersInputs({ generation: meetTimeRemindersInputs.generation + 1, nextMeet_id: nextMeet?.id, nextMeet_meetAt: nextMeet?.meetAt, nextMeet_meetRedMinutes: nextMeet?.meetRedMinutes, nextMeet_title: nextMeet?.title, meetRedMin, t, groupId, category });
+  const remotePushRegistered = useSyncExternalStore(
+    subscribeRemotePushRegistered,
+    isRemotePushRegistered,
+  );
+  const [meetTimeRemindersInputs, setMeetTimeRemindersInputs] = useState(() => ({
+    generation: 0,
+    nextMeet_id: nextMeet?.id,
+    nextMeet_meetAt: nextMeet?.meetAt,
+    nextMeet_meetRedMinutes: nextMeet?.meetRedMinutes,
+    nextMeet_title: nextMeet?.title,
+    meetRedMin,
+    t,
+    groupId,
+    category,
+    remotePushRegistered,
+  }));
+  if (!(
+    Object.is(meetTimeRemindersInputs.nextMeet_id, nextMeet?.id)
+    && Object.is(meetTimeRemindersInputs.nextMeet_meetAt, nextMeet?.meetAt)
+    && Object.is(meetTimeRemindersInputs.nextMeet_meetRedMinutes, nextMeet?.meetRedMinutes)
+    && Object.is(meetTimeRemindersInputs.nextMeet_title, nextMeet?.title)
+    && Object.is(meetTimeRemindersInputs.meetRedMin, meetRedMin)
+    && Object.is(meetTimeRemindersInputs.t, t)
+    && meetTimeRemindersInputs.groupId === groupId
+    && meetTimeRemindersInputs.category === category
+    && meetTimeRemindersInputs.remotePushRegistered === remotePushRegistered
+  )) {
+    setMeetTimeRemindersInputs({
+      generation: meetTimeRemindersInputs.generation + 1,
+      nextMeet_id: nextMeet?.id,
+      nextMeet_meetAt: nextMeet?.meetAt,
+      nextMeet_meetRedMinutes: nextMeet?.meetRedMinutes,
+      nextMeet_title: nextMeet?.title,
+      meetRedMin,
+      t,
+      groupId,
+      category,
+      remotePushRegistered,
+    });
   }
-  return createElement(MeetTimeRemindersCommit, { key: meetTimeRemindersInputs.generation, nextMeet, meetRedMin, t, groupId, category });
+  return createElement(MeetTimeRemindersCommit, {
+    key: meetTimeRemindersInputs.generation,
+    nextMeet,
+    meetRedMin,
+    t,
+    groupId,
+    category,
+    remotePushRegistered,
+  });
 }
 
-function MeetTimeRemindersCommit({ nextMeet, meetRedMin, t, groupId, category }: MeetTimeRemindersProps) {
+function MeetTimeRemindersCommit({
+  nextMeet,
+  meetRedMin,
+  t,
+  groupId,
+  category,
+  remotePushRegistered,
+}: MeetTimeRemindersProps & { remotePushRegistered: boolean }) {
   useMountEffect(() => {
     if (!nextMeet?.meetAt) return;
     const meetAt = new Date(nextMeet.meetAt as string);
@@ -181,14 +234,19 @@ function MeetTimeRemindersCommit({ nextMeet, meetRedMin, t, groupId, category }:
       else ids.push(nid);
     };
 
-    // Red-zone warning (e.g. enter 9:59 when threshold is 10 min).
-    if (warnAt.getTime() > Date.now()) {
+    if (!remotePushRegistered && !isRemotePushRegistered() && warnAt.getTime() > Date.now()) {
+      const eventId = buildAlignedNotificationEventId({
+        category: 'meet_warning',
+        groupId: groupId ?? '',
+        destinationId: nextMeet.id,
+        version: nextMeet.meetAt as string,
+      });
       void notifications
         .scheduleLocalNotificationAt(
           {
             title: t('meetTime.warnTitle'),
             body: t('meetTime.warnBody', { title: nextMeet.title, minutes: redMin }),
-            data: { kind: 'meetTimeWarn', groupId, destinationId: nextMeet.id },
+            data: { kind: 'meetTimeWarn', groupId, destinationId: nextMeet.id, eventId },
             categoryIdentifier: category,
           },
           warnAt,

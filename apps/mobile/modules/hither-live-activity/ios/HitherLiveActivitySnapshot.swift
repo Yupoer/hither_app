@@ -39,6 +39,13 @@ enum HitherLiveActivitySnapshot {
     where merged[key] == nil {
       merged[key] = current[key]
     }
+    if merged["phase"] == nil {
+      let incomingStatus = incoming["status"] as? String
+      let currentPhase = current["phase"] as? String
+      if currentPhase != "meetCountdown" || incomingStatus == nil || incomingStatus == "meet_countdown" {
+        merged["phase"] = current["phase"]
+      }
+    }
     let oldArrival = timestamp(current["personalArrivalAtMs"])
     let newArrival = timestamp(incoming["personalArrivalAtMs"])
     let oldSequence = timestamp(current["personalArrivalSequence"])

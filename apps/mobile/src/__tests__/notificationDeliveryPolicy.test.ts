@@ -222,6 +222,26 @@ describe('buildAlignedNotificationEventId / push data', () => {
     expect(markNotificationDelivered('u1', id, 'push')).toBe(true);
     expect(markNotificationDelivered('u1', id, 'realtime')).toBe(false);
   });
+
+  it('meet_warning identity aligns Postgres +00:00 and JS .000Z meetAt without sender', () => {
+    __resetProcessNotificationSeenForTests();
+    const localId = buildAlignedNotificationEventId({
+      category: 'meet_warning',
+      groupId: 'g1',
+      destinationId: 'dest-1',
+      version: '2026-07-15T10:00:00.000Z',
+    });
+    const pushId = eventIdFromPushData({
+      category: 'meet_warning',
+      group_id: 'g1',
+      sender_id: 'leader-1',
+      destination_id: 'dest-1',
+      meet_at: '2026-07-15T10:00:00+00:00',
+    });
+    expect(pushId).toBe(localId);
+    expect(markNotificationDelivered('u1', pushId, 'push')).toBe(true);
+    expect(markNotificationDelivered('u1', localId, 'local')).toBe(false);
+  });
 });
 
 describe('classifyCommandNotification (#170)', () => {

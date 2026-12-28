@@ -8,20 +8,27 @@ import { useSession } from './SessionContext';
 export type PushPlatform = 'ios' | 'android';
 
 let remotePushRegistered = false;
+const remotePushListeners = new Set<() => void>();
+
+function setRemotePushRegistered(next: boolean): void {
+  if (remotePushRegistered === next) return;
+  remotePushRegistered = next;
+  for (const listener of remotePushListeners) listener();
+}
 
 export const isRemotePushRegistered = () => remotePushRegistered;
 
-/**
- * Register this device for remote push once a user is signed in.
- *
- * Requests notification permission, fetches the native device push token
- * (APNs on iOS / FCM on Android via expo-notifications, with optional native
- * module fall-through), and upserts it to `push_tokens` with `platform` so
- * send-push can fan out to APNs or FCM. Safe everywhere: null token is a no-op.
- *
- * Keyed on the user id so a fresh sign-in re-registers; one-shot per user.
- * Logout revokes this installation before its authenticated session is removed.
- */
+export function subscribeRemotePushRegistered(listener: () => void): () => void {
+  remotePushListeners.add(listener);
+  return () => {
+    remotePushListeners.delete(listener);
+  };
+}
+
+export function __setRemotePushRegisteredForTests(next: boolean): void {
+  setRemotePushRegistered(next);
+}
+
 export function usePushRegistration(): ReactElement {
   const { user } = useSession();
   const userId = user?.id ?? null;
@@ -41,14 +48,14 @@ function PushRegistration({ userId }: { userId: string | null }) {
           Platform.OS === 'android' ? 'android' : 'ios';
         if (!active) return;
         await savePushToken(token, platform, userId);
-        if (active) remotePushRegistered = Boolean(token);
+        if (active) setRemotePushRegistered(Boolean(token));
       } catch {
-        // Best-effort: remote push simply stays unavailable for this session.
+        setRemotePushRegistered(false);
       }
     })();
     return () => {
       active = false;
-      remotePushRegistered = false;
+      setRemotePushRegistered(false);
     };
   });
   return null;

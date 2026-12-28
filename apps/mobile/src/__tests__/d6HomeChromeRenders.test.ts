@@ -37,7 +37,10 @@ jest.mock('react-native', () => {
     Alert: { alert: jest.fn() },
     Keyboard: { dismiss: jest.fn() },
     Animated: { Value, View: 'RNAnimatedView', timing: animation, spring: animation, sequence: animation },
-    StyleSheet: { absoluteFill: {}, hairlineWidth: 1, create: (styles: unknown) => styles },
+    StyleSheet: {
+      absoluteFill: {}, hairlineWidth: 1, create: (styles: unknown) => styles,
+      flatten: (style: unknown) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)),
+    },
     useWindowDimensions: () => ({ height: 900, width: 390, fontScale: 1 }),
     processColor: (value: unknown) => value,
   };
@@ -214,6 +217,7 @@ describe('D6HomeChrome render cost', () => {
     mockRenders.journeyButton = 0;
 
     for (let sample = 0; sample < 10; sample++) act(() => advance(value => value + 1));
+    await act(async () => { jest.advanceTimersByTime(1000); });
 
     const text = (node: { children: unknown[] }): string => node.children.map(child => typeof child === 'string' ? child : text(child as never)).join('');
     expect(renderer.root.findAll(node => (node.type as unknown) === 'Text').map(text)).toContain('1.1 km');
@@ -273,7 +277,8 @@ describe('D6HomeChrome gathering header', () => {
       const trailing = countdownPath[countdownPath.indexOf(row) - 1];
 
       expect(texts(titleBlock).slice(0, 2)).toEqual(['Day 2', 'Kinkaku-ji']);
-      expect(texts(trailing)).toEqual(['7', 'min']);
+      expect(texts(trailing)).toEqual(['Departing soon', '7:00']);
+      expect(trailing.findByProps({ testID: 'd6-home-meeting-reminder' }).props.children).toBe('Departing soon');
       expect(row.children.filter(child => typeof child !== 'string').at(-1)).toBe(trailing);
       const freeSpaceBeforeTrailing = style(trailing).marginLeft === 'auto'
         || ['space-between', 'flex-end'].includes(style(row).justifyContent as string);

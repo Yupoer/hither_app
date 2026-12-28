@@ -335,19 +335,20 @@ export function mapPushCategoryToEventKey(
   }
 }
 
-/**
- * Dual-path identity shared by Realtime local + APNs/FCM data payloads.
- * Algorithm must match send-push `eventIdFromPayload` (Deno copy).
- *
- * Journeys omit sender and use destination/status/start-time when versioned.
- * Legacy payloads without a version retain their original group/status identity.
- */
+function normalizeMeetVersion(raw: string | number | null | undefined): string {
+  if (raw == null) return '';
+  if (typeof raw === 'number' && Number.isFinite(raw)) return String(Math.trunc(raw));
+  const trimmed = String(raw).trim();
+  if (!trimmed) return '';
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? String(parsed) : trimmed;
+}
+
 export function buildAlignedNotificationEventId(fields: {
   category: string;
   groupId: string;
   type?: string | null;
   senderId?: string | null;
-  /** Command / itinerary / alert row id when available. */
   entityId?: string | null;
   destinationId?: string | null;
   memberId?: string | null;
@@ -355,6 +356,7 @@ export function buildAlignedNotificationEventId(fields: {
   status?: string | null;
   title?: string | null;
   version?: string | number | null;
+  meetAt?: string | null;
 }): string {
   const event = mapPushCategoryToEventKey(fields.category, fields.type);
   const entity =
@@ -369,21 +371,20 @@ export function buildAlignedNotificationEventId(fields: {
     ?? fields.title
     ?? '';
   const isJourney = event === 'journey';
+  const isMeetWarning = event === 'meet_warning';
   return buildNotificationEventId({
     event,
     groupId: fields.groupId,
     entityId: isJourney && fields.version == null ? (fields.status ?? entity) : entity,
-    senderId: isJourney ? '' : (fields.senderId ?? ''),
+    senderId: isJourney || isMeetWarning ? '' : (fields.senderId ?? ''),
     version: isJourney
       ? fields.version != null ? `${fields.status ?? ''}:${fields.version}` : String(fields.status ?? '')
-      : (fields.version != null ? String(fields.version) : ''),
+      : isMeetWarning
+        ? normalizeMeetVersion(fields.version ?? fields.meetAt)
+        : (fields.version != null ? String(fields.version) : ''),
   });
 }
 
-/**
- * Resolve event identity from push notification `data` (server alertData keys).
- * Prefers the lifecycle identity while retaining legacy server payload support.
- */
 export function eventIdFromPushData(
   data: Record<string, unknown> | null | undefined,
 ): string | null {
@@ -431,6 +432,10 @@ export function eventIdFromPushData(
       data.version != null && (typeof data.version === 'string' || typeof data.version === 'number')
         ? data.version
         : null,
+    meetAt:
+      (typeof data.meetAt === 'string' && data.meetAt)
+      || (typeof data.meet_at === 'string' && data.meet_at)
+      || null,
   });
 }
 

@@ -29,7 +29,7 @@ const schemas = {
   navigation_sessions: { fields: 'id group_id scope_subgroup_id destination_id destination_name destination_latitude destination_longitude arrival_radius_m started_by request_id started_at expires_at status version navigation_member_states origin', modes: ['select'] },
   navigation_session_history: { fields: 'group_id navigation_session_id destination_id user_id arrived arrived_at recorded_at corrected_at corrected_by correction_note', modes: ['select'] },
   navigation_member_states: { fields: 'navigation_session_id user_id local_status detail latest_distance_m latest_accuracy_m live_activity_id acknowledged_at arrived_at updated_at', modes: ['select'] },
-  push_tokens: { fields: 'user_id device_id token platform updated_at', owner: 'user_id', modes: ['upsert'], conflict: 'user_id,token' },
+  push_tokens: { fields: 'user_id device_id token platform updated_at', owner: 'user_id', modes: ['upsert', 'delete'], conflict: 'user_id,token' },
   device_live_activity_tokens: { fields: 'user_id device_id push_to_start_token live_activities_enabled accent_hex updated_at', owner: 'user_id', modes: ['select', 'upsert', 'update', 'delete'], conflict: 'user_id,device_id' },
   live_activity_sessions: { fields: 'user_id device_id activity_id group_id destination_id push_token accent_hex initial_distance_m current_distance_m eta_seconds travel_mode last_progress_bucket updated_at', owner: 'user_id', modes: ['upsert', 'update', 'delete'], conflict: 'user_id,group_id' },
   metric_payloads: { fields: 'id user_id device_id kind payload received_at', owner: 'user_id', modes: ['select'] },
@@ -107,8 +107,8 @@ function executeTable(b, operation) {
   const mode = steps.find(s => ['insert', 'upsert', 'update', 'delete'].includes(s[0]))?.[0] ?? 'select';
   assert(schema.modes.includes(mode), `Unsupported ${name}.${mode}`);
   for (const [method, field] of steps) {
-    assert(['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'in', 'is', 'not', 'gt', 'gte', 'lt', 'lte', 'order', 'limit', 'single', 'maybeSingle', 'abortSignal'].includes(method), `Unsupported builder ${method}`);
-    if (['eq', 'in', 'is', 'not', 'gt', 'gte', 'lt', 'lte', 'order'].includes(method)) assert(fields.includes(field) || schema.fields === '*', `Unknown ${name} filter ${field}`);
+    assert(['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'neq', 'in', 'is', 'not', 'gt', 'gte', 'lt', 'lte', 'order', 'limit', 'single', 'maybeSingle', 'abortSignal'].includes(method), `Unsupported builder ${method}`);
+    if (['eq', 'neq', 'in', 'is', 'not', 'gt', 'gte', 'lt', 'lte', 'order'].includes(method)) assert(fields.includes(field) || schema.fields === '*', `Unknown ${name} filter ${field}`);
     if (method === 'select' && field !== '*') for (const selected of field.split(',').map(v => v.trim())) {
       assert(selected === '*' || fields.includes(selected) || name === 'navigation_sessions' && selected === 'navigation_member_states(user_id)'
         || name === 'visited_waypoints' && selected === 'arrival:destination_arrivals!arrival_id(corrected_at)', `Unknown ${name} selection ${selected}`);
@@ -123,8 +123,8 @@ function executeTable(b, operation) {
   }
   const fault = require('./backend-faults.cjs').take(b, operation, mode);
   if (fault) return fault;
-  const filters = steps.filter(s => ['eq', 'in', 'is', 'not', 'gt', 'gte', 'lt', 'lte'].includes(s[0]));
-  const matches = row => filters.every(([op, field, value]) => op === 'in' ? value.includes(row[field]) : op === 'eq' ? row[field] === value : op === 'is' ? (row[field] ?? null) === value : op === 'not' ? row[field] != null : op === 'gt' ? row[field] > value : op === 'gte' ? row[field] >= value : op === 'lt' ? row[field] < value : row[field] <= value);
+  const filters = steps.filter(s => ['eq', 'neq', 'in', 'is', 'not', 'gt', 'gte', 'lt', 'lte'].includes(s[0]));
+  const matches = row => filters.every(([op, field, value]) => op === 'in' ? value.includes(row[field]) : op === 'eq' ? row[field] === value : op === 'neq' ? row[field] !== value : op === 'is' ? (row[field] ?? null) === value : op === 'not' ? row[field] != null : op === 'gt' ? row[field] > value : op === 'gte' ? row[field] >= value : op === 'lt' ? row[field] < value : row[field] <= value);
   let all = tableRows(b, name);
   const previousPublicProfiles = name === 'profiles' && mode !== 'select' ? new Map(all.map(row => [row.id, publicProfile(row)])) : null;
   let rows = all.filter(matches);

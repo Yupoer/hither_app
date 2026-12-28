@@ -6,8 +6,7 @@ import { supabase } from '../supabase';
 import { isDemoGroup } from '../demo';
 import type { CommandType, Coordinates, NotificationPreferences } from '../../types';
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '../../types';
-import { requireUserId, orThrow } from './_helpers';
-import { requireLocalActorId } from './_helpers';
+import { requireUserId, orThrow, requireLocalActorId } from './_helpers';
 import * as Crypto from 'expo-crypto';
 
 interface NotificationPrefsRow {
@@ -43,6 +42,16 @@ export async function savePushToken(
       { onConflict: 'user_id,token' },
     );
     orThrow(error);
+    try {
+      await supabase
+        .from('push_tokens')
+        .delete()
+        .eq('user_id', uid)
+        .eq('device_id', deviceId)
+        .neq('token', token);
+    } catch {
+      return;
+    }
   });
 }
 

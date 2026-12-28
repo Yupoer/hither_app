@@ -45,7 +45,7 @@ public struct HitherGroupAttributes: ActivityAttributes {
     }
 
     public enum Phase: String, Codable, Hashable {
-      case enRoute, late, arrivedWaiting, allArrived
+      case meetCountdown, enRoute, late, arrivedWaiting, allArrived
     }
 
     public struct Presentation: Equatable {
@@ -55,18 +55,77 @@ public struct HitherGroupAttributes: ActivityAttributes {
       public var accentHex: String?
       public var dayColorHex: String?
       public var etaMinutes: Int?
+      public var countdownTarget: Date?
       public var progress: Double
       public var meetTime: Date?
       public var arrived: Int
       public var total: Int
       public var selfFace: Face?
       public var memberFaces: [Face]
+      public var overflowMemberCount: Int
       public var english: Bool
 
       public var arrivalRatio: Double { total > 0 ? Double(arrived) / Double(total) : 0 }
       public var countLabel: String { total > 0 ? "\(arrived)/\(total)" : "–" }
       public var etaUnit: String { english ? "min" : "分" }
       public var isTraveling: Bool { phase == .enRoute || phase == .late }
+      public var showsArrivedCheck: Bool { phase == .arrivedWaiting || phase == .allArrived }
+
+      public var durationText: String {
+        guard let minutes = etaMinutes else { return "–" }
+        if minutes < 60 {
+          return "\(minutes)\(etaUnit)"
+        }
+        let hours = minutes / 60
+        let mins = minutes % 60
+        if hours < 24 {
+          if english {
+            return mins == 0 ? "\(hours)h" : "\(hours)h \(mins)m"
+          }
+          return mins == 0 ? "\(hours)小時" : "\(hours)小時\(mins)分"
+        }
+        let days = hours / 24
+        let remHours = hours % 24
+        if english {
+          return remHours == 0 ? "\(days)d" : "\(days)d \(remHours)h"
+        }
+        return remHours == 0 ? "\(days)天" : "\(days)天\(remHours)小時"
+      }
+
+      public var compactLabel: String {
+        if phase == .arrivedWaiting { return countLabel }
+        guard let minutes = etaMinutes else { return "–" }
+        if minutes < 60 {
+          return "\(minutes)\(english ? "m" : "分")"
+        }
+        let hours = minutes / 60
+        let mins = minutes % 60
+        if hours < 24 {
+          if english {
+            return mins == 0 ? "\(hours)h" : "\(hours)h\(mins)"
+          }
+          return mins == 0 ? "\(hours)時" : "\(hours)時\(mins)分"
+        }
+        let days = hours / 24
+        let remHours = hours % 24
+        if english {
+          return remHours == 0 ? "\(days)d" : "\(days)d\(remHours)h"
+        }
+        return remHours == 0 ? "\(days)天" : "\(days)天\(remHours)時"
+      }
+
+      public var minimalLabel: String {
+        guard let minutes = etaMinutes else { return "–" }
+        if minutes < 60 {
+          return "\(minutes)"
+        }
+        let hours = minutes / 60
+        if hours < 24 {
+          return english ? "\(hours)h" : "\(hours)時"
+        }
+        let days = hours / 24
+        return english ? "\(days)d" : "\(days)天"
+      }
     }
 
     public init(
@@ -185,21 +244,40 @@ public struct HitherGroupAttributes: ActivityAttributes {
         phase = .allArrived
       } else if personalArrived == true {
         phase = .arrivedWaiting
+      } else if (self.phase == .meetCountdown || status == "meet_countdown"),
+                let meetTime, meetTime > now {
+        phase = .meetCountdown
       } else if let meetTime, let etaTarget, etaTarget > meetTime {
         phase = .late
       } else {
         phase = .enRoute
       }
       let traveling = phase == .enRoute || phase == .late
+      let countdownTarget: Date?
+      switch phase {
+      case .meetCountdown:
+        countdownTarget = meetTime
+      case .enRoute, .late:
+        if let minutes, minutes < 60, let etaTarget, etaTarget > now {
+          countdownTarget = etaTarget
+        } else {
+          countdownTarget = nil
+        }
+      case .arrivedWaiting, .allArrived:
+        countdownTarget = nil
+      }
       let progress = progress.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil } ?? 0
-      let faceCount = min(6, max(total, memberEmojis?.count ?? 0))
-      let faces = phase == .arrivedWaiting ? (0..<faceCount).map { index in
+      let showsFaces = phase != .allArrived && total > 0
+      let rawFaceCount = showsFaces ? max(total, memberEmojis?.count ?? 0) : 0
+      let allFaces: [Face] = (0..<rawFaceCount).map { index in
         Face(
           emoji: memberEmojis?[safe: index] ?? "",
           colorHex: memberColors?[safe: index],
           arrived: memberArrived?[safe: index] ?? false
         )
-      } : []
+      }
+      let faces = Array((allFaces.filter { $0.arrived } + allFaces.filter { !$0.arrived }).prefix(6))
+      let overflowMemberCount = showsFaces ? max(0, total - 6) : 0
       return Presentation(
         phase: phase,
         title: title,
@@ -207,12 +285,14 @@ public struct HitherGroupAttributes: ActivityAttributes {
         accentHex: accentHex,
         dayColorHex: dayColorHex,
         etaMinutes: traveling ? minutes : nil,
+        countdownTarget: countdownTarget,
         progress: traveling ? (progress * 100).rounded() / 100 : 0,
-        meetTime: phase == .late ? meetTime : nil,
+        meetTime: (traveling || phase == .meetCountdown) ? meetTime : nil,
         arrived: arrived,
         total: total,
         selfFace: traveling ? selfFace : nil,
         memberFaces: faces,
+        overflowMemberCount: overflowMemberCount,
         english: english
       )
     }

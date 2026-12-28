@@ -1330,7 +1330,8 @@ export default function MapScreen({ route, navigation }: Props) {
   });
   const { travelMode, setTravelMode } = homeTravel;
   const homeMeetAt = homePreviewStop?.meetAt;
-  const { nearMeeting: homeNearMeeting, lifecycle: homeMeetingClock } = useNearMeeting(homeMeetAt, d6Enabled && mapFocused);
+  const homeMeetRedMinutes = homePreviewStop?.meetRedMinutes ?? meetRedMin ?? 10;
+  const { nearMeeting: homeNearMeeting, lifecycle: homeMeetingClock } = useNearMeeting(homeMeetAt, d6Enabled && mapFocused, homeMeetRedMinutes);
   const navigationStartAuthorized = useRef(false);
   useFocusEffect(useCallback(() => {
     let probe: Promise<NavigationStartLocation> | null = null;
@@ -2550,60 +2551,83 @@ export default function MapScreen({ route, navigation }: Props) {
   const liveActivityBaselineM = initialDistanceM ?? liveDistance ?? numericDistance;
   // Preference (liveActivityEnabled) ≠ entitlement (store + Premium session).
   const liveActivityAllowed = liveActivityEnabled && (liveActivityEffective || isPro);
+  const meetCountdownTarget = !effectiveNavigationActive && d6Enabled && homeNearMeeting && homePreviewStop?.meetAt
+    ? homePreviewStop : undefined;
+  const liveActivityTarget = navTarget ?? meetCountdownTarget;
+  const meetCountdownActive = Boolean(meetCountdownTarget && !effectiveNavigationActive);
   const liveActivityScope = useMemo(
-    () => JSON.stringify([groupId, navTargetId, currentArrivalNavigationSessionId]),
-    [groupId, navTargetId, currentArrivalNavigationSessionId],
+    () => JSON.stringify([groupId, liveActivityTarget?.id ?? navTargetId, meetCountdownActive ? 'meet_countdown' : currentArrivalNavigationSessionId]),
+    [groupId, liveActivityTarget?.id, navTargetId, meetCountdownActive, currentArrivalNavigationSessionId],
   );
   const liveActivityStartState = liveActivityAvailability?.scope === liveActivityScope ? liveActivityAvailability.state : 'inactive';
-  const navTargetSubgroup = navTarget?.subgroupId ?? myScopeId ?? null;
-  const { homeEligible, homeArrived } = useMemo(() => {
+  const navTargetSubgroup = liveActivityTarget?.subgroupId ?? myScopeId ?? null;
+  const { homeEligible, homeArrived, homeMemberFaces } = useMemo(() => {
     const eligible = sessionEligibleMembers.filter(member => !member.solo
       && (member.subgroupId ?? null) === navTargetSubgroup);
-    if (!navTarget?.id || activeDestinationArrivals.length === 0) {
-      return { homeEligible: eligible, homeArrived: 0 };
-    }
-    const eligibleIds = new Set(eligible.map(member => member.userId));
     const arrivedIds = new Set<string>();
-    for (let i = 0; i < activeDestinationArrivals.length; i += 1) {
-      const arrival = activeDestinationArrivals[i]!;
-      if (arrival.destinationId === navTarget.id && eligibleIds.has(arrival.userId)) {
-        arrivedIds.add(arrival.userId);
+    if (navTarget?.id && activeDestinationArrivals.length > 0) {
+      const eligibleIds = new Set(eligible.map(member => member.userId));
+      for (let i = 0; i < activeDestinationArrivals.length; i += 1) {
+        const arrival = activeDestinationArrivals[i]!;
+        if (arrival.destinationId === navTarget.id && eligibleIds.has(arrival.userId)) {
+          arrivedIds.add(arrival.userId);
+        }
       }
     }
-    return { homeEligible: eligible, homeArrived: arrivedIds.size };
+    const faces = eligible.map(member => {
+      const avatar = displayMemberAvatar(member.avatar, member.userId, member.avatarColor);
+      return {
+        id: member.userId,
+        emoji: avatar.emoji,
+        color: avatar.color ?? '#DCE5EF',
+        arrived: arrivedIds.has(member.userId),
+      };
+    });
+    faces.sort((a, b) => Number(b.arrived) - Number(a.arrived));
+    return { homeEligible: eligible, homeArrived: arrivedIds.size, homeMemberFaces: faces };
   }, [sessionEligibleMembers, navTargetSubgroup, navTarget?.id, activeDestinationArrivals]);
   const homeAllArrived = Boolean(navTarget && homeEligible.length > 0 && homeArrived >= homeEligible.length);
   const homeStop = effectiveNavigationActive || homeAllArrived ? navTarget ?? homePreviewStop : homePreviewStop;
   const homePhase: D6Journey = !homeStop ? 'empty' : homeAllArrived ? 'arrived' : effectiveNavigationActive ? 'going' : 'ready';
+  const homeAnyArrived = useMemo(() => {
+    if (!effectiveNavigationActive || !homeStop) return false;
+    if (localNavigationArrived || personalProgress.arrived || homeArrived > 0) return true;
+    if (deviceCoords && sharingEnabled && distanceMeters(deviceCoords, homeStop.coordinates) <= localArrivalRadiusM) {
+      return true;
+    }
+    return homeEligible.some(member =>
+      member.coordinates != null && distanceMeters(member.coordinates, homeStop.coordinates) <= localArrivalRadiusM,
+    );
+  }, [effectiveNavigationActive, homeStop, localNavigationArrived, personalProgress.arrived, homeArrived, deviceCoords, sharingEnabled, localArrivalRadiusM, homeEligible]);
   const liveActivityMembers = d6Enabled ? homeEligible : liveMembers;
   const homeSelf = displayMemberAvatar(user?.avatar, user?.id ?? '', user?.avatarColor);
-  const homeMeetTimeMs = navTarget?.meetAt ? Date.parse(navTarget.meetAt) : NaN;
+  const homeMeetTimeMs = liveActivityTarget?.meetAt ? Date.parse(liveActivityTarget.meetAt) : NaN;
   const liveActivityLifecycle = React.createElement(LiveActivityRuntime, {
     onAvailabilityChange: state => setLiveActivityAvailability({ scope: liveActivityScope, state }),
     active: navigationStoppedLocally ? false : !preferencesReady ? undefined : !liveActivityAllowed ? false
-      : effectiveNavigationActive ? true
+      : (effectiveNavigationActive || meetCountdownActive) ? true
       : navigationSessionState.loading || navigationSessionState.error || loading || groupStateError ? undefined : false,
     allArrived: d6Enabled && preferencesReady && liveActivityAllowed && !navigationStoppedLocally && homeAllArrived,
     state: {
+    phase: meetCountdownActive ? 'meetCountdown' : undefined,
     meetTimeMs: Number.isFinite(homeMeetTimeMs) ? homeMeetTimeMs : null,
-    dayColorHex: navTarget ? homeColor(navTarget.day) : undefined,
+    dayColorHex: liveActivityTarget ? homeColor(liveActivityTarget.day) : undefined,
     selfFace: { emoji: homeSelf.emoji, colorHex: homeSelf.color, arrived: localNavigationArrived },
     memberColors: liveActivityMembers.map(member => displayMemberAvatar(member.avatar, member.userId, member.avatarColor).color ?? ''),
     groupName: membership?.group.name ?? '',
-    destinationId: navTarget?.id,
+    destinationId: liveActivityTarget?.id,
     personalArrived: localNavigationArrived,
     personalArrivalAtMs,
     personalArrivalSequence,
     personalArrivalCorrectionAtMs,
-    navigationSessionId: currentArrivalNavigationSessionId ?? undefined,
-    status: navigationSessionState.session ? 'active' : undefined,
-    // Gathering point title when a target exists; team name is fallback only.
-    gatheringTitle: navTarget?.title ?? membership?.group.name,
+    navigationSessionId: meetCountdownActive ? undefined : (currentArrivalNavigationSessionId ?? undefined),
+    status: meetCountdownActive ? 'meet_countdown' : navigationSessionState.session ? 'active' : undefined,
+    gatheringTitle: liveActivityTarget?.title ?? membership?.group.name,
     distanceMeters: progressSurfaces.liveActivityPayload.distanceMeters ?? undefined,
     sampledAtMs: progressSurfaces.liveActivityPayload.etaSampledAtMs ?? undefined,
     etaTargetAtMs: progressSurfaces.liveActivityPayload.etaTargetAtMs ?? undefined,
     etaSeconds: progressSurfaces.liveActivityPayload.etaSeconds ?? undefined,
-    gatheringCoordinates: navTarget?.coordinates,
+    gatheringCoordinates: liveActivityTarget?.coordinates,
     progress: progressSurfaces.liveActivityPayload.progress ?? undefined,
     gatheredCount: d6Enabled && navTarget ? homeArrived : liveGathered,
     memberCount: liveActivityMembers.length,
@@ -2613,16 +2637,14 @@ export default function MapScreen({ route, navigation }: Props) {
     memberArrived: d6Enabled
       ? liveActivityMembers.map(member => activeDestinationArrivals.some(arrival => arrival.destinationId === navTarget?.id && arrival.userId === member.userId))
       : liveMemberArrived,
-    // Ticket 07: destination emoji when set (native may no-op without a glyph slot).
-    // Flag color is day-scoped in map/list chrome; LA keeps theme accent.
-    destinationEmoji: navTarget?.emoji ?? undefined,
+    destinationEmoji: liveActivityTarget?.emoji ?? undefined,
     language,
   },
-    session: groupId && navTarget && (d6Enabled || liveActivityBaselineM != null) ? {
+    session: groupId && liveActivityTarget && (d6Enabled || liveActivityBaselineM != null) ? {
     groupId,
-    navigationSessionId: currentArrivalNavigationSessionId ?? undefined,
-    destinationId: navTarget.id,
-    initialDistanceM: liveActivityBaselineM == null ? 0 : Math.max(1, liveActivityBaselineM),
+    navigationSessionId: meetCountdownActive ? undefined : (currentArrivalNavigationSessionId ?? undefined),
+    destinationId: liveActivityTarget.id,
+    initialDistanceM: meetCountdownActive ? 0 : (liveActivityBaselineM == null ? 0 : Math.max(1, liveActivityBaselineM)),
     travelMode,
   } : undefined,
     liveActivitiesEnabled: liveActivityAllowed,
@@ -4497,7 +4519,8 @@ export default function MapScreen({ route, navigation }: Props) {
   const onHomeMapStopPress = useCallback((stop: Destination) => homeMapActions.current.showHomeStop(stop), []);
   const onHomeMapBlankPress = useCallback(() => homeMapActions.current.blankPress(), []);
   const onHomeMapLongPress = useCallback((coords: Coordinates) => homeMapActions.current.stageHomeDrop(coords), []);
-  const homeArrivalAreaStop = homeDetailLive && (homeStopEditor === 'radius' || homeDetailLive.id === homeStop?.id)
+  const homeArrivalAreaStop = homeDetailLive
+    && (homeStopEditor === 'radius' || (!effectiveNavigationActive && homeDetailLive.id === homeStop?.id))
     ? homeDetailLive : null;
   const homeArrivalAreaRadius = homeArrivalAreaStop ? homeRadii[homeArrivalAreaStop.id] ?? 50 : 50;
   const homeCommandCoordinates = homeCommand && sharingEnabled ? deviceCoords : null;
@@ -5143,6 +5166,8 @@ export default function MapScreen({ route, navigation }: Props) {
             eta={effectiveNavigationActive ? personalEtaSeconds ?? d6HomeEta : d6HomeEta}
             arrived={homeArrived}
             total={homeEligible.length}
+            memberFaces={homeMemberFaces}
+            anyArrived={homeAnyArrived}
             asked={Boolean(homeStop && homeAsked === homeStop.id)}
             busy={journeyBusy || homeStopBusy || Boolean(requestingStartDestId)}
             progress={personalProgressRatio}

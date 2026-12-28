@@ -38,12 +38,23 @@ Deno.test("action categories follow the recipient's role", () => {
   assertEquals(alertActionCategory("meet_time_set", "leader"), undefined);
 });
 
-Deno.test("APNs alert carries the action category only when one applies", () => {
-  const withCategory = JSON.parse(String(buildAlertRequest(config, "jwt", "token", {
-    title: "t", body: "b", category: "meet_warning_leader", data: { category: "meet_warning" },
-  }).init.body));
+Deno.test("APNs alert carries the action category and collapse id only when provided", () => {
+  const withCategoryReq = buildAlertRequest(config, "jwt", "token", {
+    title: "t",
+    body: "b",
+    category: "meet_warning_leader",
+    collapseId: "mw:dest-1:1784109600000",
+    data: { category: "meet_warning" },
+  });
+  const withCategory = JSON.parse(String(withCategoryReq.init.body));
   assertEquals(withCategory.aps.category, "meet_warning_leader");
   assertEquals(withCategory.category, "meet_warning");
-  const plain = JSON.parse(String(buildAlertRequest(config, "jwt", "token", { title: "t", body: "b" }).init.body));
+  assertEquals(
+    (withCategoryReq.init.headers as Record<string, string>)["apns-collapse-id"],
+    "mw:dest-1:1784109600000",
+  );
+  const plainReq = buildAlertRequest(config, "jwt", "token", { title: "t", body: "b" });
+  const plain = JSON.parse(String(plainReq.init.body));
   assertEquals("category" in plain.aps, false);
+  assertEquals("apns-collapse-id" in (plainReq.init.headers as Record<string, string>), false);
 });
