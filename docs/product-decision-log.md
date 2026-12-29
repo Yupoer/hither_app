@@ -57,11 +57,11 @@ Exceptions: 由人手動觸發的事件，例如結束行程或點廣播指令�
 - Unratified defaults: 伺服器推播不到的裝置，在背景仍保留通知連線 (agent, 2026-12-22 chat)。保留、改掉，還是先不決定？
 
 ### Calibration
-| date | set | kind | matched | abstained | control matched | level after |
-|---|---|---|---|---|---|---|
-| 2026-12-29 | 20261229-1 | sealed | 1/4 | 3 | 0/4 | ask |
+| date | set | kind | matched | missed | abstained | control matched | control missed | level after |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-29 | 20261229-1 | sealed | 1/4 | 0 | 3 | 0/4 | 1 | ask |
 
-答錯的題數：有原則的一組 0，沒有原則的一組 1，差距很小。測的是修訂前的 P1、P2；目前的寫法參考過這四題，還沒有測過。
+兩組只差一題。測的是修訂前的 P1、P2；目前的寫法參考過這四題，還沒有測過。
 
 這組只有四個決定，不能用來提高等級；目前也沒有未用過的合格決定，下次校準需要五個新的使用者決定。
 
