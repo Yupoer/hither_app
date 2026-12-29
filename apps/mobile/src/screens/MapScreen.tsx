@@ -5182,7 +5182,7 @@ export default function MapScreen({ route, navigation }: Props) {
             statusColor={homeStatusColor}
             teamEmoji={group ? (group.avatar ?? avatarForGroup(group.id)) : '👥'}
             teamColor={group ? (group.avatarColor ?? avatarColorForGroup(group.id)) : accent}
-            suspended={Boolean(homeDetail) || Boolean(homeAdd && homeAdd.dismissal !== 'close')}
+            suspended={Boolean(homeDetailSheet && !homeDetailSheet.dismissal) || Boolean(homeAdd && homeAdd.dismissal !== 'close')}
             commandsPresented={commandSheet?.phase === 'open'}
             celebration={homeCelebration}
             onAction={homeActions.journey}

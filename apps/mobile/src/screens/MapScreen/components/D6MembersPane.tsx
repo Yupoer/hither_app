@@ -699,8 +699,8 @@ const D6TeamInviteButton = React.memo(function D6TeamInviteButton({
       accessibilityLabel={t('map.inviteMembers')}
       testID={testID}
     >
-      <Ionicons name="share-outline" color={onAccent} size={17} />
       <Text style={[styles.inviteLabel, styles.teamInviteLabel, { color: onAccent }]}>{t('d6.team.invite')}</Text>
+      <Ionicons name="share-outline" color={onAccent} size={17} />
     </Pressable>
   );
 });

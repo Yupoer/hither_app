@@ -76,22 +76,27 @@ private struct LiveActivityCard: View {
 
   var body: some View {
     let color = presentation.displayColor
+    let outline: Color = expanded ? .black : ActivityPalette.cardTint
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        if expanded {
-          StopBadge(presentation: presentation, size: 24, showsCheck: presentation.showsArrivedCheck)
-        } else {
-          Image(systemName: "mappin.circle.fill")
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(color)
-            .frame(width: 20, height: 20)
-            .accessibilityHidden(true)
-        }
-        VStack(alignment: .leading, spacing: 2) {
-          Text(presentation.title)
-            .font(.system(size: 17, weight: .bold))
-            .lineLimit(1)
-          if !presentation.detailLine.isEmpty {
+      HStack(alignment: .center, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 6) {
+            if expanded {
+              StopBadge(presentation: presentation, size: 22, showsCheck: presentation.showsArrivedCheck)
+            } else {
+              Image(systemName: "mappin.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 18, height: 18)
+                .accessibilityHidden(true)
+            }
+            Text(presentation.title)
+              .font(.system(size: 17, weight: .bold))
+              .lineLimit(1)
+          }
+          if !presentation.memberFaces.isEmpty {
+            MemberFacesRow(presentation: presentation, outline: outline, reducedLuminance: reducedLuminance)
+          } else if !presentation.detailLine.isEmpty {
             Text(presentation.detailLine)
               .font(.system(size: 13, weight: .medium).monospacedDigit())
               .foregroundStyle(ActivityPalette.secondaryText)
@@ -104,21 +109,14 @@ private struct LiveActivityCard: View {
       }
       switch presentation.phase {
       case .enRoute, .late:
-        RouteTrack(presentation: presentation, outline: expanded ? .black : ActivityPalette.cardTint)
-        if !presentation.memberFaces.isEmpty {
-          MemberFacesRow(presentation: presentation, reducedLuminance: reducedLuminance)
-        }
-      case .meetCountdown, .arrivedWaiting:
-        if !presentation.memberFaces.isEmpty {
-          MemberFacesRow(presentation: presentation, reducedLuminance: reducedLuminance)
-        }
-      case .allArrived:
+        RouteTrack(presentation: presentation, outline: outline)
+      case .meetCountdown, .arrivedWaiting, .allArrived:
         EmptyView()
       }
     }
     .foregroundStyle(Color.white)
-    .padding(.horizontal, expanded ? 4 : 16)
-    .padding(.vertical, expanded ? 2 : 14)
+    .padding(.horizontal, expanded ? 4 : 14)
+    .padding(.vertical, expanded ? 2 : 12)
     .frame(maxWidth: .infinity, minHeight: expanded ? nil : 84)
     .accessibilityElement(children: .combine)
   }
@@ -126,22 +124,37 @@ private struct LiveActivityCard: View {
 
 private struct MemberFacesRow: View {
   let presentation: Presentation
+  let outline: Color
   let reducedLuminance: Bool
 
   var body: some View {
-    HStack(spacing: 6) {
-      ForEach(Array(presentation.memberFaces.enumerated()), id: \.offset) { _, face in
-        AvatarBadge(face: face, size: 26)
-          .overlay(Circle().strokeBorder(face.arrived ? presentation.accent : .clear, lineWidth: 2))
-          .opacity(face.arrived ? 1 : reducedLuminance ? 0.55 : 0.30)
+    HStack(spacing: -8) {
+      ForEach(Array(presentation.memberFaces.enumerated()), id: \.offset) { index, face in
+        ZStack {
+          Circle().fill(outline)
+          AvatarBadge(face: face, size: 24)
+            .overlay(Circle().strokeBorder(face.arrived ? presentation.accent : .clear, lineWidth: 1.5))
+            .opacity(face.arrived ? 1 : reducedLuminance ? 0.55 : 0.36)
+        }
+        .frame(width: 24, height: 24)
+        .overlay(Circle().stroke(outline, lineWidth: 2))
+        .zIndex(Double(presentation.memberFaces.count - index))
       }
       if presentation.overflowMemberCount > 0 {
         Text("+\(presentation.overflowMemberCount)")
-          .font(.system(size: 12, weight: .bold).monospacedDigit())
-          .foregroundStyle(Color.white.opacity(0.85))
-          .padding(.horizontal, 6)
-          .frame(height: 26)
-          .background(Capsule().fill(Color.white.opacity(0.16)))
+          .font(.system(size: 11, weight: .bold).monospacedDigit())
+          .foregroundStyle(Color.white.opacity(0.9))
+          .padding(.leading, 10)
+          .padding(.trailing, 7)
+          .frame(height: 24)
+          .background(
+            ZStack {
+              Capsule().fill(outline)
+              Capsule().fill(Color.white.opacity(0.18))
+            }
+          )
+          .overlay(Capsule().stroke(outline, lineWidth: 2))
+          .zIndex(0)
       }
     }
     .accessibilityLabel(
@@ -362,6 +375,17 @@ private enum ActivityTypography {
   }
 }
 
+private enum ActivityClock {
+  static func format24h(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.timeZone = .current
+    formatter.dateFormat = "HH:mm"
+    return formatter.string(from: date)
+  }
+}
+
 private extension Presentation {
   var accent: Color { Color(hex: accentHex) ?? Color(rgb: 0x4C6FFF) }
   var url: URL? {
@@ -379,7 +403,7 @@ private extension Presentation {
       return meetTime != nil ? (english ? "May be late" : "可能遲到") : nil
     case .enRoute:
       guard let meetTime else { return nil }
-      let clock = meetTime.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+      let clock = ActivityClock.format24h(meetTime)
       return english ? "Meet \(clock)" : "\(clock) 集合"
     case .arrivedWaiting, .allArrived:
       return nil
@@ -390,7 +414,7 @@ private extension Presentation {
     switch phase {
     case .meetCountdown:
       guard let meetTime else { return "" }
-      let time = meetTime.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+      let time = ActivityClock.format24h(meetTime)
       return english ? "Meet \(time)" : "\(time) 集合"
     case .enRoute, .late:
       return progress.formatted(.percent.precision(.fractionLength(0)))

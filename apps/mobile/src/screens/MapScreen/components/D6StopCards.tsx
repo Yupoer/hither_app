@@ -73,8 +73,13 @@ const MAX_VISIBLE_RESULT_ROWS = 4;
 const SYSTEM_SHEET_SURFACE = Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26;
 
 const STOP_SCROLL_END_GAP = 16;
+const SHEET_BOTTOM_ACTION_GAP = 14;
+const ADD_COMMIT_TOP_GAP = 9;
+const STOP_ACTION_TOP_GAP = 2;
+const MAX_NATIVE_BOTTOM_EXTRA = 56;
 
 const DETAIL_TIMING = { duration: 280, easing: Easing.inOut(Easing.cubic) };
+const STOP_COLLAPSE_SETTLE_MS = DETAIL_TIMING.duration + 180;
 
 const PLACE_ICONS = [
   '🚩', '📍', '⭐', '🏠', '🏨',
@@ -247,6 +252,7 @@ export function D6StopCard(props: StopCardProps) {
   const [fittedHeight, setFittedHeight] = useState(() =>
     Math.min(maxStopHeight, Math.max(STOP_MIN_SHEET_HEIGHT, Math.round(windowHeight * STOP_INITIAL_FRACTION))),
   );
+  const fittedHeightRef = useRef(fittedHeight);
   const [expanded, setExpanded] = useState(false);
   const stopKey = `${props.stop.id}:${props.visible}`;
   const [prevStopKey, setPrevStopKey] = useState(stopKey);
@@ -254,35 +260,68 @@ export function D6StopCard(props: StopCardProps) {
     setPrevStopKey(stopKey);
     if (expanded) setExpanded(false);
   }
-  const stopParts = useRef({ header: 0, scroll: 0 });
-  const fitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inlineEditOpen = props.edit != null && props.edit !== 'icon';
+  const [wasInlineEditOpen, setWasInlineEditOpen] = useState(inlineEditOpen);
+  const [collapseGen, setCollapseGen] = useState(0);
+  const collapsingInlineRef = useRef(false);
+  const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  if (wasInlineEditOpen !== inlineEditOpen) {
+    setWasInlineEditOpen(inlineEditOpen);
+    if (!inlineEditOpen) {
+      if (expanded) setExpanded(false);
+      setCollapseGen(value => value + 1);
+    }
+  }
+  const stopParts = useRef({ header: 0, scroll: 0, card: 0 });
+  const nativeBottomExtraRef = useRef(0);
+  const fitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clampedFittedHeight = Math.min(maxStopHeight, Math.max(STOP_MIN_SHEET_HEIGHT, fittedHeight));
   const compactDetent = useMemo<SheetDetent>(() => ({ height: clampedFittedHeight }), [clampedFittedHeight]);
   const detents = useMemo<readonly SheetDetent[]>(() => [compactDetent, STOP_EXPANDED_DETENT], [compactDetent]);
   const selection = expanded || inlineEditOpen ? STOP_EXPANDED_DETENT : compactDetent;
   const fitStopSheet = () => {
-    if (inlineEditOpen) return;
-    const { header: headerH, scroll: scrollH } = stopParts.current;
+    if (inlineEditOpen || expanded || collapsingInlineRef.current) return;
+    const { header: headerH, scroll: scrollH, card: cardH } = stopParts.current;
     if (headerH <= 0 || scrollH <= 0) return;
-    const needed = Math.ceil(PRESENTED_SHEET_CONTENT_TOP + SHEET_CORNER_ACTION_INSET + headerH + scrollH);
+    if (SYSTEM_SHEET_SURFACE && cardH > 0) {
+      const extra = cardH + PRESENTED_SHEET_CONTENT_TOP - fittedHeightRef.current;
+      if (extra >= 0 && extra <= MAX_NATIVE_BOTTOM_EXTRA) nativeBottomExtraRef.current = extra;
+    }
+    const needed = Math.ceil(PRESENTED_SHEET_CONTENT_TOP + SHEET_CORNER_ACTION_INSET + headerH + scrollH - nativeBottomExtraRef.current);
     const clamped = Math.min(maxStopHeight, Math.max(STOP_MIN_SHEET_HEIGHT, needed));
-    setFittedHeight(current => current === clamped ? current : clamped);
+    if (clamped === fittedHeightRef.current) return;
+    fittedHeightRef.current = clamped;
+    setFittedHeight(clamped);
   };
-  const fitStopSheetWhenSettled = () => {
+  const fitStopSheetWhenSettled = (delayMs = SHEET_FIT_SETTLE_MS) => {
     if (fitTimer.current) clearTimeout(fitTimer.current);
-    fitTimer.current = setTimeout(fitStopSheet, SHEET_FIT_SETTLE_MS);
+    fitTimer.current = setTimeout(fitStopSheet, delayMs);
+  };
+  const beginInlineCollapseWindow = () => {
+    collapsingInlineRef.current = true;
+    if (collapseTimerRef.current) clearTimeout(collapseTimerRef.current);
+    collapseTimerRef.current = setTimeout(() => {
+      collapsingInlineRef.current = false;
+      fitStopSheetWhenSettled();
+    }, STOP_COLLAPSE_SETTLE_MS);
   };
   useMountEffect(() => () => {
     if (fitTimer.current) clearTimeout(fitTimer.current);
+    if (collapseTimerRef.current) clearTimeout(collapseTimerRef.current);
   });
   const { onEdit } = props;
   const handleEdit = (editor: D6StopEditor) => {
-    if (editor == null || editor === 'icon') setExpanded(false);
+    if (editor == null || editor === 'icon') {
+      setExpanded(false);
+      beginInlineCollapseWindow();
+    }
     onEdit(editor);
   };
   const handleSelectionChange = (detent: SheetDetent) => {
-    if (!inlineEditOpen) setExpanded(typeof detent === 'object' && 'fraction' in detent);
+    if (inlineEditOpen) return;
+    const wantsExpanded = typeof detent === 'object' && 'fraction' in detent;
+    if (wantsExpanded && collapsingInlineRef.current) return;
+    setExpanded(wantsExpanded);
   };
   return (
     <SheetPresentation testID="d6-stop-sheet" visible={props.visible} detents={detents} selection={selection} onSelectionChange={handleSelectionChange}
@@ -290,19 +329,30 @@ export function D6StopCard(props: StopCardProps) {
       allowBackgroundInteraction contentToBottomEdge>
       {SYSTEM_SHEET_SURFACE ? null : <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />}
       <OnMountTrigger key={`reset:${props.stop.id}`} onMount={() => {
-        stopParts.current = { header: 0, scroll: 0 };
+        stopParts.current = { header: 0, scroll: 0, card: 0 };
+        nativeBottomExtraRef.current = 0;
+        collapsingInlineRef.current = false;
         if (fitTimer.current) clearTimeout(fitTimer.current);
+        if (collapseTimerRef.current) clearTimeout(collapseTimerRef.current);
       }} />
+      {collapseGen > 0 ? (
+        <OnMountTrigger key={`collapse:${props.stop.id}:${collapseGen}`} onMount={beginInlineCollapseWindow} />
+      ) : null}
       <StopCardContent
         key={props.stop.id}
         {...props}
         onEdit={handleEdit}
+        onCardHeight={cardH => {
+          if (inlineEditOpen || expanded || collapsingInlineRef.current) return;
+          stopParts.current.card = cardH;
+          fitStopSheetWhenSettled();
+        }}
         onHeaderHeight={headerH => {
           stopParts.current.header = headerH;
           fitStopSheetWhenSettled();
         }}
         onScrollContentHeight={scrollH => {
-          if (inlineEditOpen) return;
+          if (inlineEditOpen || expanded || collapsingInlineRef.current) return;
           stopParts.current.scroll = scrollH;
           fitStopSheetWhenSettled();
         }}
@@ -319,12 +369,13 @@ function RadiusRow({ zh, radius, radiusOverride, radiusPreview, onPress }:
 }
 
 function StopCardContent(props: StopCardProps & {
+  onCardHeight: (height: number) => void;
   onHeaderHeight: (height: number) => void;
   onScrollContentHeight: (height: number) => void;
 }) {
   const { stop, departureDate, color, zh, current, canEdit, canSetStay, stays, busy, edit, onEdit, radius, radiusOverride,
     radiusPreview, onRadius, travelMode, modeEtas, onMode, onIcon, onStay, onClose, onMaps, onDelete, onHistory, error,
-    onHeaderHeight, onScrollContentHeight } = props;
+    onCardHeight, onHeaderHeight, onScrollContentHeight } = props;
   const [timeDraftKey, setTimeDraftKey] = useState(0);
   const [stayKey, setStayKey] = useState(0);
   const { bottom: insetBottom } = useSafeAreaInsets();
@@ -342,9 +393,13 @@ function StopCardContent(props: StopCardProps & {
     void onStay(next).then(applied => { if (!applied) setStayKey(value => value + 1); });
   };
   return (
-    <View testID="d6-stop-card" style={styles.sheetBody}>
-      <View testID="d6-stop-header" onLayout={event => onHeaderHeight(event.nativeEvent.layout.height)}>
-        <View style={[styles.cardHead, styles.stopHead]}>
+    <View testID="d6-stop-card" style={styles.sheetBody} onLayout={event => onCardHeight(event.nativeEvent.layout.height)}>
+      <View testID="d6-stop-header" style={styles.stopHeader} onLayout={event => onHeaderHeight(event.nativeEvent.layout.height)}>
+        <View style={styles.stopHeaderActions}>
+          <SheetHeaderAction action="maps" accessibilityLabel={zh ? '地圖' : 'Maps'} onPress={onMaps} testID="d6-stop-maps" />
+          <SheetHeaderAction action="close" accessibilityLabel={zh ? '關閉集合點詳情' : 'Close stop details'} onPress={onClose} testID="d6-stop-close" />
+        </View>
+        <View style={[styles.identityRow, styles.stopIdentityRow]}>
           <View style={styles.cardIdentity}>
             {stays ? <View style={tile}><Ionicons name="bed-outline" size={24} color="#fff" /></View>
               : canEdit ? <Pressable testID="d6-stop-icon" accessibilityRole="button" accessibilityLabel={zh ? '更改集合點圖示' : 'Change stop icon'}
@@ -357,13 +412,9 @@ function StopCardContent(props: StopCardProps & {
               </HitherText>
             </View>
           </View>
-          <View style={styles.headerActions}>
-            <SheetHeaderAction action="maps" accessibilityLabel={zh ? '地圖' : 'Maps'} onPress={onMaps} testID="d6-stop-maps" />
-            <SheetHeaderAction action="close" accessibilityLabel={zh ? '關閉集合點詳情' : 'Close stop details'} onPress={onClose} testID="d6-stop-close" />
-          </View>
         </View>
       </View>
-      <ScrollView testID="d6-stop-scroll" style={styles.scrollBody} contentContainerStyle={{ paddingBottom: insetBottom + STOP_SCROLL_END_GAP }} onContentSizeChange={(_width, contentHeight) => onScrollContentHeight(contentHeight)} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView testID="d6-stop-scroll" style={styles.scrollBody} contentContainerStyle={{ paddingBottom: SYSTEM_SHEET_SURFACE ? STOP_SCROLL_END_GAP : insetBottom + STOP_SCROLL_END_GAP }} onContentSizeChange={(_width, contentHeight) => onScrollContentHeight(contentHeight)} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <CardRow label={zh ? '集合出發時間' : 'Departure time'} value={showReservedTime ? formatClock(time, zh) : '—'}
           onPress={canEdit && !stays ? () => switchEdit('time') : undefined} />
         {canEdit ? <DetailEditor open={edit === 'time'}><TimeEditor key={`${stop.id}:${timeDraftKey}`} {...props} /></DetailEditor> : null}
@@ -640,18 +691,23 @@ export function D6AddPlace(props: AddCardProps) {
   const [sheetHeight, setSheetHeight] = useState(() => Math.round(height * ADD_CONFIRM_INITIAL_FRACTION));
   const sheetHeightRef = useRef(sheetHeight);
   const fieldsSize = useRef({ viewport: 0, content: 0 });
-  const addParts = useRef({ header: 0, error: 0, footer: 0 });
+  const addParts = useRef({ header: 0, error: 0, footer: 0, card: 0 });
+  const addNativeBottomExtraRef = useRef(0);
   const keyboardUp = useRef(false);
   const fitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reportBand = (nextSheetHeight: number) => onVisibleBand(layout.wide ? null : { top: searchBottom, bottom: height - nextSheetHeight });
   const fitSheet = () => {
     const { viewport, content } = fieldsSize.current;
-    const { header: headerH, error: measuredErrorH, footer: footerH } = addParts.current;
+    const { header: headerH, error: measuredErrorH, footer: footerH, card: cardH } = addParts.current;
     if (keyboardUp.current || content <= 0) return;
     const errorH = error ? measuredErrorH : 0;
     let rawHeight: number;
     if (headerH > 0 && footerH > 0) {
-      rawHeight = Math.ceil(ADD_PLACE_BODY_TOP_PADDING + headerH + content + errorH + footerH);
+      if (SYSTEM_SHEET_SURFACE && cardH > 0) {
+        const extra = cardH - sheetHeightRef.current;
+        if (extra >= 0 && extra <= MAX_NATIVE_BOTTOM_EXTRA) addNativeBottomExtraRef.current = extra;
+      }
+      rawHeight = Math.ceil(ADD_PLACE_BODY_TOP_PADDING + headerH + content + errorH + footerH - addNativeBottomExtraRef.current);
     } else {
       if (viewport <= 0) return;
       rawHeight = Math.ceil(sheetHeightRef.current + content - viewport);
@@ -823,7 +879,8 @@ export function D6AddPlace(props: AddCardProps) {
         {SYSTEM_SHEET_SURFACE ? null : <D6Surface radius={MAP_SHEET_CORNER_RADIUS} />}
         <OnMountTrigger key={`reset:${place?.id ?? 'none'}`} onMount={() => {
           fieldsSize.current = { viewport: 0, content: 0 };
-          addParts.current = { header: 0, error: 0, footer: 0 };
+          addParts.current = { header: 0, error: 0, footer: 0, card: 0 };
+          addNativeBottomExtraRef.current = 0;
           if (fitTimer.current) clearTimeout(fitTimer.current);
         }} />
         {place ? (
@@ -832,7 +889,15 @@ export function D6AddPlace(props: AddCardProps) {
             fitSheetWhenSettled();
           }} />
         ) : null}
-        <View testID="d6-add-card" style={[styles.addSheetBody, place && styles.addPlaceBody]}>
+        <View
+          testID="d6-add-card"
+          style={[styles.addSheetBody, place && styles.addPlaceBody]}
+          onLayout={event => {
+            if (!place) return;
+            addParts.current.card = event.nativeEvent.layout.height;
+            fitSheetWhenSettled();
+          }}
+        >
           <View collapsable={false} style={[styles.addSwap, !place && styles.addSwapHint]}>
           {!place ? <MotionView key="pin" enter="fade" exit="fade" testID="d6-coordinate-pin-hint" accessibilityLiveRegion="polite">
             <Text style={styles.pinTitle}>{zh ? '長按地圖選擇位置' : 'Touch and hold a spot on the map'}</Text>
@@ -951,16 +1016,20 @@ export function defaultD6Departure(departureDate?: string) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 10,
-    ...sheetCornerHeaderInset(PRESENTED_SHEET_CONTENT_TOP + SHEET_CORNER_ACTION_INSET, SHEET_CORNER_ACTION_INSET, 'both') },
-  stopHead: { gap: 10 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
+    ...sheetCornerHeaderInset(PRESENTED_SHEET_CONTENT_TOP + SHEET_CORNER_ACTION_INSET, SHEET_CORNER_ACTION_INSET) },
   sheetBody: { flex: 1, minHeight: 0, paddingTop: SHEET_CORNER_ACTION_INSET, paddingHorizontal: SHEET_CORNER_ACTION_INSET },
   scrollBody: { flex: 1, minHeight: 0 },
+  titleRow: { alignItems: 'center', marginBottom: 4 },
+  stopHeader: { position: 'relative' },
+  stopHeaderActions: { position: 'absolute', top: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 12, zIndex: 2,
+    ...sheetCornerHeaderInset(PRESENTED_SHEET_CONTENT_TOP + SHEET_CORNER_ACTION_INSET, SHEET_CORNER_ACTION_INSET) },
+  identityRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  stopIdentityRow: { paddingTop: 2, paddingRight: MAP_SHEET_ACTION_HIT_SIZE * 2 + 20 },
   addSheetBody: { flex: 1, minHeight: 0, padding: SHEET_CORNER_ACTION_INSET, justifyContent: 'flex-end' },
   footerAction: { flexGrow: 0, flexShrink: 0 },
   centerAction: { borderRadius: 28, position: 'absolute', left: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET, right: MAP_FLOATING_EDGE_INSET + MAP_ISLAND_SIDE_INSET,
     boxShadow: '0 5px 18px rgba(0,0,0,.24)' },
-  commitFooter: { paddingTop: 10, paddingBottom: 14 },
+  commitFooter: { paddingTop: ADD_COMMIT_TOP_GAP, paddingBottom: SHEET_BOTTOM_ACTION_GAP },
   commitAction: { width: '66.67%', alignSelf: 'center' },
   addPlaceBody: { justifyContent: 'flex-start', paddingTop: ADD_PLACE_BODY_TOP_PADDING, paddingHorizontal: 14, paddingBottom: 0 },
   addSwap: { flex: 1, minHeight: 0 },
@@ -1006,7 +1075,7 @@ const styles = StyleSheet.create({
   radiusEditor: { paddingTop: 8, paddingBottom: 14 },
   automatic: { width: '50%', alignSelf: 'center', flexGrow: 0, marginTop: 8 },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  detailActions: { paddingHorizontal: 8, flexWrap: 'wrap' },
+  detailActions: { paddingHorizontal: 8, flexWrap: 'wrap', marginTop: STOP_ACTION_TOP_GAP },
   action: { flexGrow: 1, minHeight: 50 },
   rowLabel: { color: '#fff', fontSize: APP_TEXT_SIZE.body, fontWeight: '600' },
   rowValue: { color: '#ffffffba', fontSize: APP_TEXT_SIZE.body, flexShrink: 1, fontVariant: ['tabular-nums'] },
