@@ -4,7 +4,7 @@ import { Host, Spacer, VStack } from '@expo/ui/swift-ui';
 import { frame, glassEffect } from '@expo/ui/swift-ui/modifiers';
 import { liquidGlass } from '../native';
 import { useReduceTransparency } from '../hooks/useReduceTransparency';
-import { D6_SURFACE_SOLID_COLOR } from './mapSheetChrome';
+import { D6_SURFACE_SOLID_COLOR, D6_SURFACE_SOLID_COLOR_LIGHT } from './mapSheetChrome';
 
 export type SwiftUIGlassShape = 'circle' | 'capsule' | 'roundedRectangle';
 
@@ -14,6 +14,7 @@ export type SwiftUIGlassSurfaceProps = {
   cornerRadius?: number;
   /** Existing fallback tint used only when the OS has no Liquid Glass. */
   fallbackTintColor?: string;
+  colorScheme?: 'light' | 'dark';
   children?: React.ReactNode;
 };
 
@@ -31,6 +32,7 @@ export default function SwiftUIGlassSurface({
   shape = 'roundedRectangle',
   cornerRadius = 24,
   fallbackTintColor,
+  colorScheme = 'dark',
   children,
 }: SwiftUIGlassSurfaceProps) {
   const reduceTransparency = useReduceTransparency();
@@ -50,7 +52,7 @@ export default function SwiftUIGlassSurface({
     return (
       <View style={style} pointerEvents="box-none">
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, {
-          borderRadius: shape === 'roundedRectangle' ? cornerRadius : 999, backgroundColor: D6_SURFACE_SOLID_COLOR,
+          borderRadius: shape === 'roundedRectangle' ? cornerRadius : 999, backgroundColor: colorScheme === 'light' ? D6_SURFACE_SOLID_COLOR_LIGHT : D6_SURFACE_SOLID_COLOR,
         }]} />
         {children}
       </View>
@@ -68,7 +70,7 @@ export default function SwiftUIGlassSurface({
         ignoreSafeArea="all"
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
-        colorScheme="dark"
+        colorScheme={colorScheme}
       >
         <VStack
           spacing={0}

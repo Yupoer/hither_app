@@ -71,7 +71,6 @@ describe('glass chrome native material contract', () => {
       /<key>UIUserInterfaceStyle<\/key>\s*<string>Dark<\/string>/,
     );
     expect(app).toContain("Appearance.setColorScheme('dark')");
-    expect(swiftUiSurfaceIos).toContain('colorScheme="dark"');
     expect(swiftUiSurfaceIos).toContain('ignoreSafeArea="all"');
     expect(nativeGlassButtonIos).toContain('colorScheme="dark"');
     expect(systemToggle).toContain('colorScheme="dark"');
@@ -118,6 +117,7 @@ describe('SwiftUI glass surface under runtime power state', () => {
   it('renders the native glass host at nominal power', async () => {
     const root = await render({ cornerRadius: 18 });
     const host = root.root.findByType('Host' as never);
+    expect(host.props.colorScheme).toBe('dark');
     expect(host.findByType('VStack' as never).props.modifiers).toContainEqual({
       glassEffect: { glass: { variant: 'regular', interactive: false }, shape: 'roundedRectangle', cornerRadius: 18 },
     });

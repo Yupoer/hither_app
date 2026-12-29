@@ -10,6 +10,7 @@ type Props = {
   shape?: SwiftUIGlassShape;
   cornerRadius?: number;
   fallbackTintColor?: string;
+  colorScheme?: 'light' | 'dark';
   children?: React.ReactNode;
 };
 

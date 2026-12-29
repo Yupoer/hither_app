@@ -34,7 +34,7 @@ import { HitherText } from '../../../components/HitherText';
 import { usePreferences, useTheme } from '../../../state/PreferencesContext';
 import { MAP_FLOATING_EDGE_INSET, MAP_FLOATING_GRABBER_HEIGHT, MAP_RECENTER_CAPSULE_WIDTH, MAP_GATHERING_CORNER_RADIUS, MAP_ISLAND_ACTION_HEIGHT,
   MAP_ISLAND_BOTTOM_INSET, MAP_ISLAND_CORNER_RADIUS, MAP_ISLAND_GRABBER_HEIGHT, MAP_ISLAND_HEIGHT,
-  MAP_ISLAND_SIDE_INSET, SHEET_CORNER_ACTION_INSET, D6_SURFACE_COLORS, D6_SURFACE_BORDER_COLOR, D6_SURFACE_SOLID_COLOR, accentShadowColor } from '../../../components/mapSheetChrome';
+  MAP_ISLAND_SIDE_INSET, SHEET_CORNER_ACTION_INSET, D6_SURFACE_COLORS, D6_SURFACE_BORDER_COLOR, D6_SURFACE_SOLID_COLOR, D6_SURFACE_SOLID_COLOR_LIGHT, accentShadowColor } from '../../../components/mapSheetChrome';
 import MapRecenterControl from '../../../components/MapRecenterControl';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useForegroundUi, useVisibleUi } from '../../../state/foregroundUi';
@@ -159,16 +159,17 @@ export function d6DayColor(day: number | null, colors: Readonly<Record<number, s
 }
 
 /** `resizes` keeps the glass in UIKit where its size follows a pane or it is handed over from one. */
-export const D6Surface = React.memo(function D6Surface({ radius, thick = false, outlined = true, resizes = false }: {
+export const D6Surface = React.memo(function D6Surface({ radius, thick = false, outlined = true, resizes = false, colorScheme = 'dark' }: {
   radius: number;
   thick?: boolean;
   outlined?: boolean;
   resizes?: boolean;
+  colorScheme?: 'light' | 'dark';
 }) {
   const reduced = useReduceTransparency();
-  if (reduced) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: D6_SURFACE_SOLID_COLOR }]} />;
+  if (reduced) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: colorScheme === 'light' && liquidGlass.isLiquidGlassAvailable() ? D6_SURFACE_SOLID_COLOR_LIGHT : D6_SURFACE_SOLID_COLOR }]} />;
   const glassAvailable = liquidGlass.isLiquidGlassAvailable();
-  if (glassAvailable && !(resizes && NativeD6SurfaceView)) return <SwiftUIGlassSurface style={StyleSheet.absoluteFill} cornerRadius={radius} />;
+  if (glassAvailable && !(resizes && NativeD6SurfaceView)) return <SwiftUIGlassSurface style={StyleSheet.absoluteFill} cornerRadius={radius} colorScheme={colorScheme} />;
   const borderWidth = outlined ? StyleSheet.hairlineWidth : 0;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
@@ -856,6 +857,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const { pane, onPaneChange, itinerary, team, footer, floatingActions, selfEmoji, selfColor, statusColor,
     onProfile, onCommands, onFit, onLocate, suspended = false, commandsPresented, celebration, onTopHeight,
     stop, canLead, zh, error, phase, layout } = props;
+  const { themeName } = useTheme();
   const [headerHeight, setHeaderHeight] = useState(82);
   const owner = useSharedValue<D6DragOwner>('idle');
   const openPane = useSharedValue<D6Pane | null>(pane);
@@ -1151,7 +1153,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
         onLayout={({ nativeEvent: { layout: { height } } }) => setControlsHeight(height)}
         style={[styles.controls, { right: layout.compactSideInset, bottom: controlsBottom }, controlsShift]}>
         <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
-          locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={CAPSULE_SURFACE} />
+          locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={themeName === 'day' ? CAPSULE_DAY_SURFACE : CAPSULE_SURFACE} />
       </Reanimated.View>
       <Reanimated.View
         testID="home-compact-island-container"
@@ -1702,10 +1704,11 @@ const WideMapControls = React.memo(function WideMapControls({
   onFit: () => void;
   onLocate: () => void;
 }) {
+  const { themeName } = useTheme();
   return (
     <View pointerEvents="box-none" testID="home-map-controls" style={[styles.controls, { right: rightEdge, bottom, zIndex: 3 }]}>
       <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
-        locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={CAPSULE_SURFACE} />
+        locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={themeName === 'day' ? CAPSULE_DAY_SURFACE : CAPSULE_SURFACE} />
     </View>
   );
 });
@@ -2735,6 +2738,7 @@ function SyncWideSheetHeight({ sheetHeight, targetHeight, target, isDragging, re
 const ISLAND_SURFACE = <D6Surface radius={MAP_ISLAND_CORNER_RADIUS} resizes />;
 /** The recenter capsule shares the card and island surface, so all home chrome reads at one transparency. */
 const CAPSULE_SURFACE = <D6Surface radius={MAP_RECENTER_CAPSULE_WIDTH / 2} outlined={false} />;
+const CAPSULE_DAY_SURFACE = <D6Surface radius={MAP_RECENTER_CAPSULE_WIDTH / 2} outlined={false} colorScheme="light" />;
 
 function SyncPane({ pane, value }: { pane: SharedValue<D6Pane | null>; value: D6Pane | null }) {
   useMountEffect(() => { pane.set(value); });
