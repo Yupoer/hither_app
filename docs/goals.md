@@ -75,7 +75,8 @@ from gatherings;
 - 母體與期間：`bench-background-journey.cjs` 的隊長與隊員各一台 iOS 模擬裝置，背景 60 分鐘，每 60 秒一筆定位。只計第 0–25 與 35–60 分鐘，排除第 25–35 分鐘的靜止時段。
 - 單位與方向：秒，越低越好。
 - 來源：同一次模擬留下的 `backend.json` 位置收據。
-- 決定數值的因素：`locationPolicy.ts` 的行程上傳間隔是 90 秒，模擬每 60 秒才給一筆定位，所以每次都等到第 120 秒才送。只能和相同取樣設定的結果比較。
+- 決定數值的因素：`locationPolicy.ts` 的行程上傳有兩個條件，滿 90 秒，或滿 60 秒且移動至少 100 公尺。模擬每 60 秒給一筆定位、每分鐘走 84 公尺，達不到距離條件，所以每次都等到第 120 秒才送。只能和相同取樣與步行速度的結果比較。
+- 有反應的證據：2026-12-29 在拋棄式分支把 90 秒改成 60 秒，數值由 120 降為 60。這項改動沒有採用。
 - 量測：`node scripts/goals/measure.mjs location-freshness` → `{"value":120,"unit":"seconds","n":2,"errors":0}`
 - 會說謊的情況：這是程式行為，不是真機。它看不到 iOS 暫停 App、斷網與重試。
 
@@ -87,7 +88,7 @@ from gatherings;
 - 單位與方向：每小時時段數，越低越好。
 - 來源：基準輸出的 `radioWakeWindowsWithSocket`。
 - 量測：`node scripts/goals/measure.mjs background-radio` → `{"value":31,"n":2,"errors":0,"backendCallsPerHour":31}`
-- 有反應的證據：[PR #500](https://github.com/Yupoer/hither_app/pull/500) 以同一基準記錄，改動前為 120、改動後為 31；今天仍是 31。
+- 有反應的證據：[PR #500](https://github.com/Yupoer/hither_app/pull/500) 以同一基準記錄，改動前為 120、改動後為 31；今天仍是 31。上面的 60 秒實驗中由 31 升為 56。
 - 會說謊的情況：推播與 Realtime 是模型，不是實際電量。漏傳位置也會讓它下降，必須和 `location-freshness` 一起看。
 
 ### 正式環境三個部分與過熱護欄的共同範圍
