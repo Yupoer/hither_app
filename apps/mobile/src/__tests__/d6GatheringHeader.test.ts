@@ -11,22 +11,52 @@ describe('D6 gathering header', () => {
     expect(d6MeetingDisplay({ ...stop, meetAt: 'invalid' }, 'ready', null, now, 'zh-TW')).toEqual({ kind: 'none' });
   });
 
-  it('keeps a configured meeting time and its approaching countdown', () => {
-    const meetAt = new Date(now + 600_000).toISOString();
-    expect(d6MeetingDisplay({ ...stop, meetAt }, 'ready', 4980, now, 'zh-TW'))
-      .toEqual({ kind: 'time', value: '10', unit: true, hot: true });
-    expect(d6MeetingDisplay({ ...stop, meetAt }, 'going', 4980, now, 'zh-TW'))
-      .toEqual({ kind: 'duration', hours: 1, minutes: 23 });
+  it('shows a second-precision countdown inside the reminder window and clock time outside', () => {
+    const inWindow = new Date(now + 594_000).toISOString();
+    expect(d6MeetingDisplay({ ...stop, meetAt: inWindow }, 'ready', 4980, now, 'zh-TW'))
+      .toEqual({ kind: 'countdown', minutes: 9, seconds: 54, label: '9:54', hot: true, reminder: '即將出發' });
+    expect(d6MeetingDisplay({ ...stop, meetAt: new Date(now + 42_000).toISOString() }, 'ready', 4980, now, 'en-GB'))
+      .toEqual({ kind: 'countdown', minutes: 0, seconds: 42, label: '0:42', hot: true, reminder: 'Departing soon' });
+
+    const outsideWindow = new Date(now + 660_000).toISOString();
+    const expectedClock = new Date(outsideWindow).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    expect(d6MeetingDisplay({ ...stop, meetAt: outsideWindow }, 'ready', 4980, now, 'zh-TW'))
+      .toEqual({ kind: 'time', value: expectedClock, reminder: '集合出發' });
+    expect(d6MeetingDisplay({ ...stop, meetAt: new Date(now + 360_000).toISOString(), meetRedMinutes: 5 }, 'ready', 4980, now, 'en-GB'))
+      .toMatchObject({ kind: 'time', reminder: 'Departure' });
+    expect(d6MeetingDisplay({ ...stop, meetAt: new Date(now + 300_000).toISOString(), meetRedMinutes: 5 }, 'ready', 4980, now, 'en-GB'))
+      .toEqual({ kind: 'countdown', minutes: 5, seconds: 0, label: '5:00', hot: true, reminder: 'Departing soon' });
+  });
+
+  it('attaches late or meeting-time reminders while going when meetAt is configured', () => {
+    const meetAtLate = new Date(now + 600_000).toISOString();
+    expect(d6MeetingDisplay({ ...stop, meetAt: meetAtLate }, 'going', 4980, now, 'zh-TW'))
+      .toEqual({ kind: 'duration', hours: 1, minutes: 23, reminder: '可能遲到' });
+    expect(d6MeetingDisplay({ ...stop, meetAt: meetAtLate }, 'going', 900, now, 'en-GB'))
+      .toEqual({ kind: 'countdown', minutes: 15, seconds: 0, label: '15:00', hot: true, reminder: 'May be late' });
+
+    const meetAtOnTime = new Date(now + 3_600_000).toISOString();
+    const clockZh = new Date(meetAtOnTime).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const clockEn = new Date(meetAtOnTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    expect(d6MeetingDisplay({ ...stop, meetAt: meetAtOnTime }, 'going', 900, now, 'zh-TW'))
+      .toEqual({ kind: 'countdown', minutes: 15, seconds: 0, label: '15:00', hot: true, reminder: `${clockZh} 集合` });
+    expect(d6MeetingDisplay({ ...stop, meetAt: meetAtOnTime }, 'going', 900, now, 'en-GB'))
+      .toEqual({ kind: 'countdown', minutes: 15, seconds: 0, label: '15:00', hot: true, reminder: `Meet ${clockEn}` });
   });
 
   it.each([
-    [3540, { kind: 'time', value: '59', unit: true, hot: true }],
-    [3541, { kind: 'duration', hours: 1, minutes: 0 }],
+    [0, { kind: 'countdown', minutes: 0, seconds: 0, label: '0:00', hot: true }],
+    [42, { kind: 'countdown', minutes: 0, seconds: 42, label: '0:42', hot: true }],
+    [3540, { kind: 'countdown', minutes: 59, seconds: 0, label: '59:00', hot: true }],
+    [3599, { kind: 'countdown', minutes: 59, seconds: 59, label: '59:59', hot: true }],
     [3600, { kind: 'duration', hours: 1, minutes: 0 }],
     [4980, { kind: 'duration', hours: 1, minutes: 23 }],
     [35940, { kind: 'duration', hours: 9, minutes: 59 }],
-    [36000, { kind: 'duration', hours: 10, minutes: 0 }],
-  ])('shows a complete duration for an ETA of %s seconds', (eta, expected) => {
+    [86340, { kind: 'duration', hours: 23, minutes: 59 }],
+    [86400, { kind: 'daysDuration', days: 1, hours: 0 }],
+    [93240, { kind: 'daysDuration', days: 1, hours: 1 }],
+    [129600, { kind: 'daysDuration', days: 1, hours: 12 }],
+  ])('formats going ETA of %s seconds across countdown, hours, and days', (eta, expected) => {
     expect(d6MeetingDisplay(stop, 'going', eta, now, 'zh-TW')).toEqual(expected);
   });
 
@@ -37,6 +67,8 @@ describe('D6 gathering header', () => {
     expect(d6TravelTime(4980, true)).toBe('1 時 23 分');
     expect(d6TravelTime(4980, false)).toBe('1 h 23 min');
     expect(d6TravelTime(120, true)).toBe('2 分');
+    expect(d6TravelTime(86400, true)).toBe('1 天');
+    expect(d6TravelTime(129600, false)).toBe('1 d 12 h');
     expect(d6TravelTime(null, true)).toBe('—');
   });
 });

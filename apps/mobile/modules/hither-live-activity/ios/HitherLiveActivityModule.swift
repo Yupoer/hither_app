@@ -98,7 +98,7 @@ public class HitherLiveActivityModule: Module {
     guard next.phase != previous else { return nil }
     let title: LocalizedStringResource
     switch next.phase {
-    case .enRoute: return nil
+    case .meetCountdown, .enRoute: return nil
     case .late: title = next.english ? "You may be late" : "可能遲到"
     case .arrivedWaiting: title = next.english ? "You arrived" : "你已抵達"
     case .allArrived: title = next.english ? "Everyone arrived" : "全員到齊"

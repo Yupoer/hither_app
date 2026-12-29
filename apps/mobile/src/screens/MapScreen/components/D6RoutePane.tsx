@@ -449,6 +449,10 @@ export const D6RoutePane = memo(function D6RoutePane({
     () => rows.filter(row => row.kind === 'accommodation' || row.isLegacyStay),
     [rows],
   );
+  const hasAnyStops = useMemo(
+    () => destinations.some(d => !d.closedAt && d.day != null) || dailyAccommodations.length > 0,
+    [dailyAccommodations.length, destinations],
+  );
   const selectedAll = selectableRows.length > 0 && selectionCount === selectableRows.length;
   const hasStay = accommodationRows.length > 0;
   const showStaySlot = canEdit && canEditDates && !selectionMode && day.number < count && !hasStay;
@@ -716,7 +720,7 @@ export const D6RoutePane = memo(function D6RoutePane({
         </MotionView> : null}
 
         {!selectionMode ? <>
-          <D6RouteAddRow dayNumber={day.number} chinese={chinese} canEdit={canEdit} showStaySlot={showStaySlot} onAdd={actions.add} />
+          {hasAnyStops ? <D6RouteAddRow dayNumber={day.number} chinese={chinese} canEdit={canEdit} showStaySlot={showStaySlot} onAdd={actions.add} /> : null}
           {pool.length > 0 ? <View collapsable={false}>
             <Fold
               title={chinese ? `待排 ${pool.length}` : `Unplanned ${pool.length}`}

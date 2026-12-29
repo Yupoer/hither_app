@@ -67,6 +67,33 @@ struct HitherLiveActivitySnapshotTests {
       incoming: snapshot(1000, destination: "point-b"), current: d6)
     precondition(differentStop["meetTimeMs"] == nil && differentStop["selfFace"] == nil)
 
+    var countdown = snapshot(1000)
+    countdown["status"] = "meet_countdown"
+    countdown["phase"] = "meetCountdown"
+    countdown["meetTimeMs"] = 600_000.0
+    var partialMeta = snapshot(1000)
+    partialMeta["gatheredCount"] = 2
+    let preservedCountdown = HitherLiveActivitySnapshot.merge(incoming: partialMeta, current: countdown)
+    precondition(preservedCountdown["phase"] as? String == "meetCountdown")
+    precondition(number(preservedCountdown, "meetTimeMs") == 600_000.0)
+    var stillCountdown = snapshot(1500)
+    stillCountdown["status"] = "meet_countdown"
+    let keptCountdown = HitherLiveActivitySnapshot.merge(incoming: stillCountdown, current: countdown)
+    precondition(keptCountdown["phase"] as? String == "meetCountdown")
+    precondition(number(keptCountdown, "meetTimeMs") == 600_000.0)
+    var startedJourney = snapshot(2000)
+    startedJourney["status"] = "active"
+    let promoted = HitherLiveActivitySnapshot.merge(incoming: startedJourney, current: countdown)
+    precondition(promoted["phase"] == nil)
+    precondition(number(promoted, "meetTimeMs") == 600_000.0)
+    var clearedPhase = snapshot(1500)
+    clearedPhase["phase"] = NSNull()
+    let explicitClearPhase = HitherLiveActivitySnapshot.merge(incoming: clearedPhase, current: countdown)
+    precondition(explicitClearPhase["phase"] is NSNull)
+    let countdownOtherStop = HitherLiveActivitySnapshot.merge(
+      incoming: snapshot(1500, destination: "point-b"), current: countdown)
+    precondition(countdownOtherStop["phase"] == nil && countdownOtherStop["meetTimeMs"] == nil)
+
     var radiusOnly = older
     radiusOnly["progress"] = 1.0
     radiusOnly["etaSeconds"] = 0.0

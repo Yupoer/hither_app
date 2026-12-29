@@ -70,4 +70,37 @@ describe('notification event identity parity (mobile ↔ send-push production)',
   it('mapPushCategoryToEventKey covers arrival → member_arrival', () => {
     expect(mapPushCategoryToEventKey('arrival')).toBe('member_arrival');
   });
+
+  it('collapseIdFromPayload produces deterministic <= 64-byte ASCII keys', () => {
+    const { collapseIdFromPayload } = require('../../../../supabase/functions/send-push/eventId') as {
+      collapseIdFromPayload: (payload: Record<string, unknown>) => string;
+    };
+    const warnA = collapseIdFromPayload({
+      category: 'meet_warning',
+      group_id: 'g1',
+      sender_id: 'leader-1',
+      destination_id: '123e4567-e89b-12d3-a456-426614174000',
+      meet_at: '2026-07-15T10:00:00+00:00',
+    });
+    const warnB = collapseIdFromPayload({
+      category: 'meet_warning',
+      group_id: 'g1',
+      sender_id: 'leader-2',
+      destination_id: '123e4567-e89b-12d3-a456-426614174000',
+      meet_at: '2026-07-15T10:00:00.000Z',
+    });
+    expect(warnA).toBe(warnB);
+    expect(warnA.length).toBeLessThanOrEqual(64);
+    expect(/^[\x21-\x7e]+$/.test(warnA)).toBe(true);
+
+    const longNonAscii = collapseIdFromPayload({
+      category: 'add_gathering',
+      group_id: 'g'.repeat(40),
+      sender_id: 's'.repeat(40),
+      title: '埔頂路集合點超長標題'.repeat(5),
+    });
+    expect(longNonAscii.length).toBeGreaterThan(0);
+    expect(longNonAscii.length).toBeLessThanOrEqual(64);
+    expect(/^[\x21-\x7e]+$/.test(longNonAscii)).toBe(true);
+  });
 });

@@ -77,6 +77,10 @@ function lastDetents(): readonly { height?: number; fraction?: number }[] {
   return mockSheet.mock.calls.filter(([props]) => props.testID === 'd6-add-sheet').at(-1)![0].detents;
 }
 
+function lastStopSheetProps() {
+  return mockSheet.mock.calls.filter(([props]) => props.testID === 'd6-stop-sheet').at(-1)![0];
+}
+
 beforeEach(() => {
   jest.useFakeTimers();
   mockSheet.mockClear();
@@ -86,14 +90,18 @@ afterEach(() => { jest.useRealTimers(); });
 
 const radiusPreview = createArrivalRadiusPreview();
 
-function StopCard({ onIcon }: { onIcon: (emoji: string) => Promise<boolean> }) {
-  const [edit, setEdit] = React.useState<React.ComponentProps<typeof D6StopCard>['edit']>(null);
+function StopCard({
+  onIcon,
+  ...overrides
+}: { onIcon: (emoji: string) => Promise<boolean> } & Partial<React.ComponentProps<typeof D6StopCard>>) {
+  const [edit, setEdit] = React.useState<React.ComponentProps<typeof D6StopCard>['edit']>(overrides.edit ?? null);
   return (
     <D6StopCard visible onDismiss={jest.fn()} color="#4C6FFF" zh current={false} canEdit canSetStay={false} stays={false} busy={false}
       stop={{ id: 'stop-1', title: 'Hotel', day: 1, order: 0, emoji: '📍', coordinates: PLACE.coordinates }}
       edit={edit} onEdit={setEdit} radius={50} radiusPreview={radiusPreview} onRadius={jest.fn()}
       travelMode="auto" modeEtas={{ walk: null, transit: null, drive: null, bicycle: null }} onMode={jest.fn()} onTime={jest.fn(async () => true)}
-      onIcon={onIcon} onStay={jest.fn(async () => true)} onClose={jest.fn()} onMaps={jest.fn()} onDelete={jest.fn()} />
+      onIcon={onIcon} onStay={jest.fn(async () => true)} onClose={jest.fn()} onMaps={jest.fn()} onDelete={jest.fn()}
+      {...overrides} />
   );
 }
 
@@ -114,6 +122,83 @@ describe('stop card', () => {
     expect(mockSheet.mock.lastCall![0].contentToBottomEdge).toBe(true);
     expect(StyleSheet.flatten(screen.getByTestId('d6-stop-card').props.style).paddingBottom).toBeUndefined();
     expect(StyleSheet.flatten(screen.getByTestId('d6-stop-scroll').props.contentContainerStyle).paddingBottom).toBeGreaterThan(34);
+  });
+
+  it('omits the generic stop title row and done button while preserving maps, close, history, and delete actions', () => {
+    const onMaps = jest.fn();
+    const onClose = jest.fn();
+    const onHistory = jest.fn();
+    const onDelete = jest.fn();
+    const { rerender } = render(
+      <StopCard onIcon={jest.fn(async () => true)} onMaps={onMaps} onClose={onClose} onHistory={onHistory} onDelete={onDelete} />,
+    );
+    expect(screen.queryByText('集合點')).toBeNull();
+    expect(screen.queryByText('Stop')).toBeNull();
+    expect(screen.queryByTestId('d6-stop-done')).toBeNull();
+    expect(screen.getByText('Hotel')).toBeTruthy();
+    expect(screen.getByText('抵達紀錄')).toBeTruthy();
+    expect(screen.getByText('刪除')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('d6-stop-maps'));
+    fireEvent.press(screen.getByTestId('d6-stop-close'));
+    expect(onMaps).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    rerender(<StopCard onIcon={jest.fn(async () => true)} zh={false} canEdit={false} />);
+    expect(screen.queryByText('Stop')).toBeNull();
+    expect(screen.queryByTestId('d6-stop-done')).toBeNull();
+    expect(screen.queryByTestId('d6-stop-actions')).toBeNull();
+  });
+
+  it('fits the compact detent tightly to measured content, clamps bounds, and expands for inline editors', () => {
+    render(<StopCard onIcon={jest.fn(async () => true)} />);
+    const windowHeight = Dimensions.get('window').height;
+    const maxStopHeight = Math.round(windowHeight * 0.87);
+    expect(lastStopSheetProps().detents[0]).toEqual({ height: expect.any(Number) });
+    expect(lastStopSheetProps().detents[1]).toEqual({ fraction: 0.87 });
+    expect(lastStopSheetProps().selection).toEqual(lastStopSheetProps().detents[0]);
+
+    const header = screen.getByTestId('d6-stop-header');
+    const scroll = screen.getByTestId('d6-stop-scroll');
+    act(() => {
+      header.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 60 } } });
+      scroll.props.onContentSizeChange(358, 190);
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastStopSheetProps().detents).toEqual([{ height: 266 }, { fraction: 0.87 }]);
+    expect(lastStopSheetProps().selection).toEqual({ height: 266 });
+
+    act(() => {
+      scroll.props.onContentSizeChange(358, 80);
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastStopSheetProps().detents).toEqual([{ height: 200 }, { fraction: 0.87 }]);
+
+    act(() => {
+      scroll.props.onContentSizeChange(358, 900);
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastStopSheetProps().detents).toEqual([{ height: maxStopHeight }, { fraction: 0.87 }]);
+
+    act(() => {
+      scroll.props.onContentSizeChange(358, 190);
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastStopSheetProps().selection).toEqual({ height: 266 });
+
+    fireEvent.press(screen.getByTestId('d6-stop-icon'));
+    expect(lastStopSheetProps().selection).toEqual({ height: 266 });
+    fireEvent.press(screen.getAllByLabelText('關閉圖示選擇器')[0]);
+
+    fireEvent.press(screen.getByLabelText('集合出發時間'));
+    expect(lastStopSheetProps().selection).toEqual({ fraction: 0.87 });
+    act(() => {
+      scroll.props.onContentSizeChange(358, 520);
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastStopSheetProps().detents[0]).toEqual({ height: 266 });
+
+    fireEvent.press(screen.getByLabelText('集合出發時間'));
+    expect(lastStopSheetProps().selection).toEqual({ height: 266 });
   });
 });
 
@@ -195,5 +280,84 @@ describe('add place flow', () => {
     expect(screen.queryByTestId('confirm-place-name')).toBeNull();
     fireEvent.press(screen.getByTestId('d6-place-edit-button'));
     expect(screen.getByTestId('confirm-place-name')).toBeTruthy();
+  });
+
+  it('shrinks the confirm sheet below the initial height for short content and expands up to the 46% cap', () => {
+    const props = renderAdd({ tripDays: 1, canEdit: false, canSetStay: false });
+    const windowHeight = Dimensions.get('window').height;
+    const opening = lastDetents()[0].height!;
+    const maxCap = Math.round(windowHeight * 0.46);
+    expect(opening).toBe(Math.round(windowHeight * 0.42));
+
+    const header = screen.getByTestId('d6-add-header');
+    const fields = screen.getByTestId('d6-add-fields-scroll');
+    const footer = screen.getByTestId('d6-add-footer');
+    act(() => {
+      header.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 70 } } });
+      fields.props.onContentSizeChange(350, 92);
+      footer.props.onLayout({ nativeEvent: { layout: { x: 0, y: 162, width: 350, height: 74 } } });
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastDetents()[0].height).toBe(254);
+    expect(lastDetents()[0].height).toBeLessThan(opening);
+    expect(props.onVisibleBand).toHaveBeenLastCalledWith({ top: expect.any(Number), bottom: windowHeight - 254 });
+
+    act(() => {
+      fields.props.onContentSizeChange(350, 340);
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastDetents()[0].height).toBe(maxCap);
+
+    act(() => {
+      header.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 30 } } });
+      fields.props.onContentSizeChange(350, 20);
+      footer.props.onLayout({ nativeEvent: { layout: { x: 0, y: 50, width: 350, height: 30 } } });
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastDetents()[0].height).toBe(140);
+  });
+
+  it('re-fits the confirm sheet when error clears, stay toggles, or switching to a shorter place', () => {
+    const baseProps: React.ComponentProps<typeof D6AddPlace> = {
+      session: { day: 1, stay: false, placement: { kind: 'last' } },
+      place: PLACE, title: PLACE.name, favoritePlaces: [], tripDays: 2, stops: [], color: '#4C6FFF',
+      canEdit: true, canSetStay: true, quota: false, favorite: false, favoriteBusy: false, busy: false,
+      sheetVisible: true, onSheetDismiss: jest.fn(), zh: false, error: 'Failed to add',
+      onClose: jest.fn(), onCenter: jest.fn(), onPick: jest.fn(), onClearPlace: jest.fn(), onVisibleBand: jest.fn(),
+      onTitle: jest.fn(), onDay: jest.fn(), onPlacement: jest.fn(), onStay: jest.fn(), onFavorite: jest.fn(),
+      onImport: jest.fn(), onCommit: jest.fn(),
+    };
+    const { rerender } = render(<D6AddPlace {...baseProps} />);
+    act(() => {
+      screen.getByTestId('d6-add-header').props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 72 } } });
+      screen.getByTestId('d6-add-fields-scroll').props.onContentSizeChange(350, 150);
+      screen.getByTestId('d6-add-error').props.onLayout({ nativeEvent: { layout: { x: 0, y: 222, width: 350, height: 24 } } });
+      screen.getByTestId('d6-add-footer').props.onLayout({ nativeEvent: { layout: { x: 0, y: 246, width: 350, height: 74 } } });
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastDetents()[0].height).toBe(338);
+
+    rerender(<D6AddPlace {...baseProps} error={null} />);
+    act(() => {
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastDetents()[0].height).toBe(314);
+
+    rerender(<D6AddPlace {...baseProps} error={null} session={{ ...baseProps.session, stay: true }} />);
+    act(() => {
+      screen.getByTestId('d6-add-fields-scroll').props.onContentSizeChange(350, 110);
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastDetents()[0].height).toBe(274);
+
+    const shorterPlace = { ...PLACE, id: 'place-2', name: 'Cafe' };
+    rerender(<D6AddPlace {...baseProps} error={null} place={shorterPlace} title={shorterPlace.name} />);
+    act(() => {
+      screen.getByTestId('d6-add-header').props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 60 } } });
+      screen.getByTestId('d6-add-fields-scroll').props.onContentSizeChange(350, 90);
+      screen.getByTestId('d6-add-footer').props.onLayout({ nativeEvent: { layout: { x: 0, y: 150, width: 350, height: 74 } } });
+      jest.advanceTimersByTime(200);
+    });
+    expect(lastDetents()[0].height).toBe(242);
   });
 });

@@ -28,12 +28,31 @@ struct HitherLiveActivityWidget: Widget {
           LiveActivityCard(presentation: presentation, expanded: true)
         }
       } compactLeading: {
-        StopBadge(presentation: presentation, size: 24, showsCheck: !presentation.isTraveling)
+        StopBadge(presentation: presentation, size: 24, showsCheck: presentation.showsArrivedCheck)
       } compactTrailing: {
         if presentation.phase == .allArrived {
           Image(systemName: "checkmark")
             .font(.system(size: 15, weight: .bold))
             .foregroundStyle(presentation.displayColor)
+        } else if let target = presentation.countdownTarget {
+          let now = Date()
+          if target > now {
+            Text(timerInterval: now...target, countsDown: true)
+              .monospacedDigit()
+              .font(ActivityTypography.number(18))
+              .foregroundStyle(presentation.displayColor)
+              .lineLimit(1)
+              .minimumScaleFactor(0.55)
+              .frame(maxWidth: 52, alignment: .trailing)
+          } else {
+            Text("0:00")
+              .monospacedDigit()
+              .font(ActivityTypography.number(18))
+              .foregroundStyle(presentation.displayColor)
+              .lineLimit(1)
+              .minimumScaleFactor(0.55)
+              .frame(maxWidth: 52, alignment: .trailing)
+          }
         } else {
           Text(presentation.compactLabel)
             .font(ActivityTypography.number(20))
@@ -57,10 +76,10 @@ private struct LiveActivityCard: View {
 
   var body: some View {
     let color = presentation.displayColor
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         if expanded {
-          StopBadge(presentation: presentation, size: 24, showsCheck: !presentation.isTraveling)
+          StopBadge(presentation: presentation, size: 24, showsCheck: presentation.showsArrivedCheck)
         } else {
           Image(systemName: "mappin.circle.fill")
             .font(.system(size: 18, weight: .semibold))
@@ -86,13 +105,12 @@ private struct LiveActivityCard: View {
       switch presentation.phase {
       case .enRoute, .late:
         RouteTrack(presentation: presentation, outline: expanded ? .black : ActivityPalette.cardTint)
-      case .arrivedWaiting:
-        HStack(spacing: 6) {
-          ForEach(Array(presentation.memberFaces.enumerated()), id: \.offset) { _, face in
-            AvatarBadge(face: face, size: 26)
-              .overlay(Circle().strokeBorder(face.arrived ? presentation.accent : .clear, lineWidth: 2))
-              .opacity(face.arrived ? 1 : reducedLuminance ? 0.55 : 0.30)
-          }
+        if !presentation.memberFaces.isEmpty {
+          MemberFacesRow(presentation: presentation, reducedLuminance: reducedLuminance)
+        }
+      case .meetCountdown, .arrivedWaiting:
+        if !presentation.memberFaces.isEmpty {
+          MemberFacesRow(presentation: presentation, reducedLuminance: reducedLuminance)
         }
       case .allArrived:
         EmptyView()
@@ -106,33 +124,91 @@ private struct LiveActivityCard: View {
   }
 }
 
+private struct MemberFacesRow: View {
+  let presentation: Presentation
+  let reducedLuminance: Bool
+
+  var body: some View {
+    HStack(spacing: 6) {
+      ForEach(Array(presentation.memberFaces.enumerated()), id: \.offset) { _, face in
+        AvatarBadge(face: face, size: 26)
+          .overlay(Circle().strokeBorder(face.arrived ? presentation.accent : .clear, lineWidth: 2))
+          .opacity(face.arrived ? 1 : reducedLuminance ? 0.55 : 0.30)
+      }
+      if presentation.overflowMemberCount > 0 {
+        Text("+\(presentation.overflowMemberCount)")
+          .font(.system(size: 12, weight: .bold).monospacedDigit())
+          .foregroundStyle(Color.white.opacity(0.85))
+          .padding(.horizontal, 6)
+          .frame(height: 26)
+          .background(Capsule().fill(Color.white.opacity(0.16)))
+      }
+    }
+    .accessibilityLabel(
+      Text(
+        presentation.english
+          ? "\(presentation.countLabel) arrived"
+          : "\(presentation.countLabel) 已到"
+      )
+    )
+  }
+}
+
 private struct Headline: View {
   let presentation: Presentation
   let color: Color
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 2) {
-      switch presentation.phase {
-      case .enRoute, .late:
-        if let minutes = presentation.etaMinutes {
-          Text(minutes.formatted())
-            .font(ActivityTypography.number(40))
-          Text(presentation.etaUnit)
-            .font(.system(size: 15, weight: .bold))
-        } else {
-          Text("–").font(ActivityTypography.number(40))
-        }
-      case .arrivedWaiting:
-        Text(presentation.countLabel).font(ActivityTypography.number(40))
-      case .allArrived:
-        Image(systemName: "checkmark")
-          .font(.system(size: 29, weight: .semibold))
-          .accessibilityLabel(Text(presentation.english ? "Everyone arrived" : "全員到齊"))
+    VStack(alignment: .trailing, spacing: 1) {
+      if let reminder = presentation.reminderCaption {
+        Text(reminder)
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(ActivityPalette.secondaryText)
+          .lineLimit(1)
       }
+      HStack(alignment: .firstTextBaseline, spacing: 2) {
+        switch presentation.phase {
+        case .meetCountdown:
+          if let target = presentation.countdownTarget {
+            let now = Date()
+            if target > now {
+              Text(timerInterval: now...target, countsDown: true)
+                .font(ActivityTypography.number(34).monospacedDigit())
+            } else {
+              Text("0:00")
+                .font(ActivityTypography.number(34).monospacedDigit())
+            }
+          } else {
+            Text("–").font(ActivityTypography.number(34))
+          }
+        case .enRoute, .late:
+          if let target = presentation.countdownTarget {
+            let now = Date()
+            if target > now {
+              Text(timerInterval: now...target, countsDown: true)
+                .font(ActivityTypography.number(34).monospacedDigit())
+            } else {
+              Text(presentation.durationText)
+                .font(ActivityTypography.number(32))
+            }
+          } else if presentation.etaMinutes != nil {
+            Text(presentation.durationText)
+              .font(ActivityTypography.number(32))
+          } else {
+            Text("–").font(ActivityTypography.number(40))
+          }
+        case .arrivedWaiting:
+          Text(presentation.countLabel).font(ActivityTypography.number(40))
+        case .allArrived:
+          Image(systemName: "checkmark")
+            .font(.system(size: 29, weight: .semibold))
+            .accessibilityLabel(Text(presentation.english ? "Everyone arrived" : "全員到齊"))
+        }
+      }
+      .foregroundStyle(color)
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
     }
-    .foregroundStyle(color)
-    .lineLimit(1)
-    .minimumScaleFactor(0.65)
     .layoutPriority(1)
   }
 }
@@ -220,8 +296,8 @@ private struct MinimalActivity: View {
       let narrow = size < 32
       let label = presentation.phase == .arrivedWaiting
         ? narrow ? presentation.arrived.formatted() : presentation.countLabel
-        : presentation.etaMinutes?.formatted() ?? "–"
-      let progress = presentation.phase == .allArrived ? 1
+        : presentation.minimalLabel
+      let progress: Double = presentation.phase == .allArrived || presentation.phase == .meetCountdown ? 1
         : presentation.isTraveling ? presentation.progress : presentation.arrivalRatio
       ZStack {
         Circle().strokeBorder(.white.opacity(0.18), lineWidth: 3)
@@ -233,6 +309,23 @@ private struct MinimalActivity: View {
         if presentation.phase == .allArrived {
           Image(systemName: "checkmark")
             .font(.system(size: narrow ? 11 : 14, weight: .bold))
+        } else if presentation.phase == .meetCountdown, let target = presentation.countdownTarget {
+          let now = Date()
+          if target > now {
+            Text(timerInterval: now...target, countsDown: true)
+              .monospacedDigit()
+              .font(ActivityTypography.number(narrow ? 10 : 12))
+              .lineLimit(1)
+              .minimumScaleFactor(0.45)
+              .padding(.horizontal, 4)
+          } else {
+            Text("0:00")
+              .monospacedDigit()
+              .font(ActivityTypography.number(narrow ? 10 : 12))
+              .lineLimit(1)
+              .minimumScaleFactor(0.45)
+              .padding(.horizontal, 4)
+          }
         } else {
           Text(label)
             .font(ActivityTypography.number(narrow ? 11 : 14))
@@ -271,11 +364,6 @@ private enum ActivityTypography {
 
 private extension Presentation {
   var accent: Color { Color(hex: accentHex) ?? Color(rgb: 0x4C6FFF) }
-  var compactLabel: String {
-    if phase == .arrivedWaiting { return countLabel }
-    guard let minutes = etaMinutes else { return "–" }
-    return "\(minutes)\(english ? "m" : "分")"
-  }
   var url: URL? {
     URL(string: phase == .arrivedWaiting ? "hither://live-activity/team" : "hither://live-activity/journey")
   }
@@ -283,15 +371,32 @@ private extension Presentation {
   /// Always uses the active theme accent so Live Activity color never shifts mid-trip.
   var displayColor: Color { accent }
 
-  var detailLine: String {
-    var parts: [String] = []
-    if total > 0 && phase != .arrivedWaiting { parts.append(english ? "\(countLabel) arrived" : "\(countLabel) 已到") }
-    if isTraveling { parts.append(progress.formatted(.percent.precision(.fractionLength(0)))) }
-    if let meetTime {
-      let time = meetTime.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-      parts.append(english ? "Meet \(time)" : "\(time) 集合")
+  var reminderCaption: String? {
+    switch phase {
+    case .meetCountdown:
+      return english ? "Departing soon" : "即將出發"
+    case .late:
+      return meetTime != nil ? (english ? "May be late" : "可能遲到") : nil
+    case .enRoute:
+      guard let meetTime else { return nil }
+      let clock = meetTime.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+      return english ? "Meet \(clock)" : "\(clock) 集合"
+    case .arrivedWaiting, .allArrived:
+      return nil
     }
-    return parts.joined(separator: " · ")
+  }
+
+  var detailLine: String {
+    switch phase {
+    case .meetCountdown:
+      guard let meetTime else { return "" }
+      let time = meetTime.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+      return english ? "Meet \(time)" : "\(time) 集合"
+    case .enRoute, .late:
+      return progress.formatted(.percent.precision(.fractionLength(0)))
+    case .arrivedWaiting, .allArrived:
+      return ""
+    }
   }
 }
 

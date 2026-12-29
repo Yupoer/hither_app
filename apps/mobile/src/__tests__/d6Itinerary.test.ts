@@ -1,4 +1,4 @@
-import { D6_DAY_PALETTE, d6DayRows, d6Reorder, d6TallestDayReserve, d6TripDays, d6TripRange } from '../screens/MapScreen/d6Itinerary';
+import { D6_DAY_PALETTE, d6CompactItineraryBodyHeight, d6DayRows, d6Reorder, d6TallestDayReserve, d6TripDays, d6TripRange } from '../screens/MapScreen/d6Itinerary';
 import type { DailyAccommodation, Destination } from '../types';
 
 const stop = (id: string, day: number | null, order: number): Destination => ({
@@ -50,4 +50,28 @@ it('reserves list height for the tallest trip day so switching days keeps the ca
   expect(reserves[0]).toBe(0);
   expect(reserves[1]).toBeGreaterThan(0);
   expect(reserves[2]).toBeGreaterThan(reserves[1]);
+});
+
+it('derives tight compact itinerary body height for empty and populated states', () => {
+  const days = d6TripDays(new Date(2026, 10, 1, 12), 2, {});
+  expect(d6CompactItineraryBodyHeight([], days, [])).toBe(78);
+
+  const closedOnly: Destination[] = [{ ...stop('done', 1, 0), closedAt: '2026-11-01T00:00:00Z' }];
+  expect(d6CompactItineraryBodyHeight(closedOnly, days, [])).toBe(70 + 44 + 8);
+
+  const poolOnly: Destination[] = [stop('pool', null, 0)];
+  expect(d6CompactItineraryBodyHeight(poolOnly, days, [])).toBe(70 + 44 + 8);
+
+  const stay: DailyAccommodation = {
+    id: 'stay', groupId: 'g', stayDate: '2026-11-01', title: 'Hotel',
+    coordinates: { latitude: 25, longitude: 121 },
+  };
+  const populated: Destination[] = [
+    stop('a', 1, 0),
+    stop('b', 1, 1),
+    { ...stop('done', 1, 2), closedAt: '2026-11-01T00:00:00Z' },
+    stop('pool', null, 3),
+  ];
+  expect(d6CompactItineraryBodyHeight(populated, days, [stay])).toBe(70 + 3 * 54 + 42 + 44 + 44 + 44 + 8);
+  expect(d6CompactItineraryBodyHeight(populated, days, [stay], { selectionMode: true })).toBe(70 + 3 * 54 + 42 + 44 + 8);
 });

@@ -8,6 +8,8 @@ const mockCancel = jest.fn(async (_id: string) => undefined);
 const mockOff = jest.fn();
 
 jest.mock('@react-native-community/datetimepicker', () => ({ DateTimePickerAndroid: { open: jest.fn() } }));
+jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+jest.mock('../state/SessionContext', () => ({ useSession: () => ({ user: null }) }));
 jest.mock('../api/client', () => ({
   setDestinationMeetTime: (...args: unknown[]) => mockSetMeetTime(...args),
 }));
@@ -22,6 +24,8 @@ jest.mock('../state/PreferencesContext', () => ({ DEFAULT_MEET_RED_MIN: 10, MEET
 jest.mock('../utils/haptics', () => ({ alertBuzz: jest.fn() }));
 
 import { useMeetTimeEditor, type UseMeetTimeEditorInput } from '../screens/MapScreen/hooks/useMeetTimeEditor';
+import { __setRemotePushRegisteredForTests } from '../state/usePushRegistration';
+import { buildAlignedNotificationEventId } from '../utils/notificationDeliveryPolicy';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,28 +64,60 @@ describe('useMeetTimeEditor', () => {
     });
   }
 
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    __setRemotePushRegisteredForTests(false);
+  });
   afterEach(async () => {
     await act(async () => renderer?.unmount());
     renderer = undefined;
+    __setRemotePushRegisteredForTests(false);
   });
 
-  it('schedules only the soonest red-zone warning and preserves cancellation without a duplicate due alert', async () => {
+  it('schedules only the soonest red-zone warning with aligned eventId when remote push is inactive', async () => {
     const soon = new Date(Date.now() + 60 * 60_000).toISOString();
     const later = new Date(Date.now() + 3 * 60 * 60_000).toISOString();
     const past = new Date(Date.now() - 60_000).toISOString();
     await render(input({ destinations: [
       stop('later', { meetAt: later }), stop('past', { meetAt: past }), stop('soon', { meetAt: soon, meetRedMinutes: 20 }),
     ] }));
+    const expectedEventId = buildAlignedNotificationEventId({
+      category: 'meet_warning',
+      groupId: 'g1',
+      destinationId: 'soon',
+      version: soon,
+    });
     const scheduled = mockSchedule.mock.calls.map(([payload, at]) => [payload, at.getTime()]);
     expect(scheduled).toEqual([[
-      expect.objectContaining({ data: { kind: 'meetTimeWarn', groupId: 'g1', destinationId: 'soon' }, categoryIdentifier: 'meet_warning_leader' }),
+      expect.objectContaining({
+        data: { kind: 'meetTimeWarn', groupId: 'g1', destinationId: 'soon', eventId: expectedEventId },
+        categoryIdentifier: 'meet_warning_leader',
+      }),
       Date.parse(soon) - 20 * 60_000,
     ]]);
     await act(async () => renderer?.unmount());
     renderer = undefined;
     expect(mockCancel.mock.calls.map(([id]) => id)).toEqual(['n-meetTimeWarn']);
     expect(mockOff).toHaveBeenCalled();
+  });
+
+  it('skips local scheduling when remote push is already registered', async () => {
+    __setRemotePushRegisteredForTests(true);
+    const soon = new Date(Date.now() + 60 * 60_000).toISOString();
+    await render(input({ destinations: [stop('soon', { meetAt: soon, meetRedMinutes: 10 })] }));
+    expect(mockSchedule).not.toHaveBeenCalled();
+  });
+
+  it('cancels a scheduled local warning when remote push finishes registering', async () => {
+    const soon = new Date(Date.now() + 60 * 60_000).toISOString();
+    await render(input({ destinations: [stop('soon', { meetAt: soon, meetRedMinutes: 10 })] }));
+    expect(mockSchedule).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      __setRemotePushRegisteredForTests(true);
+    });
+    expect(mockCancel).toHaveBeenCalledWith('n-meetTimeWarn');
+    expect(mockSchedule).toHaveBeenCalledTimes(1);
   });
 
   it('opens the editor only for itinerary editors, on the stop day with the remembered red threshold', async () => {

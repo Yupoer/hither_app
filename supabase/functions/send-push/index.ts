@@ -50,7 +50,7 @@ import {
   navigationScopeMembers,
   specialAlertRecipientIds,
 } from "./recipients.ts";
-import { eventIdsFromPayload } from "./eventId.ts";
+import { collapseIdFromPayload, eventIdsFromPayload } from "./eventId.ts";
 import { deliverWithSenderFallback } from "./senderFallback.ts";
 import { navigationRemoteRecipients, navigationStartRecipients } from "./navigationStart.ts";
 
@@ -81,6 +81,14 @@ interface DeviceLiveActivityTokenRow {
   device_id: string;
   push_to_start_token: string;
   accent_hex?: string | null;
+}
+
+export interface RawDeviceTokenRow {
+  user_id: string;
+  token: string;
+  platform?: string | null;
+  device_id?: string | null;
+  updated_at?: string | null;
 }
 
 interface DeviceTokenRow {
@@ -142,20 +150,58 @@ function alertData(payload: PushPayload): Record<string, string | undefined | nu
   };
 }
 
+export function dedupeDeviceTokenRows(rows: RawDeviceTokenRow[]): DeviceTokenRow[] {
+  const byDevice = new Map<string, { row: DeviceTokenRow; updatedAtMs: number; order: number }>();
+  const result: DeviceTokenRow[] = [];
+  const seenTokens = new Set<string>();
+
+  for (let index = 0; index < rows.length; index++) {
+    const raw = rows[index];
+    const normalized: DeviceTokenRow = {
+      user_id: raw.user_id,
+      token: raw.token,
+      platform: normalizePlatform(raw.platform),
+    };
+    const deviceId = typeof raw.device_id === "string" && raw.device_id.trim().length > 0
+      ? raw.device_id.trim()
+      : null;
+    if (!deviceId) {
+      if (!seenTokens.has(normalized.token)) {
+        seenTokens.add(normalized.token);
+        result.push(normalized);
+      }
+      continue;
+    }
+    const key = `${raw.user_id}:${deviceId}`;
+    const parsed = raw.updated_at ? Date.parse(raw.updated_at) : Number.NaN;
+    const updatedAtMs = Number.isFinite(parsed) ? parsed : -1;
+    const existing = byDevice.get(key);
+    if (
+      !existing ||
+      updatedAtMs > existing.updatedAtMs ||
+      (updatedAtMs === existing.updatedAtMs && index > existing.order)
+    ) {
+      byDevice.set(key, { row: normalized, updatedAtMs, order: index });
+    }
+  }
+
+  for (const entry of byDevice.values()) {
+    if (!seenTokens.has(entry.row.token)) {
+      seenTokens.add(entry.row.token);
+      result.push(entry.row);
+    }
+  }
+  return result;
+}
+
 async function loadTokenRows(userIds: string[]): Promise<DeviceTokenRow[]> {
   if (userIds.length === 0) return [];
   const { data, error } = await supabase
     .from("push_tokens")
-    .select("user_id, token, platform")
+    .select("user_id, token, platform, device_id, updated_at")
     .in("user_id", userIds);
   if (error) throw error;
-  return ((data ?? []) as Array<{ user_id: string; token: string; platform?: string }>).map(
-    (row) => ({
-      user_id: row.user_id,
-      token: row.token,
-      platform: normalizePlatform(row.platform),
-    }),
-  );
+  return dedupeDeviceTokenRows((data ?? []) as RawDeviceTokenRow[]);
 }
 
 async function loadCurrentMemberIds(
@@ -253,6 +299,7 @@ async function sendAlerts(
   const { ios, android } = splitByPlatform(tokenRows);
   const { title, body } = buildMessage(payload);
   const data = alertData(payload);
+  const collapseId = collapseIdFromPayload(payload);
 
   return mergeReports(...await Promise.all([
     deliverProvider("apns", ios, async () => {
@@ -260,7 +307,10 @@ async function sendAlerts(
       const jwt = await providerToken(cfg);
       return ({ token, user_id }) =>
         sendApns(cfg, jwt, token, {
-          title, body, category: alertActionCategory(payload.category, memberByUser.get(user_id)?.role),
+          title,
+          body,
+          category: alertActionCategory(payload.category, memberByUser.get(user_id)?.role),
+          collapseId,
           data: { ...data, recipientId: user_id },
         });
     }),
@@ -445,8 +495,16 @@ Deno.serve(async (req) => {
     const controlTokenRows = controlTokenResult.value;
     const liveSessions = liveSessionResult.value;
 
+    const meetTimeMs =
+      payload.category === "meet_warning" && payload.destination_id && payload.meet_at
+        ? Date.parse(payload.meet_at)
+        : Number.NaN;
+    const shouldStartMeetCountdown =
+      Number.isFinite(meetTimeMs) && meetTimeMs > Date.now() && allowedAlertUsers.length > 0;
+    const scopeMembers = members.filter(inSenderScope);
+
     if (tokenRows.length === 0 && refreshTokenRows.length === 0 && controlTokenRows.length === 0
-      && liveSessions.length === 0) {
+      && liveSessions.length === 0 && !shouldStartMeetCountdown) {
       return json({
         sent: 0,
         apnsSent: 0,
@@ -457,12 +515,16 @@ Deno.serve(async (req) => {
       });
     }
 
-    const [alertReport, refreshReport, controlReport, liveReport] = await Promise.all([
+    const [alertReport, refreshReport, controlReport, liveUpdateReport, meetStartResult] = await Promise.all([
       sendAlerts(tokenRows, payload, memberByUser),
       sendBackgroundLocationRefreshes(refreshTokenRows, payload),
       sendBackgroundLocationRefreshes(controlTokenRows, payload, "navigation_session"),
       sendLiveActivities(liveSessions, members, memberByUser, payload),
+      shouldStartMeetCountdown
+        ? sendMeetWarningLiveActivityStarts(payload, scopeMembers, allowedAlertUsers, meetTimeMs)
+        : Promise.resolve({ report: emptyReport(), startRows: [] as DeviceLiveActivityTokenRow[] }),
     ]);
+    const liveReport = mergeReports(liveUpdateReport, meetStartResult.report);
     const deviceReport = mergeReports(alertReport, refreshReport, controlReport);
 
     const deadDeviceTokens = deadTokens(deviceReport);
@@ -470,12 +532,20 @@ Deno.serve(async (req) => {
       await supabase.from("push_tokens").delete().in("token", deadDeviceTokens);
     }
 
-    const deadActivityTokens = deadTokens(liveReport);
+    const deadActivityTokens = deadTokens(liveUpdateReport);
     if (deadActivityTokens.length > 0) {
       await supabase
         .from("live_activity_sessions")
         .delete()
         .in("push_token", deadActivityTokens);
+    }
+
+    const deadMeetStartTokens = deadTokens(meetStartResult.report);
+    if (deadMeetStartTokens.length > 0) {
+      await supabase
+        .from("device_live_activity_tokens")
+        .update({ push_to_start_token: null, live_activities_enabled: false })
+        .in("push_to_start_token", deadMeetStartTokens);
     }
 
     if (payload.category === "journey" && payload.status === "paused") {
@@ -501,8 +571,8 @@ Deno.serve(async (req) => {
       controlSent: summarizeDelivery(controlReport).sent,
       controlTotal: controlTokenRows.length,
       liveActivitySent: liveSummary.sent,
-      liveActivityTotal: liveSessions.length,
-      pruned: deadDeviceTokens.length + deadActivityTokens.length,
+      liveActivityTotal: liveSessions.length + meetStartResult.startRows.length,
+      pruned: deadDeviceTokens.length + deadActivityTokens.length + deadMeetStartTokens.length,
       providerFailures: allDeliveries.failures,
     }, deliveryStatus(allDeliveries));
   } catch (error) {
@@ -925,6 +995,92 @@ async function sendLiveActivities(
       });
     };
   });
+}
+
+async function sendMeetWarningLiveActivityStarts(
+  payload: PushPayload,
+  scopeMembers: MembershipRow[],
+  allowedAlertUsers: string[],
+  meetTimeMs: number,
+): Promise<{ report: DeliveryReport; startRows: DeviceLiveActivityTokenRow[] }> {
+  const scopeUserIds = scopeMembers.map((member) => member.user_id);
+  const [tokenResponse, handleResponse, groupResponse, profilesResponse] = await Promise.all([
+    supabase
+      .from("device_live_activity_tokens")
+      .select("user_id, device_id, push_to_start_token, accent_hex")
+      .eq("live_activities_enabled", true)
+      .not("push_to_start_token", "is", null)
+      .in("user_id", allowedAlertUsers),
+    supabase
+      .from("live_activity_sessions")
+      .select("user_id")
+      .eq("group_id", payload.group_id)
+      .gt("expires_at", new Date().toISOString())
+      .not("push_token", "is", null),
+    supabase.from("groups").select("name").eq("id", payload.group_id).maybeSingle(),
+    scopeUserIds.length > 0
+      ? supabase.from("profiles").select("id, avatar, avatar_color").in("id", scopeUserIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (tokenResponse.error) throw tokenResponse.error;
+  if (handleResponse.error) throw handleResponse.error;
+  if (groupResponse.error) throw groupResponse.error;
+  if (profilesResponse.error) throw profilesResponse.error;
+
+  const usersWithHandle = new Set(
+    ((handleResponse.data ?? []) as { user_id: string }[]).map((row) => row.user_id),
+  );
+  const startCandidates = ((tokenResponse.data ?? []) as DeviceLiveActivityTokenRow[])
+    .filter((row) => !usersWithHandle.has(row.user_id));
+  if (startCandidates.length === 0) {
+    return { report: emptyReport(), startRows: [] };
+  }
+
+  const startRows = await filterCurrentMemberRows(payload.group_id, startCandidates);
+  if (startRows.length === 0) {
+    return { report: emptyReport(), startRows: [] };
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const groupName = (groupResponse.data?.name as string | undefined) ?? "Hithera";
+  const gatheringTitle = payload.title?.trim() || "集合點";
+  const avatarByUser = new Map(
+    (profilesResponse.data ?? []).map((row) => [row.id as string, (row.avatar as string | null) ?? "🙂"]),
+  );
+  const colorByUser = new Map(
+    (profilesResponse.data ?? []).map((row) => [row.id as string, (row.avatar_color as string | null) ?? ""]),
+  );
+  const memberEmojis = scopeMembers.map((member) => avatarByUser.get(member.user_id) ?? "🙂");
+  const memberColors = scopeMembers.map((member) => colorByUser.get(member.user_id) ?? "");
+  const memberArrived = scopeMembers.map(() => false);
+
+  const report = await deliverProvider("apns", startRows, async () => {
+    const cfg = readApnsConfig();
+    const jwt = await providerToken(cfg);
+    return (row) =>
+      sendLiveActivityStartApns(cfg, jwt, row.push_to_start_token, {
+        timestamp,
+        attributesType: "HitherGroupAttributes",
+        attributes: { groupName },
+        contentState: {
+          destinationId: payload.destination_id,
+          status: "meet_countdown",
+          phase: "meetCountdown",
+          gatheringTitle,
+          meetTimeMs,
+          progress: 0,
+          distanceMeters: 0,
+          gatheredCount: 0,
+          memberCount: scopeMembers.length,
+          accentHex: row.accent_hex ?? "#4C6FFF",
+          memberEmojis,
+          memberColors,
+          memberArrived,
+        },
+      });
+  });
+
+  return { report, startRows };
 }
 
 function clampProgress(value: number): number {

@@ -132,6 +132,8 @@ export function LiveActivityRuntime({ active, allArrived = false, state, session
     const currentState = currentScopedState();
     if (
       !currentSession ||
+      stateRef.current.status === 'meet_countdown' ||
+      stateRef.current.phase === 'meetCountdown' ||
       reconcilerRef.current?.currentHandle !== activityId ||
       !reconcilerRef.current.ownsScope(currentSession.destinationId, currentSession.navigationSessionId) ||
       currentState.distanceMeters == null ||
@@ -197,6 +199,7 @@ export function LiveActivityRuntime({ active, allArrived = false, state, session
     stateAccentHex: state.accentHex,
     destinationId: session?.destinationId,
     stateStatus: state.status,
+    statePhase: state.phase,
     statePersonalArrived: state.personalArrived,
     statePersonalArrivalAtMs: state.personalArrivalAtMs,
     statePersonalArrivalSequence: state.personalArrivalSequence,
@@ -243,6 +246,7 @@ interface LiveActivityResourceInput {
   stateAccentHex: GroupActivityState['accentHex'];
   destinationId: string | undefined;
   stateStatus: GroupActivityState['status'];
+  statePhase: GroupActivityState['phase'];
   statePersonalArrived: GroupActivityState['personalArrived'];
   statePersonalArrivalAtMs: GroupActivityState['personalArrivalAtMs'];
   statePersonalArrivalSequence: GroupActivityState['personalArrivalSequence'];
@@ -482,7 +486,7 @@ function LiveActivityDisplayDelivery({
     const handle = reconcilerRef.current?.currentHandle;
     if (!active || !handle || !session || !reconcilerRef.current?.ownsScope(session.destinationId, session.navigationSessionId)
       || !foreground || AppState.currentState !== 'active') return;
-    const semantic = JSON.stringify([session?.navigationSessionId, session?.destinationId, state.status, state.personalArrived, state.personalArrivalAtMs, state.personalArrivalSequence, state.personalArrivalCorrectionAtMs, state.gatheredCount,
+    const semantic = JSON.stringify([session?.navigationSessionId, session?.destinationId, state.status, state.phase, state.personalArrived, state.personalArrivalAtMs, state.personalArrivalSequence, state.personalArrivalCorrectionAtMs, state.gatheredCount,
       state.memberCount, state.gatheringTitle, state.groupName, state.accentHex, state.travelMode,
       arrivalSignature, emojiSignature, destinationAppearance, state.language]);
     const payload = JSON.stringify(currentScopedState());
@@ -514,13 +518,13 @@ function LiveActivityDisplayDelivery({
 
 function LiveActivityResources(input: LiveActivityResourceInput) {
   const {
-    navigationSessionId, userId, stateAccentHex, liveActivitiesEnabled, active, allArrived, destinationId, foreground, stateStatus,
+    navigationSessionId, userId, stateAccentHex, liveActivitiesEnabled, active, allArrived, destinationId, foreground, stateStatus, statePhase,
     statePersonalArrived, statePersonalArrivalAtMs, statePersonalArrivalSequence, statePersonalArrivalCorrectionAtMs, stateLanguage, stateSampledAtMs,
     stateEtaTargetAtMs, stateDistanceMeters, stateEtaSeconds, stateProgress, stateGatheredCount, stateMemberCount,
     stateGatheringTitle, stateGroupName, stateTravelMode, arrivalSignature, emojiSignature, destinationAppearance,
   } = input;
   const [previous, setPrevious] = useState({
-    navigationSessionId, userId, stateAccentHex, liveActivitiesEnabled, active, allArrived, destinationId, foreground, stateStatus,
+    navigationSessionId, userId, stateAccentHex, liveActivitiesEnabled, active, allArrived, destinationId, foreground, stateStatus, statePhase,
     statePersonalArrived, statePersonalArrivalAtMs, statePersonalArrivalSequence, statePersonalArrivalCorrectionAtMs, stateLanguage, stateSampledAtMs,
     stateEtaTargetAtMs, stateDistanceMeters, stateEtaSeconds, stateProgress, stateGatheredCount, stateMemberCount,
     stateGatheringTitle, stateGroupName, stateTravelMode, arrivalSignature, emojiSignature, destinationAppearance,
@@ -549,6 +553,7 @@ function LiveActivityResources(input: LiveActivityResourceInput) {
     || !Object.is(previous.destinationId, destinationId)
     || !Object.is(previous.navigationSessionId, navigationSessionId)
     || !Object.is(previous.stateStatus, stateStatus)
+    || !Object.is(previous.statePhase, statePhase)
     || !Object.is(previous.statePersonalArrived, statePersonalArrived)
     || !Object.is(previous.statePersonalArrivalAtMs, statePersonalArrivalAtMs)
     || !Object.is(previous.statePersonalArrivalSequence, statePersonalArrivalSequence)
@@ -576,7 +581,7 @@ function LiveActivityResources(input: LiveActivityResourceInput) {
     || LiveActivityDisplayDeliveryChanged) {
     setPrevious({
       navigationSessionId, userId, stateAccentHex, liveActivitiesEnabled, active, allArrived, destinationId, foreground,
-      stateStatus, statePersonalArrived, statePersonalArrivalAtMs, statePersonalArrivalSequence, statePersonalArrivalCorrectionAtMs, stateLanguage,
+      stateStatus, statePhase, statePersonalArrived, statePersonalArrivalAtMs, statePersonalArrivalSequence, statePersonalArrivalCorrectionAtMs, stateLanguage,
       stateSampledAtMs, stateEtaTargetAtMs, stateDistanceMeters, stateEtaSeconds, stateProgress, stateGatheredCount,
       stateMemberCount, stateGatheringTitle, stateGroupName, stateTravelMode, arrivalSignature, emojiSignature,
       destinationAppearance,

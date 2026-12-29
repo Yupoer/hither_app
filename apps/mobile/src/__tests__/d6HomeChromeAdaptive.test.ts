@@ -496,6 +496,18 @@ describe('D6HomeChrome adaptive layout', () => {
         width: layout.dockWidth,
       });
       expect(findAllHost(wideDock, 'home-profile')).toHaveLength(1);
+      expect(flatStyle(findHost(wideDock, 'home-profile'))).toMatchObject({
+        width: 50,
+        height: 50,
+        borderWidth: 2.5,
+        padding: 2.5,
+        backgroundColor: '#14191B',
+      });
+      expect(flatStyle(findHost(wideDock, 'home-profile-disc'))).toMatchObject({
+        flex: 1,
+        width: '100%',
+        borderRadius: 999,
+      });
       expect(findAllHost(wideDock, 'home-journey-action')).toHaveLength(1);
       expect(findAllHost(wideDock, 'home-commands')).toHaveLength(1);
 

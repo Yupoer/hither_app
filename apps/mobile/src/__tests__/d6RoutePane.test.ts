@@ -803,4 +803,41 @@ describe('D6 itinerary panel', () => {
       { id: 'old-bed', day: 1, position: 0 }, { id: 'b', day: 1, position: 1 }, { id: 'a', day: 1, position: 2 },
     ]);
   });
+
+  it('hides the add row when there are no open scheduled stops or daily accommodations', async () => {
+    await act(async () => {
+      renderer = mount(React.createElement(D6RoutePane, { ...props, destinations: [], dailyAccommodations: [] }));
+    });
+    expect(byId('d6-route-add-place')).toBeUndefined();
+    expect(byId('d6-route-add-stay')).toBeUndefined();
+
+    await act(async () => {
+      renderer.update(React.createElement(D6RoutePane, {
+        ...props,
+        destinations: [
+          { ...stop('done', 1), closedAt: '2026-11-01T00:00:00Z' },
+          { ...stop('pool', 1), day: null },
+        ],
+        dailyAccommodations: [],
+      }));
+    });
+    expect(byId('d6-route-add-place')).toBeUndefined();
+
+    await act(async () => {
+      renderer.update(React.createElement(D6RoutePane, {
+        ...props,
+        destinations: [],
+        dailyAccommodations: [{
+          id: 'daily-bed', groupId: 'g', stayDate: '2026-11-01', title: 'Hotel',
+          coordinates: { latitude: 25, longitude: 121 },
+        }],
+      }));
+    });
+    expect(byId('d6-route-add-place')).toBeDefined();
+
+    await act(async () => {
+      renderer.update(React.createElement(D6RoutePane, { ...props, canEdit: false }));
+    });
+    expect(byId('d6-route-add-place')).toBeDefined();
+  });
 });

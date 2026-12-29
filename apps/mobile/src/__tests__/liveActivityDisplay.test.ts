@@ -23,6 +23,7 @@ jest.mock('../api/services/LiveActivityService', () => ({
 jest.mock('../state/SessionContext', () => ({ useSession: () => ({ user: mockUser }) }));
 jest.mock('../state/diagnostics', () => ({ diagnostics: { write: jest.fn(async () => {}) } }));
 import { LiveActivityRuntime, clearLiveActivities } from '../state/useLiveActivity';
+import { useNearMeeting } from '../state/useNearMeeting';
 const { act, create } = require('react-test-renderer');
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -182,4 +183,106 @@ it('keeps one display queue while payload jobs are replaced and cancels queued b
   expect(mockNative.updateGroupActivity).toHaveBeenCalledTimes(runningCount + 1);
   expect(mockNative.updateGroupActivity).toHaveBeenLastCalledWith('activity', expect.objectContaining({ progress: 0.2 }));
   await act(async () => { tree.unmount(); });
+});
+
+it('runs meet_countdown native lifecycle without persisting a Supabase live_activity_sessions row', async () => {
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
+  jest.setSystemTime(500000);
+  mockUser = { id: 'self' };
+  mockPersistSession.mockClear();
+  mockNative.startGroupActivity.mockClear();
+  mockNative.updateGroupActivity.mockClear();
+  mockNative.endGroupActivity.mockClear();
+  function Harness({ active, gatheredCount }: { active: boolean; gatheredCount: number }) {
+    return React.createElement(LiveActivityRuntime, {
+      active,
+      state: {
+        groupName: 'Team',
+        status: 'meet_countdown',
+        phase: 'meetCountdown',
+        meetTimeMs: 1_100_000,
+        distanceMeters: 500,
+        gatheredCount,
+        memberCount: 3,
+      },
+      session: { groupId: 'team', destinationId: 'stop-1', initialDistanceM: 500, travelMode: 'walk' },
+    });
+  }
+  let tree!: import('react-test-renderer').ReactTestRenderer;
+  await act(async () => { tree = create(React.createElement(Harness, { active: true, gatheredCount: 0 })); });
+  expect(mockNative.startGroupActivity).toHaveBeenCalledTimes(1);
+  expect(mockNative.updateGroupActivity).toHaveBeenLastCalledWith('activity', expect.objectContaining({
+    status: 'meet_countdown',
+    phase: 'meetCountdown',
+    meetTimeMs: 1_100_000,
+  }));
+  expect(mockPersistSession).not.toHaveBeenCalled();
+
+  await act(async () => { tree.update(React.createElement(Harness, { active: true, gatheredCount: 1 })); });
+  expect(mockNative.updateGroupActivity).toHaveBeenLastCalledWith('activity', expect.objectContaining({
+    gatheredCount: 1,
+    phase: 'meetCountdown',
+  }));
+  expect(mockPersistSession).not.toHaveBeenCalled();
+
+  await act(async () => { tree.update(React.createElement(Harness, { active: false, gatheredCount: 1 })); });
+  expect(mockNative.endGroupActivity).toHaveBeenCalledWith('activity');
+  expect(mockPersistSession).not.toHaveBeenCalled();
+
+  await act(async () => { tree.unmount(); });
+  mockUser = null;
+  jest.useRealTimers();
+});
+
+it('delivers state.phase transitions immediately without waiting for the 5-second throttle', async () => {
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
+  jest.setSystemTime(600000);
+  mockNative.updateGroupActivity.mockReset().mockResolvedValue(undefined);
+  function Harness({ phase }: { phase: 'meetCountdown' | 'enRoute' | 'late' }) {
+    return React.createElement(LiveActivityRuntime, {
+      active: true,
+      state: {
+        groupName: 'Team',
+        status: phase === 'meetCountdown' ? 'meet_countdown' : 'active',
+        phase,
+        distanceMeters: 900,
+        etaSeconds: 600,
+        progress: 0.1,
+      },
+      session: { groupId: 'team', destinationId: 'stop-1', initialDistanceM: 1000, travelMode: 'walk' },
+    });
+  }
+  let tree!: import('react-test-renderer').ReactTestRenderer;
+  await act(async () => { tree = create(React.createElement(Harness, { phase: 'enRoute' })); });
+  const beforeCount = mockNative.updateGroupActivity.mock.calls.length;
+  await act(async () => { jest.advanceTimersByTime(1000); tree.update(React.createElement(Harness, { phase: 'late' })); });
+  expect(mockNative.updateGroupActivity).toHaveBeenCalledTimes(beforeCount + 1);
+  expect(mockNative.updateGroupActivity).toHaveBeenLastCalledWith('activity', expect.objectContaining({ phase: 'late' }));
+  expect(jest.getTimerCount()).toBe(0);
+  await act(async () => { tree.unmount(); });
+  jest.useRealTimers();
+});
+
+it('supports custom windowMinutes in useNearMeeting (e.g. 10-minute meetRedMinutes)', () => {
+  jest.useFakeTimers();
+  const base = Date.parse('2026-11-14T05:00:00.000Z');
+  jest.setSystemTime(base);
+  const meetAt = new Date(base + 12 * 60_000).toISOString();
+  function Probe(_props: { nearMeeting: boolean }) { return null; }
+  function Harness({ windowMinutes }: { windowMinutes?: number }) {
+    const { nearMeeting, lifecycle } = useNearMeeting(meetAt, true, windowMinutes);
+    return React.createElement(React.Fragment, null, lifecycle, React.createElement(Probe, { nearMeeting }));
+  }
+  let tree!: import('react-test-renderer').ReactTestRenderer;
+  act(() => { tree = create(React.createElement(Harness, { windowMinutes: 10 })); });
+  expect(tree.root.findByType(Probe).props.nearMeeting).toBe(false);
+  act(() => { jest.advanceTimersByTime(2 * 60_000 - 1); });
+  expect(tree.root.findByType(Probe).props.nearMeeting).toBe(false);
+  act(() => { jest.advanceTimersByTime(1); });
+  expect(tree.root.findByType(Probe).props.nearMeeting).toBe(true);
+  act(() => { tree.update(React.createElement(Harness, { windowMinutes: 5 })); });
+  expect(tree.root.findByType(Probe).props.nearMeeting).toBe(false);
+  act(() => { tree.unmount(); });
+  expect(jest.getTimerCount()).toBe(0);
+  jest.useRealTimers();
 });

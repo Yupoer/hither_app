@@ -57,27 +57,53 @@ export function d6DayRows(
   return rows;
 }
 
+export const D6_DAY_STRIP_HEIGHT = 70;
 const ROUTE_ROW_HEIGHT = 54;
 const ROUTE_FOLD_HEIGHT = 44;
 const STAY_SECTION_CHROME = 42;
+const ADD_ROW_HEIGHT = 44;
+const LIST_BOTTOM_PADDING = 8;
 
-/**
- * Extra list height the tallest trip day needs beyond the given day, estimated from row counts.
- * The itinerary card sizes itself for the whole trip so switching days never resizes it.
- */
+function estimateDayHeight(
+  destinations: readonly Destination[],
+  target: D6Day,
+  dailyAccommodations: readonly DailyAccommodation[],
+): number {
+  const rows = d6DayRows(destinations, target, dailyAccommodations);
+  const stays = rows.filter(row => row.kind === 'accommodation' || row.isLegacyStay).length;
+  const completed = destinations.some(item => item.closedAt && item.day === target.number);
+  return rows.length * ROUTE_ROW_HEIGHT + (stays > 0 ? STAY_SECTION_CHROME : 0) + (completed ? ROUTE_FOLD_HEIGHT : 0);
+}
+
 export function d6TallestDayReserve(
   destinations: readonly Destination[],
   days: readonly D6Day[],
   day: D6Day,
   dailyAccommodations: readonly DailyAccommodation[],
 ): number {
-  const estimate = (target: D6Day) => {
-    const rows = d6DayRows(destinations, target, dailyAccommodations);
-    const stays = rows.filter(row => row.kind === 'accommodation' || row.isLegacyStay).length;
-    const completed = destinations.some(item => item.closedAt && item.day === target.number);
-    return rows.length * ROUTE_ROW_HEIGHT + (stays > 0 ? STAY_SECTION_CHROME : 0) + (completed ? ROUTE_FOLD_HEIGHT : 0);
-  };
+  const estimate = (target: D6Day) => estimateDayHeight(destinations, target, dailyAccommodations);
   return Math.max(0, ...days.map(estimate)) - estimate(day);
+}
+
+export function d6CompactItineraryBodyHeight(
+  destinations: readonly Destination[],
+  days: readonly D6Day[],
+  dailyAccommodations: readonly DailyAccommodation[],
+  options?: { selectionMode?: boolean; suggestionsCount?: number },
+): number {
+  const selectionMode = options?.selectionMode ?? false;
+  const suggestionsCount = selectionMode ? 0 : Math.max(0, options?.suggestionsCount ?? 0);
+  const hasAnyStops = destinations.some(d => !d.closedAt && d.day != null) || dailyAccommodations.length > 0;
+  const tallestDay = days.length > 0
+    ? Math.max(0, ...days.map(target => estimateDayHeight(destinations, target, dailyAccommodations)))
+    : 0;
+  const hasPool = !selectionMode && destinations.some(d => !d.closedAt && d.day == null);
+  const showAddRow = !selectionMode && hasAnyStops;
+  const listHeight = tallestDay
+    + suggestionsCount * ROUTE_ROW_HEIGHT
+    + (showAddRow ? ADD_ROW_HEIGHT : 0)
+    + (hasPool ? ROUTE_FOLD_HEIGHT : 0);
+  return D6_DAY_STRIP_HEIGHT + listHeight + LIST_BOTTOM_PADDING;
 }
 
 export function d6Reorder(

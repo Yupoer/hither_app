@@ -106,6 +106,14 @@ function buildProps(overrides: Partial<D6MembersPaneProps> = {}): D6MembersPaneP
   };
 }
 
+function flattenStyle(style: unknown): Record<string, unknown> {
+  if (!style) return {};
+  if (Array.isArray(style)) {
+    return style.reduce<Record<string, unknown>>((acc, item) => Object.assign(acc, flattenStyle(item)), {});
+  }
+  return typeof style === 'object' ? { ...(style as Record<string, unknown>) } : {};
+}
+
 describe('D6 team panel', () => {
   let renderer: ReactTestRenderer;
   function render(props: D6MembersPaneProps) {
@@ -115,6 +123,41 @@ describe('D6 team panel', () => {
     return renderer.root.findAllByType(Pressable).find(node => node.props.testID === testID);
   }
   afterEach(() => act(() => renderer.unmount()));
+
+  it('renders high-contrast white-ringed self status dot and flush trailing alignment for invite and status controls', () => {
+    render(buildProps({ isNewTeam: false }));
+    const dot = renderer.root.findByProps({ testID: 'd6-self-status-dot' });
+    const dotStyle = flattenStyle(dot.props.style);
+    expect(dotStyle.borderColor).toBe('#FFFFFF');
+    expect(dotStyle.borderWidth).toBe(2.5);
+    expect(dotStyle.width).toBe(14);
+    expect(dotStyle.height).toBe(14);
+    expect(dotStyle.borderRadius).toBe(7);
+    expect(dotStyle.right).toBe(-2);
+    expect(dotStyle.bottom).toBe(-2);
+    const avatarSlotStyle = flattenStyle(dot.parent?.props.style);
+    expect(avatarSlotStyle.overflow).toBe('visible');
+
+    const inviteStyle = flattenStyle(button('map-invite-members')?.props.style);
+    expect(inviteStyle.marginEnd ?? 0).toBe(0);
+
+    const presence = renderer.root.findByProps({ testID: 'map-presence' });
+    const trailingWrapper = presence.parent?.parent;
+    expect(trailingWrapper?.type).toBe('View');
+    const trailingStyle = flattenStyle(trailingWrapper?.props.style);
+    expect(trailingStyle.marginEnd ?? 0).toBe(0);
+  });
+
+  it('keeps balanced inner trailing padding on the new team invite code card', () => {
+    render(buildProps({ isNewTeam: true }));
+    const codeInvite = button('d6-team-invite-code');
+    expect(flattenStyle(codeInvite?.props.style).marginEnd ?? 0).toBe(0);
+    let cursor = codeInvite?.parent ?? null;
+    while (cursor && flattenStyle(cursor.props?.style).paddingStart !== 16) {
+      cursor = cursor.parent;
+    }
+    expect(flattenStyle(cursor?.props?.style).paddingEnd).toBe(12);
+  });
 
   it('shows the accepted self location time and remote age, with team settings and my status in the same scroll view', () => {
     const recovery = jest.fn();

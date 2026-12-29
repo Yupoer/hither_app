@@ -570,7 +570,7 @@ const D6MemberRow = React.memo(function D6MemberRow({
       <View style={styles.avatarSlot}>
         <TeamMemberAvatar userId={memberId} avatar={avatar} color={color} dim={hideLocation} />
         {isMe ? (
-          <View style={[styles.statusDot, { backgroundColor: D6_MEMBER_STATUS_COLORS[status] }]} />
+          <View testID="d6-self-status-dot" style={[styles.statusDot, { backgroundColor: D6_MEMBER_STATUS_COLORS[status] }]} />
         ) : inboxCount > 0 ? (
           <MemberInboxBadge count={inboxCount} style={styles.inboxBadge} testID={`member-inbox-badge-${memberId}`} />
         ) : null}
@@ -839,7 +839,6 @@ const CoordinationVotes = React.memo(function CoordinationVotes({
 });
 
 const white = '#FFFFFF';
-const TRAILING_ACTION_INSET = 12;
 const muted = 'rgba(255,255,255,0.6)';
 const soft = 'rgba(255,255,255,0.1)';
 
@@ -853,7 +852,7 @@ const styles = StyleSheet.create({
   teamName: { flex: 1, color: white, fontSize: APP_TEXT_SIZE.title, fontWeight: '700' },
   smallCircle: { width: 44, height: 44 },
   menuIcon: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  codeCard: { borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 12, paddingStart: 16, paddingVertical: 12, marginVertical: 6 },
+  codeCard: { borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 12, paddingStart: 16, paddingEnd: 12, paddingVertical: 12, marginVertical: 6 },
   inviteCode: { flex: 1, color: white, fontSize: APP_TEXT_SIZE.heading, fontVariant: ['tabular-nums'], letterSpacing: 3 },
   fallbackCodeFont: { fontWeight: '900', fontStyle: 'italic' },
   card: { backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 20, marginVertical: 5 },
@@ -862,7 +861,7 @@ const styles = StyleSheet.create({
   invitePrompt: { flex: 1, color: white, fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
   inviteActions: { flexDirection: 'row', gap: 6, marginLeft: 'auto' },
   inviteButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderRadius: 22, gap: 5, minHeight: 44, paddingHorizontal: 14, backgroundColor: soft },
-  teamInvite: { flexShrink: 0, paddingVertical: 8, marginEnd: TRAILING_ACTION_INSET },
+  teamInvite: { flexShrink: 0, paddingVertical: 8 },
   teamInviteLabel: { flexShrink: 1, textAlign: 'center' },
   inviteLabel: { color: white, fontSize: APP_TEXT_SIZE.caption, fontWeight: '700' },
   acceptButton: { backgroundColor: white },
@@ -875,12 +874,12 @@ const styles = StyleSheet.create({
   locationWarning: { color: '#FF8585', fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
   memberName: { color: white, fontSize: APP_TEXT_SIZE.body, fontWeight: '600' },
   memberAvatar: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19 },
-  avatarSlot: { width: 38, height: 38 },
+  avatarSlot: { width: 38, height: 38, overflow: 'visible' },
   memberEmoji: { fontSize: 21, includeFontPadding: false },
-  statusDot: { position: 'absolute', right: 0, bottom: 0, width: 11, height: 11, borderWidth: 2, borderRadius: 6, borderColor: '#26302E' },
+  statusDot: { position: 'absolute', right: -2, bottom: -2, width: 14, height: 14, borderWidth: 2.5, borderRadius: 7, borderColor: white },
   inboxBadge: { top: -4, right: -4 },
   stealthAvatar: { opacity: 0.4 },
-  trailingAction: { marginEnd: TRAILING_ACTION_INSET },
+  trailingAction: { flexShrink: 0 },
   statusPill: { minHeight: 32, paddingHorizontal: 13.5, paddingVertical: 6, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: soft, borderRadius: 16 },
   statusLabel: { color: white, fontSize: APP_TEXT_SIZE.caption, fontWeight: '600' },
   check: { width: 26, height: 26, borderRadius: 13, borderColor: 'rgba(255,255,255,0.45)', borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

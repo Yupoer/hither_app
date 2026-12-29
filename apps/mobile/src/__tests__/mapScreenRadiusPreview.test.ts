@@ -30,9 +30,11 @@ jest.mock('../screens/MapScreen/hooks/useRouteDraft', () => ({ useRouteDraft: ()
 jest.mock('../screens/MapScreen/hooks/useGatheringWorkflow', () => ({ useGatheringWorkflow: () => ({ lifecycle: null, remoteArrivals: mockEmpty,
   gatherPointRequests: mockEmpty, setGatherPointRequests: jest.fn(), loadGatheringWorkflow: mockAsync, patchLocalArrival: jest.fn(),
   workflowContext: 'ctx', isWorkflowContextCurrent: () => true }) }));
-jest.mock('../screens/MapScreen/hooks/useJourneyNavigation', () => ({ useJourneyNavigation: () => ({ lifecycle: null, journeyActive: false,
-  navigationStoppedLocally: false, navTarget: undefined, navTargetId: null, activePoint: null, journeyBusy: false, pendingLeaderTargetId: null,
-  refreshStartFrame: jest.fn(), stopNavigation: mockAsync, stopRemovedDestination: mockAsync }) }));
+const mockNav = { lifecycle: null, journeyActive: false,
+  navigationStoppedLocally: false, navTarget: undefined as Destination | undefined, navTargetId: null as string | null, activePoint: null, journeyBusy: false, pendingLeaderTargetId: null,
+  hasRequestedEnd: () => false, refreshStartFrame: jest.fn(), stopNavigation: mockAsync, stopRemovedDestination: mockAsync };
+const mockLiveActivity = jest.fn();
+jest.mock('../screens/MapScreen/hooks/useJourneyNavigation', () => ({ useJourneyNavigation: () => mockNav }));
 jest.mock('../screens/MapScreen/hooks/useMapKitRoutes', () => ({ useMapKitRoutes: () => ({ lifecycle: null, selfRoute: null, memberRoutes: {}, selfRouteGeneration: 0 }) }));
 jest.mock('../screens/MapScreen/hooks/usePersonalProgressSurfaces', () => ({ usePersonalProgressSurfaces: () => ({
   personalProgress: { progress: null, distanceMeters: null, etaSeconds: null, arrived: false, freshness: 'unknown' },
@@ -167,7 +169,10 @@ jest.mock('../state/useOrganizerExceptions', () => ({ useOrganizerExceptions: ()
 jest.mock('../screens/MapScreen/hooks/useMemberInbox', () => ({ useMemberInbox: () => ({
   lifecycle: null, requests: mockEmpty, seen: {}, markSeen: jest.fn(), removeRequest: jest.fn(),
 }) }));
-jest.mock('../state/useLiveActivity', () => ({ LiveActivityRuntime: () => null }));
+jest.mock('../state/useLiveActivity', () => ({ LiveActivityRuntime: (props: Record<string, unknown>) => {
+  mockLiveActivity(props);
+  return null;
+} }));
 jest.mock('../state/useForegroundReconcile', () => ({ useForegroundReconcile: () => null , useRealtimeRepairInterval: () => [30_000, () => undefined] }));
 jest.mock('../screens/MapScreen/hooks/useDeviceLocation', () => ({ useDeviceLocation: () => mockDevice }));
 jest.mock('../screens/MapScreen/styles', () => ({ makeStyles: () => ({}) }));
@@ -277,6 +282,78 @@ it('moves the map arrival circle with each radius slider tick without re-renderi
     expect(homePresentation()).toBe(beforeRerender.presentation);
     expect(mockRenders.mapCommits).toBe(beforeRerender.mapCommits);
   } finally {
+    act(() => tree?.unmount());
+  }
+});
+
+it('hides the map arrival circle while going unless editing radius, marks anyArrived inside radius, and starts meet-countdown Live Activity near meet time', async () => {
+  const meetAt = new Date(Date.now() + 3 * 60_000).toISOString();
+  const nearStop: Destination = {
+    ...STOP,
+    coordinates: { latitude: 25, longitude: 121 },
+    meetAt,
+    meetRedMinutes: 10,
+  };
+  mockNav.journeyActive = true;
+  mockNav.navTarget = nearStop;
+  mockNav.navTargetId = nearStop.id;
+  mockPrefs.liveActivityEnabled = true;
+  mockPrefs.sharingEnabled = true;
+  mockSession.isPro = true;
+  mockLiveActivity.mockClear();
+  mockGroup.state = {
+    group: {
+      id: 'group', name: 'Group', inviteCode: 'ABCDEF', createdBy: 'actor', journeyStatus: 'going',
+      activeDestinationId: nearStop.id, stragglerAlerts: false, stragglerThresholdM: 500,
+    },
+    members: [{
+      userId: 'actor', role: 'leader', nickname: 'Alex', avatar: 'A', avatarColor: '#34C759',
+      coordinates: { latitude: 25, longitude: 121 }, updatedAt: new Date().toISOString(),
+    }],
+    subgroups: [],
+    destinations: [nearStop],
+  } as unknown as GroupState;
+  const navigation = { dispatch: jest.fn(), navigate: jest.fn(), addListener: jest.fn(() => jest.fn()), setParams: jest.fn(), setOptions: jest.fn() };
+  const props = { route: { key: 'map', name: 'Map' as const, params: { groupId: 'group' } }, navigation } as never;
+  let tree: ReactTestRenderer | undefined;
+  try {
+    await act(async () => { tree = create(React.createElement(MapScreen, props)); });
+    const root = () => tree!.root;
+    const chrome = root().findByType('home-chrome' as never);
+    expect(chrome.props.anyArrived).toBe(true);
+    expect(chrome.props.memberFaces).toHaveLength(1);
+    expect(root().findAllByType('map-circle' as never)).toHaveLength(0);
+
+    const homePresentation = () => root().findAll(node => typeof node.type !== 'string' && node.props.homePresentation)[0].props.homePresentation;
+    await act(async () => { homePresentation().onStopPress(nearStop); });
+    expect(root().findAllByType('map-circle' as never)).toHaveLength(0);
+
+    const radiusRow = () => root().findAll(node => isHost(node, 'pressable') && node.props.accessibilityLabel === 'Arrival radius')[0];
+    await act(async () => { radiusRow().props.onPress(); });
+    expect(root().findAllByType('map-circle' as never)).toHaveLength(1);
+
+    mockNav.journeyActive = false;
+    mockNav.navTarget = undefined;
+    mockNav.navTargetId = null;
+    mockGroup.state = {
+      ...mockGroup.state!,
+      group: { ...mockGroup.state!.group, journeyStatus: 'paused', activeDestinationId: undefined },
+    };
+    await act(async () => { tree!.update(React.createElement(MapScreen, props)); });
+    const liveProps = mockLiveActivity.mock.calls.at(-1)?.[0] as {
+      active?: boolean;
+      state?: { phase?: string; gatheringTitle?: string };
+    } | undefined;
+    expect(liveProps?.active).toBe(true);
+    expect(liveProps?.state?.phase).toBe('meetCountdown');
+    expect(liveProps?.state?.gatheringTitle).toBe(nearStop.title);
+  } finally {
+    mockNav.journeyActive = false;
+    mockNav.navTarget = undefined;
+    mockNav.navTargetId = null;
+    mockPrefs.liveActivityEnabled = false;
+    mockPrefs.sharingEnabled = false;
+    mockSession.isPro = false;
     act(() => tree?.unmount());
   }
 });

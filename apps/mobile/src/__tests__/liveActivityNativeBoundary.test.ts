@@ -17,7 +17,12 @@ import {
 } from '../native/liveActivity';
 
 describe('liveActivity JS boundary (Expo Go no-op)', () => {
-  const state = { groupName: 'Team', gatheringTitle: 'Station', progress: 0.2 };
+  const state = {
+    groupName: 'Team',
+    gatheringTitle: 'Station',
+    progress: 0.2,
+    phase: 'meetCountdown' as const,
+  };
 
   it('returns safe no-ops when the native module is absent', async () => {
     expect(await startGroupActivity(state)).toBeNull();
