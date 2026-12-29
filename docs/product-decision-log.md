@@ -43,6 +43,7 @@
 - 2026-12-24 使用者確認：徒步足跡以等時間間隔的點呈現速度（密＝慢、疏＝快）並上色輔助；新足跡明亮，3 到 5 分鐘間連續變暗變透明。歷史回顧循環播放，最低 60 倍速，單輪最長 30 秒。常數集中於 `apps/mobile/src/utils/footprintTrail.ts`。
 - 2026-12-15 使用者確認：Liquid Glass 背景不因高溫（thermal `serious`／`critical`）或低電量模式改成實色。省電只能降低動畫、粒子等選用視覺效果，不得移除毛玻璃材質；「減少透明度」輔助設定仍使用實色。
 - 2026-12-24 使用者確認：所有 Liquid Glass 背景共用同一組參數（`regular`、不染色、深色），不另外疊漸層、染色或細框。背景用 `SwiftUIGlassSurface`；跟著手指改變大小的面板用同參數的 `D6NativeSurface`；iPhone 系統彈窗用系統自己的玻璃。按鈕是可互動的玻璃，不在此限。由 `apps/mobile/eslint.config.js` 在 CI 強制。
+- 2026-12-29 使用者決定：自身位置的朝向扇形改成 Apple 地圖的樣子，能用 MapKit 就直接用。iOS SDK 27.2 只在 `followWithHeading` 提供朝向，該模式會旋轉地圖，所以保留原生藍點，只重畫扇形。
 
 ### 資料與同步
 
