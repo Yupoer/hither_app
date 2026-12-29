@@ -1,14 +1,14 @@
 # Hither 目標
 
-最後量測：2026-12-29 15:03 +08:00 · `node scripts/goals/measure.mjs`（模擬兩項在 commit c2cb6ae1，正式環境四項在 commit 3213e500）
+最後量測：2026-12-29 16:33 +08:00 · `node scripts/goals/measure.mjs`（全部七項，commit b92ee91b 加上本次新增的北極星查詢）
 
-**北極星目前量不到。** 它需要讀三張尚未核准的資料表（見[尚未量測](#尚未量測)）。各部分的數字仍可單獨使用。
+**北極星目前是 1 隊。** 28 天內 2 個團隊共 6 次多人集合，其中 1 次全員到齊。參與的只有 3 人，而且還沒排除測試隊伍，不能當成真實使用量。
 
 ## 目標樹
 
 | 層級 | 數字 | 今天 | 樣本／期間 | 目標 | 狀態 |
 |---|---|---|---|---|---|
-| 北極星 | 28 天內至少一次「全員到齊」的團隊數 | 未量測 | — | 量到基準後由使用者決定 | 未定 |
+| 北極星 | 28 天內至少一次「全員到齊」的團隊數 | 1 隊 | 2 隊、6 次集合、3 位使用者／28 天（含測試隊伍） | 由使用者決定 | 未定 |
 | 部分：隊友位置 | 背景行進中，伺服器最久多久沒收到新位置 | 120 秒 | 2 台模擬裝置／模擬 60 分鐘 | 維持 ≤ 120 秒 | proposed |
 | 護欄：隊友位置 | 背景每小時喚醒無線電的 30 秒時段數 | 31 | 2 台模擬裝置／模擬 60 分鐘 | 維持 ≤ 31 | proposed |
 | 部分：核心同步 | 沒有核心同步錯誤的 session 比例 | 100% | 21 個 session、1 位使用者／28 天 | 99%，2027-03-31 前 | proposed |
@@ -29,7 +29,7 @@ node scripts/goals/measure.mjs location-freshness background-radio
 
 - 輸出一份 JSON。只要有一項要求的數字量不到，該項會是 `unmeasured` 並附原因，結束碼為 1。
 - 模擬項目需要先在 `apps/mobile` 安裝相依套件。
-- 正式環境項目需要先在自己的終端機執行 `npx supabase login`。腳本只以唯讀交易讀 `public.performance_events`，在查詢內彙總，不輸出使用者、session 或原始資料列。
+- 正式環境項目需要先在自己的終端機執行 `npx supabase login`。腳本只以唯讀交易讀 `public.performance_events` 和北極星的三張導航表，在查詢內彙總，不輸出使用者、session 或原始資料列。
 
 ## 定義
 
@@ -45,30 +45,7 @@ node scripts/goals/measure.mjs location-freshness background-radio
 - 不看 `status = 'completed'`，因為隊長可以在有人未到時強制完成，而且 2026-12-24 起才有全員到齊自動完成。
 - 會說謊的情況：隊長手動標記抵達也算到齊；開始後離隊、或處於 solo 的成員會讓該次算成未到齊；測試隊伍會墊高數字。
 
-```sql
-with bounds as (
-  select (date_trunc('day', now() at time zone 'Asia/Taipei') - interval '1 day') at time zone 'Asia/Taipei' as until
-),
-gatherings as (
-  select s.id, s.group_id, bool_and(coalesce(h.arrived, false)) as all_arrived
-  from public.navigation_sessions s
-  cross join bounds b
-  join public.navigation_member_states m on m.navigation_session_id = s.id
-  left join public.navigation_session_history h
-    on h.navigation_session_id = s.id and h.user_id = m.user_id
-  where s.started_at >= b.until - interval '28 days' and s.started_at < b.until
-  group by s.id, s.group_id
-  having count(*) >= 2
-)
-select
-  count(distinct group_id) filter (where all_arrived) as value,
-  count(distinct group_id) as n,
-  count(*) filter (where all_arrived) as full_gatherings,
-  count(*) as gatherings
-from gatherings;
-```
-
-這段 SQL 只在 PGlite 的假資料上驗證過，沒有對正式環境執行。
+查詢在 `scripts/goals/north-star.sql`，只輸出彙總值。2026-12-29 使用者同意讀取這三張表，原文「我的supabase已經login 可以測量來」。
 
 ### 背景行進中，伺服器最久多久沒收到新位置（`location-freshness`）
 
@@ -146,7 +123,7 @@ from gatherings;
 
 | 數字 | 為什麼 | 最少需要什麼 |
 |---|---|---|
-| `north-star` | 三張資料表未經核准讀取 | 使用者核准以唯讀彙總讀取 `navigation_sessions`、`navigation_member_states`、`navigation_session_history`，並提供排除測試隊伍的方法。不需要新增埋點 |
+| 北極星排除測試隊伍後的值 | 沒有測試帳號或測試隊伍的標記 | 使用者說明哪些隊伍是測試，或同意新增標記 |
 | 真機背景耗電與位置間隔 | 現有基準是模擬，前景取樣也不涵蓋背景 | 在實機跑一次背景行程並記錄電量與上傳時間 |
 
 `resume-smoothness` 已用 [PR #501](https://github.com/Yupoer/hither_app/pull/501) 合併時間（2026-12-23 02:39 UTC）前後的正式資料檢查：合格比例由 55.9%（34 筆）升為 78.6%（28 筆），中位掉幀比例由 4.6% 降為 1.8%。以時間切分只是近似，因為裝置取得更新的時間不同。其他三項查詢只在假資料上確認過會隨好壞變動。
@@ -157,3 +134,4 @@ from gatherings;
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-12-29 | c2cb6ae1 | 未量測 | 120 秒 | 31 | 未量測 | 未量測 | 未量測 | 未量測 | 模擬基準；正式環境尚無存取權 |
 | 2026-12-29 | 3213e500 | 未量測 | 120 秒 | 31 | 100% | 100% | 66.7% | 19.0% | 首次正式環境量測，1 位使用者；隊友位置與無線電沿用上一列 |
+| 2026-12-29 | b92ee91b | 1 隊（共 2 隊） | 120 秒 | 31 | 100% | 100% | 66.7% | 19.0% | 首次量到北極星，含測試隊伍；其他六項重跑，結果相同 |

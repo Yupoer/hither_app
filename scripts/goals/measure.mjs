@@ -14,16 +14,27 @@ const GOALS = ['north-star', ...JOURNEY_GOALS, ...TELEMETRY_GOALS];
 
 const unmeasured = (goal, reason) => ({ goal, status: 'unmeasured', reason });
 
-function measureTelemetry() {
+function queryProduction(file) {
   const run = spawnSync(
-    `npx --yes ${SUPABASE_CLI} db query --remote=${PROJECT_REF} --read-only --agent no --output-format json --file scripts/goals/performance-events.sql`,
+    `npx --yes ${SUPABASE_CLI} db query --remote=${PROJECT_REF} --read-only --agent no --output-format json --file scripts/goals/${file}`,
     { cwd: ROOT, encoding: 'utf8', shell: true },
   );
-  if (run.status !== 0) {
-    const code = run.stdout.match(/"code":\s*"(\w+)"/)?.[1] ?? `exit ${run.status}`;
-    return TELEMETRY_GOALS.map(goal => unmeasured(goal, `performance_events query failed: ${code}`));
-  }
-  return JSON.parse(run.stdout).map(({ goal, value, n, users, window }) => n === 0
+  if (run.status !== 0) return { error: run.stdout.match(/"code":\s*"(\w+)"/)?.[1] ?? `exit ${run.status}` };
+  return { rows: JSON.parse(run.stdout) };
+}
+
+function measureNorthStar() {
+  const { rows, error } = queryProduction('north-star.sql');
+  if (error) return [unmeasured('north-star', `navigation tables query failed: ${error}`)];
+  const [{ value, n, users, full_gatherings, gatherings, window }] = rows;
+  return [{ goal: 'north-star', status: 'measured', value, unit: 'teams', n, users,
+    fullGatherings: full_gatherings, gatherings, window, testTeams: 'included' }];
+}
+
+function measureTelemetry() {
+  const { rows, error } = queryProduction('performance-events.sql');
+  if (error) return TELEMETRY_GOALS.map(goal => unmeasured(goal, `performance_events query failed: ${error}`));
+  return rows.map(({ goal, value, n, users, window }) => n === 0
     ? unmeasured(goal, `no samples in ${window}`)
     : { goal, status: 'measured', value, unit: 'ratio', n, users, window });
 }
@@ -85,7 +96,7 @@ if (unknown.length) {
 const wanted = requested.length ? requested : GOALS;
 const needs = goals => goals.some(goal => wanted.includes(goal));
 const goals = [
-  unmeasured('north-star', 'navigation_sessions, navigation_member_states and navigation_session_history are not approved; query in docs/goals.md'),
+  ...(needs(['north-star']) ? measureNorthStar() : []),
   ...(needs(JOURNEY_GOALS) ? measureJourney() : []),
   ...(needs(TELEMETRY_GOALS) ? measureTelemetry() : []),
 ].filter(({ goal }) => wanted.includes(goal));
