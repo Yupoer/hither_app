@@ -14,7 +14,7 @@ last reviewed: 2026-12-29 · evidence: commits 63727381..04286dac（12-14 至 12
 Picks: 保住現有功能、玻璃外觀、背景定位品質和回到前景的速度，改用工程方式省（例如預載），或先停裝飾用的動畫和粒子。Gives up: 低電量時改實色省下的電、刪減功能換來的效能，以及離開 App 就卸載地圖、回來再重建的做法。
 Applies to: 為了省電、降溫或加速，要改動使用者已經看得到或用得到的東西。兩個好處衝突時，先找兩個都能保住的做法。Not to: 使用更高的定位精度（看 P3）；用原生 Swift 重寫背景流程（使用者 2026-12-19 選擇不改，chat）。足跡和回放是使用者要求的功能，不算裝飾。
 Answers next: 「手機發熱時，要不要先收起隊友的抵達狀態？」不要。狀態照常顯示，先停裝飾動畫。
-Status: inferred
+Status: confirmed 2026-12-29（使用者原文：「p1-p3合理可以用」）
 Why: 要「讓使用者感知不到載入時間差」(stated 2026-12-19)。推到省電和其他功能是 inferred。
 Proof:
 - 2026-12-15 高溫或低電量時保留玻璃，只減動畫和粒子 (user, reversed)：[定位與地圖固定契約](#定位與地圖固定契約)
@@ -27,7 +27,7 @@ Over: P3。2026-12-19 使用者要求背景定位品質和恢復速度都保住�
 Picks: 元件自己的圖示、外形和邊界，以及系統原生的樣式。Gives up: 疊上去的外框、分隔線、漸層和染色，頭像旁的箭頭，獨立的圖標列，以及自繪的自身位置標記。
 Applies to: 地圖控制項、窗口、表單和玻璃背景的外觀與操作入口。Not to: 把兩個功能併成一個按鈕（[定位膠囊](#定位與地圖固定契約)保留兩個觸控目標）；系統沒有提供的內容，例如足跡。能點的東西仍要讓人看得出來。
 Answers next: 「隊長要換隊伍圖片，要不要多加一列『更換圖片』？」不加。點圖片本身就能換，並在圖片上提示可以點。
-Status: inferred
+Status: confirmed 2026-12-29（使用者原文：「p1-p3合理可以用」）
 Why: 多疊的東西會重複、擋住或截斷原本的內容 (inferred)。
 Proof:
 - 2026-11-05 自身位置用 MapKit 原生藍點，不用自繪標記 (user, confirmed-doc)：[定位與地圖固定契約](#定位與地圖固定契約)
@@ -41,21 +41,17 @@ Proof:
 Picks: 伺服器推播、合併請求，以及一般 `High` 定位精度。Gives up: 背景中一直開著的即時連線，以及導航級定位。
 Applies to: App 在背景時的連線和請求，以及整個 App 可要求的定位精度上限。Not to: 降低現有的背景定位品質、拿掉功能或拖慢回到前景的速度（P1 優先）。
 Answers next: 「新的背景功能要不要自己定時送一個請求？」不要。先併進現有的合併請求。
-Status: inferred
+Status: confirmed 2026-12-29（使用者原文：「p1-p3合理可以用」）
 Why: 減少背景的耗電和連線 (inferred，紀錄沒有寫使用者的理由)。
 Proof:
 - 2026-11-05 定位精度最高到一般 `High`，禁止導航級模式 (user, confirmed-doc)：[定位與地圖固定契約](#定位與地圖固定契約)
 - 2026-12-19 背景改由伺服器推播，不一直開著連線 (user, chose)：commit 8e853582
 - 2026-12-19 位置上傳和行程核對合併成一個請求，能併的盡量併 (user, chose)：commit 556eeda4
 - 2026-12-29 位置上傳間隔維持 90 秒，不改 60 秒 (user, chose，未說明理由)：[資料與同步](#資料與同步)
-Exceptions: 由人手動觸發的事件，例如結束行程或點廣播指令，不用伺服器推播 (user, chose)：2026-12-19 chat
+Exceptions: 結束行程、點廣播指令這類由人手動觸發的事件，不用伺服器推播 (user, chose)：2026-12-19 chat。子群組邀請雖然也由人發出，仍和抵達、隊長修正一起走伺服器推播 (user, confirmed 2026-12-29 chat，原文「3.ok」)：[資料與同步](#資料與同步)
 
 ### Open
-- Unratified defaults: 淺色地圖上，玻璃膠囊的白字對比量到約 2.2:1 (agent, commit 4645db9c)。接受、改掉，還是先不決定？
-- Unratified defaults: 為了快速回到前景，背景中保留地圖，模擬器上約占 108 至 218 MB 記憶體 (agent, commit 86ca41ef)。保留、改掉，還是先不決定？
-- Unratified defaults: 改走伺服器推播的事件清單由 agent 決定，第一項是子群組邀請，但邀請也是由人發出 (agent, commit 556eeda4)。保留、改掉，還是先不決定？
-- Drift: 本文件的「被動同行者模式」與 `MapScreen.tsx` 在 iOS 關閉此模式不一致。哪一邊才是現在的決定？
-- Unratified defaults: 伺服器推播不到的裝置，在背景仍保留通知連線 (agent, 2026-12-22 chat)。保留、改掉，還是先不決定？
+- Unratified defaults: 淺色地圖上，玻璃膠囊的白字對比量到約 2.2:1 (agent, commit 4645db9c)。使用者 2026-12-29 要先看對比圖再決定（原文「給我對比圖參考才能決定」）。決定前不改 App。
 
 ### Calibration
 | date | set | kind | matched | missed | abstained | control matched | control missed | level after |
@@ -76,6 +72,7 @@ live agreement (last 20 reviewed agent decisions): 0/0
 - 核心價值是讓團隊知道目前集合點、下一步、時間、抵達情況，並讓 Leader 只在例外發生時介入。
 - Leader 負責行程與集合點；同行者取得必要資訊並回報自己的狀態。
 - 「老人模式」統一稱為「被動同行者模式」，適用於長輩、小孩、低數位熟悉度或不想操作 App 的成員。
+- 2026-12-29 使用者確認：被動同行者模式仍是產品方向，目前擱置不開發。iOS 的 `MapScreen.tsx` 關閉此模式，與擱置一致。原文：「預計要有但是目前先擱置不開發的模式」。
 
 ### 全隊與個人狀態
 
@@ -106,6 +103,7 @@ live agreement (last 20 reviewed agent decisions): 0/0
 - 2026-12-24 使用者確認：徒步足跡以等時間間隔的點呈現速度（密＝慢、疏＝快）並上色輔助；新足跡明亮，3 到 5 分鐘間連續變暗變透明。歷史回顧循環播放，最低 60 倍速，單輪最長 30 秒。常數集中於 `apps/mobile/src/utils/footprintTrail.ts`。
 - 2026-12-15 使用者確認：Liquid Glass 背景不因高溫（thermal `serious`／`critical`）或低電量模式改成實色。省電只能降低動畫、粒子等選用視覺效果，不得移除毛玻璃材質；「減少透明度」輔助設定仍使用實色。
 - 2026-12-24 使用者確認：所有 Liquid Glass 背景共用同一組參數（`regular`、不染色、深色），不另外疊漸層、染色或細框。背景用 `SwiftUIGlassSurface`；跟著手指改變大小的面板用同參數的 `D6NativeSurface`；iPhone 系統彈窗用系統自己的玻璃。按鈕是可互動的玻璃，不在此限。由 `apps/mobile/eslint.config.js` 在 CI 強制。
+- 2026-12-29 使用者確認：為了快速回到前景，App 在背景時保留地圖，不卸載。模擬器上背景記憶體約 108 至 218 MB。原為 agent 預設（commit 86ca41ef），使用者原文「2. ok」。
 
 ### 資料與同步
 
@@ -119,6 +117,8 @@ live agreement (last 20 reviewed agent decisions): 0/0
 - 被動定位通過既有頻率門檻後立即送出，不另加上傳延遲；累積事件由持久 outbox 批次處理（Issue #304）。
 - 本機停止分享位置永遠優先；另一台裝置啟用分享不會自行解除。
 - 2026-12-29 行程中一般精度的位置上傳間隔維持 90 秒，不改 60 秒。模擬實測改成 60 秒後，位置最長間隔由 120 秒降為 60 秒，背景每小時喚醒無線電的時段由 31 增為 56。使用者沒有另外說明理由。
+- 2026-12-29 使用者確認：子群組邀請、抵達與隊長修正改走伺服器推播。清單原為 agent 決定（commit 556eeda4），使用者原文「3.ok」。邀請雖由人發出，仍走伺服器推播；結束行程、點廣播指令仍不用伺服器推播。
+- 2026-12-29 使用者確認：伺服器推播不到的裝置，背景仍保留通知連線。原為 agent 預設（commit 8e853582），使用者原文「5.ok」。
 
 ### 商業化與解鎖
 
@@ -180,7 +180,7 @@ live agreement (last 20 reviewed agent decisions): 0/0
 
 | 項目 | 目前方向 | 尚未定案原因 |
 |---|---|---|
-| 被動同行者介面 | 優先評估同一 navigation tree 上的簡易 overlay；必須可隨時切回完整介面。 | 尚未決定 overlay 或簡化既有 UI。 |
+| 被動同行者介面 | 優先評估同一 navigation tree 上的簡易 overlay；必須可隨時切回完整介面。 | 2026-12-29 起模式擱置不開發；恢復開發時再決定 overlay 或簡化既有 UI。 |
 | 6–20 人方案 | 可能採 Large Free／Premium。 | 功能界線、價格與是否限時完整體驗尚未確認。 |
 | 廣告營收規模 | 已定：只限商店靜態頁、Rewarded + SSV；非主收入。 | eCPM、AdMob 帳號 readiness、正式 fill 率仍依 Google。 |
 | Nearby Connections | 先做小型跨平台技術 spike。 | 背景執行、權限、裝置數量與跨平台可靠性尚未證實。 |
