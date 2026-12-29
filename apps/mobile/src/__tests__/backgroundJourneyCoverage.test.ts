@@ -1159,3 +1159,73 @@ it.each([null, baseConfig.target])('never replaces a newer local Start with a st
   await reconcileBackgroundNavigation(baseConfig.groupId);
   expect(await loadBackgroundJourney()).toMatchObject({ navigationSessionId: 'pending-local-request', powerMode: 'journey' });
 });
+
+it('updates local Live Activity immediately when background GPS progress moves inside the 5s window', async () => {
+  mockAppState.currentState = 'background';
+  mockCaptureAccess.mockResolvedValue({ generation: 1, groupId: baseConfig.groupId, signal: new AbortController().signal });
+  mockIsAccessCurrent.mockReturnValue(true);
+  mockLiveActivity.updateAllGroupActivities.mockClear();
+  mockListByGroup.mockResolvedValue([]);
+  mockNavigationContext.mockResolvedValue({
+    actorId: baseConfig.actorId, hasMembership: true, sharingEnabled: true,
+    session: { id: baseConfig.navigationSessionId, status: 'active' }, target: baseConfig.target,
+  });
+  const baseNow = Date.now();
+  await startBackgroundJourney({ ...baseConfig, sharingEnabled: true, initialDistanceM: 1000 });
+  await mockTaskCallback.current!({ data: { locations: [location(baseNow, 25.006)] } });
+  await mockTaskCallback.current!({ data: { locations: [location(baseNow + 1000, 25.004)] } });
+  expect(mockLiveActivity.updateAllGroupActivities).toHaveBeenCalledTimes(2);
+  await mockTaskCallback.current!({ data: { locations: [location(baseNow + 2000, 25.004)] } });
+  expect(mockLiveActivity.updateAllGroupActivities).toHaveBeenCalledTimes(2);
+  const firstUpdate = (mockLiveActivity.updateAllGroupActivities.mock.calls[0] as unknown[])?.[0] as { progress?: number };
+  const secondUpdate = (mockLiveActivity.updateAllGroupActivities.mock.calls[1] as unknown[])?.[0] as { progress?: number };
+  expect((secondUpdate?.progress ?? 0)).toBeGreaterThan(firstUpdate?.progress ?? 0);
+});
+
+it('handles background projection, diagnostics, control-queue, and leader-completion edge paths safely', async () => {
+  mockAppState.currentState = 'background';
+  mockCaptureAccess.mockResolvedValue({ generation: 1, groupId: baseConfig.groupId, signal: new AbortController().signal });
+  mockIsAccessCurrent.mockReturnValue(true);
+
+  mockJourneyProjection.mockRejectedValueOnce(new Error('sqlite busy'));
+  await expect(startBackgroundJourney({ ...baseConfig, requiresLeaderCompletion: true })).resolves.toBe('started');
+
+  let releaseAccess: ((value: any) => void) | undefined;
+  const accessValue = { generation: 1, groupId: baseConfig.groupId, signal: new AbortController().signal };
+  mockCaptureAccess.mockImplementationOnce(() => new Promise(resolve => { releaseAccess = resolve; }));
+  mockNavigationContext.mockResolvedValue({
+    actorId: baseConfig.actorId, hasMembership: true, sharingEnabled: true,
+    session: { id: baseConfig.navigationSessionId, status: 'active' }, target: baseConfig.target,
+    navigationMemberIds: [baseConfig.actorId], arrivedMemberIds: [baseConfig.actorId], leaderId: baseConfig.actorId,
+  });
+  mockLiveActivity.completeGroupActivity.mockClear();
+  const taskPromise = mockTaskCallback.current!({ data: { locations: [location(Date.now(), 25.004)] } });
+  const queuedReconcile = reconcileBackgroundNavigation(baseConfig.groupId);
+  for (let i = 0; i < 10 && !releaseAccess; i++) await Promise.resolve();
+  releaseAccess?.(accessValue);
+  await Promise.all([taskPromise, queuedReconcile]);
+  expect(mockLiveActivity.completeGroupActivity).toHaveBeenCalledWith(baseConfig.navigationSessionId, baseConfig.destinationId);
+
+  mockJourneyProjection.mockRejectedValueOnce(new Error('sqlite busy'));
+  mockNavigationContext.mockResolvedValueOnce({
+    actorId: baseConfig.actorId, hasMembership: true, sharingEnabled: true, session: null, target: null,
+  });
+  mockKnownSession.mockRejectedValueOnce(new Error('offline'));
+  await expect(reconcileBackgroundNavigation(baseConfig.groupId)).resolves.toBeUndefined();
+
+  mockNavigationContext.mockResolvedValueOnce({
+    actorId: baseConfig.actorId, hasMembership: true, sharingEnabled: true,
+    session: { id: 'other-session', status: 'active' }, target: baseConfig.target,
+  });
+  mockKnownSession.mockRejectedValueOnce(new Error('offline'));
+  await expect(reconcileBackgroundNavigation(baseConfig.groupId)).resolves.toBeUndefined();
+
+  mockDiagnostics.write.mockRejectedValue(new Error('disk full'));
+  mockUpdateLiveActivity.mockRejectedValueOnce(new Error('network down'));
+  mockFlushLocation.mockResolvedValueOnce({ retryScheduled: 0, discarded: 0, remaining: 0 });
+  await mockTaskCallback.current!({ data: { locations: [location(Date.now() + 2000, 25.003)] } });
+  await Promise.resolve();
+  await mockTaskCallback.current!({ data: { locations: [location(Date.now() + 3000, 25.003)] } });
+  await Promise.resolve();
+  mockDiagnostics.write.mockResolvedValue(undefined);
+});

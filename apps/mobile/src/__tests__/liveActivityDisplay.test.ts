@@ -5,6 +5,7 @@ const mockApp = { currentState: 'active', addEventListener: (_: string, callback
 } };
 const mockNative = {
   endGroupActivity: jest.fn(async () => {}), endAllGroupActivities: jest.fn(async () => {}),
+  completeGroupActivity: jest.fn(async () => {}),
   startGroupActivity: jest.fn(async () => ({ activityId: 'activity' })),
   listGroupActivities: jest.fn(async () => []), updateGroupActivity: jest.fn(async () => {}),
   observeExistingActivities: jest.fn(async () => {}),
@@ -289,4 +290,48 @@ it('supports custom windowMinutes in useNearMeeting (e.g. 10-minute meetRedMinut
   act(() => { tree.unmount(); });
   expect(jest.getTimerCount()).toBe(0);
   jest.useRealTimers();
+});
+
+it('completes the scoped activity when allArrived and clears sessions on initial inactive mount', async () => {
+  mockNative.completeGroupActivity.mockClear();
+  mockNative.endAllGroupActivities.mockClear();
+  mockDeleteMySessions.mockClear();
+  mockNative.completeGroupActivity.mockRejectedValueOnce(new Error('gone'));
+  mockDeleteMySessions.mockRejectedValueOnce(new Error('offline'));
+  let tree!: import('react-test-renderer').ReactTestRenderer;
+  await act(async () => {
+    tree = create(React.createElement(LiveActivityRuntime, {
+      active: true,
+      allArrived: true,
+      state: { groupName: 'Team', distanceMeters: 0, progress: 1 },
+      session: { groupId: 'team', navigationSessionId: 'nav-1', destinationId: 'stop-1', initialDistanceM: 100, travelMode: 'walk' },
+    }));
+  });
+  expect(mockNative.completeGroupActivity).toHaveBeenCalledWith('nav-1', 'stop-1');
+  await act(async () => { tree.unmount(); });
+
+  mockNative.endAllGroupActivities.mockClear();
+  mockDeleteMySessions.mockClear();
+  mockNative.endAllGroupActivities.mockRejectedValueOnce(new Error('gone'));
+  mockDeleteMySessions.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => {
+    tree = create(React.createElement(LiveActivityRuntime, {
+      active: false,
+      state: { groupName: 'Team' },
+      session: null,
+    }));
+  });
+  expect(mockNative.endAllGroupActivities).toHaveBeenCalledTimes(1);
+  expect(mockDeleteMySessions).toHaveBeenCalledTimes(1);
+  await act(async () => { tree.unmount(); });
+
+  mockNative.startGroupActivity.mockRejectedValueOnce(new Error('denied'));
+  await act(async () => {
+    tree = create(React.createElement(LiveActivityRuntime, {
+      active: true,
+      state: { groupName: 'Team', distanceMeters: 500 },
+      session: { groupId: 'team', destinationId: 'stop-2', initialDistanceM: 500, travelMode: 'walk' },
+    }));
+  });
+  await act(async () => { tree.unmount(); });
 });
