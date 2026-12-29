@@ -27,13 +27,13 @@ import { useNearMeeting } from '../state/useNearMeeting';
 const { act, create } = require('react-test-renderer');
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-it('flushes the final throttled update and sends the same deadline immediately on resume', async () => {
+it('delivers GPS progress changes immediately, throttles same-progress jitter, and sends the same deadline on resume', async () => {
   jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
   jest.setSystemTime(100000);
-  function Harness({ progress }: { progress: number }) {
+  function Harness({ progress, distanceMeters = 900 }: { progress: number; distanceMeters?: number }) {
     return React.createElement(LiveActivityRuntime, {
     active: true,
-    state: { groupName: 'Team', distanceMeters: 900, etaSeconds: 600,
+    state: { groupName: 'Team', distanceMeters, etaSeconds: 600,
       sampledAtMs: 100000, etaTargetAtMs: 700000, progress },
     session: { groupId: 'team', destinationId: 'stop', initialDistanceM: 1000, travelMode: 'walk' },
   });
@@ -44,12 +44,16 @@ it('flushes the final throttled update and sends the same deadline immediately o
   await act(async () => { tree.update(React.createElement(Harness, { progress: 0.1 })); });
   const firstCount = mockNative.updateGroupActivity.mock.calls.length;
   await act(async () => { jest.advanceTimersByTime(1000); tree.update(React.createElement(Harness, { progress: 0.2 })); });
-  expect(mockNative.updateGroupActivity).toHaveBeenCalledTimes(firstCount);
-  await act(async () => { jest.advanceTimersByTime(3999); });
-  expect(mockNative.updateGroupActivity).toHaveBeenCalledTimes(firstCount);
-  await act(async () => { jest.advanceTimersByTime(1); });
+  expect(mockNative.updateGroupActivity).toHaveBeenCalledTimes(firstCount + 1);
   expect(mockNative.updateGroupActivity).toHaveBeenLastCalledWith('activity', expect.objectContaining({ progress: 0.2, etaTargetAtMs: 700000 }));
-  await act(async () => { tree.update(React.createElement(Harness, { progress: 0.3 })); });
+  const afterMoveCount = mockNative.updateGroupActivity.mock.calls.length;
+  await act(async () => { jest.advanceTimersByTime(1000); tree.update(React.createElement(Harness, { progress: 0.2, distanceMeters: 895 })); });
+  expect(mockNative.updateGroupActivity).toHaveBeenCalledTimes(afterMoveCount);
+  await act(async () => { jest.advanceTimersByTime(3999); });
+  expect(mockNative.updateGroupActivity).toHaveBeenCalledTimes(afterMoveCount);
+  await act(async () => { jest.advanceTimersByTime(1); });
+  expect(mockNative.updateGroupActivity).toHaveBeenLastCalledWith('activity', expect.objectContaining({ progress: 0.2, distanceMeters: 895, etaTargetAtMs: 700000 }));
+  await act(async () => { tree.update(React.createElement(Harness, { progress: 0.2, distanceMeters: 890 })); });
   expect(jest.getTimerCount()).toBe(1);
   await act(async () => { mockApp.currentState = 'background'; mockListeners.forEach(cb => cb()); });
   expect(jest.getTimerCount()).toBe(0);
@@ -58,7 +62,7 @@ it('flushes the final throttled update and sends the same deadline immediately o
   expect(mockNative.updateGroupActivity).toHaveBeenCalledTimes(hiddenCount);
   await act(async () => { mockApp.currentState = 'active'; mockListeners.forEach(cb => cb()); });
   expect(mockNative.updateGroupActivity).toHaveBeenCalledTimes(hiddenCount + 1);
-  expect(mockNative.updateGroupActivity).toHaveBeenLastCalledWith('activity', expect.objectContaining({ progress: 0.3, etaTargetAtMs: 700000 }));
+  expect(mockNative.updateGroupActivity).toHaveBeenLastCalledWith('activity', expect.objectContaining({ progress: 0.2, distanceMeters: 890, etaTargetAtMs: 700000 }));
   await act(async () => { tree.unmount(); });
   expect(jest.getTimerCount()).toBe(0);
   jest.useRealTimers();
@@ -75,7 +79,7 @@ it('terminal cleanup ends native activities without entering the authenticated s
   expect(mockDeleteMySessions).toHaveBeenCalledTimes(1);
 });
 
-it('persists changed snapshots at 15 seconds while native delivery can update every 5 seconds', async () => {
+it('persists changed snapshots at 15 seconds while native delivery updates immediately on GPS progress', async () => {
   jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
   jest.setSystemTime(200000);
   mockUser = { id: 'self' };
@@ -96,11 +100,11 @@ it('persists changed snapshots at 15 seconds while native delivery can update ev
     await act(async () => { jest.advanceTimersByTime(5000); tree.update(React.createElement(Harness, { progress })); });
     expect(mockPersistSession).toHaveBeenCalledTimes(initialCount);
   }
-  await act(async () => { tree.update(React.createElement(Harness, { progress: 0.3 })); jest.advanceTimersByTime(4999); });
+  await act(async () => { jest.advanceTimersByTime(4999); tree.update(React.createElement(Harness, { progress: 0.3 })); });
   expect(mockPersistSession).toHaveBeenCalledTimes(initialCount);
-  await act(async () => { jest.advanceTimersByTime(1); });
+  await act(async () => { jest.advanceTimersByTime(1); tree.update(React.createElement(Harness, { progress: 0.4 })); });
   expect(mockPersistSession).toHaveBeenCalledTimes(initialCount + 1);
-  expect(mockPersistSession).toHaveBeenLastCalledWith(expect.objectContaining({ progress: 0.3 }), 'self');
+  expect(mockPersistSession).toHaveBeenLastCalledWith(expect.objectContaining({ progress: 0.4 }), 'self');
   await act(async () => { tree.unmount(); });
   mockUser = null;
   jest.useRealTimers();

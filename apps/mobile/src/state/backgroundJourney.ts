@@ -142,6 +142,7 @@ let uploadGate: LocationGateState = { lastCoords: null, lastAtMs: 0 };
 let motionState: MotionState = createMotionState();
 let lastLocalProgressAt = 0;
 let lastLocalProgressSignature = '';
+let lastLocalProgressValue = -1;
 let lastControlSyncAt = 0;
 let controlSync: Promise<void> | null = null;
 let latestSample: { epoch: number; timestamp: number } | null = null;
@@ -469,8 +470,11 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           arrival.status, personalArrivalConfirmed, personalArrivalAtMs, personalArrivalSequence, personalArrivalCorrectionAtMs,
           memberArrived, config.accentHex, config.groupName, config.gatheringTitle,
           config.travelMode, config.memberEmojis, config.memberColors, meetTimeMs, config.language, config.target?.emoji]);
-        if (config.powerMode === 'journey' && (displaySignature !== lastLocalProgressSignature || now - lastLocalProgressAt >= 5_000)) {
+        const quantizedProgress = Math.round(displayProgress * 200) / 200;
+        const progressMoved = Math.abs(quantizedProgress - lastLocalProgressValue) >= 0.005;
+        if (config.powerMode === 'journey' && (displaySignature !== lastLocalProgressSignature || progressMoved || now - lastLocalProgressAt >= 5_000)) {
           lastLocalProgressSignature = displaySignature;
+          lastLocalProgressValue = quantizedProgress;
           lastLocalProgressAt = now;
           await timeBackgroundStage(stages, 'live_activity_update', () =>
           liveActivity.updateAllGroupActivities({
@@ -782,6 +786,7 @@ export async function startBackgroundJourney(
     motionState = createMotionState();
     latestSample = null;
     lastLocalProgressSignature = '';
+    lastLocalProgressValue = -1;
     lastLocalProgressAt = 0;
     cancelEtaRefresh();
     lastEtaRefreshAt = 0;

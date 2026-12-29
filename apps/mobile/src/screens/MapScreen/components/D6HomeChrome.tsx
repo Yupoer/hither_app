@@ -272,12 +272,13 @@ const HeaderFacts = React.memo(function HeaderFacts({ phase, travelMode, travelT
                 accessibilityLabel={`${arrived}/${total} ${zh ? '已到' : 'arrived'}`}
                 style={styles.memberAvatars}
               >
-                {visibleFaces.map(face => (
+                {visibleFaces.map((face, index) => (
                   <View
                     key={face.id}
                     style={[
                       styles.memberAvatar,
-                      { backgroundColor: face.color },
+                      index > 0 && styles.memberAvatarOverlap,
+                      { backgroundColor: face.color, zIndex: visibleFaces.length - index },
                       face.arrived
                         ? { opacity: 1, borderWidth: 1.5, borderColor: themeColors.accent }
                         : styles.memberAvatarUnarrived,
@@ -287,7 +288,7 @@ const HeaderFacts = React.memo(function HeaderFacts({ phase, travelMode, travelT
                   </View>
                 ))}
                 {overflowCount > 0 ? (
-                  <View style={styles.memberOverflowPill}>
+                  <View style={[styles.memberOverflowPill, styles.memberAvatarOverlap]}>
                     <HitherText maxFontSizeMultiplier={1} scaleWithAppText={false} style={styles.memberOverflowText}>{`+${overflowCount}`}</HitherText>
                   </View>
                 ) : null}
@@ -340,7 +341,7 @@ const HeaderMetric = React.memo(function HeaderMetric({
 }) {
   const { colors: themeColors } = useTheme();
   const hotStyle = useMemo(() => ({ color: accentCountdownColor(themeColors.accent) }), [themeColors.accent]);
-  const unit = zh ? '分' : 'min';
+  const unit = 'm';
   const metricFont = useMemo(
     () => (displayFont ? { fontFamily: displayFont, fontStyle: 'normal' as const, fontWeight: '400' as const } : undefined),
     [displayFont],
@@ -374,9 +375,9 @@ const HeaderMetric = React.memo(function HeaderMetric({
           <View accessible accessibilityLabel={zh ? `${timeHours} 小時 ${timeMinutes} 分鐘` : `${timeHours} hours ${timeMinutes} minutes`}
             testID="d6-home-meeting-time" style={styles.durationRow}>
             <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeHours ?? 0} />
-            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '時' : 'h'}</HitherText>
+            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>h</HitherText>
             <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeMinutes ?? 0} />
-            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '分' : 'm'}</HitherText>
+            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>m</HitherText>
           </View>
         ) : timeKind === 'daysDuration' ? (
           <View
@@ -390,10 +391,10 @@ const HeaderMetric = React.memo(function HeaderMetric({
             style={styles.durationRow}
           >
             <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeDays ?? 0} />
-            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '天' : 'd'}</HitherText>
+            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>d</HitherText>
             {(timeHours ?? 0) > 0 ? <>
               <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeHours ?? 0} />
-              <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '時' : 'h'}</HitherText>
+              <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>h</HitherText>
             </> : null}
           </View>
         ) : <>
@@ -899,7 +900,10 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
     : topClosed + (compact ? COMPACT_BODY_INSET : TOP_BODY_INSET) + itineraryContent.leading + itineraryContent.content + PANE_FIT_SLACK;
   if (itineraryFit.open !== topOpen) {
     setItineraryFit({ open: topOpen, height: measuredItinerary ?? itineraryFit.height });
-  } else if (measuredItinerary != null && Math.abs(measuredItinerary - itineraryFit.height) > FIT_GROWTH_TOLERANCE) {
+  } else if (
+    measuredItinerary != null
+    && (measuredItinerary > itineraryFit.height + FIT_GROWTH_TOLERANCE || measuredItinerary < itineraryFit.height - 1)
+  ) {
     setItineraryFit({ ...itineraryFit, height: measuredItinerary });
   }
   const contentFull = (fit: number, closed: number, maxFull: number, minBody: number) =>
@@ -2837,11 +2841,12 @@ const styles = StyleSheet.create({
   factIcon: { width: 18, height: 22, alignItems: 'center', justifyContent: 'center' },
   factText: { color: '#ffffffe8', fontSize: APP_TEXT_SIZE.body, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
   factTextLarge: { fontSize: APP_TEXT_SIZE.title, lineHeight: 29 },
-  memberAvatars: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  memberAvatars: { flexDirection: 'row', alignItems: 'center' },
   memberAvatar: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  memberAvatarOverlap: { marginLeft: -7 },
   memberAvatarUnarrived: { opacity: 0.38 },
   memberAvatarEmoji: { fontSize: 12, lineHeight: 16 },
-  memberOverflowPill: { minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, backgroundColor: '#ffffff24', alignItems: 'center', justifyContent: 'center' },
+  memberOverflowPill: { minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, backgroundColor: '#ffffff24', alignItems: 'center', justifyContent: 'center', zIndex: 0 },
   memberOverflowText: { color: '#ffffffe8', fontSize: 11, lineHeight: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
   headerTrailing: { marginLeft: 'auto', alignItems: 'flex-end', justifyContent: 'center', flexShrink: 0 },
   headerTrailingStacked: { alignSelf: 'flex-end' },

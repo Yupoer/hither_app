@@ -6573,7 +6573,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "d8a5b62f38b7de7fefd39bf6319a00f230ed481021f6c56c12adafc045e93805"
+    "hash": "d2be95c6c7cb041280666edbe3a022878e15e0e50dfda9c9844fec5065df4ebf"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -9933,13 +9933,13 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "export",
     "name": "D6StopCard",
-    "hash": "3cd7ccd08dea0c7b9e46133331b0f2ac2dd20bac59469f1d7ba8b15367a1502e"
+    "hash": "9ca70dd01559f01f297fdbe90a3f182e93b99773bc18c9d3f64d262c3bc3d3fc"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "011a55d22d40fd168e12af6293bdcc962e98d45bc8ccd3894b6c11a9235fcc82"
+    "hash": "3a60e69ceba425b4e5914b2ab310c335c17975bf5f01b1b71fd1ba405b69cb54"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -9963,13 +9963,25 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
     "name": "onMount",
-    "hash": "54de6ab6338bcd58e2fd50a41015f24a42acdb3d8d47a48d7d93e764c6bd7b67"
+    "hash": "b779dd20bd9a2ff427e184486cbc5c724987555ed878c22c8a151aeb7db7c29e"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onMount",
+    "hash": "4ab410c719018bd9b0a7d8617c68ee3b28f6194e4f52b888b46a54214a31f5b5"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
     "name": "onEdit",
     "hash": "cf3ff6136b7049f44b15fb312634c78efbb12e53b0b0275cb6952ae10d2ebb3a"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onCardHeight",
+    "hash": "78af6cb5345bc93ebe480de6379300321810635b438dfbb5aa8be5e97f270090"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -9981,7 +9993,7 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
     "name": "onScrollContentHeight",
-    "hash": "dfb75c86fbed50523b649a868f8c12238e99a5dcab72d9f46f4167285b06202c"
+    "hash": "80455bcbf0120752123936c8568f9d79dce483e27258cacfef552aeea7a5befd"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -9993,13 +10005,13 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
     "name": "onLayout",
-    "hash": "5f8c288502348ab1d9d66866e1d47fd79aa027ccb8d95a6e8663b88f1196e8c6"
+    "hash": "b6dd5de80eac03439244aa4ddedb1bdd0eab8ba27122e0a273b2ff033ebab3c4"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
-    "name": "onPress",
-    "hash": "4ed630fc9ad63c28998f17bf77ffc4416f440d73188f28d794c9b690cd142841"
+    "name": "onLayout",
+    "hash": "5f8c288502348ab1d9d66866e1d47fd79aa027ccb8d95a6e8663b88f1196e8c6"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -10012,6 +10024,12 @@
     "kind": "callback",
     "name": "onPress",
     "hash": "70f28dbe305bd98120e3025c08354cc0104cad025fc122e0d6817c93edcaded1"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onPress",
+    "hash": "4ed630fc9ad63c28998f17bf77ffc4416f440d73188f28d794c9b690cd142841"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -10155,7 +10173,7 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "export",
     "name": "D6AddPlace",
-    "hash": "28d058fdd38d516707eac75f3c39d16a9faa8e402645126913bf4a6a979ec7dd"
+    "hash": "4eedd64464e2fbe2b7fdde6d3db4022ca60049c28245afc5e8a881f67da8e22b"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -10263,13 +10281,19 @@
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
     "name": "onMount",
-    "hash": "5f9269e1238fddec9d08154566ac2ac0c49805904c64ab6e579cd2618df36b02"
+    "hash": "112cdd829cce4d86aba4e92c35c1f5119ff1a2c88a81cefd4d59873bb5f36f3f"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
     "kind": "callback",
     "name": "onMount",
     "hash": "ce1c363535c819bf29f6c40353316d1bd046bb9f38db6f0cccfa3d2e8a6407af"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6StopCards.tsx",
+    "kind": "callback",
+    "name": "onLayout",
+    "hash": "c8ac5d61d9c0feddcc15d83a743622f44448556f7b9b1fdd1701e3ef7311f47c"
   },
   {
     "file": "src/screens/MapScreen/components/D6StopCards.tsx",
@@ -12573,13 +12597,13 @@
     "file": "src/screens/MapScreen/d6GatheringHeader.ts",
     "kind": "export",
     "name": "d6MeetingDisplay",
-    "hash": "d28ad5e3562407e74977bcc7a229a1f478b295f7506f63990180efb621096096"
+    "hash": "8e77afc959cc07f5723cc93f49a784d200a00ef9bc95e4621004ae798f63f9a9"
   },
   {
     "file": "src/screens/MapScreen/d6GatheringHeader.ts",
     "kind": "export",
     "name": "d6TravelTime",
-    "hash": "d7bce1d9f9e0239c83201b2910dc27fe662683b189fb76e1dd3c6b11758060e7"
+    "hash": "faaf40f054145dfe8c6d6a0a3650309552802dceb909e896bec917c565a7e0af"
   },
   {
     "file": "src/screens/MapScreen/d6Itinerary.ts",
@@ -13755,7 +13779,7 @@
     "file": "src/state/backgroundJourney.ts",
     "kind": "export",
     "name": "startBackgroundJourney",
-    "hash": "3a35b233c9a7ff2a9ce0d15924ebade3aa8b4866c33d9625f69cc79497a48f6b"
+    "hash": "043ee06f76e9cb40bb9b7fa6c21ccaf881598930ec6fbc951ceecd4759951b21"
   },
   {
     "file": "src/state/backgroundJourney.ts",
@@ -15231,7 +15255,7 @@
     "file": "src/state/useLiveActivity.ts",
     "kind": "export",
     "name": "LiveActivityRuntime",
-    "hash": "8c3e88a39c81fd1780194324530e5a43ee7ca96165f2c0257016f17f69f09da4"
+    "hash": "ca5536c2cb788c4da2f4d7c10a5e009981130971d2208d2e7f442871d5900136"
   },
   {
     "file": "src/state/useLiveActivity.ts",
@@ -15273,13 +15297,13 @@
     "file": "src/state/useLiveActivity.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "fbd9e92b5a46108689e368e33dee8463f6617c0b48066389a09a690ff79c906d"
+    "hash": "f295348eda896bc29f6f2909c076ef6b3d4b61c13a34d63e4988a4b916d0d201"
   },
   {
     "file": "src/state/useLiveActivity.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "ccdbe0264d6a489f344cc6a8ece286dc7481ee0ea55e80af8c0c5da53e33c01c"
+    "hash": "a4e682068760166b83ea314a53f48315e39e67f5da7301c017a3c454883f7b2a"
   },
   {
     "file": "src/state/useNavigationSession.ts",

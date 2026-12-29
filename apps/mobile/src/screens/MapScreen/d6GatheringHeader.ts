@@ -11,8 +11,9 @@ export type MeetingDisplay =
 
 const DEFAULT_REMINDER_MINUTES = 10;
 
-function formatClock(timestamp: number, locale: string): string {
-  return new Date(timestamp).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function formatClock(timestamp: number): string {
+  const date = new Date(timestamp);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 function formatCountdownLabel(totalSeconds: number): { minutes: number; seconds: number; label: string } {
@@ -37,14 +38,14 @@ export function d6MeetingDisplay(
   if (phase === 'going') {
     if (eta == null || !Number.isFinite(eta)) {
       return hasMeetAt
-        ? { kind: 'status', status: 'calculating', reminder: zh ? `${formatClock(meetAt, locale)} 集合` : `Meet ${formatClock(meetAt, locale)}` }
+        ? { kind: 'status', status: 'calculating', reminder: zh ? `${formatClock(meetAt)} 集合` : `Meet ${formatClock(meetAt)}` }
         : { kind: 'status', status: 'calculating' };
     }
     const clampedEta = Math.max(0, eta);
     const reminder = hasMeetAt
       ? (now + clampedEta * 1000 > meetAt
         ? (zh ? '可能遲到' : 'May be late')
-        : (zh ? `${formatClock(meetAt, locale)} 集合` : `Meet ${formatClock(meetAt, locale)}`))
+        : (zh ? `${formatClock(meetAt)} 集合` : `Meet ${formatClock(meetAt)}`))
       : undefined;
     const reminderField = reminder ? { reminder } : {};
     if (clampedEta < 3600) {
@@ -66,18 +67,18 @@ export function d6MeetingDisplay(
     const { minutes, seconds, label } = formatCountdownLabel(Math.ceil(remainingMs / 1000));
     return { kind: 'countdown', minutes, seconds, label, hot: true, reminder: zh ? '即將出發' : 'Departing soon' };
   }
-  return { kind: 'time', value: formatClock(meetAt, locale), reminder: zh ? '集合出發' : 'Departure' };
+  return { kind: 'time', value: formatClock(meetAt), reminder: zh ? '集合出發' : 'Departure' };
 }
 
-export function d6TravelTime(eta: number | null, zh: boolean): string {
+export function d6TravelTime(eta: number | null, _zh = false): string {
   if (eta == null || !Number.isFinite(eta)) return '—';
   const minutes = Math.max(0, Math.ceil(eta / 60));
-  if (minutes < 60) return `${minutes} ${zh ? '分' : 'min'}`;
-  if (minutes < 1440) return `${Math.floor(minutes / 60)} ${zh ? '時' : 'h'} ${minutes % 60} ${zh ? '分' : 'min'}`;
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
   const totalHours = Math.floor(minutes / 60);
   const days = Math.floor(totalHours / 24);
   const hours = totalHours % 24;
   return hours === 0
-    ? `${days} ${zh ? '天' : 'd'}`
-    : `${days} ${zh ? '天' : 'd'} ${hours} ${zh ? '時' : 'h'}`;
+    ? `${days}d`
+    : `${days}d ${hours}h`;
 }
