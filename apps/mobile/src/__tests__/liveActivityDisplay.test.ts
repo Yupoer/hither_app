@@ -318,7 +318,7 @@ it('completes the scoped activity when allArrived and clears sessions on initial
     tree = create(React.createElement(LiveActivityRuntime, {
       active: false,
       state: { groupName: 'Team' },
-      session: null,
+      session: undefined,
     }));
   });
   expect(mockNative.endAllGroupActivities).toHaveBeenCalledTimes(1);
