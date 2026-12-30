@@ -1,6 +1,6 @@
 import React from 'react';
 jest.mock('react-native-gesture-handler', () => ({ GestureDetector: 'GestureDetector' }));
-import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Pressable, ScrollView } from 'react-native';
 import { createSelfSampleSource, D6MembersPane, type D6MembersPaneProps } from '../screens/MapScreen/components/D6MembersPane';
 import type { CoordinationRequestView } from '../screens/MapScreen/hooks/useCoordinationRequests';
@@ -114,6 +114,24 @@ function flattenStyle(style: unknown): Record<string, unknown> {
   return typeof style === 'object' ? { ...(style as Record<string, unknown>) } : {};
 }
 
+function rowOf(node: ReactTestInstance, list: ReactTestInstance): ReactTestInstance {
+  let current = node;
+  while (current.parent && current.parent !== list && flattenStyle(current.props.style).minHeight !== 54
+    && flattenStyle(current.props.style).marginBottom !== 12) current = current.parent;
+  return current;
+}
+
+function trailingInset(node: ReactTestInstance, list: ReactTestInstance): number {
+  let inset = 0;
+  for (let current: ReactTestInstance | null = node; current && current !== list; current = current.parent) {
+    if (typeof current.type !== 'string') continue;
+    const style = flattenStyle(current.props.style);
+    inset += Number(style.marginEnd ?? style.marginRight ?? style.marginHorizontal ?? style.margin ?? 0);
+    if (current !== node) inset += Number(style.paddingEnd ?? style.paddingRight ?? style.paddingHorizontal ?? style.padding ?? 0);
+  }
+  return inset;
+}
+
 describe('D6 team panel', () => {
   let renderer: ReactTestRenderer;
   function render(props: D6MembersPaneProps) {
@@ -124,7 +142,7 @@ describe('D6 team panel', () => {
   }
   afterEach(() => act(() => renderer.unmount()));
 
-  it('renders high-contrast white-ringed self status dot and flush trailing alignment for invite and status controls', () => {
+  it('renders high-contrast white-ringed self status dot', () => {
     render(buildProps({ isNewTeam: false }));
     const dot = renderer.root.findByProps({ testID: 'd6-self-status-dot' });
     const dotStyle = flattenStyle(dot.props.style);
@@ -137,26 +155,24 @@ describe('D6 team panel', () => {
     expect(dotStyle.bottom).toBe(-2);
     const avatarSlotStyle = flattenStyle(dot.parent?.props.style);
     expect(avatarSlotStyle.overflow).toBe('visible');
-
-    const inviteStyle = flattenStyle(button('map-invite-members')?.props.style);
-    expect(inviteStyle.marginEnd ?? 0).toBe(0);
-
-    const presence = renderer.root.findByProps({ testID: 'map-presence' });
-    const trailingWrapper = presence.parent?.parent;
-    expect(trailingWrapper?.type).toBe('View');
-    const trailingStyle = flattenStyle(trailingWrapper?.props.style);
-    expect(trailingStyle.marginEnd ?? 0).toBe(0);
   });
 
-  it('keeps balanced inner trailing padding on the new team invite code card', () => {
-    render(buildProps({ isNewTeam: true }));
-    const codeInvite = button('d6-team-invite-code');
-    expect(flattenStyle(codeInvite?.props.style).marginEnd ?? 0).toBe(0);
-    let cursor = codeInvite?.parent ?? null;
-    while (cursor && flattenStyle(cursor.props?.style).paddingStart !== 16) {
-      cursor = cursor.parent;
+  it.each([false, true])('keeps invite in the header above my status with both flush to the same trailing edge, new team = %s', isNewTeam => {
+    render(buildProps({ isNewTeam }));
+    const list = renderer.root.findByType(ScrollView);
+    const controls = list.findAll(node => typeof node.type === 'string'
+      && (node.props.accessibilityLabel === 'map.inviteMembers' || node.props.testID === 'map-presence'));
+    expect(controls.map(node => node.props.testID)).toEqual(['map-invite-members', 'map-presence']);
+    expect(controls.map(node => trailingInset(node, list))).toEqual([0, 0]);
+
+    const [inviteRow, statusRow] = controls.map(node => rowOf(node, list));
+    expect(inviteRow.findAll(node => node.props.testID === 'd6-team-settings')).not.toHaveLength(0);
+    expect(statusRow).not.toBe(inviteRow);
+    for (const row of [inviteRow, statusRow]) {
+      expect(flattenStyle(row.props.style)).toMatchObject({ flexDirection: 'row', alignItems: 'center' });
     }
-    expect(flattenStyle(cursor?.props?.style).paddingEnd).toBe(12);
+    expect(renderer.root.findAll(node => node.type === 'Text' && node.props.testID === 'd6-team-invite-code'))
+      .toHaveLength(isNewTeam ? 1 : 0);
   });
 
   it('shows the accepted self location time and remote age, with team settings and my status in the same scroll view', () => {
@@ -181,14 +197,10 @@ describe('D6 team panel', () => {
     expect(recovery).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    [false, 'map-invite-members', 'd6-team-invite-code'],
-    [true, 'd6-team-invite-code', 'map-invite-members'],
-  ] as const)('shows a single raised invitation action with new team = %s', (isNewTeam, inviteId, hiddenId) => {
+  it.each([false, true])('opens the invitation from the single raised action with new team = %s', isNewTeam => {
     const props = buildProps({ isNewTeam });
     render(props);
-    expect(button(hiddenId)).toBeUndefined();
-    const inviteButton = button(inviteId);
+    const inviteButton = button('map-invite-members');
     expect(inviteButton?.props.motion).toBe('depth');
     act(() => inviteButton?.props.onPress());
     expect(props.onInviteTeam).toHaveBeenCalledTimes(1);
