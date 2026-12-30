@@ -9092,12 +9092,6 @@
   {
     "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
     "kind": "callback",
-    "name": "onAccent",
-    "hash": "e96ea64fa7bef6b3a9ebda9c663baaf0ad9b6a1c55bc17420aa9cafe7c8e5327"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
-    "kind": "callback",
     "name": "onToggleMember",
     "hash": "98beb1875b5a01eef631d2dacb72856ca3ddc4a9ae7ef17acde568654a9236ed"
   },
@@ -9160,12 +9154,6 @@
     "kind": "callback",
     "name": "onAccent",
     "hash": "e96ea64fa7bef6b3a9ebda9c663baaf0ad9b6a1c55bc17420aa9cafe7c8e5327"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
-    "kind": "callback",
-    "name": "onPress",
-    "hash": "0ff69c6104985ebb45745aea8847b02d5277016ad8c00424f7167b1db4d5d5e3"
   },
   {
     "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
