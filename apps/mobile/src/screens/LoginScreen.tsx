@@ -1,6 +1,7 @@
 import { APP_TEXT_SIZE, APP_TEXT_LINE_HEIGHT } from '../theme/typeScale';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Linking,
@@ -32,7 +33,7 @@ import { AuthProviderButton, AuthProviderStack } from '../components/AuthProvide
 import SheetHeaderAction from '../components/SheetHeaderAction';
 import { MAP_SHEET_ACTION_HIT_SIZE, SHEET_CORNER_ACTION_INSET } from '../components/mapSheetChrome';
 import { ENTRY_ACCENT, ENTRY_BACKGROUND, EntryBackdrop, EntryPrimaryButton } from './entry/EntryVisuals';
-import type { AuthBusyAction, AuthFieldErrors } from '../auth/types';
+import { isIdentityAlreadyLinkedError, type AuthBusyAction, type AuthFieldErrors } from '../auth/types';
 import { MotionView } from '../components/MotionView';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
@@ -54,7 +55,10 @@ const actionIds = {
   resend_confirmation: 'login.resend_confirmation',
 } satisfies Partial<Record<Exclude<AuthBusyAction, null>, string>>;
 type LoginAction = keyof typeof actionIds;
-function mapAuthError(error: unknown): AuthError {
+function mapAuthError(error: unknown, action?: LoginAction): AuthError {
+  if (isIdentityAlreadyLinkedError(error)) {
+    return { field: 'form', key: 'login.identityAlreadyLinked' };
+  }
   const candidate = error as { code?: unknown; message?: unknown } | null;
   const code = typeof candidate?.code === 'string' ? candidate.code.toLowerCase() : '';
   if (['user_already_exists', 'user_exists', 'email_exists'].includes(code)) {
@@ -66,7 +70,7 @@ function mapAuthError(error: unknown): AuthError {
   if (['email_not_confirmed', 'email_unconfirmed'].includes(code)) {
     return { field: 'email', key: 'login.emailNotConfirmed' };
   }
-  if (['email_address_invalid', 'validation_failed'].includes(code)) {
+  if (code === 'email_address_invalid' || (code === 'validation_failed' && action !== 'apple' && action !== 'google')) {
     return { field: 'email', key: 'login.emailFormatHint' };
   }
   if (['weak_password', 'password_too_short'].includes(code)) {
@@ -179,7 +183,11 @@ export default function LoginScreen({ navigation }: Props) {
     setStep({ kind: next });
   }
 
-  function run(action: LoginAction, perform: (isCurrent: () => boolean) => Promise<void>) {
+  function run(
+    action: LoginAction,
+    perform: (isCurrent: () => boolean) => Promise<void>,
+    onReject?: (cause: unknown) => void,
+  ) {
     if (busy) return;
     setError(null);
     Keyboard.dismiss();
@@ -189,8 +197,9 @@ export default function LoginScreen({ navigation }: Props) {
         await perform(token.isCurrent);
       } catch (cause) {
         if (token.isCurrent()) {
-          setError(mapAuthError(cause));
+          setError(mapAuthError(cause, action));
           errorTap();
+          onReject?.(cause);
         }
         throw cause;
       }
@@ -205,12 +214,34 @@ export default function LoginScreen({ navigation }: Props) {
     });
   }
 
-  function runSocial(provider: 'apple' | 'google') {
+  function runSocialSignIn(provider: 'apple' | 'google') {
     run(provider, async isCurrent => {
-      const authenticate = provider === 'apple'
-        ? guest ? linkWithApple : signInWithApple
-        : guest ? linkWithGoogle : signInWithGoogle;
+      const authenticate = provider === 'apple' ? signInWithApple : signInWithGoogle;
       if (await authenticate() && isCurrent()) finish();
+    });
+  }
+
+  function runSocial(provider: 'apple' | 'google') {
+    if (!guest) {
+      runSocialSignIn(provider);
+      return;
+    }
+    run(provider, async isCurrent => {
+      const authenticate = provider === 'apple' ? linkWithApple : linkWithGoogle;
+      if (await authenticate() && isCurrent()) finish();
+    }, cause => {
+      if (!isIdentityAlreadyLinkedError(cause)) return;
+      Alert.alert(
+        t('login.switchExistingAccountTitle'),
+        t('login.switchExistingAccountMsg'),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('login.switchExistingAccountConfirm'),
+            onPress: () => runSocialSignIn(provider),
+          },
+        ],
+      );
     });
   }
 

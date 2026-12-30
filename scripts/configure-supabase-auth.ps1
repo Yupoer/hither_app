@@ -125,6 +125,7 @@ $recoveryTemplate = @(
 
 $patchBody = [ordered]@{
   external_email_enabled = $true
+  security_manual_linking_enabled = $true
   mailer_autoconfirm = $false
   mailer_secure_email_change_enabled = $true
   smtp_host = $smtpHost
@@ -167,6 +168,7 @@ Invoke-RestMethod -Method Patch -Uri $authEndpoint -Headers $patchHeaders -Body 
 $verified = Invoke-RestMethod -Method Get -Uri $authEndpoint -Headers $supabaseHeaders
 
 if ($verified.external_email_enabled -ne $true -or
+    $verified.security_manual_linking_enabled -ne $true -or
     $verified.mailer_autoconfirm -ne $false -or
     $verified.smtp_host -ne $smtpHost -or
     $verified.smtp_admin_email -ine $senderEmail -or

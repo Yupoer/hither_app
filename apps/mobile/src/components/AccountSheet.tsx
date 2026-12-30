@@ -26,6 +26,7 @@ import { useTranslation, type TranslationKey } from '../i18n';
 import { runUiAction } from '../utils/uiAction';
 import { confirmDeleteAccount } from '../utils/deleteAccount';
 import { isAnonymousAccessExpired } from '../anonymousAccess';
+import { isIdentityAlreadyLinkedError } from '../auth/types';
 import { getOperationErrorMessage } from '../utils/operationError';
 import {
   KEYBOARD_SURFACE_GAP_PT,
@@ -193,7 +194,9 @@ export function AccountSheetContent({
           if (token.isCurrent()) {
             Alert.alert(
               provider === 'google' ? t('login.google') : t('login.apple'),
-              getOperationErrorMessage(e, language),
+              isIdentityAlreadyLinkedError(e)
+                ? t('login.identityAlreadyLinked')
+                : getOperationErrorMessage(e, language),
             );
           }
           throw e;

@@ -41,3 +41,11 @@ export function toAuthFlowError(error: unknown, fallback: string): AuthFlowError
   );
 }
 
+export function isIdentityAlreadyLinkedError(error: unknown): boolean {
+  const candidate = error as { code?: unknown; message?: unknown } | null;
+  const code = typeof candidate?.code === 'string' ? candidate.code.toLowerCase() : '';
+  if (code === 'identity_already_exists') return true;
+  const message = typeof candidate?.message === 'string' ? candidate.message.toLowerCase() : '';
+  return /identity is already linked|already linked to another user/.test(message);
+}
+
