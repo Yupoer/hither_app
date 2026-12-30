@@ -1,4 +1,5 @@
 const mockAssertCurrentActor = jest.fn<Promise<void>, [string]>(async () => undefined);
+const mockResumeInstallationCapabilities = jest.fn();
 const mockRevokeInstallationCapabilities = jest.fn();
 const mockChangeAuthSessionForActor = jest.fn((
   actorId: string,
@@ -8,7 +9,7 @@ jest.mock('../api/installationCapabilities', () => ({
   assertCurrentAuthActor: mockAssertCurrentActor,
   changeAuthSession: (operation: () => Promise<unknown>) => operation(),
   changeAuthSessionForActor: mockChangeAuthSessionForActor,
-  resumeInstallationCapabilities: jest.fn(),
+  resumeInstallationCapabilities: mockResumeInstallationCapabilities,
   revokeInstallationCapabilities: mockRevokeInstallationCapabilities,
 }));
 jest.mock('../auth/callbacks', () => ({ beginAuthCallback: jest.fn(async () => 'https://hithera-legal.pages.dev/auth/callback?state=test'), cancelAuthCallback: jest.fn(), consumeAuthCallback: jest.fn() }));
@@ -506,7 +507,12 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockSignInWithOAuth).not.toHaveBeenCalled();
   });
 
-  it('links Google natively without replacing the existing account UID', async () => {
+  it('links Google natively with nonce without replacing the existing account UID', async () => {
+    mockGetGoogleAuthCredentials.mockResolvedValueOnce({
+      idToken: 'google-id-token',
+      accessToken: null,
+      nonce: 'raw-google-nonce',
+    });
     mockLinkIdentity.mockResolvedValueOnce({
       data: { user: { id: 'u1', email: 'linked@example.test' } },
       error: null,
@@ -522,7 +528,9 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockLinkIdentity).toHaveBeenCalledWith({
       provider: 'google',
       token: 'google-id-token',
+      nonce: 'raw-google-nonce',
     });
+    expect(mockResumeInstallationCapabilities).toHaveBeenCalled();
     expect(mockOpenAuth).not.toHaveBeenCalled();
     expect(mockChangeAuthSessionForActor).toHaveBeenCalledWith('u1', expect.any(Function));
     const updater = setUser.mock.calls[0][0] as (previous: { id: string }) => unknown;

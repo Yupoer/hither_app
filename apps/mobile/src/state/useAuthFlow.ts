@@ -446,12 +446,13 @@ export function useAuthFlow({
     try {
       const credentials = await getGoogleAuthCredentials();
       if (!credentials) return null;
-      const { idToken: token, accessToken } = credentials;
+      const { idToken: token, accessToken, nonce } = credentials;
       return await changeAuthSessionForActor(user.id, async (lease) => {
         const linked = await supabase.auth.linkIdentity({
           provider: 'google',
           token,
           ...(accessToken ? { access_token: accessToken } : {}),
+          ...(nonce ? { nonce } : {}),
         });
         if (linked.error || !linked.data.user) {
           throw toAuthFlowError(linked.error, 'Google linking failed.');
@@ -463,6 +464,7 @@ export function useAuthFlow({
           undefined,
           lease,
         );
+        resumeInstallationCapabilities();
         setUser(previous => previous?.id === user.id ? nextUser : previous);
         setIsAnonymous(stillAnonymous);
         return nextUser;

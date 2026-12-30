@@ -142,13 +142,28 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     const world = new World();
     try {
       world.backend.configureAuth({ accounts: [{ id: LEADER, is_anonymous: true, email: 'linked@headless.test' }],
-        idTokens: [{ token: 'fixture-social-token', userId: LEADER, provider }],
-        codes: [{ code: 'fixture-link-code', userId: LEADER, type: 'link', provider }] });
+        idTokens: [
+          { token: 'fixture-social-token', userId: LEADER, provider },
+          { token: 'fixture-other-social-token', userId: PEER, provider },
+        ],
+        codes: [
+          { code: 'fixture-link-code', userId: LEADER, type: 'link', provider },
+          { code: 'fixture-other-link-code', userId: PEER, type: 'link', provider },
+        ] });
       const device = await screen(world, 'AccountSheetContent');
       await world.waitFor(device, (value: any) => value.presentation.session.isAnonymous, 'anonymous provider link controls');
       await device.perform(`account.${provider}`);
       await world.settle();
       expect((await device.observe()).presentation.session.isAnonymous).toBe(true);
+      await device.input({ kind: 'auth.configureNative', value: {
+        google: { result: { type: 'success', data: { idToken: 'fixture-other-social-token' } } },
+        apple: { available: true, result: { identityToken: 'fixture-other-social-token', email: 'other@headless.test' } },
+        browser: { code: 'fixture-other-link-code' },
+      } });
+      await device.perform(`account.${provider}`);
+      await world.waitFor(device, (value: any) => value.external.alerts > 0, 'already-linked identity alert');
+      expect((await device.observe()).presentation.session.isAnonymous).toBe(true);
+      await device.input({ kind: 'alert', index: 0 });
       await device.input({ kind: 'auth.configureNative', value: {
         google: { result: { type: 'success', data: { idToken: 'fixture-social-token' } } },
         apple: { available: true, result: { identityToken: 'fixture-social-token', email: 'linked@headless.test' } },
@@ -157,6 +172,14 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
       await device.perform(`account.${provider}`);
       const linked = await world.waitFor(device, (value: any) => !value.presentation.session.isAnonymous, 'linked registered identity');
       expect(linked.presentation.session.user).toMatchObject({ id: LEADER, provider });
+      if (platform === 'ios') {
+        const linkCall = world.backend.trace.filter((call: any) => call.name === 'linkIdentity').at(-1);
+        expect(linkCall?.args?.[0]).toMatchObject({
+          provider,
+          token: 'fixture-social-token',
+          nonce: expect.stringMatching(/^[a-f0-9-]{36}$/),
+        });
+      }
       expect(world.backend.memberships.filter((member: any) => member.user_id === LEADER)).toHaveLength(1);
       expect(await device.perform('account.add-password')).toEqual({ invoked: false, reason: 'disabled' });
       await device.perform('account.password', { value: 'AddedPassword123!' });

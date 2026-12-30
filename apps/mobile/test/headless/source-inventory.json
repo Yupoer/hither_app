@@ -1632,10 +1632,16 @@
     "hash": "5a2a2504cffcb48ede81aab100f22f1b515d61e189cf3439265ba4075280f121"
   },
   {
+    "file": "src/auth/types.ts",
+    "kind": "export",
+    "name": "isIdentityAlreadyLinkedError",
+    "hash": "40f9ef343acef379d06a65999f5d195a06ef907842fdc351fd7a2f110da756c3"
+  },
+  {
     "file": "src/components/AccountSheet.tsx",
     "kind": "export",
     "name": "AccountSheetContent",
-    "hash": "450672aec1ec9feb2f9db2901a6e9da40370374c404422ad2a4f141bee16e649"
+    "hash": "b0ef6611ca98ff472d0f7555c92be85816eba52bdb8065868c96c1cc08fe6376"
   },
   {
     "file": "src/components/AccountSheet.tsx",
@@ -1659,7 +1665,7 @@
     "file": "src/components/AccountSheet.tsx",
     "kind": "lifecycle",
     "name": "runUiAction",
-    "hash": "7894673c71413dd47f2ca960b2e659721687b5b1c2e44e720ee02e603777a0aa"
+    "hash": "e8ff4053b88cb617ccc8316488bc0538ff3fab53a23de6a85b1db6eaacb874cd"
   },
   {
     "file": "src/components/AccountSheet.tsx",
@@ -4917,13 +4923,13 @@
     "file": "src/i18n/locales/en.ts",
     "kind": "export",
     "name": "en",
-    "hash": "23b95ddd0b312c5dadfd2b7912e1005dd48852280a1f3d29377d7daaa241cef0"
+    "hash": "9575de5a9ed35e69cfe7b7ebd628d9989737ebcac47fae3fca63942a4aa9b649"
   },
   {
     "file": "src/i18n/locales/zh.ts",
     "kind": "export",
     "name": "zh",
-    "hash": "a3293a5bcec580b259ce7754a061ad04fbc83d01eb35d1ad4068774c3ab8329f"
+    "hash": "771e08212543a28712b5d66e915c1aa42a6ae0fe0674e01850f0858b66590c3f"
   },
   {
     "file": "src/native/appIntents.ts",
@@ -6441,7 +6447,7 @@
     "file": "src/screens/LoginScreen.tsx",
     "kind": "export",
     "name": "LoginScreen",
-    "hash": "2099d1eba08bf95ae5b2a830224b27d9b808e1fd25426a6cae401663f7669cb9"
+    "hash": "c0051789396a358706b9d685528e3f66cf8cea7a5dea69629e9ec55768d0897c"
   },
   {
     "file": "src/screens/LoginScreen.tsx",
@@ -6453,7 +6459,7 @@
     "file": "src/screens/LoginScreen.tsx",
     "kind": "lifecycle",
     "name": "runUiAction",
-    "hash": "5d97eeca1d0c0ec319a9701de6ac5c4238be413ee304e93efaa1474cd6c88b07"
+    "hash": "6fc3a4130d6689b5a591e0dd125c826257f557666a24092b7ee30a31fbb261fc"
   },
   {
     "file": "src/screens/LoginScreen.tsx",
@@ -15117,7 +15123,7 @@
     "file": "src/state/useAuthFlow.ts",
     "kind": "export",
     "name": "useAuthFlow",
-    "hash": "b66288934134d8b5d41bd066a169e7507f33896f4b96bfa3fb8e81641b619f12"
+    "hash": "de80cc707849931872d7c2ef10b347bea341a3f52cb09eb0d03dbcf535bbbf75"
   },
   {
     "file": "src/state/useForegroundReconcile.ts",

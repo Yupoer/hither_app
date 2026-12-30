@@ -40,6 +40,7 @@ describe('auth overhaul contract', () => {
     expect(authFlow).toContain("from './googleSignIn'");
     expect(authFlow).toContain('getGoogleAuthCredentials');
     expect(authFlow).toMatch(/signInWithIdToken\(\{[\s\S]*?provider: 'google'/);
+    expect(authFlow).toMatch(/linkIdentity\(\{[\s\S]*?provider: 'google'[\s\S]*?nonce/);
     expect(authFlow).toContain('access_token: accessToken');
     expect(authFlow).toContain('!usesNativeGoogleSignIn');
     expect(googleFallback).toContain('hosted OAuth');
