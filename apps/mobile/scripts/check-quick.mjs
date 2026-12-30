@@ -46,9 +46,10 @@ try {
   const lintStatus = lintInputs.length ? run('node_modules/eslint/bin/eslint.js', ['--ext', '.js,.jsx,.ts,.tsx', '--', ...lintInputs]) : 0;
   const typeStatus = run('node_modules/typescript/bin/tsc', ['--noEmit']);
   const inventoryStatus = run('test/headless/source-inventory.cjs', ['--check']);
+  const supabaseStatus = run('../../scripts/check-supabase-contracts.mjs', []);
   const prMeta = checkPrMeta(appRoot);
   (prMeta.ok ? console.log : console.error)(prMeta.message);
-  process.exitCode = lintStatus || typeStatus || inventoryStatus || (prMeta.ok ? 0 : 1);
+  process.exitCode = lintStatus || typeStatus || inventoryStatus || supabaseStatus || (prMeta.ok ? 0 : 1);
 } catch (error) {
   console.error(`Quick check failed: ${error.message}`);
   process.exitCode = 1;

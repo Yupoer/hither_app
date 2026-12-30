@@ -4,6 +4,7 @@
  * never assume fetch(file://|content://) works on every platform.
  */
 
+import type { TranslationKey } from '../i18n';
 import type { KmlPlacemark } from './kml';
 import { parseKml } from './kml';
 import type JSZip from 'jszip';
@@ -465,7 +466,7 @@ export async function loadKmlKmzFromAsset(
 }
 
 /** Map error code to i18n key (caller translates). */
-export function kmlErrorI18nKey(code: KmlLoadErrorCode): string {
+export function kmlErrorI18nKey(code: KmlLoadErrorCode): TranslationKey {
   switch (code) {
     case 'empty_file':
       return 'kml.errEmpty';

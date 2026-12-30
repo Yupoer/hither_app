@@ -241,7 +241,7 @@ export const CoordinationRequestsPanel = React.memo(function CoordinationRequest
           {(['majority', 'unanimity', 'timeout_default', 'organizer_override'] as CoordinationPolicy[]).map(
             (p) => {
               const selectedPolicy = policy === p;
-              const key = `coordination.policy.${p}` as TranslationKey;
+              const key = `coordination.policy.${p}` as const;
               return (
                 <Pressable
                   key={p}
@@ -343,7 +343,7 @@ export const CoordinationRequestsPanel = React.memo(function CoordinationRequest
                 <Text style={[listStyles.overlayHint, { color: glass.ok }]}>
                   {t('coordination.outcome', { label: outcomeLabel })}
                   {selected.resolutionSource
-                    ? ` · ${t(`coordination.source.${selected.resolutionSource}` as TranslationKey)}`
+                    ? ` · ${t(`coordination.source.${selected.resolutionSource}`)}`
                     : ''}
                 </Text>
               ) : null}

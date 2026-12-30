@@ -133,7 +133,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     mockUpdateNickname.mockResolvedValue('Ada');
     mockUpdateProfile.mockResolvedValue(undefined);
     mockGetGoogleAuthCredentials.mockResolvedValue({
-      idToken: 'google-id-token', accessToken: null, nonce: null,
+      provider: 'google', idToken: 'google-id-token', accessToken: null, nonce: 'raw-google-nonce',
     });
     mockGetUser.mockResolvedValue({ data: { user: { id: 'u1', is_anonymous: false } }, error: null });
     mockUpdateUser.mockResolvedValue({ data: { user: { id: 'u1' } }, error: null });
@@ -315,6 +315,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockSignInWithIdToken).toHaveBeenCalledWith({
       provider: 'google',
       token: 'google-id-token',
+      nonce: 'raw-google-nonce',
     });
     await expect(flow.linkWithGoogle()).rejects.toThrow('link off');
     await expect(flow.linkWithApple()).rejects.toThrow();
@@ -347,6 +348,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockSignInWithIdToken).toHaveBeenCalledWith({
       provider: 'google',
       token: 'google-id-token',
+      nonce: 'raw-google-nonce',
     });
     expect(mockSignInWithOAuth).not.toHaveBeenCalled();
     expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ id: 'google-u1' }));
@@ -354,9 +356,10 @@ describe('useAuthFlow deleteAccount and signOut', () => {
 
   it('passes the native Google access token with the ID token to Supabase', async () => {
     mockGetGoogleAuthCredentials.mockResolvedValueOnce({
+      provider: 'google',
       idToken: 'google-id-token',
       accessToken: 'google-access-token',
-      nonce: null,
+      nonce: 'raw-google-nonce',
     });
     mockSignInWithIdToken.mockResolvedValueOnce({
       data: {
@@ -374,6 +377,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockSignInWithIdToken).toHaveBeenCalledWith({
       provider: 'google',
       token: 'google-id-token',
+      nonce: 'raw-google-nonce',
       access_token: 'google-access-token',
     });
   });
@@ -389,6 +393,15 @@ describe('useAuthFlow deleteAccount and signOut', () => {
       message: expect.stringContaining('invalid audience'),
     });
     expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
+  it('keeps a known Supabase code from the Google token exchange', async () => {
+    mockSignInWithIdToken.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'provider_disabled', status: 400, message: 'Provider is not enabled' },
+    });
+
+    await expect(makeFlow().signInWithGoogle()).rejects.toMatchObject({ code: 'provider_disabled', status: 400 });
   });
 
   it('classifies a Supabase Google network failure separately', async () => {
@@ -508,11 +521,6 @@ describe('useAuthFlow deleteAccount and signOut', () => {
   });
 
   it('links Google natively with nonce without replacing the existing account UID', async () => {
-    mockGetGoogleAuthCredentials.mockResolvedValueOnce({
-      idToken: 'google-id-token',
-      accessToken: null,
-      nonce: 'raw-google-nonce',
-    });
     mockLinkIdentity.mockResolvedValueOnce({
       data: { user: { id: 'u1', email: 'linked@example.test' } },
       error: null,
@@ -593,6 +601,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockLinkIdentity).toHaveBeenCalledWith({
       provider: 'google',
       token: 'google-id-token',
+      nonce: 'raw-google-nonce',
     });
     expect(mockOpenAuth).not.toHaveBeenCalled();
 

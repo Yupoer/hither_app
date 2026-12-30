@@ -28,27 +28,7 @@ describe('integrated tour + i18n verification', () => {
     expect(translationKeys('en')).toEqual(translationKeys('zh'));
   });
 
-  it('every tour step title/body key resolves in zh and en', () => {
-    for (const step of TOUR_STEPS) {
-      if (step.roleBody) {
-        for (const suffix of ['.leader', '.member'] as const) {
-          const key = `${step.bodyKey}${suffix}` as Parameters<typeof translate>[1];
-          expect(translate('zh', key).length).toBeGreaterThan(0);
-          expect(translate('en', key).length).toBeGreaterThan(0);
-          expect(translate('zh', key)).not.toBe(key);
-          expect(translate('en', key)).not.toBe(key);
-        }
-      } else {
-        const title = step.titleKey as Parameters<typeof translate>[1];
-        const body = step.bodyKey as Parameters<typeof translate>[1];
-        expect(translate('zh', title)).not.toBe(title);
-        expect(translate('en', title)).not.toBe(title);
-        expect(translate('zh', body)).not.toBe(body);
-        expect(translate('en', body)).not.toBe(body);
-      }
-      const titleKey = step.titleKey as Parameters<typeof translate>[1];
-      expect(translate('zh', titleKey).length).toBeGreaterThan(0);
-    }
+  it('labels the shared tour controls in zh and en', () => {
     expect(translate('zh', 'tour.next')).toBe('下一個');
     expect(translate('en', 'tour.next')).toBe('Next');
     expect(translate('zh', 'tour.prev')).toBe('上一個');
@@ -61,7 +41,7 @@ describe('integrated tour + i18n verification', () => {
     const order = stepOrder();
     expect(order.indexOf('navCommand')).toBeGreaterThan(order.indexOf('collapsedCard'));
     const nav = TOUR_STEPS.find((s) => s.id === 'navCommand');
-    expect(nav?.roleBody).toBe(true);
+    expect(nav?.bodyKey).toEqual({ leader: 'tour.navCommand.body.leader', member: 'tour.navCommand.body.member' });
     expect(translate('zh', 'tour.navCommand.body.leader')).toContain('結束導航');
     expect(translate('zh', 'tour.navCommand.body.leader')).toContain('完成行程');
     expect(translate('zh', 'tour.navCommand.body.leader')).toContain('定位自動記錄');

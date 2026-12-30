@@ -65,6 +65,7 @@ describe('Google ID-token auth flow', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockGetGoogleAuthCredentials.mockResolvedValue({
+      provider: 'google',
       idToken: 'id-token',
       accessToken: null,
       nonce: 'raw-google-nonce',

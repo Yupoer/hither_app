@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
-import * as Crypto from 'expo-crypto';
+import type { AppAuthErrorCode } from '../auth/errorCodes';
+import { createOidcNonce, type HashedNonce } from '../auth/oidcNonce';
 import { AuthFlowError, toAuthFlowError } from '../auth/types';
 import type { GoogleAuthCredentials } from './googleSignInTypes';
 
@@ -10,7 +11,7 @@ export const usesNativeGoogleSignIn = true;
 type GoogleSigninApi = {
   GoogleSignin: {
     configure: (options: { webClientId: string; iosClientId: string }) => void;
-    signIn: (options?: { nonce?: string }) => Promise<{
+    signIn: (options: { nonce: HashedNonce }) => Promise<{
       type?: string;
       data?: { idToken?: string | null };
     }>;
@@ -25,7 +26,7 @@ function safeGoogleErrorCode(value: unknown): string | undefined {
   return /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : undefined;
 }
 
-function toGoogleNativeError(error: unknown, fallback: string, code: string): AuthFlowError {
+function toGoogleNativeError(error: unknown, fallback: string, code: AppAuthErrorCode): AuthFlowError {
   const normalized = toAuthFlowError(error, fallback);
   return normalized.code
     ? normalized
@@ -95,12 +96,8 @@ export async function getGoogleAuthCredentials(): Promise<GoogleAuthCredentials 
     configureGoogle();
     const { GoogleSignin, statusCodes } = loadGoogleApi();
     cancelCode = statusCodes?.SIGN_IN_CANCELLED;
-    const rawNonce = Crypto.randomUUID();
-    const hashedNonce = await Crypto.digestStringAsync(
-      Crypto.CryptoDigestAlgorithm.SHA256,
-      rawNonce,
-    );
-    const result = await GoogleSignin.signIn({ nonce: hashedNonce });
+    const nonce = await createOidcNonce();
+    const result = await GoogleSignin.signIn({ nonce: nonce.hashed });
     if (result.type === 'cancelled') return null;
     const idToken = result.data?.idToken;
     // Keep native diagnostics deliberately token-free. A release simulator
@@ -115,7 +112,7 @@ export async function getGoogleAuthCredentials(): Promise<GoogleAuthCredentials 
     // Supabase's Google ID-token exchange only needs the OIDC ID token. Do
     // not call getTokens here: newer SDK/runtime combinations may not expose
     // that API, and requiring an OAuth access token incorrectly blocks login.
-    return { idToken, accessToken: null, nonce: rawNonce };
+    return { provider: 'google', idToken, accessToken: null, nonce: nonce.raw };
   } catch (error) {
     const code = (error as { code?: string }).code;
     if ((cancelCode && code === cancelCode) || code === 'SIGN_IN_CANCELLED') return null;
@@ -124,11 +121,6 @@ export async function getGoogleAuthCredentials(): Promise<GoogleAuthCredentials 
     });
     throw toGoogleNativeError(error, 'Google Sign-In failed.', 'google_native_sign_in_failed');
   }
-}
-
-export async function getGoogleIdToken(): Promise<string | null> {
-  const credentials = await getGoogleAuthCredentials();
-  return credentials?.idToken ?? null;
 }
 
 /** Test-only reset for isolated configuration/error-boundary tests. */

@@ -6,6 +6,7 @@
  * pending sync on a shared device.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { TranslationKey } from '../i18n';
 import type { AccountPreferences } from '../types';
 
 export const ADD_PLACE_TOUR_STORAGE_KEY = 'hither.addPlaceTour.v1';
@@ -40,8 +41,8 @@ export interface AddPlaceTourStep {
   targetTestId: 'add-place-favorite-star' | 'add-place-center-btn';
   /** Measured highlight target (registry id). */
   target: AddPlaceTourTargetId;
-  titleKey: string;
-  bodyKey: string;
+  titleKey: TranslationKey;
+  bodyKey: TranslationKey;
 }
 
 /**

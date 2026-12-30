@@ -147,6 +147,8 @@ export const zh = {
   'login.switchExistingAccountMsg': '這個登入方式已綁定既有 Hithera 帳號。改為登入既有帳號會切換離目前的訪客資料，要繼續登入嗎？',
   'login.switchExistingAccountConfirm': '登入既有帳號',
   'login.authUnavailable': '目前無法完成驗證，請稍後再試',
+  'login.appleVerificationFailed': 'Apple 驗證失敗，請再試一次。',
+  'login.signInMethodUnavailable': '此登入方式目前無法使用，請改用其他方式登入。',
   'login.googleVerificationFailed': 'Google 驗證失敗，請再試一次。',
   'login.googleVerificationNetwork': '無法連線驗證 Google 帳號，請檢查網路後再試。',
   'login.googleVerificationTimeout': 'Google 驗證逾時，請檢查網路後再試。',

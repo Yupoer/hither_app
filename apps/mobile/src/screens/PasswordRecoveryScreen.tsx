@@ -10,6 +10,7 @@ import CrookIcon from '../components/CrookIcon';
 import { useSession } from '../state/SessionContext';
 import { useTheme } from '../state/PreferencesContext';
 import { useTranslation } from '../i18n';
+import { authErrorKey } from '../auth/errorCodes';
 import { errorTap, mediumTap, selectionTick, successTap } from '../utils/haptics';
 import { MotionView } from '../components/MotionView';
 
@@ -59,7 +60,7 @@ export default function PasswordRecoveryScreen() {
       if (token.isCurrent()) successTap();
     } catch (error) {
       if (token.isCurrent()) {
-        setError(t('login.authUnavailable'));
+        setError(t(authErrorKey(error, 'email')));
         errorTap();
       }
       throw error;

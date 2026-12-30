@@ -144,6 +144,8 @@ export const en: Record<keyof ZhDict, string> = {
   'login.switchExistingAccountMsg': 'This sign-in method already belongs to an existing Hithera account. Signing in will switch away from your current guest session. Continue?',
   'login.switchExistingAccountConfirm': 'Sign in',
   'login.authUnavailable': 'Could not complete authentication. Please try again.',
+  'login.appleVerificationFailed': 'Apple verification failed. Please try again.',
+  'login.signInMethodUnavailable': 'This sign-in method is unavailable right now. Please use another one.',
   'login.googleVerificationFailed': 'Google verification failed. Please try again.',
   'login.googleVerificationNetwork': 'Could not connect to Google verification. Check your connection and try again.',
   'login.googleVerificationTimeout': 'Google verification timed out. Check your connection and try again.',
