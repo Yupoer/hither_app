@@ -171,7 +171,7 @@ describe('D6 team panel', () => {
     for (const row of [inviteRow, statusRow]) {
       expect(flattenStyle(row.props.style)).toMatchObject({ flexDirection: 'row', alignItems: 'center' });
     }
-    expect(renderer.root.findAll(node => node.type === 'Text' && node.props.testID === 'd6-team-invite-code'))
+    expect(renderer.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'd6-team-invite-code'))
       .toHaveLength(isNewTeam ? 1 : 0);
   });
 
