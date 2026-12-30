@@ -1,3 +1,4 @@
+import type { TranslationKey } from '../i18n';
 import type { QuizAnswer } from './types';
 
 /**
@@ -22,9 +23,9 @@ export type MascotId = 'collie' | 'retriever' | 'koala' | 'cat';
 
 export interface Mascot {
   id: MascotId;
-  nameKey: string;
-  descriptionKey: string;
-  bestLeaderKey: string;
+  nameKey: TranslationKey;
+  descriptionKey: TranslationKey;
+  bestLeaderKey: TranslationKey;
 }
 
 export const MASCOTS: Record<MascotId, Mascot> = {

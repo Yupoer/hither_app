@@ -297,6 +297,36 @@ const GLASS_BACKGROUNDS = [
   { selector: "CallExpression[callee.name='glassEffect'] Property[key.name='tint']", message: ONE_GLASS },
 ];
 
+const ONE_AUTH_EXIT = 'Provider sign-in goes through src/auth/identityProviders.ts, whose types require the nonce that the ID token was issued for.';
+const ONE_GOOGLE_EXIT = 'Native Google sign-in goes through src/state/googleSignIn.ts, whose types require a hashed OIDC nonce.';
+const PROVIDER_AUTH_CALL = '/^(linkIdentity|signInWithIdToken|signInWithOAuth|signInAsync)$/';
+const PROVIDER_AUTH = [
+  { selector: `MemberExpression[property.name=${PROVIDER_AUTH_CALL}]`, message: ONE_AUTH_EXIT },
+  { selector: `MemberExpression[property.value=${PROVIDER_AUTH_CALL}]`, message: ONE_AUTH_EXIT },
+  { selector: `ObjectPattern > Property[key.name=${PROVIDER_AUTH_CALL}]`, message: ONE_AUTH_EXIT },
+  { selector: "ImportDeclaration[source.value='expo-apple-authentication'] > ImportSpecifier[imported.name='signInAsync']", message: ONE_AUTH_EXIT },
+];
+const GOOGLE_NATIVE_REQUIRE = [
+  { selector: "CallExpression[callee.name='require'][arguments.0.value='@react-native-google-signin/google-signin']", message: ONE_GOOGLE_EXIT },
+];
+const GENERIC_AUTH_COPY = [
+  { selector: "Literal[value='login.authUnavailable']", message: 'Map the failure with authErrorKey (src/auth/errorCodes.ts) so a known auth code keeps its own message.' },
+];
+const UNCHECKED_TRANSLATION = "This cast hides a missing translation. Type the source as TranslationKey, or narrow it with isTranslationKey.";
+const TRANSLATION_CASTS = [
+  { selector: "TSAsExpression[typeAnnotation.typeName.name='TranslationKey']", message: UNCHECKED_TRANSLATION },
+  { selector: "CallExpression[callee.name='t'] > TSAsExpression.arguments:first-child:not([typeAnnotation.typeName.name='const'])", message: UNCHECKED_TRANSLATION },
+];
+const APP_SYNTAX = [...RESTRICTED_SYNTAX, ...TRANSLATION_CASTS];
+const RESTRICTED_IMPORTS_PATHS = [
+  { name: 'expo-glass-effect', importNames: ['GlassView'], message: ONE_GLASS },
+  { name: '@react-native-google-signin/google-signin', message: ONE_GOOGLE_EXIT },
+];
+const RESTRICTED_IMPORTS_PATTERNS = [{
+  group: ['**/googleMapsProxy'],
+  message: 'Map search and routes go through src/native/maps.ts.',
+}];
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -332,18 +362,33 @@ module.exports = defineConfig([
       '@typescript-eslint/ban-ts-comment': ['error', {
         'ts-ignore': true, 'ts-nocheck': true, 'ts-expect-error': true,
       }],
-      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX, ...GLASS_BACKGROUNDS],
-      'no-restricted-imports': ['error', { paths: [{
-        name: 'expo-glass-effect', importNames: ['GlassView'], message: ONE_GLASS,
-      }], patterns: [{
-        group: ['**/googleMapsProxy'],
-        message: 'Map search and routes go through src/native/maps.ts.',
-      }] }],
+      'no-restricted-syntax': ['error', ...APP_SYNTAX, ...GLASS_BACKGROUNDS, ...PROVIDER_AUTH, ...GOOGLE_NATIVE_REQUIRE, ...GENERIC_AUTH_COPY],
+      'no-restricted-imports': ['error', { paths: RESTRICTED_IMPORTS_PATHS, patterns: RESTRICTED_IMPORTS_PATTERNS }],
     },
   },
   {
     files: ['src/components/SwiftUIGlassSurface.tsx', 'src/components/SwiftUIGlassSurface.ios.tsx', 'src/screens/MapScreen/components/D6NativeSurface.tsx'],
-    rules: { 'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX] },
+    rules: { 'no-restricted-syntax': ['error', ...APP_SYNTAX, ...PROVIDER_AUTH, ...GOOGLE_NATIVE_REQUIRE, ...GENERIC_AUTH_COPY] },
+  },
+  {
+    files: ['src/auth/identityProviders.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...APP_SYNTAX, ...GLASS_BACKGROUNDS, ...GOOGLE_NATIVE_REQUIRE, ...GENERIC_AUTH_COPY],
+    },
+  },
+  {
+    files: ['src/state/googleSignIn.ios.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...APP_SYNTAX, ...GLASS_BACKGROUNDS, ...PROVIDER_AUTH, ...GENERIC_AUTH_COPY],
+      'no-restricted-imports': ['error', {
+        paths: RESTRICTED_IMPORTS_PATHS.filter(entry => entry.name !== '@react-native-google-signin/google-signin'),
+        patterns: RESTRICTED_IMPORTS_PATTERNS,
+      }],
+    },
+  },
+  {
+    files: ['src/auth/errorCodes.ts', 'src/i18n/locales/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...APP_SYNTAX, ...GLASS_BACKGROUNDS, ...PROVIDER_AUTH, ...GOOGLE_NATIVE_REQUIRE] },
   },
   {
     files: ['src/native/maps.ts'],

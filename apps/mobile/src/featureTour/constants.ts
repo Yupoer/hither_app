@@ -1,4 +1,5 @@
 import { STORE_ENABLED } from '../config/paidContent';
+import type { TranslationKey } from '../i18n';
 
 /** Local AsyncStorage key for one-time group feature tour completion. */
 export const GROUP_FEATURE_TOUR_STORAGE_KEY = 'hither.groupFeatureTour.v1';
@@ -51,10 +52,8 @@ export interface TourStepDef {
   id: TourStepId;
   /** Layout target; null for final get-started (center card only). */
   target: TourTargetId | null;
-  titleKey: string;
-  bodyKey: string;
-  /** When true, bodyKey.leader / bodyKey.member variants are used. */
-  roleBody?: boolean;
+  titleKey: TranslationKey;
+  bodyKey: TranslationKey | Readonly<Record<'leader' | 'member', TranslationKey>>;
   /** Force expand gather card when entering this step. */
   expandCard?: boolean;
   /** Pause auto-collapse while on/after this gathering step. */
@@ -126,8 +125,7 @@ export const TOUR_STEPS: readonly TourStepDef[] = [
     id: 'navCommand',
     target: 'navCommand',
     titleKey: 'tour.navCommand.title',
-    bodyKey: 'tour.navCommand.body',
-    roleBody: true,
+    bodyKey: { leader: 'tour.navCommand.body.leader', member: 'tour.navCommand.body.member' },
     expandCard: true,
     pauseAutoCollapse: true,
   },

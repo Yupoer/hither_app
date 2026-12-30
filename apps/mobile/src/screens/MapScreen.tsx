@@ -4993,8 +4993,8 @@ export default function MapScreen({ route, navigation }: Props) {
   const routeTourOverlay = (
     <GroupFeatureTourOverlay
       visible={routeTourActive && overlay === 'route'}
-      title={routeTourStep ? t(routeTourStep.titleKey as TranslationKey) : ''}
-      body={routeTourStep ? t(routeTourStep.bodyKey as TranslationKey) : ''}
+      title={routeTourStep ? t(routeTourStep.titleKey) : ''}
+      body={routeTourStep ? t(routeTourStep.bodyKey) : ''}
       ctaLabel={
         routeTourStep
           && routeTourStep === ROUTE_REORDER_TOUR_STEPS[ROUTE_REORDER_TOUR_STEPS.length - 1]
@@ -5423,12 +5423,12 @@ export default function MapScreen({ route, navigation }: Props) {
         }
         title={
           addPlaceTourStep != null && ADD_PLACE_TOUR_STEPS[addPlaceTourStep]
-            ? t(ADD_PLACE_TOUR_STEPS[addPlaceTourStep].titleKey as TranslationKey)
+            ? t(ADD_PLACE_TOUR_STEPS[addPlaceTourStep].titleKey)
             : ''
         }
         body={
           addPlaceTourStep != null && ADD_PLACE_TOUR_STEPS[addPlaceTourStep]
-            ? t(ADD_PLACE_TOUR_STEPS[addPlaceTourStep].bodyKey as TranslationKey)
+            ? t(ADD_PLACE_TOUR_STEPS[addPlaceTourStep].bodyKey)
             : ''
         }
         ctaLabel={
@@ -5884,18 +5884,14 @@ export default function MapScreen({ route, navigation }: Props) {
         visible={!d6Enabled && tourActive}
         title={
           tourStep && !tourStep.final
-            ? t(tourStep.titleKey as TranslationKey)
+            ? t(tourStep.titleKey)
             : ''
         }
         body={
           tourStep
-            ? tourStep.roleBody
-              ? t(
-                  (isLeader
-                    ? `${tourStep.bodyKey}.leader`
-                    : `${tourStep.bodyKey}.member`) as TranslationKey,
-                )
-              : t(tourStep.bodyKey as TranslationKey)
+            ? t(typeof tourStep.bodyKey === 'string'
+                ? tourStep.bodyKey
+                : tourStep.bodyKey[isLeader ? 'leader' : 'member'])
             : ''
         }
         ctaLabel={

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { useMountEffect } from '../hooks/useMountEffect';
 import type { LayoutRectangle } from 'react-native';
+import type { TranslationKey } from '../i18n';
 import type { AccountPreferences } from '../types';
 import type { TourTargetId } from './constants';
 import { measureTargetWithRetry } from './measureTarget';
@@ -21,8 +22,8 @@ export type RouteReorderTourTargetId =
 export interface RouteReorderTourStep {
   id: RouteReorderTourTargetId;
   target: TourTargetId;
-  titleKey: string;
-  bodyKey: string;
+  titleKey: TranslationKey;
+  bodyKey: TranslationKey;
 }
 
 export const ROUTE_REORDER_TOUR_STEPS: readonly RouteReorderTourStep[] = [

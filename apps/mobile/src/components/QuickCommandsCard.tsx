@@ -105,7 +105,7 @@ export default function QuickCommandsCard({
   const previewTypes = isLeader ? LEADER_PREVIEW : FOLLOWER_PREVIEW;
 
   function labelForFixed(type: Exclude<CommandType, 'custom'>): string {
-    return t(`command.${type}` as const);
+    return t(`command.${type}`);
   }
 
   function labelForCustom(slot: number): string {

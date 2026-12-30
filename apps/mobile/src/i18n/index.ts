@@ -44,11 +44,11 @@ export function getActiveLanguage(): Language {
   return activeLanguage;
 }
 
-/**
- * Public key type for `t()`. Kept as `keyof` the runtime catalog map so existing
- * call sites that pass dynamic keys stay type-compatible (expand phase).
- */
-export type TranslationKey = keyof typeof translations.zh;
+export type TranslationKey = keyof typeof zh;
+
+export function isTranslationKey(key: string): key is TranslationKey {
+  return Object.prototype.hasOwnProperty.call(zh, key);
+}
 
 /** Interpolate `{name}` placeholders from `params`. */
 function interpolate(template: string, params?: Record<string, string | number>): string {

@@ -242,7 +242,7 @@ describe('LoginScreen email flows', () => {
     mockSignInWithGoogle.mockRejectedValueOnce(new AuthFlowError('Bad ID token', 'validation_failed', 400));
     const screen = render(<LoginScreen navigation={navigation as never} route={{} as never} />);
     await act(async () => { fireEvent.press(screen.getByTestId('login-google')); });
-    await waitFor(() => expect(screen.getByText('login.authUnavailable')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('login.googleVerificationFailed')).toBeTruthy());
     expect(screen.queryByText('login.emailFormatHint')).toBeNull();
   });
 });

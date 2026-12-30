@@ -5,7 +5,7 @@ import { AppText as Text } from './AppText';
 import Pressable from './MotionPressable';
 import * as DocumentPicker from 'expo-document-picker';
 import SettingsChildSheet from '../screens/MapScreen/components/SettingsChildSheet';
-import { useTranslation, type TranslationKey } from '../i18n';
+import { useTranslation } from '../i18n';
 import { glass } from '../glass';
 import { useTheme } from '../state/PreferencesContext';
 import { kmlIo } from '../native';
@@ -154,14 +154,11 @@ export default React.memo(function KmlImportSheet({
   };
 
   const errorCopy = (code: KmlLoadErrorCode | string): string => {
-    if (code === 'permission') return t('kml.errPermission' as TranslationKey);
-    if (code === 'persistence') return t('kml.errPersistence' as TranslationKey);
-    if (code === 'point_limit') return t('kml.errPointLimit' as TranslationKey);
-    if (code === 'validation') return t('kml.errValidation' as TranslationKey);
-    const key = kmlErrorI18nKey(code as KmlLoadErrorCode) as TranslationKey;
-    const translated = t(key);
-    if (!translated || translated === key) return t('kml.parseError');
-    return translated;
+    if (code === 'permission') return t('kml.errPermission');
+    if (code === 'persistence') return t('kml.errPersistence');
+    if (code === 'point_limit') return t('kml.errPointLimit');
+    if (code === 'validation') return t('kml.errValidation');
+    return t(kmlErrorI18nKey(code as KmlLoadErrorCode));
   };
 
   return (

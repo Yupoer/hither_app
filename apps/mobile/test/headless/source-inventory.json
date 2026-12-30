@@ -1620,28 +1620,88 @@
     "hash": "2f356694824e536a29392a783f36f4d659a290eae5230a2e6367baebbf65aee1"
   },
   {
+    "file": "src/auth/errorCodes.ts",
+    "kind": "export",
+    "name": "SUPABASE_AUTH_ERROR_RULES",
+    "hash": "c828a7de15b56bffa0d3e53afbe21bef5ad31dde9ac96c809d62501b109b86c8"
+  },
+  {
+    "file": "src/auth/errorCodes.ts",
+    "kind": "export",
+    "name": "isSupabaseAuthErrorCode",
+    "hash": "f4cf683ddfd91854731a52ce90a59167e70471642f3dd9a12bb95ef6744b4f8d"
+  },
+  {
+    "file": "src/auth/errorCodes.ts",
+    "kind": "export",
+    "name": "knownAuthErrorKey",
+    "hash": "af4f034f6464fac9d71f3dfe2fe0eb55c749a01d100d25cb28373d0322d55170"
+  },
+  {
+    "file": "src/auth/errorCodes.ts",
+    "kind": "export",
+    "name": "authErrorKey",
+    "hash": "d50ea45e41def638d05b4abb887eef65ab72034c389793716a3817e98072cef3"
+  },
+  {
+    "file": "src/auth/errorCodes.ts",
+    "kind": "export",
+    "name": "isIdentityAlreadyLinkedError",
+    "hash": "471cf8e8dc46a9d3b88b92968cae0a01270f5405ec722e74a5e169263f4e6fe6"
+  },
+  {
+    "file": "src/auth/identityProviders.ts",
+    "kind": "export",
+    "name": "signInWithIdentityToken",
+    "hash": "eea95a7a03e65ada5057a93fddf8ef1a98364c23b6d11cf62bbfda110b164699"
+  },
+  {
+    "file": "src/auth/identityProviders.ts",
+    "kind": "export",
+    "name": "linkIdentityToken",
+    "hash": "40fd9e2a2e530529051fe28714004fb765db4cdf023bd806c5f3549b131031cb"
+  },
+  {
+    "file": "src/auth/identityProviders.ts",
+    "kind": "export",
+    "name": "startHostedSignIn",
+    "hash": "23ba039e8429170fc735673c9f6106e2f203b9d3adfc62ee90bd1f5f7115402d"
+  },
+  {
+    "file": "src/auth/identityProviders.ts",
+    "kind": "export",
+    "name": "startHostedLink",
+    "hash": "597239205e24d11e675dfa5523de563fe76997051a0faee6d58a29eef50c4af8"
+  },
+  {
+    "file": "src/auth/identityProviders.ts",
+    "kind": "export",
+    "name": "requestAppleCredential",
+    "hash": "1d2007358ac798950a2dc918ae55c2701fd739cdd9c74fe632d7514b80e03b82"
+  },
+  {
+    "file": "src/auth/oidcNonce.ts",
+    "kind": "export",
+    "name": "createOidcNonce",
+    "hash": "f2fd92c423baf81eac0eb3ba90608e375ffc4471f9301473c10859dcc596c0c8"
+  },
+  {
     "file": "src/auth/types.ts",
     "kind": "export",
     "name": "AuthFlowError",
-    "hash": "a4be2bae834a0e57f041f37d4c2e2c8f466e0300e63e7184f6a051915d205683"
+    "hash": "56ebfc8d8071958b30a4c2776f26d71a751875ec8f01f5ef0b04165993988379"
   },
   {
     "file": "src/auth/types.ts",
     "kind": "export",
     "name": "toAuthFlowError",
-    "hash": "5a2a2504cffcb48ede81aab100f22f1b515d61e189cf3439265ba4075280f121"
-  },
-  {
-    "file": "src/auth/types.ts",
-    "kind": "export",
-    "name": "isIdentityAlreadyLinkedError",
-    "hash": "40f9ef343acef379d06a65999f5d195a06ef907842fdc351fd7a2f110da756c3"
+    "hash": "74575d67d6a1276cbeff64866e876e1f91a3c3c1121e3cf23be4868224d65f8e"
   },
   {
     "file": "src/components/AccountSheet.tsx",
     "kind": "export",
     "name": "AccountSheetContent",
-    "hash": "b0ef6611ca98ff472d0f7555c92be85816eba52bdb8065868c96c1cc08fe6376"
+    "hash": "a6a753f902ee7330f0ae92b9714edac31587511ca69ee40eb37a7edda3ca8129"
   },
   {
     "file": "src/components/AccountSheet.tsx",
@@ -1653,19 +1713,19 @@
     "file": "src/components/AccountSheet.tsx",
     "kind": "lifecycle",
     "name": "runUiAction",
-    "hash": "3c8bbe0daa81a82b16732306d495f9433b163272499837880676d65b67627a6f"
+    "hash": "182adcc03a06cb3a3ee51af8d532fdc3f6838540e728044d8bd930c477d2c70d"
   },
   {
     "file": "src/components/AccountSheet.tsx",
     "kind": "lifecycle",
     "name": "runUiAction",
-    "hash": "fcc508ad55b2e1a87ff41d5dfabd37cba97efa3c341cac4c8a4675cba5aa2b29"
+    "hash": "425cab461ff2f9afbc5ada47f7cff270188cc06d81ebc9b18840a475b8fc6df8"
   },
   {
     "file": "src/components/AccountSheet.tsx",
     "kind": "lifecycle",
     "name": "runUiAction",
-    "hash": "e8ff4053b88cb617ccc8316488bc0538ff3fab53a23de6a85b1db6eaacb874cd"
+    "hash": "769548d39420997d2bc497c4d2575a6b48b34af101b53e4df747efe48aeb3230"
   },
   {
     "file": "src/components/AccountSheet.tsx",
@@ -3543,7 +3603,7 @@
     "file": "src/components/QuickCommandsCard.tsx",
     "kind": "export",
     "name": "QuickCommandsCard",
-    "hash": "7cc0cf5d4024ddf90df0e71fb3c5fa8713528ce7cee228486a0ce5da4e94df42"
+    "hash": "dfe5a2d16ad3fb8771a72e8c8a2ccf487d9ee414280282fe7b22d7131f35726e"
   },
   {
     "file": "src/components/QuickCommandsCard.tsx",
@@ -4904,6 +4964,12 @@
   {
     "file": "src/i18n/index.ts",
     "kind": "export",
+    "name": "isTranslationKey",
+    "hash": "4187538f3d61488e13f0cd65144501524a18dd2a1c1fd01e97e9b239f1d4f78d"
+  },
+  {
+    "file": "src/i18n/index.ts",
+    "kind": "export",
     "name": "translate",
     "hash": "d6168c60461cb8df975782878f8bf6ba181abb3b9e542627887ec60eb8d8bb23"
   },
@@ -4923,13 +4989,13 @@
     "file": "src/i18n/locales/en.ts",
     "kind": "export",
     "name": "en",
-    "hash": "9575de5a9ed35e69cfe7b7ebd628d9989737ebcac47fae3fca63942a4aa9b649"
+    "hash": "7a6a66f14d50a9a8dc15f01e67292861477f7ed06eb0f5fb9a2ca7c0fd31b559"
   },
   {
     "file": "src/i18n/locales/zh.ts",
     "kind": "export",
     "name": "zh",
-    "hash": "771e08212543a28712b5d66e915c1aa42a6ae0fe0674e01850f0858b66590c3f"
+    "hash": "46e9085193befdd8e10c82ffc8ba1bb26d39f22d27e28e0f2cb6ba7e2e974d13"
   },
   {
     "file": "src/native/appIntents.ts",
@@ -6057,7 +6123,7 @@
     "file": "src/onboarding/steps/MascotStep.tsx",
     "kind": "export",
     "name": "MascotStep",
-    "hash": "9728faa5d6e049ca5f4038382dd5bbe9818b3631dabe34201a6fd5552d43c975"
+    "hash": "c21b4a978bffc488454d689c35ef2991c90b8ef426df3efad299bb4910f2d460"
   },
   {
     "file": "src/onboarding/steps/MascotStep.tsx",
@@ -6447,7 +6513,7 @@
     "file": "src/screens/LoginScreen.tsx",
     "kind": "export",
     "name": "LoginScreen",
-    "hash": "c0051789396a358706b9d685528e3f66cf8cea7a5dea69629e9ec55768d0897c"
+    "hash": "89371206dd0effbbb8e9e390cfb9a42b5060de86dfd87e5d58779bee8f1eaabc"
   },
   {
     "file": "src/screens/LoginScreen.tsx",
@@ -6459,7 +6525,7 @@
     "file": "src/screens/LoginScreen.tsx",
     "kind": "lifecycle",
     "name": "runUiAction",
-    "hash": "6fc3a4130d6689b5a591e0dd125c826257f557666a24092b7ee30a31fbb261fc"
+    "hash": "1e23ba2101a09f2730b06c187be9a8de3eafd173b4e02ecd00bceb2eb14c130d"
   },
   {
     "file": "src/screens/LoginScreen.tsx",
@@ -6579,7 +6645,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "d2be95c6c7cb041280666edbe3a022878e15e0e50dfda9c9844fec5065df4ebf"
+    "hash": "e9bc3c76fc1a60ee0f76236c48bfb4c552ab78b9703263f0b5e9cd9ce174f49c"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -9092,6 +9158,12 @@
   {
     "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
     "kind": "callback",
+    "name": "onAccent",
+    "hash": "e96ea64fa7bef6b3a9ebda9c663baaf0ad9b6a1c55bc17420aa9cafe7c8e5327"
+  },
+  {
+    "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
+    "kind": "callback",
     "name": "onToggleMember",
     "hash": "98beb1875b5a01eef631d2dacb72856ca3ddc4a9ae7ef17acde568654a9236ed"
   },
@@ -9148,12 +9220,6 @@
     "kind": "callback",
     "name": "onInviteTeam",
     "hash": "3075c4e2b4d62970c2b6a436f14dc251a56cec4c4a111a2b6b3a8d3474ca6cad"
-  },
-  {
-    "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
-    "kind": "callback",
-    "name": "onAccent",
-    "hash": "e96ea64fa7bef6b3a9ebda9c663baaf0ad9b6a1c55bc17420aa9cafe7c8e5327"
   },
   {
     "file": "src/screens/MapScreen/components/D6MembersPane.tsx",
@@ -13353,7 +13419,7 @@
     "file": "src/screens/PasswordRecoveryScreen.tsx",
     "kind": "export",
     "name": "PasswordRecoveryScreen",
-    "hash": "cbcef5c1084722168650c95e3e050ea229a02328b11ba2241bd5724e02d40ca7"
+    "hash": "5463630b9363de5a0a5eeff36c5291e8a59da06c01eb8bd8a09faef83b759558"
   },
   {
     "file": "src/screens/PasswordRecoveryScreen.tsx",
@@ -14415,13 +14481,7 @@
     "file": "src/state/googleSignIn.ios.ts",
     "kind": "export",
     "name": "getGoogleAuthCredentials",
-    "hash": "038dd38047fee3266463be17eafe9218768c19f50e373ea35ecd1618c3903eed"
-  },
-  {
-    "file": "src/state/googleSignIn.ios.ts",
-    "kind": "export",
-    "name": "getGoogleIdToken",
-    "hash": "a139afdd9cbb4ab0fe8980cff482e77437fdd18489a6549ff9493fbafd82ebb9"
+    "hash": "0ff76dcf65c2eac96e62e2228fae655ab3512b033993008fd459ff22491a1bc1"
   },
   {
     "file": "src/state/googleSignIn.ios.ts",
@@ -14438,14 +14498,8 @@
   {
     "file": "src/state/googleSignIn.ts",
     "kind": "export",
-    "name": "getGoogleIdToken",
-    "hash": "546cb0247d8d13226a85dbf772ed632434ee4c87ea6165fc34079939b60707e9"
-  },
-  {
-    "file": "src/state/googleSignIn.ts",
-    "kind": "export",
     "name": "getGoogleAuthCredentials",
-    "hash": "f9ed44e30ef96d6ce123140c5ae4c902f52e75ef24e7aaebe21f6c75bb043393"
+    "hash": "c879fa5ab9c2e2f73cb41128749f99b7e868ba2874434861ff723fc70c46b394"
   },
   {
     "file": "src/state/groupSync.ts",
@@ -15111,7 +15165,7 @@
     "file": "src/state/useAuthFlow.ts",
     "kind": "export",
     "name": "useAuthFlow",
-    "hash": "de80cc707849931872d7c2ef10b347bea341a3f52cb09eb0d03dbcf535bbbf75"
+    "hash": "ade062b77613c355aa2ba4acc1887a8391c52f6fb3513b4c32b16d7526c66177"
   },
   {
     "file": "src/state/useForegroundReconcile.ts",
@@ -16851,7 +16905,7 @@
     "file": "src/utils/kmlBatch.ts",
     "kind": "export",
     "name": "kmlImportErrorI18nKey",
-    "hash": "0a2748c95f905c7129f7332861b4a126dbd11bb0264ef3be9f531d5a9c0833cf"
+    "hash": "e70131a84f4f987bc460f531e99025b2771ecd9c5d495ed290ec52fb431ec049"
   },
   {
     "file": "src/utils/kmlLoad.ts",
@@ -16881,7 +16935,7 @@
     "file": "src/utils/kmlLoad.ts",
     "kind": "export",
     "name": "kmlErrorI18nKey",
-    "hash": "ef8356ebab2ca8404214742ec81106e1620a229ede14979b1b9d2a406609a0ce"
+    "hash": "30003017348618b28c2bfdbcafd064c39f8256159848a046957a1e809ebec114"
   },
   {
     "file": "src/utils/liveActivityEta.ts",

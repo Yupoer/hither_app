@@ -25,6 +25,7 @@ import {
   getCoreOperationOutbox,
   readLocalJourneyProjection,
 } from '../../../state/coreDataSync';
+import type { Translator } from '../../../i18n';
 import { logEvent } from '../../../utils/activityLog';
 
 interface TeamCommandIntent {
@@ -61,7 +62,7 @@ interface UseJourneyNavigationParams {
   getStartLocation: () => NavigationStartLocation | Promise<NavigationStartLocation>;
   arrivalRadiusM: number;
   refresh: () => void;
-  t: (key: string, params?: Record<string, any>) => string;
+  t: Translator['t'];
   mapRef: RefObject<GroupMapHandle | null>;
   carouselRef: RefObject<ScrollView | null>;
   setSelectedIndex: (index: number) => void;

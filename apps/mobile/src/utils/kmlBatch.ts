@@ -1,4 +1,5 @@
-﻿import type { KmlPlacemark } from './kml';
+﻿import type { TranslationKey } from '../i18n';
+import type { KmlPlacemark } from './kml';
 
 export type KmlImportStage = 'parse' | 'validation' | 'persistence' | 'permission';
 
@@ -57,7 +58,7 @@ export function normalizeImportBatch(
 }
 
 /** Map typed import error to i18n key (caller translates). */
-export function kmlImportErrorI18nKey(error: unknown): string {
+export function kmlImportErrorI18nKey(error: unknown): TranslationKey {
   if (error instanceof KmlImportError) {
     if (
       error.code === 'itinerary_point_limit'

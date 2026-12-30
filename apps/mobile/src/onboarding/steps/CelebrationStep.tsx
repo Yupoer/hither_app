@@ -169,7 +169,7 @@ function buildChips(
   } else if (role === 'follower' && answers.quiz?.F1 && answers.quiz.F2 && answers.quiz.F3) {
     const mascotId = resolveMascot(answers.quiz);
     const m = MASCOTS[mascotId];
-    chips.push({ icon: OnboardingIcons.mascot[mascotId], label: t(m.nameKey as TranslationKey) });
+    chips.push({ icon: OnboardingIcons.mascot[mascotId], label: t(m.nameKey) });
   }
   return chips;
 }
