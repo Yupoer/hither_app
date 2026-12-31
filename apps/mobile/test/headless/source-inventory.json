@@ -6645,7 +6645,7 @@
     "file": "src/screens/MapScreen.tsx",
     "kind": "export",
     "name": "MapScreen",
-    "hash": "e9bc3c76fc1a60ee0f76236c48bfb4c552ab78b9703263f0b5e9cd9ce174f49c"
+    "hash": "a9acc37a0d99e875f5c8a2fa0a1f52fc7f1802b91b5f58ea76d3e5717fbbd57d"
   },
   {
     "file": "src/screens/MapScreen.tsx",
@@ -8529,13 +8529,13 @@
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "callback",
     "name": "onTick",
-    "hash": "f219690be68ae1ad54ad30a7856bb821d3c9354d8dcc9f54dcac264b8762457c"
+    "hash": "0ce0af203a2132e74871c9ba6772fd1db1921dadfe8e9614a1030d1dc46300eb"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
     "kind": "callback",
     "name": "onTick",
-    "hash": "f219690be68ae1ad54ad30a7856bb821d3c9354d8dcc9f54dcac264b8762457c"
+    "hash": "0ce0af203a2132e74871c9ba6772fd1db1921dadfe8e9614a1030d1dc46300eb"
   },
   {
     "file": "src/screens/MapScreen/components/D6HomeChrome.tsx",
@@ -13071,7 +13071,7 @@
     "file": "src/screens/MapScreen/hooks/useMapKitRoutes.ts",
     "kind": "export",
     "name": "useMapKitRoutes",
-    "hash": "741f77729c02550516c024746850efe91797880656bed9442d2baac3c1dbedce"
+    "hash": "e159911351c8d55322d33ef6744dfc91bbd7859be320873da67f185d9cfbb7fd"
   },
   {
     "file": "src/screens/MapScreen/hooks/useMapKitRoutes.ts",
@@ -13083,7 +13083,7 @@
     "file": "src/screens/MapScreen/hooks/useMapKitRoutes.ts",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "848518015ec104865d107dcb7037d4996f0067be5cd43d59992d8bbca17653bb"
+    "hash": "edf122c909c7583479660c97b1041aaa53ac23d1d9cde344de1d40d18da65227"
   },
   {
     "file": "src/screens/MapScreen/hooks/useMapScopeControls.ts",
@@ -13143,7 +13143,7 @@
     "file": "src/screens/MapScreen/hooks/usePersonalProgressSurfaces.ts",
     "kind": "export",
     "name": "usePersonalProgressSurfaces",
-    "hash": "fa438c6dff515f69210571eb52f3be78fded887a17dd89a9fbfc7a964525536c"
+    "hash": "55b8115189c29488cae0b412680d7d922e1d7aabf093f6106828bf75048b35e6"
   },
   {
     "file": "src/screens/MapScreen/hooks/useRouteDraft.ts",
@@ -14577,13 +14577,25 @@
     "file": "src/state/journeyFootprints.ts",
     "kind": "export",
     "name": "nextFootprint",
-    "hash": "04e89f4d70d620be2c79fafeb9bf01af6cc047844acb22bf2ac7c6d15eb282c3"
+    "hash": "766c6d2568ed157ab5f743348a670cfcb6b103d387b4f84d7599dfb315019730"
   },
   {
     "file": "src/state/journeyFootprints.ts",
     "kind": "export",
     "name": "thinFootprints",
-    "hash": "5acf3d59010ed152e97e88c03a28718e7659e51b0877ac3932783f35b3fdf27a"
+    "hash": "30e8e8e3b15502e4999a8edd9a54a0c76b523ea9a78be430bbf53f16dc890663"
+  },
+  {
+    "file": "src/state/journeyFootprints.ts",
+    "kind": "export",
+    "name": "mergeFootprintRouteLegs",
+    "hash": "0ee7901c585a7ced262d2b079af6398853fe05724d374fb45f762f467b1a2f6c"
+  },
+  {
+    "file": "src/state/journeyFootprints.ts",
+    "kind": "export",
+    "name": "recordFootprintRoute",
+    "hash": "b078470785ce91116eec578fb7baf50601a316d85e1cdbe2059b7f8e0278a949"
   },
   {
     "file": "src/state/journeyFootprints.ts",
@@ -14595,13 +14607,25 @@
     "file": "src/state/journeyFootprints.ts",
     "kind": "export",
     "name": "readFootprints",
-    "hash": "6c21a037b93d2b56185fe29f51ff6185adc60a8b0f373b45684d379cfa441e3a"
+    "hash": "510867b71398ce38bfe3692bb103808db86c5c8d656c57691d8915aeff08de45"
   },
   {
     "file": "src/state/journeyFootprints.ts",
     "kind": "export",
     "name": "liveFootprints",
     "hash": "0710cdf2ba277d6e03cba14e7e686440521dab61e9b4f014aa464e7ed577d1b0"
+  },
+  {
+    "file": "src/state/journeyFootprints.ts",
+    "kind": "export",
+    "name": "liveFootprintRoutes",
+    "hash": "a623dd7f21cea7d375784b1fdaed8eb314a7b43dc6ac302901e1ea565d802df2"
+  },
+  {
+    "file": "src/state/journeyFootprints.ts",
+    "kind": "export",
+    "name": "liveFootprintRoute",
+    "hash": "9c8027355cbce60c86e410f8e26001e957de7c299c1ba5ca245eea8a8e9ab539"
   },
   {
     "file": "src/state/journeyFootprints.ts",
@@ -14613,7 +14637,7 @@
     "file": "src/state/journeyFootprints.ts",
     "kind": "export",
     "name": "purgeFootprints",
-    "hash": "19dced6c817e2eb2e76f6cd32567947e9fb773d14eb6457daf6b09280baa32fd"
+    "hash": "8014f9645ed9388dbdda322e7c510c5359367b323d6384cd8aea5a1024eef9a1"
   },
   {
     "file": "src/state/journeyFootprints.ts",
@@ -16071,7 +16095,7 @@
     "file": "src/utils/advanceRouteToCoordinate.ts",
     "kind": "export",
     "name": "advanceRouteToCoordinate",
-    "hash": "c901cdf77e5cb6d0c695c4d73daa20d3f02ff5721c22c40be9f0422540c0d70f"
+    "hash": "1d1927b6a4567c7d0f9f0290890446f3b29b939ff3069e484ee949ad34361abb"
   },
   {
     "file": "src/utils/appIntents.ts",
@@ -16472,8 +16496,20 @@
   {
     "file": "src/utils/etaSmoothing.ts",
     "kind": "export",
+    "name": "maxReasonableEtaSeconds",
+    "hash": "33c665db0394d8b5e52801734769606256438b087c212d59cf9ae7fc8ba99e7b"
+  },
+  {
+    "file": "src/utils/etaSmoothing.ts",
+    "kind": "export",
+    "name": "clampEtaToPhysicalBound",
+    "hash": "862fceb7ce10129e2bde128d9fceb195549d5b8760a36142f6618ee2ac6c53b8"
+  },
+  {
+    "file": "src/utils/etaSmoothing.ts",
+    "kind": "export",
     "name": "smoothArrivalEstimate",
-    "hash": "5697473f36830262c90c6568d340f17e365d883cbded3a383d952cb9e64f1a68"
+    "hash": "599e7ed35b07506285481b28308b2b40f1b8b267a8b8fab1df4539d2883323a7"
   },
   {
     "file": "src/utils/etaSmoothing.ts",
@@ -16486,6 +16522,24 @@
     "kind": "export",
     "name": "insertFirstStop",
     "hash": "9b23e0741ca48652505343620dc1bb57d387adbb3fad596db6e8dee91760e75d"
+  },
+  {
+    "file": "src/utils/footprintFilter.ts",
+    "kind": "export",
+    "name": "detectFootprintStays",
+    "hash": "04154122d193fc072646644c86664a462b5ca889ab29d4aace9ee6ded785a97c"
+  },
+  {
+    "file": "src/utils/footprintFilter.ts",
+    "kind": "export",
+    "name": "classifyFootprintPoints",
+    "hash": "d73c7571ba05130a162f6fab7c23f802e9a7085ace68833729823f735534830b"
+  },
+  {
+    "file": "src/utils/footprintFilter.ts",
+    "kind": "export",
+    "name": "filterFootprintTrail",
+    "hash": "c412ce09d8656fb47c88486f1268ae04afec354ff3a32e930e8c6c1507d01c12"
   },
   {
     "file": "src/utils/footprintTrail.ts",
@@ -17691,7 +17745,7 @@
     "file": "src/utils/personalProgress.ts",
     "kind": "export",
     "name": "derivePersonalProgress",
-    "hash": "66d6edf08ba10f1f40ccd908fb7b774ca6e4a7a303496ff22a0d6721804ad538"
+    "hash": "bc91f60b556ad4ef51d8859329ff82c66361e8d20df44abc8729360114b92a14"
   },
   {
     "file": "src/utils/placeIdentity.ts",
@@ -17938,6 +17992,18 @@
     "kind": "export",
     "name": "cachedRouteRequest",
     "hash": "26e2942a88d6e9174d9b98db3621eee460e5a6b5ce3d077a3634cce9442c4f79"
+  },
+  {
+    "file": "src/utils/routeSanitizer.ts",
+    "kind": "export",
+    "name": "stripStartHook",
+    "hash": "83e5c5cbcbf1b695cdaf00d750b7ae6b8ed618b7b42c613c56e6ee7a91ccf556"
+  },
+  {
+    "file": "src/utils/routeSanitizer.ts",
+    "kind": "export",
+    "name": "cleanRoutePolyline",
+    "hash": "a017c2f4c7d1c44a4026373afa30cd84db011ec582906e802f36b4d4d8b3671a"
   },
   {
     "file": "src/utils/showLanguageChoice.ts",

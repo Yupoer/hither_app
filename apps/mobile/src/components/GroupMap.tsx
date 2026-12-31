@@ -65,6 +65,7 @@ import {
   type RouteViewport,
 } from '../utils/routeLod';
 import { advanceRouteToCoordinate, nearestRouteSegmentIndex } from '../utils/advanceRouteToCoordinate';
+import { cleanRoutePolyline } from '../utils/routeSanitizer';
 import { distanceMeters } from '../utils/geo';
 import {
   gatherCardHorizontalInset,
@@ -961,10 +962,14 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
   if (hidden && !frozenRoute) setFrozenRoute({ points: routePoints, self: selfCoordinates });
   else if (!hidden && frozenRoute) setFrozenRoute(null);
   const routeInput = hidden && frozenRoute ? frozenRoute.points : routePoints;
+  const cleanedRouteInput = useMemo(
+    () => (routeInput ? cleanRoutePolyline(routeInput) : routeInput),
+    [routeInput],
+  );
   const routeSelf = hidden && frozenRoute ? frozenRoute.self : selfCoordinates;
   const routeSegment = useMemo(
-    () => (active && routeInput && routeSelf ? nearestRouteSegmentIndex(routeInput, routeSelf) : -1),
-    [active, routeInput, routeSelf],
+    () => (active && cleanedRouteInput && routeSelf ? nearestRouteSegmentIndex(cleanedRouteInput, routeSelf) : -1),
+    [active, cleanedRouteInput, routeSelf],
   );
   const [routeHead, setRouteHead] = useState({ coordinates: routeSelf, segment: routeSegment });
   if (routeHead.segment !== routeSegment
@@ -978,15 +983,15 @@ const GroupMap = forwardRef<GroupMapHandle, GroupMapProps>(function GroupMap(
       const started = performance.now();
       const displayed = displayRoutePoints(
         routeHeadCoordinates
-          ? advanceRouteToCoordinate(routeInput ?? [], routeHeadCoordinates)
-          : (routeInput ?? []),
+          ? advanceRouteToCoordinate(cleanedRouteInput ?? [], routeHeadCoordinates)
+          : (cleanedRouteInput ?? []),
         settledRouteViewport,
       );
       energyObservability.increment('route_projection');
       energyObservability.increment('route_projection_ms', performance.now() - started);
       return displayed;
     },
-    [active, routeInput, routeHeadCoordinates, settledRouteViewport],
+    [active, cleanedRouteInput, routeHeadCoordinates, settledRouteViewport],
   );
   const markerMinAnimateMeters = useMemo(
     () => Math.max(1, routeMetersPerPixel(settledRouteViewport) * 3),

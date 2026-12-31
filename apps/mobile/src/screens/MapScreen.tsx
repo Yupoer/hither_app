@@ -94,8 +94,10 @@ import { useD6TravelMode } from './MapScreen/hooks/useD6TravelMode';
 import { recordMotionSample } from '../state/journeyMotion';
 import { getLearnedWalkingSpeedMps, subscribeWalkingPace } from '../state/walkingPace';
 import { DEFAULT_WALKING_SPEED_MPS } from '../utils/walkingPace';
-import { liveFootprints, readFootprints, recordFootprint, subscribeFootprints, summarizeFootprints,
+import { liveFootprints, liveFootprintRoutes, readFootprints, recordFootprint, recordFootprintRoute, subscribeFootprints, summarizeFootprints,
   type FootprintPoint } from '../state/journeyFootprints';
+import { filterFootprintTrail } from '../utils/footprintFilter';
+import { clampEtaToPhysicalBound } from '../utils/etaSmoothing';
 import { footprintReplaySpeed } from '../utils/footprintTrail';
 import { D6FootprintReview } from './MapScreen/components/D6FootprintReview';
 import type { SettingsPage } from './MapScreen/components/SettingsOverlay';
@@ -1426,6 +1428,8 @@ export default function MapScreen({ route, navigation }: Props) {
     ? { userId: user.id, groupId, destinationId: navTarget.id } : null,
   [effectiveNavigationActive, localNavigationArrived, navTarget, groupId, user?.id]);
   const liveFootprintDots = useSyncExternalStore(subscribeFootprints, () => liveFootprints(footprintOwner));
+  const liveFootprintRouteLegs = useSyncExternalStore(subscribeFootprints, () => liveFootprintRoutes(footprintOwner));
+  const selfRoutePointsRef = useRef<readonly Coordinates[] | undefined>(undefined);
   const routeFixKey = effectiveNavigationActive && !localNavigationArrived
     ? [navTarget?.id, navTarget?.coordinates.latitude, navTarget?.coordinates.longitude].join('|') : '';
   const foregroundLocation = foregroundLocationConfiguration({
@@ -1454,7 +1458,12 @@ export default function MapScreen({ route, navigation }: Props) {
     onIncomingSample: sample => {
       navigationStartSampleRef.current = sample;
       if (user?.id) recordMotionSample(user.id, sample);
-      if (footprintOwner) void recordFootprint(footprintOwner, sample).catch(() => undefined);
+      if (footprintOwner) {
+        void recordFootprint(footprintOwner, sample).catch(() => undefined);
+        if (selfRoutePointsRef.current && selfRoutePointsRef.current.length > 1) {
+          void recordFootprintRoute(footprintOwner, selfRoutePointsRef.current).catch(() => undefined);
+        }
+      }
       incomingArrivalHandlerRef.current();
     },
   });
@@ -1616,7 +1625,21 @@ export default function MapScreen({ route, navigation }: Props) {
     travelMode,
     highAccuracy: mapRoutesEnabled && (d6Enabled || highAccuracy),
     arrivalRadiusM: localArrivalRadiusM,
+    foregroundActive: foregroundUi,
+    onSelfRoute: route => {
+      if (footprintOwner && route && route.points.length > 1) {
+        void recordFootprintRoute(footprintOwner, route.points).catch(() => undefined);
+      }
+    },
   });
+  selfRoutePointsRef.current = selfRoute?.points;
+  const filteredLiveFootprints = useMemo(
+    () => filterFootprintTrail(liveFootprintDots, {
+      referenceRoutes: liveFootprintRouteLegs,
+      referenceRoute: selfRoute?.points,
+    }),
+    [liveFootprintDots, liveFootprintRouteLegs, selfRoute?.points],
+  );
 
   // Foreground arrival: tools slider is the product geofence (30/50/100/300).
   // Session rows default to 50 m and must not shrink a user-chosen 300 m.
@@ -2381,6 +2404,7 @@ export default function MapScreen({ route, navigation }: Props) {
     resetKey: journeyActive && groupId && navTarget
       ? `${groupId}:${navTarget.id}:${navigationSessionState.session?.id ?? state?.group.journeyStartedAt ?? ''}`
       : null,
+    foregroundActive: foregroundUi,
     deviceCoords,
     sampledAtMs: progressSampledAt ?? undefined,
     targetCoords: navTarget?.coordinates,
@@ -4590,7 +4614,10 @@ export default function MapScreen({ route, navigation }: Props) {
     void startNavigation(homeStop, Math.max(0, destinations.indexOf(homeStop)));
   };
   const d6HomeDistance = homeStop && deviceCoords && sharingEnabled ? distanceMeters(deviceCoords, homeStop.coordinates) : null;
-  const d6HomeEta = homeTravel.etaSeconds ?? (d6HomeDistance != null ? etaSecondsFor(d6HomeDistance, travelMode, learnedWalkingSpeedMps) : null);
+  const rawD6HomeEta = homeTravel.etaSeconds ?? (d6HomeDistance != null ? etaSecondsFor(d6HomeDistance, travelMode, learnedWalkingSpeedMps) : null);
+  const d6HomeEta = rawD6HomeEta != null && d6HomeDistance != null
+    ? clampEtaToPhysicalBound(rawD6HomeEta, d6HomeDistance, 0)
+    : rawD6HomeEta;
   const d6MapStops = useMemo(() => {
     if (!d6Enabled || !homeStop) return d6Enabled ? EMPTY_DESTINATIONS : mapDestinations;
     const ordered = openDestinationsForReorder(allScopedDestinations).filter(stop => stop.day != null && stop.id !== homeStop.id);
@@ -5074,7 +5101,7 @@ export default function MapScreen({ route, navigation }: Props) {
           // broadcast or local follower plan). When paused, keep a light path
           // to the selected card so ETA still makes sense.
           routePoints={selfRoute?.points}
-          footprints={footprintReview ? footprintReview.points ?? undefined : footprintOwner ? liveFootprintDots : undefined}
+          footprints={footprintReview ? footprintReview.points ?? undefined : footprintOwner ? filteredLiveFootprints : undefined}
           footprintReplay={footprintReview != null}
           selfCoordinates={deviceCoords}
           routeColor={accent}
