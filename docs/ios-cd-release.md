@@ -136,7 +136,7 @@ passes the existing runner-specific benchmark criteria.
 
 ```mermaid
 flowchart TD
-  change[Reviewed source change] --> pr[PR CI: tests, acceptance map, changed-function coverage at least 85 percent]
+  change[Reviewed source change] --> pr[Branch CI: tests, acceptance map, changed-function coverage at least 85 percent]
   pr --> master[Reviewed integration and exact-source master-push CI]
   master --> dispatch[Manual dispatch on master with source SHA and mode]
   dispatch --> trust[Exact checkout and master ancestry guard]
@@ -153,7 +153,7 @@ flowchart TD
   backend[Separate production backend deployment and verification] --> ota
 ```
 
-PR CI verifies the proposed patch. Release admission requires a successful
+Branch CI verifies the proposed patch. Release admission requires a successful
 `master` push CI run for the exact selected source and its current attempt.
 OTA requires current master
 immediately before publication. A release plan is read-only until execution is

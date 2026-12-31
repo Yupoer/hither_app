@@ -63,4 +63,25 @@ for (const ref of ['refs/heads/deliver/local-workflow', 'refs/heads/feature/ci']
 }
 await assert.rejects(run({ body: marker('pure-chore'), error: new Error('API denied') }), /API denied/);
 
+const repoFile = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const agents = repoFile('AGENTS.md');
+for (const rule of [
+  'hither_app 不使用 pull request',
+  'gh workflow run ci.yml --ref <branch>',
+  '永遠不 force push',
+  '併入 `master` 等於發布 production OTA',
+]) assert.ok(agents.includes(rule), `AGENTS.md lost the workflow rule: ${rule}`);
+assert.match(repoFile('CLAUDE.md'), /^@AGENTS\.md$/m, 'CLAUDE.md must import the rules in AGENTS.md');
+assert.match(repoFile('lefthook.yml'), /^pre-push:\n(?:  .*\n)*?      run: node scripts\/fast-gate\.mjs --changed$/m,
+  'lefthook.yml must run the fast gate before push');
+assert.match(JSON.parse(repoFile('apps/mobile/package.json')).scripts.postinstall, /scripts\/setup-tools\.mjs/,
+  'postinstall must install the pre-push hook');
+assert.match(workflow, /^on:\n(?:  .*\n|\n)*?  workflow_dispatch:$/m, 'ci.yml must keep workflow_dispatch for branch runs');
+const jobs = Object.fromEntries(workflow.split(/^jobs:\n/m)[1].split(/^(?=  [\w-]+:\n)/m)
+  .map((block) => [block.match(/^  ([\w-]+):/)?.[1], block]));
+assert.match(jobs['fast-gate'] ?? '', /^        run: node scripts\/fast-gate\.mjs$/m, 'ci.yml must keep the fast-gate job');
+for (const job of ['workflow-tooling', 'node-tests', 'verify', 'mobile-checks', 'backend']) {
+  assert.match(jobs[job], /^    needs: \[scope, fast-gate[\],]/m, `${job} must wait for the fast gate`);
+}
+
 console.log('CI metadata checks passed');

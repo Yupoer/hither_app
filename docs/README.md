@@ -31,5 +31,5 @@
 ## 不要放這裡
 
 - 進行中或歷史 task／ticket／Spec → **GitHub issue**
-- 實作報告、code review → **PR comment／review**
+- 實作報告、code review → **commit message 或 issue**
 - 一次性 handoff／QA matrix／release queue → issue 或 PR；完成後不保留本地副本
