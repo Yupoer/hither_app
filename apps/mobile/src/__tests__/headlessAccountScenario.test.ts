@@ -12,7 +12,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
 
   const control = (value: any, id: string) => value.presentation.hosts.find((host: any) => host.testId === id && host.value !== undefined);
 
-  it('cancels a profile draft, writes only changed profile fields and saves one custom command', async () => {
+  it.concurrent('cancels a profile draft, writes only changed profile fields and saves one custom command', async () => {
     const world = new World();
     try {
       const device = await screen(world, 'ProfileOverlay');
@@ -56,7 +56,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('blocks profile cancel during a pending write and retains the draft for a failed-save retry', async () => {
+  it.concurrent('blocks profile cancel during a pending write and retains the draft for a failed-save retry', async () => {
     const world = new World();
     try {
       const device = await screen(world, 'ProfileOverlay');
@@ -85,7 +85,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('upgrades an anonymous account without changing its UID, memberships or unconfirmed expiry', async () => {
+  it.concurrent('upgrades an anonymous account without changing its UID, memberships or unconfirmed expiry', async () => {
     const world = new World();
     try {
       world.backend.configureAuth({ accounts: [{ id: LEADER, is_anonymous: true }], emailConfirmation: false });
@@ -115,7 +115,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('keeps the current team entitlement when an older same-account team lookup arrives late', async () => {
+  it.concurrent('keeps the current team entitlement when an older same-account team lookup arrives late', async () => {
     const world = new World();
     try {
       const device = await screen(world, 'RoleSelect');
@@ -138,7 +138,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it.each(['google', 'apple'])('links %s to the same anonymous UID and adds a password with confirmation guards', async provider => {
+  it.concurrent.each(['google', 'apple'])('links %s to the same anonymous UID and adds a password with confirmation guards', async provider => {
     const world = new World();
     try {
       world.backend.configureAuth({ accounts: [{ id: LEADER, is_anonymous: true, email: 'linked@headless.test' }],
@@ -197,7 +197,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('submits trimmed feedback and closes once after the real success delay', async () => {
+  it.concurrent('submits trimmed feedback and closes once after the real success delay', async () => {
     const world = new World();
     try {
       const device = await screen(world, 'FeedbackSheet');
@@ -218,7 +218,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('retains failed feedback for retry and cancels deferred close after manual close or unmount', async () => {
+  it.concurrent('retains failed feedback for retry and cancels deferred close after manual close or unmount', async () => {
     const world = new World();
     try {
       const device = await screen(world, 'FeedbackSheet');
@@ -244,7 +244,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('runs group lifecycle services with exact scope and retains unrelated memberships', async () => {
+  it.concurrent('runs group lifecycle services with exact scope and retains unrelated memberships', async () => {
     const world = new World();
     try {
       const leader = await world.device({ id: 'leader', userId: LEADER, platform });
@@ -291,7 +291,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('routes home actions, swipes to leave and keeps other memberships', async () => {
+  it.concurrent('routes home actions, swipes to leave and keeps other memberships', async () => {
     const world = new World();
     try {
       const device = await screen(world, 'RoleSelect');
@@ -327,7 +327,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('enters a saved team while profile enrichment is pending without overwriting the nickname', async () => {
+  it.concurrent('enters a saved team while profile enrichment is pending without overwriting the nickname', async () => {
     const world = new World();
     world.backend.profiles.get(LEADER).nickname = 'Tokyo Leader';
     world.hold('profiles');
@@ -351,7 +351,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     }
   });
 
-  it('sends, enriches, declines and accepts subgroup invitations through real services', async () => {
+  it.concurrent('sends, enriches, declines and accepts subgroup invitations through real services', async () => {
     const world = new World();
     try {
       const leader = await world.device({ id: 'leader', userId: LEADER, platform });
@@ -377,7 +377,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('debounces real subgroup subscriptions, suppresses initial and duplicate alerts and retains invites offline', async () => {
+  it.concurrent('debounces real subgroup subscriptions, suppresses initial and duplicate alerts and retains invites offline', async () => {
     const world = new World();
     try {
       const leader = await world.device({ id: 'leader', userId: LEADER, platform });
@@ -412,7 +412,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('enqueues trip and solo changes through real durable core storage', async () => {
+  it.concurrent('enqueues trip and solo changes through real durable core storage', async () => {
     const world = new World();
     try {
       const device = await world.device({ id: 'core', userId: LEADER, platform });
@@ -433,7 +433,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('persists every preference through real provider setters and rehydrates the same device', async () => {
+  it.concurrent('persists every preference through real provider setters and rehydrates the same device', async () => {
     const world = new World();
     try {
       const device = await screen(world, 'RoleSelect');
@@ -473,7 +473,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('ignores malformed persisted preferences and migrates legacy sharing only when the new key is absent', async () => {
+  it.concurrent('ignores malformed persisted preferences and migrates legacy sharing only when the new key is absent', async () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const world = new World();
@@ -503,7 +503,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('writes sanitized diagnostics to real SQLite and uploads only while consent is active', async () => {
+  it.concurrent('writes sanitized diagnostics to real SQLite and uploads only while consent is active', async () => {
     const world = new World();
     try {
       const device = await screen(world, 'RoleSelect');
@@ -545,7 +545,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('shares one OTA apply flight, reports actual failures and consumes each changed update notice once', async () => {
+  it.concurrent('shares one OTA apply flight, reports actual failures and consumes each changed update notice once', async () => {
     const world = new World();
     try {
       const device = await screen(world, 'RoleSelect');
@@ -586,7 +586,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('checks OTA when settings opens and applies through the real support-page button', async () => {
+  it.concurrent('checks OTA when settings opens and applies through the real support-page button', async () => {
     const world = new World();
     try {
       const device = await world.device({ id: 'settings', userId: LEADER, platform, screen: { name: 'SettingsOverlay' },
@@ -599,7 +599,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('navigates real settings children, commits language theme and text size and resets the page on reopen', async () => {
+  it.concurrent('navigates real settings children, commits language theme and text size and resets the page on reopen', async () => {
     const world = new World();
     try {
       const device = await screen(world, 'SettingsOverlay');
@@ -634,7 +634,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('recovers a resolved render fault, offers retry for a later episode and stops retrying a persistent fault', async () => {
+  it.concurrent('recovers a resolved render fault, offers retry for a later episode and stops retrying a persistent fault', async () => {
     const world = new World();
     try {
       const device = await world.device({ id: 'boundary', userId: LEADER, platform, screen: { name: 'ErrorBoundary', props: { crash: true } } });
@@ -650,7 +650,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('blocks a loading group retry and invokes the real recovery control only after loading stops', async () => {
+  it.concurrent('blocks a loading group retry and invokes the real recovery control only after loading stops', async () => {
     const world = new World();
     try {
       const device = await world.device({ id: 'retry', userId: LEADER, platform, screen: { name: 'GroupLoadError', props: { loading: true } } });
@@ -720,7 +720,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('preserves partial onboarding answers on skip and defers replay until the home boundary', async () => {
+  it.concurrent('preserves partial onboarding answers on skip and defers replay until the home boundary', async () => {
     const world = new World();
     try {
       const device = await screen(world);
@@ -749,7 +749,7 @@ describe.each(['ios', 'android'])('headless account operations on %s', platform 
     } finally { await world.close(); }
   });
 
-  it('continues after permission denial, clamps trip days and accepts only a confirmed custom departure date', async () => {
+  it.concurrent('continues after permission denial, clamps trip days and accepts only a confirmed custom departure date', async () => {
     const world = new World();
     try {
       const device = await screen(world);
