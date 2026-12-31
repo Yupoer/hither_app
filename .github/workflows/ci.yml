@@ -65,6 +65,90 @@ jobs:
         with:
           node-version: 22
 
+      - name: Look for an already validated tree
+        id: validated
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/find-validated-tree.py
+
+      - name: Classify rules and documentation changes
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TREE_VALIDATED: ${{ steps.validated.outputs.validated }}
+          BASE_SHA: ${{ startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master' || github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/check-workflow-scope.py
+        working-directory: ${{ github.workspace }}
+
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: ./.github/actions/setup-mobile
+        with:
+          installed-cache: 'true'
+          save-cache: 'true'
+
+      - name: Typecheck (tsc)
+        working-directory: apps/mobile
+        run: bun run typecheck
+
+      - name: Repository contract checks
+        working-directory: ${{ github.workspace }}
+        run: |
+          node scripts/check-skill-refs.mjs
+          node scripts/check-native-location-accuracy.mjs
+          node scripts/check-supabase-contracts.mjs
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: ./.github/actions/setup-mobile
+        with:
+          installed-cache: 'true'
+
+      - name: Cache ESLint results
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/mobile/.expo/cache/eslint
+          key: eslint-cache-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js') }}-${{ github.sha }}
+          restore-keys: |
+            eslint-cache-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js') }}-
+
+      - name: Lint (eslint — full tree; cached by content)
+        working-directory: apps/mobile
+        run: node node_modules/eslint/bin/eslint.js src App.tsx index.ts --cache --cache-strategy content --cache-location .expo/cache/eslint/.eslintcache
+
+  workflow-tooling:
+    needs: scope
+    if: fromJSON(needs.scope.outputs.expected_jobs)['workflow-tooling']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
@@ -96,26 +180,6 @@ jobs:
           node scripts/check-supabase-contracts.mjs
           bash -n scripts/install-git-hooks.sh scripts/ota-auto-ship.sh scripts/task-end-ship.sh scripts/install-mobile-dependencies.sh
 
-      - name: Look for an already validated tree
-        id: validated
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REPOSITORY: ${{ github.repository }}
-          REPOSITORY_ID: ${{ github.repository_id }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/find-validated-tree.py
-
-      - name: Classify rules and documentation changes
-        id: scope
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          TREE_VALIDATED: ${{ steps.validated.outputs.validated }}
-          BASE_SHA: ${{ startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master' || github.event.pull_request.base.sha || github.event.before }}
-        run: python3 scripts/check-workflow-scope.py
-        working-directory: ${{ github.workspace }}
-
   node-tests:
     needs: scope
     if: fromJSON(needs.scope.outputs.expected_jobs)['verify']
@@ -136,6 +200,8 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-mobile
+        with:
+          installed-cache: 'true'
 
       - name: Node tests shard ${{ matrix.shard }}/3
         run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/3 --artifact-dir test-artifacts/shard
@@ -172,6 +238,8 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-mobile
+        with:
+          installed-cache: 'true'
 
       - name: Set up Java for location sync verification
         if: contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')
@@ -301,17 +369,13 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup-mobile
+        with:
+          installed-cache: 'true'
 
       - name: Component tests (jest-expo)
         run: bun run test --config jest.config.components.js --runInBand --silent
         env:
           NODE_OPTIONS: --experimental-vm-modules
-
-      - name: Lint (eslint — full tree; featureTour at error severity)
-        run: bun run lint
-
-      - name: Typecheck (tsc)
-        run: bun run typecheck
 
       - name: Verify iOS runtime alignment
         run: bun run verify:runtime
@@ -362,6 +426,14 @@ jobs:
         with:
           deno-version: v2.x
 
+      - name: Cache Deno dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/deno
+          key: deno-v1-${{ runner.os }}-${{ hashFiles('supabase/functions/**/*.ts') }}
+          restore-keys: |
+            deno-v1-${{ runner.os }}-
+
       - name: SQL function source of truth (replayed catalog patches, no new ones)
         working-directory: ${{ github.workspace }}
         run: |
@@ -389,12 +461,21 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: node supabase/scripts/strip-migration-bom.mjs
 
+      - name: Cache PGlite for local SQL regressions
+        id: pglite-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/hither-scheduled-upgrade/node_modules
+          key: pglite-0.5.8-${{ runner.os }}
+
       - name: Scheduled navigation pre-migration upgrade regression
         shell: bash
         working-directory: ${{ github.workspace }}
         run: |
           mkdir -p "$RUNNER_TEMP/hither-scheduled-upgrade"
-          bun install --cwd "$RUNNER_TEMP/hither-scheduled-upgrade" --no-save --ignore-scripts @electric-sql/pglite@0.5.8
+          if [ ! -f "$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js" ]; then
+            bun install --cwd "$RUNNER_TEMP/hither-scheduled-upgrade" --no-save --ignore-scripts @electric-sql/pglite@0.5.8
+          fi
           node supabase/tests/run-security-local.mjs \
             "$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js" \
             --before-migration=20261102152223_scheduled_navigation_start.sql:../verification-probes/scheduled_navigation_upgrade.seed.sql \
@@ -581,7 +662,7 @@ jobs:
           retention-days: 14
 
   ci-required:
-    needs: [scope, verify, mobile-checks, backend]
+    needs: [scope, typecheck, lint, workflow-tooling, verify, mobile-checks, backend]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

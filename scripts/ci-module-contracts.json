@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": 5,
+  "version": 6,
   "fullFallbackPaths": [
     ".github/workflows/ci.yml",
     ".github/actions/",
@@ -119,7 +119,8 @@
       "paths": [
         "scripts/",
         ".github/",
-        "release/"
+        "release/",
+        "apps/mobile/scripts/"
       ],
       "groups": [
         "workflow-tooling"

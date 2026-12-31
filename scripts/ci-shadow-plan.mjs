@@ -7,7 +7,7 @@ export const ALL_GROUPS = Object.freeze([
   'auth-web', 'backend', 'ci-required', 'components', 'expo-dependencies', 'expo-doctor',
   'lint', 'location-sync-formal', 'node', 'runtime-alignment', 'test-meta', 'typecheck', 'workflow-tooling',
 ]);
-const ALWAYS_GROUPS = ['ci-required', 'test-meta', 'workflow-tooling'];
+const ALWAYS_GROUPS = ['ci-required', 'test-meta'];
 const MANIFEST_PATH = 'scripts/ci-module-contracts.json';
 const safePath = value => typeof value === 'string' && value.length > 0 &&
   !value.startsWith('/') && !value.includes('\\') && !value.split('/').some(part => part === '..' || part === '.') &&
@@ -132,8 +132,14 @@ export function observeShadowPlan({ identity, eligibleAppPaths, git }) {
 
 export const JOB_GROUPS = Object.freeze({
   verify: ['test-meta', 'node', 'location-sync-formal'],
-  'mobile-checks': ['components', 'lint', 'typecheck', 'runtime-alignment', 'expo-dependencies', 'expo-doctor', 'auth-web'],
+  'mobile-checks': ['components', 'runtime-alignment', 'expo-dependencies', 'expo-doctor', 'auth-web'],
   backend: ['backend'],
+  'workflow-tooling': ['workflow-tooling'],
+});
+
+export const IMMEDIATE_JOBS = Object.freeze({
+  typecheck: ['typecheck'],
+  lint: ['lint'],
 });
 
 export function decideWorkflowScope({ eventName, product, validatedTree = false, shadowPlan }) {

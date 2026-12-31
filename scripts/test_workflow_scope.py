@@ -140,7 +140,7 @@ with tempfile.TemporaryDirectory(prefix="workflow-scope-") as temp_dir:
         assert selected["mode"] == "selective", selected
         assert selected["product"] == "true", selected
         assert "location-sync-formal" in json.loads(selected["groups"]), selected
-        assert {job for job, value in json.loads(selected["expected_jobs"]).items() if value} == {"verify"}
+        assert {job for job, value in json.loads(selected["expected_jobs"]).items() if value} == {"verify", "workflow-tooling"}
 
     previous_sha = git(repo, "rev-parse", "HEAD")
     git(repo, "mv", formal_entries[0], "formal-moved.md")
