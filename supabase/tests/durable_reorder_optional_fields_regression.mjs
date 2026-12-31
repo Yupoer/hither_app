@@ -11,7 +11,7 @@ process.on('uncaughtException', error => {
   console.error(error.message, error.code, error.where ?? '');
   process.exit(1);
 });
-const migration = name => readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8');
+const migration = name => readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 function functionDefinition(source, name) {
   const start = source.indexOf(`create or replace function public.${name}(`);
   assert.notEqual(start, -1, `${name} definition missing`);
