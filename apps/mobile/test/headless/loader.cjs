@@ -5,7 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
 
-exports.install = function install({ mobileRoot }) {
+const hash = value => crypto.createHash('sha256').update(value).digest('hex');
+const fingerprint = filename => fs.existsSync(filename) ? hash(fs.readFileSync(filename)) : null;
+
+exports.install = function install({ mobileRoot, precompiled, onCompiled }) {
   const originalLoad = Module._load;
   const originalResolve = Module._resolveFilename;
   const originalExtensions = new Map(Object.entries(Module._extensions));
@@ -13,8 +16,10 @@ exports.install = function install({ mobileRoot }) {
   const actorConfig = require(actorConfigPath);
   const baseConfigPath = path.join(mobileRoot, 'jest.config.js');
   const resolvePlatform = require('./resolver.cjs');
-  const defaultResolver = require(path.join(path.dirname(require.resolve('jest-resolve')), 'defaultResolver.js')).default;
-  const defaults = require(path.join(path.dirname(require.resolve('jest-config')), 'Defaults.js')).default;
+  let cachedDefaultResolver;
+  let cachedDefaults;
+  const getDefaultResolver = () => (cachedDefaultResolver ??= require(path.join(path.dirname(require.resolve('jest-resolve')), 'defaultResolver.js')).default);
+  const getDefaults = () => (cachedDefaults ??= require(path.join(path.dirname(require.resolve('jest-config')), 'Defaults.js')).default);
   const asset = require(path.join(mobileRoot, 'test/headless/asset.cjs'));
   const { ModernFakeTimers } = require('@jest/fake-timers');
   const sourceMapFiles = new Map();
@@ -35,8 +40,6 @@ exports.install = function install({ mobileRoot }) {
     },
   });
 
-  const hash = value => crypto.createHash('sha256').update(value).digest('hex');
-  const fingerprint = filename => fs.existsSync(filename) ? hash(fs.readFileSync(filename)) : null;
   const tsJestRoot = path.dirname(require.resolve('ts-jest/package.json'));
   const baseFingerprint = hash(JSON.stringify({
     mobileRoot,
@@ -51,9 +54,13 @@ exports.install = function install({ mobileRoot }) {
   }));
   assert.equal(process.env.TS_JEST_HOOKS, undefined, 'Headless cache does not support TS_JEST_HOOKS');
   const cacheDirectory = path.join(mobileRoot, 'node_modules/.cache/hither-headless/compiled', baseFingerprint);
-  fs.mkdirSync(cacheDirectory, { recursive: true });
+  let metadata = null;
   const metadataPath = path.join(cacheDirectory, 'metadata.json');
-  let metadata = fs.existsSync(metadataPath) ? JSON.parse(fs.readFileSync(metadataPath, 'utf8')) : null;
+  try {
+    metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
+  } catch {
+    fs.mkdirSync(cacheDirectory, { recursive: true });
+  }
   if (metadata && !metadata.inputs.every(input => fingerprint(input.filename) === input.hash)) metadata = null;
   let transformer;
   let transformOptions;
@@ -117,15 +124,22 @@ exports.install = function install({ mobileRoot }) {
     if (filename.includes(`${path.sep}node_modules${path.sep}`)) {
       return (originalExtensions.get(path.extname(filename)) ?? originalExtensions.get('.js'))(module, filename);
     }
+    const cached = precompiled?.get(filename);
+    if (cached) {
+      sourceMapFiles.set(filename, cached.mapFile);
+      module._compile(cached.code, filename);
+      return;
+    }
     const source = fs.readFileSync(filename, 'utf8');
     if (!metadata) initializeTransformer();
     const cacheKey = () => path.join(cacheDirectory, hash(JSON.stringify([metadata.signature, filename, source])));
     let cacheFile = cacheKey();
     let code;
-    if (fs.existsSync(`${cacheFile}.js`)) {
+    try {
       code = fs.readFileSync(`${cacheFile}.js`, 'utf8');
-    } else {
+    } catch {
       if (!transformer) initializeTransformer();
+      fs.mkdirSync(cacheDirectory, { recursive: true });
       cacheFile = cacheKey();
       const output = transformer.process(source, filename, transformOptions);
       const inlineMap = /\/\/# sourceMappingURL=data:application\/json(?:;charset=utf-8)?;base64,([^\s]+)\s*$/.exec(output.code);
@@ -134,7 +148,9 @@ exports.install = function install({ mobileRoot }) {
       publish(`${cacheFile}.map`, inlineMap ? inlineMap[1] : '');
       publish(`${cacheFile}.js`, code);
     }
-    sourceMapFiles.set(filename, `${cacheFile}.map`);
+    const mapFile = `${cacheFile}.map`;
+    sourceMapFiles.set(filename, mapFile);
+    onCompiled?.(filename, { code, mapFile });
     module._compile(code, filename);
   }
 
@@ -164,20 +180,33 @@ exports.install = function install({ mobileRoot }) {
     },
   };
 
-  const extensions = (actorConfig.moduleFileExtensions ?? defaults.moduleFileExtensions).map(extension => `.${extension}`);
+  const extensions = (actorConfig.moduleFileExtensions ?? ['js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'json', 'node']).map(extension => `.${extension}`);
   const conditions = ['require', 'default', ...(actorConfig.testEnvironmentOptions?.customExportConditions ?? ['node', 'node-addons'])];
   // Jest's resolver lazily loads its own dependencies through Node.
   let resolving = false;
   Module._resolveFilename = function resolve(request, parent, isMain, options) {
     if (Module.isBuiltin(request) || resolving) return originalResolve.call(this, request, parent, isMain, options);
+    const basedir = parent?.filename ? path.dirname(parent.filename) : mobileRoot;
+    if (!request.startsWith('.') && !path.isAbsolute(request)) {
+      resolving = true;
+      try {
+        return originalResolve.call(this, request, parent, isMain, options);
+      } catch {
+        // Fall through to Jest resolver for non-standard exports or extensions.
+      } finally {
+        resolving = false;
+      }
+    }
     resolving = true;
     try {
       return resolvePlatform(request, {
-        basedir: parent?.filename ? path.dirname(parent.filename) : mobileRoot,
+        basedir,
         extensions, conditions, rootDir: mobileRoot,
-        moduleDirectory: actorConfig.moduleDirectories ?? defaults.moduleDirectories,
         paths: options?.paths ?? actorConfig.modulePaths,
-        defaultResolver,
+        defaultResolver: (req, opts) => getDefaultResolver()(req, {
+          ...opts,
+          moduleDirectory: actorConfig.moduleDirectories ?? getDefaults().moduleDirectories,
+        }),
       });
     } finally {
       resolving = false;

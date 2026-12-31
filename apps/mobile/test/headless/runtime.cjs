@@ -28,7 +28,7 @@ exports.createStrict = createStrict;
 exports.run = async function run(jest) {
   const ipc = global.__HEADLESS_IPC__;
   assert(ipc?.send, 'Device requires an IPC owner');
-  const spec = JSON.parse(process.env.HITHER_HEADLESS_DEVICE);
+  const spec = globalThis.__HEADLESS_SPEC__ ?? JSON.parse(process.env.HITHER_HEADLESS_DEVICE);
   const failures = [];
   const renderErrors = [];
   const reportError = console.error;
@@ -385,7 +385,7 @@ exports.run = async function run(jest) {
     const database = require('../../src/state/hitherDatabase');
     const db = await database.getHitherDatabase();
     return {
-      pid: process.pid, generation: spec.generation, actorId: await getLocalAuthActorId(),
+      pid: globalThis.__HEADLESS_PID__ ?? process.pid, generation: spec.generation, actorId: await getLocalAuthActorId(),
       presentation: presentationMode ? {
         ...host.observeViews(root),
         hosts: (() => { try { return host.observe(root); } catch (error) { return fatal(`Presentation renderer failed: ${error.message}\n${renderErrors.join('\n')}`); } })(), route: host.route,
@@ -394,7 +394,7 @@ exports.run = async function run(jest) {
         receipts: host.receipts, nativeGoogle: require('../../src/state/googleSignIn').usesNativeGoogleSignIn,
         invites: presentation.observation.invites?.invites,
         animations: [...host.animations.keys()],
-        resolved: fs.existsSync(path.join(spec.directory, 'resolved.jsonl')) ? [...new Set(fs.readFileSync(path.join(spec.directory, 'resolved.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line).resolved))] : [],
+        resolved: require('./resolver.cjs').getResolved(),
       } : null,
       native: externalNative.observe(),
       maps: externalMap.observe(), updates: externalUpdates.observe(),
