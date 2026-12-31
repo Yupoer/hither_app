@@ -45,6 +45,12 @@ async function waitUntil(predicate: () => boolean) {
   expect(predicate()).toBe(true);
 }
 describe('actual Supabase SDK refresh concurrency', () => {
+  it('restores the whole stored identity, so a guest stays a guest on a cold start', async () => {
+    const stored = { access_token: 'access', refresh_token: 'refresh', expires_at: 1,
+      user: { id: 'guest', is_anonymous: true, email: '', app_metadata: { provider: 'anonymous' }, user_metadata: { nickname: 'Guest' } } };
+    const h = harness(new Map([['auth', JSON.stringify(stored)]]));
+    await expect(h.recovery.getLocalSession()).resolves.toEqual(stored);
+  });
   it('rejects account replacement if the old secure slot cannot be retired, without SIGNED_IN for the new actor', async () => {
     const h = harness(); await h.client.auth.signInWithPassword({ email: 'a@example.test', password: 'local-fixture' });
     const signedInActors: string[] = [];
