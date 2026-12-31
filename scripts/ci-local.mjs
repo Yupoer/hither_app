@@ -101,30 +101,27 @@ async function runSuite({ sha, base, logs }) {
   };
   const results = [];
 
-  function execute(command, args, log, options = {}) {
+  function execute(command, args, output, options = {}) {
     return new Promise((resolve, reject) => {
-      const output = fs.openSync(log, 'a');
       const child = spawn(command, args, { cwd: root, env, ...options, stdio: ['ignore', output, output] });
-      child.on('error', error => { fs.closeSync(output); reject(error); });
-      child.on('close', status => {
-        fs.closeSync(output);
-        if (status === 0) resolve();
-        else reject(new Error(`exit ${status}`));
-      });
+      child.on('error', reject);
+      child.on('close', status => (status === 0 ? resolve() : reject(new Error(`exit ${status}`))));
     });
   }
 
   async function step(label, body) {
     const log = path.join(logs, `${label.replace(/[^\w.-]+/g, '-')}.log`);
-    fs.writeFileSync(log, '');
+    // MSYS tools such as tee fail on an append-only Windows handle, so each step shares one write handle.
+    const output = fs.openSync(log, 'w');
     const started = Date.now();
     let failure;
     try {
-      await body(log);
+      await body(output);
     } catch (error) {
       failure = error;
-      fs.appendFileSync(log, `\n${error.stack ?? error}\n`);
     }
+    fs.closeSync(output);
+    if (failure) fs.appendFileSync(log, `\n${failure.stack ?? failure}\n`);
     const seconds = Math.round((Date.now() - started) / 100) / 10;
     results.push({ label, seconds, passed: !failure, log });
     console.log(`ci:local ${failure ? 'FAILED' : 'passed'} ${seconds}s  ${label}`);
@@ -263,7 +260,9 @@ async function runSuite({ sha, base, logs }) {
       const [first, second] = await Promise.allSettled([linux, databaseLane()]);
       if (first.status === 'rejected' || second.status === 'rejected') throw new Error('container lanes failed');
     };
-    await Promise.allSettled([gateLane(), nodeLane(), mobileLane(), ...(docker ? [containers()] : [])]);
+    await Promise.allSettled([gateLane(), mobileLane(), ...(docker ? [containers()] : [])]);
+    // The headless suites have wall-clock deadlines and time out when they share the CPU with the other lanes.
+    await Promise.allSettled([nodeLane()]);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

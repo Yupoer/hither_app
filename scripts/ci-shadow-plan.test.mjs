@@ -244,7 +244,8 @@ test('fixed workflow gates exactly match the planner registry', () => {
   assert.deepEqual(required.filter(job => job !== 'scope').sort(), [...Object.keys(JOB_GROUPS), ...Object.keys(IMMEDIATE_JOBS)].sort());
   for (const job of Object.keys(IMMEDIATE_JOBS)) {
     const block = workflow.slice(workflow.indexOf(`  ${job}:`)).split(/\r?\n  \S/)[0];
-    assert.ok(!/\r?\n    needs:/.test(block), `${job} must start immediately without waiting for scope`);
+    assert.match(block, /\r?\n    needs: scope\r?\n    if: needs\.scope\.outputs\.validated != 'true'\r?\n/,
+      `${job} must wait only for scope, and skip only for a validated tree`);
   }
   for (const job of Object.keys(JOB_GROUPS)) {
     const block = workflow.slice(workflow.indexOf(`  ${job}:`)).split(/\r?\n  \S/)[0];
