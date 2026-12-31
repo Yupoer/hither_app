@@ -44,7 +44,7 @@ describe.each(['ios', 'android'])('actual development Map archive on %s', platfo
     expect(value.external.alerts).toBe(0);
   }
 
-  it.concurrent('MAP-HISTORY-03 actual development archive waits for history then removes every stop and stops navigation', async () => {
+  it('MAP-HISTORY-03 actual development archive waits for history then removes every stop and stops navigation', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -63,7 +63,7 @@ describe.each(['ios', 'android'])('actual development Map archive on %s', platfo
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-HISTORY-03 actual development archive continues after a rejected history write', async () => {
+  it('MAP-HISTORY-03 actual development archive continues after a rejected history write', async () => {
     const world = new World();
     try {
       const device = await map(world);

@@ -9,8 +9,6 @@
 /** @type {import('ts-jest').JestConfigWithTsJest} */
 module.exports = {
   testEnvironment: 'node',
-  // The headless suites use it.concurrent; each case forks its own actor processes.
-  maxConcurrency: 3,
   setupFilesAfterEnv: ['<rootDir>/jest.setup.node.js'],
   testSequencer: '<rootDir>/test/shardSequencer.cjs',
   roots: ['<rootDir>/src'],

@@ -69,7 +69,7 @@ describe.each(['ios', 'android'])('actual Map coordinate entry on %s', platform 
     return world.backend.itinerary[4];
   }
 
-  it.concurrent('Q05 Q06 opens the platform coordinate flow and rejects a bad location or cancel without writing', async () => {
+  it('Q05 Q06 opens the platform coordinate flow and rejects a bad location or cancel without writing', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -111,7 +111,7 @@ describe.each(['ios', 'android'])('actual Map coordinate entry on %s', platform 
     } finally { await world.close(); }
   });
 
-  it.concurrent('Q05 Map leader saves one trimmed coordinate stop durably before ACK and converges afterward', async () => {
+  it('Q05 Map leader saves one trimmed coordinate stop durably before ACK and converges afterward', async () => {
     const world = new World();
     const title = d6 ? 'New gathering point' : 'Coordinate stop';
     const expectedDay = d6 ? 2 : null;
@@ -147,7 +147,7 @@ describe.each(['ios', 'android'])('actual Map coordinate entry on %s', platform 
     } finally { await world.close(); }
   });
 
-  it.concurrent('Q05 a Map follower submits only a leader suggestion even when the itinerary is at its free limit', async () => {
+  it('Q05 a Map follower submits only a leader suggestion even when the itinerary is at its free limit', async () => {
     const world = new World();
     seedToLimit(world);
     try {
@@ -164,7 +164,7 @@ describe.each(['ios', 'android'])('actual Map coordinate entry on %s', platform 
     } finally { await world.close(); }
   });
 
-  it.concurrent('Q05 Map quota opens the purchase entry and writes nothing', async () => {
+  it('Q05 Map quota opens the purchase entry and writes nothing', async () => {
     const world = new World();
     seedToLimit(world);
     try {
@@ -194,7 +194,7 @@ describe.each(['ios', 'android'])('actual Map coordinate entry on %s', platform 
     } finally { await world.close(); }
   });
 
-  it.concurrent('Q05 quota reached while the Map coordinate form is open prevents a write and preserves the unsaved draft', async () => {
+  it('Q05 quota reached while the Map coordinate form is open prevents a write and preserves the unsaved draft', async () => {
     const world = new World();
     try {
       const device = await map(world);

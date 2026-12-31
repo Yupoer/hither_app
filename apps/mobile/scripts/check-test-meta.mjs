@@ -44,7 +44,7 @@ const FAKE_PATTERNS = [
   },
   {
     id: 'empty-it',
-    re: /\bit(?:\.concurrent)?\s*\(\s*['"`][^'"`]+['"`]\s*,\s*(?:async\s*)?\(\s*\)\s*=>\s*\{\s*\}\s*\)/,
+    re: /\bit\s*\(\s*['"`][^'"`]+['"`]\s*,\s*(?:async\s*)?\(\s*\)\s*=>\s*\{\s*\}\s*\)/,
     msg: 'empty it() body',
   },
 ];

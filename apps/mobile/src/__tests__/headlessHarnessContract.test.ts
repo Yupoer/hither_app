@@ -8,7 +8,7 @@ const { randomUUID } = require('node:crypto');
 describe('headless harness contract', () => {
   jest.setTimeout(90000);
 
-  it.concurrent('boots independent app processes with actor-bound storage and clean disposal', async () => {
+  it('boots independent app processes with actor-bound storage and clean disposal', async () => {
     const world = new World({ evidenceRoot: path.resolve('test-artifacts/verify-hither', `contract-${randomUUID()}`) });
     try {
       const a = await world.device({ id: 'a', userId: LEADER });
@@ -28,7 +28,7 @@ describe('headless harness contract', () => {
     expect(JSON.parse(fs.readFileSync(path.join(world.evidenceDirectory, 'backend.json'), 'utf8')).groups).toEqual(expect.arrayContaining([[GROUP_ID, expect.objectContaining({ id: GROUP_ID })]]));
   });
 
-  it.concurrent('keeps recovery server time aligned with actor time during a long timer advance', async () => {
+  it('keeps recovery server time aligned with actor time during a long timer advance', async () => {
     const world = new World();
     try {
       const device = await world.device({ id: 'clock', userId: LEADER });
@@ -46,7 +46,7 @@ describe('headless harness contract', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('holds only matched GPS exchange payloads while empty reads continue and releases the original event', async () => {
+  it('holds only matched GPS exchange payloads while empty reads continue and releases the original event', async () => {
     const world = new World();
     try {
       world.hold('sync_group', { matches: (operation: { args: { p_location_events: unknown[] } }) =>
@@ -73,7 +73,7 @@ describe('headless harness contract', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent.each(['network', 'native', 'sdk'])('keeps a swallowed unexpected %s operation fatal through observation and disposal', async name => {
+  it.each(['network', 'native', 'sdk'])('keeps a swallowed unexpected %s operation fatal through observation and disposal', async name => {
     const world = new World();
     try {
       const a = await world.device({ id: 'a', userId: LEADER });
@@ -84,7 +84,7 @@ describe('headless harness contract', () => {
     } finally { if (!world.closed) await world.close(); }
   });
 
-  it.concurrent('derives the callable catalog from the dispatch registry and rejects unknown actions', async () => {
+  it('derives the callable catalog from the dispatch registry and rejects unknown actions', async () => {
     const world = new World();
     try {
       const a = await world.device({ id: 'a', userId: LEADER });
@@ -99,7 +99,7 @@ describe('headless harness contract', () => {
     } finally { if (!world.closed) await world.close(); }
   });
 
-  it.concurrent('kills only its own child when shutdown hangs and reports the missing disposal receipt', async () => {
+  it('kills only its own child when shutdown hangs and reports the missing disposal receipt', async () => {
     const world = new World();
     try {
       const a = await world.device({ id: 'a', userId: LEADER });
@@ -110,7 +110,7 @@ describe('headless harness contract', () => {
     } finally { if (!world.closed) await world.close(); }
   });
 
-  it.concurrent('reports an actor crash and reaps the owned process', async () => {
+  it('reports an actor crash and reaps the owned process', async () => {
     const world = new World();
     try {
       const a = await world.device({ id: 'a', userId: LEADER });
@@ -121,7 +121,7 @@ describe('headless harness contract', () => {
     } finally { if (!world.closed) await world.close(); }
   });
 
-  it.concurrent('restores the replacement account from durable auth storage after device restart', async () => {
+  it('restores the replacement account from durable auth storage after device restart', async () => {
     const world = new World();
     try {
       const a = await world.device({ id: 'a', userId: LEADER });
@@ -141,7 +141,7 @@ describe('headless harness contract', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('rolls back failed transactions in the real SQLite native-open bridge', async () => {
+  it('rolls back failed transactions in the real SQLite native-open bridge', async () => {
     const { open } = require('../../test/headless/sqlite.cjs');
     const db = open(':memory:');
     try {
@@ -154,7 +154,7 @@ describe('headless harness contract', () => {
     } finally { await db.closeAsync(); }
   });
 
-  it.concurrent('releases a held external permission read during clean owned-process disposal', async () => {
+  it('releases a held external permission read during clean owned-process disposal', async () => {
     const world = new World();
     try {
       const a = await world.device({ id: 'a', userId: LEADER });
@@ -174,7 +174,7 @@ describe('headless harness contract', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('finishes concurrent foreground transitions before unmounting the real native location owners', async () => {
+  it('finishes concurrent foreground transitions before unmounting the real native location owners', async () => {
     const world = new World();
     try {
       const a = await world.device({ id: 'a', userId: LEADER });

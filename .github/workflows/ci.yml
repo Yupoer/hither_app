@@ -520,12 +520,11 @@ jobs:
 
       - name: All Supabase SQL regressions (pgTAP)
         shell: bash
-        env:
-          # public.ecr.aws rate-limits shared runner IPs, and `gen types` has no registry fallback.
-          SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io
         working-directory: ${{ github.workspace }}
         run: |
           supabase db start
+          # public.ecr.aws rate-limits shared runner IPs. `db start` falls back to ghcr.io by itself; the one-off containers below do not.
+          export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
           supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
           node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"
           mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)

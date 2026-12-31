@@ -52,7 +52,7 @@ describe('actual Map screen operations on Android', () => {
     await world.settle();
   }
 
-  it.concurrent('shows the scoped gathering roster before anyone starts navigation', async () => {
+  it('shows the scoped gathering roster before anyone starts navigation', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -66,7 +66,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('Q05 runs real coordinate validation, normalized submission and reopen initialization', async () => {
+  it('Q05 runs real coordinate validation, normalized submission and reopen initialization', async () => {
     const world = new World();
     try {
       const device = await world.device({ id: 'coordinates', userId: LEADER, platform,
@@ -96,7 +96,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-DEST-02 MAP-DEST-03 MAP-DEST-04 cancel writes nothing and real confirmation durably adds one trimmed pool stop before ACK', async () => {
+  it('MAP-DEST-02 MAP-DEST-03 MAP-DEST-04 cancel writes nothing and real confirmation durably adds one trimmed pool stop before ACK', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -130,7 +130,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-DEST-05 a follower confirm persists a suggestion and never directly adds an itinerary point', async () => {
+  it('MAP-DEST-05 a follower confirm persists a suggestion and never directly adds an itinerary point', async () => {
     const world = new World();
     try {
       const device = await map(world, PEER);
@@ -144,7 +144,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-ROUTE-02 MAP-ROUTE-03 the actual move-to-day control builds and persists reorder while leaving closed history untouched', async () => {
+  it('MAP-ROUTE-02 MAP-ROUTE-03 the actual move-to-day control builds and persists reorder while leaving closed history untouched', async () => {
     const world = new World();
     try {
       world.backend.groups.get(GROUP_ID).trip_days = 2;
@@ -161,7 +161,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-STAY-02 MAP-ROUTE-05 actual stay selection removes its source stop only when the route draft flushes', async () => {
+  it('MAP-STAY-02 MAP-ROUTE-05 actual stay selection removes its source stop only when the route draft flushes', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -184,7 +184,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-ROUTE-01 actual subgroup editor captures its own lane and never reorders the main itinerary', async () => {
+  it('MAP-ROUTE-01 actual subgroup editor captures its own lane and never reorders the main itinerary', async () => {
     const world = new World();
     const subgroupId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     const mainId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
@@ -209,7 +209,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-DEST-10 F02 F04 the actual star normalizes identity and toggles the same owner favorite', async () => {
+  it('MAP-DEST-10 F02 F04 the actual star normalizes identity and toggles the same owner favorite', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -225,7 +225,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-DEST-01 MAP-DEST-14 actual search stages an editor confirmation and materializes a provider stop only on first-stop submit', async () => {
+  it('MAP-DEST-01 MAP-DEST-14 actual search stages an editor confirmation and materializes a provider stop only on first-stop submit', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -249,7 +249,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-DEST-11 MAP-DEST-12 MAP-STAY-03 MAP-ROUTE-06 actual favorite and quick hotel remain drafts until Done and retry restores failed favorite deletion', async () => {
+  it('MAP-DEST-11 MAP-DEST-12 MAP-STAY-03 MAP-ROUTE-06 actual favorite and quick hotel remain drafts until Done and retry restores failed favorite deletion', async () => {
     const world = new World();
     try {
       world.backend.tables.daily_accommodations.push({ id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', group_id: GROUP_ID,
@@ -284,7 +284,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-DEST-07 MAP-DEST-08 MAP-DEST-09 actual Map KML opener reads quota and commits the selected batch atomically', async () => {
+  it('MAP-DEST-07 MAP-DEST-08 MAP-DEST-09 actual Map KML opener reads quota and commits the selected batch atomically', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -308,7 +308,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-ROUTE-08 MAP-ROUTE-09 MAP-ROUTE-10 MAP-ROUTE-12 actual marker trip and multi-selection controls save edits and honor delete cancellation', async () => {
+  it('MAP-ROUTE-08 MAP-ROUTE-09 MAP-ROUTE-10 MAP-ROUTE-12 actual marker trip and multi-selection controls save edits and honor delete cancellation', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -346,7 +346,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-DEST-05 MAP-GATHER-01 MAP-GATHER-02 actual follower KML submits a request and leader inbox approval materializes its pool stops', async () => {
+  it('MAP-DEST-05 MAP-GATHER-01 MAP-GATHER-02 actual follower KML submits a request and leader inbox approval materializes its pool stops', async () => {
     const world = new World();
     try {
       const follower = await map(world, PEER, 'follower');
@@ -400,7 +400,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-GATHER-07 offline member Start request stays pending until the leader approves it in Members', async () => {
+  it('MAP-GATHER-07 offline member Start request stays pending until the leader approves it in Members', async () => {
     const world = new World();
     try {
       world.backend.tables.notification_preferences.push({ user_id: LEADER, follower_requests: false });
@@ -437,7 +437,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-LOC-05 confirmation cancel preserves sharing and accepted disable persists actual local consent before network retry', async () => {
+  it('MAP-LOC-05 confirmation cancel preserves sharing and accepted disable persists actual local consent before network retry', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -456,7 +456,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-ROUTE-11 actual read-only scope collapse persists for the same account and group after restart', async () => {
+  it('MAP-ROUTE-11 actual read-only scope collapse persists for the same account and group after restart', async () => {
     const world = new World();
     try {
       const device = await map(world, PEER);
@@ -479,7 +479,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-ROUTES-01 MAP-PROGRESS-01 MAP-PROGRESS-02 MAP-NAV-06 MAP-NAV-07 actual GPS directions feed card metrics and external provider choice respects travel mode', async () => {
+  it('MAP-ROUTES-01 MAP-PROGRESS-01 MAP-PROGRESS-02 MAP-NAV-06 MAP-NAV-07 actual GPS directions feed card metrics and external provider choice respects travel mode', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -522,7 +522,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-COORD-02 MAP-COORD-03 MAP-COORD-04 actual create respond and override controls retain the resolved request', async () => {
+  it('MAP-COORD-02 MAP-COORD-03 MAP-COORD-04 actual create respond and override controls retain the resolved request', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -575,7 +575,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-NAV-01 MAP-NAV-03 actual Start then End pauses the shared session without completing the itinerary stop', async () => {
+  it('MAP-NAV-01 MAP-NAV-03 actual Start then End pauses the shared session without completing the itinerary stop', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -600,7 +600,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-NAV-01 starts with fresh GPS while its location upload ACK is delayed', async () => {
+  it('MAP-NAV-01 starts with fresh GPS while its location upload ACK is delayed', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -624,7 +624,7 @@ describe('actual Map screen operations on Android', () => {
     }
   });
 
-  it.concurrent.each(['leader', 'member', 'subgroup-leader'])('MAP-NAV-01 MAP-GATHER-07 active card omits manual arrival and undo for %s', async role => {
+  it.each(['leader', 'member', 'subgroup-leader'])('MAP-NAV-01 MAP-GATHER-07 active card omits manual arrival and undo for %s', async role => {
     const world = new World();
     try {
       const subgroup = role === 'subgroup-leader';
@@ -663,7 +663,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-NAV-02 MAP-NAV-05 actual held Start then End keeps terminal intent authoritative across ACK and restart', async () => {
+  it('MAP-NAV-02 MAP-NAV-05 actual held Start then End keeps terminal intent authoritative across ACK and restart', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -687,7 +687,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-ROUTE-04 MAP-NAV-02 actual switch confirmation preserves old session on cancel and promotes the accepted target within its day', async () => {
+  it('MAP-ROUTE-04 MAP-NAV-02 actual switch confirmation preserves old session on cancel and promotes the accepted target within its day', async () => {
     const world = new World();
     const secondId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
     try {
@@ -724,7 +724,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-ARRIVAL-02 MAP-ARRIVAL-05 actual GPS arrival ignores poor fixes and projects one durable automatic receipt without manual controls', async () => {
+  it('MAP-ARRIVAL-02 MAP-ARRIVAL-05 actual GPS arrival ignores poor fixes and projects one durable automatic receipt without manual controls', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -760,7 +760,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-ARRIVAL-01 MAP-ARRIVAL-04 MAP-GATHER-04 MAP-GATHER-05 automatic arrivals and all-arrived completion preserve session audit', async () => {
+  it('MAP-ARRIVAL-01 MAP-ARRIVAL-04 MAP-GATHER-04 MAP-GATHER-05 automatic arrivals and all-arrived completion preserve session audit', async () => {
     const world = new World();
     try {
       world.backend.itinerary.push({ ...world.backend.itinerary[0], id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', title: 'Next open stop', position: 1, latitude: 25.05 });
@@ -819,7 +819,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-HISTORY-01 MAP-HISTORY-02 actual history cancel retains a waypoint and confirmed deletion reloads the real list', async () => {
+  it('MAP-HISTORY-01 MAP-HISTORY-02 actual history cancel retains a waypoint and confirmed deletion reloads the real list', async () => {
     const world = new World();
     try {
       const device = await map(world);
@@ -841,7 +841,7 @@ describe('actual Map screen operations on Android', () => {
     } finally { await world.close(); }
   });
 
-  it.concurrent('MAP-MEET-01 MAP-MEET-02 actual card clock preserves its three-argument remote update path for save and clear', async () => {
+  it('MAP-MEET-01 MAP-MEET-02 actual card clock preserves its three-argument remote update path for save and clear', async () => {
     const world = new World();
     try {
       const device = await map(world);
