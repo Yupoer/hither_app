@@ -11,7 +11,7 @@ const resolve = new AsyncFunction('context', 'github', 'core', script);
 const marker = (parent) => `<!-- hither-test-meta parent: ${parent} -->`;
 
 async function run({ ref = 'refs/pull/314/merge', eventName = 'pull_request', body = '',
-  currentBody = marker('pure-chore'), prs, error } = {}) {
+  currentBody = marker('pure-chore'), error } = {}) {
   const outputs = {};
   const failures = [];
   const calls = [];
@@ -23,11 +23,6 @@ async function run({ ref = 'refs/pull/314/merge', eventName = 'pull_request', bo
       calls.push(['get', args]);
       if (error) throw error;
       return { data: { body: currentBody } };
-    },
-    async list(args) {
-      calls.push(['list', args]);
-      if (error) throw error;
-      return { data: prs ?? [{ body: currentBody }] };
     },
   } } }, {
     setOutput: (key, value) => { outputs[key] = value; },
@@ -60,18 +55,12 @@ for (const ref of ['refs/heads/master', 'refs/heads/main']) {
   assert.deepEqual(result.calls, []);
 }
 
-const manualDirect = await run({ ref: 'refs/heads/deliver/local-workflow', eventName: 'workflow_dispatch', prs: [] });
-assert.deepEqual(manualDirect.outputs, { parent: '', whole_map: 'true' }, 'a manual direct-delivery run validates the whole map');
-assert.deepEqual(manualDirect.calls, []);
-
-const dispatch = await run({ ref: 'refs/heads/feature/ci', eventName: 'workflow_dispatch' });
-assert.deepEqual(dispatch.outputs, { parent: 'pure-chore', whole_map: 'true' });
-assert.deepEqual(dispatch.calls, [['list', {
-  owner: 'Yupoer', repo: 'hither_app', head: 'Yupoer:feature/ci', state: 'open', per_page: 5,
-}]]);
-const noPr = await run({ ref: 'refs/heads/feature/ci', eventName: 'workflow_dispatch', prs: [] });
-assert.deepEqual(noPr.outputs, {});
-assert.match(noPr.failures[0], /No open PR for branch feature\/ci/);
+for (const ref of ['refs/heads/deliver/local-workflow', 'refs/heads/feature/ci']) {
+  const result = await run({ ref, eventName: 'workflow_dispatch' });
+  assert.deepEqual(result.outputs, { parent: '', whole_map: 'true' }, 'a manual branch run validates the whole map without a PR');
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(result.calls, []);
+}
 await assert.rejects(run({ body: marker('pure-chore'), error: new Error('API denied') }), /API denied/);
 
 console.log('CI metadata checks passed');

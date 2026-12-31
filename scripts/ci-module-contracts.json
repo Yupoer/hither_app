@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": 6,
+  "version": 7,
   "fullFallbackPaths": [
     ".github/workflows/ci.yml",
     ".github/actions/",
@@ -46,7 +46,8 @@
     {
       "id": "backend",
       "paths": [
-        "supabase/"
+        "supabase/",
+        "apps/mobile/src/types/database.types.ts"
       ],
       "groups": [
         "backend",

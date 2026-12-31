@@ -2,7 +2,7 @@ import json
 import os
 import sys
 
-IMMEDIATE_JOBS = {"typecheck", "lint"}
+IMMEDIATE_JOBS = {"fast-gate"}
 REQUIRED_JOBS = {"verify", "mobile-checks", "backend", "workflow-tooling"}
 
 

@@ -4,7 +4,7 @@ name: CI
 #   1. Logic and component regressions       -> jest + jest-expo
 #   2. Test meta (acceptance map L1 + anti-fake L2)
 #   3. Changed-function coverage ≥85%        -> test:ci
-#   4. TypeScript regressions                -> tsc --noEmit
+#   4. TypeScript and lint regressions       -> fast-gate job (scripts/fast-gate.mjs); test jobs need it
 #   5. iOS runtime / OTA alignment           -> verify:runtime
 #   6. Expo dependency version drift         -> expo install --check
 #   7. Expo doctor                           -> expo-doctor (blocking)
@@ -46,6 +46,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  fast-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
+      - name: Workflow rules and CI metadata
+        run: node scripts/test-ci-meta.mjs
+
+      - uses: ./.github/actions/setup-mobile
+        with:
+          installed-cache: 'true'
+          save-cache: 'true'
+
+      - name: Cache ESLint results
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/mobile/.expo/cache/eslint
+          key: eslint-slim-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js', 'apps/mobile/scripts/eslint.slim.config.js', 'apps/mobile/scripts/eslint-only-rules.cjs') }}-${{ github.sha }}
+          restore-keys: |
+            eslint-slim-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js', 'apps/mobile/scripts/eslint.slim.config.js', 'apps/mobile/scripts/eslint-only-rules.cjs') }}-
+
+      - name: Fast gate (TypeScript 7, Oxlint type-aware, ESLint rules Oxlint lacks)
+        run: node scripts/fast-gate.mjs
+
+      - name: Repository contract checks
+        run: |
+          node scripts/check-skill-refs.mjs
+          node scripts/check-native-location-accuracy.mjs
+          node scripts/check-supabase-contracts.mjs
+
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -74,6 +111,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           REPOSITORY_ID: ${{ github.repository_id }}
           GITHUB_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref }}
+          BENCHMARK: ${{ inputs.benchmark }}
         run: python3 scripts/find-validated-tree.py
 
       - name: Classify rules and documentation changes
@@ -82,60 +121,12 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           TREE_VALIDATED: ${{ steps.validated.outputs.validated }}
-          BASE_SHA: ${{ startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master' || github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 scripts/check-workflow-scope.py
         working-directory: ${{ github.workspace }}
 
-  typecheck:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-
-      - uses: ./.github/actions/setup-mobile
-        with:
-          installed-cache: 'true'
-          save-cache: 'true'
-
-      - name: Typecheck (tsc)
-        working-directory: apps/mobile
-        run: bun run typecheck
-
-      - name: Repository contract checks
-        working-directory: ${{ github.workspace }}
-        run: |
-          node scripts/check-skill-refs.mjs
-          node scripts/check-native-location-accuracy.mjs
-          node scripts/check-supabase-contracts.mjs
-
-  lint:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-
-      - uses: ./.github/actions/setup-mobile
-        with:
-          installed-cache: 'true'
-
-      - name: Cache ESLint results
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: apps/mobile/.expo/cache/eslint
-          key: eslint-cache-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js') }}-${{ github.sha }}
-          restore-keys: |
-            eslint-cache-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js') }}-
-
-      - name: Lint (eslint — full tree; cached by content)
-        working-directory: apps/mobile
-        run: node node_modules/eslint/bin/eslint.js src App.tsx index.ts --cache --cache-strategy content --cache-location .expo/cache/eslint/.eslintcache
-
   workflow-tooling:
-    needs: scope
+    needs: [scope, fast-gate]
     if: fromJSON(needs.scope.outputs.expected_jobs)['workflow-tooling']
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -174,7 +165,6 @@ jobs:
           python3 -B scripts/test_ios_release_scripts.py
           python3 -B scripts/test_ios_release_local.py
           python3 -B scripts/test_ios_release_upload.py
-          node scripts/test-ci-meta.mjs
           node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs apps/mobile/scripts/type-ratchet.test.mjs supabase/scripts/gen-database-types.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-supabase-contracts.test.mjs scripts/check-release-ci.test.mjs
           node scripts/check-skill-refs.mjs
           node scripts/check-native-location-accuracy.mjs
@@ -182,7 +172,7 @@ jobs:
           bash -n scripts/install-git-hooks.sh scripts/ota-auto-ship.sh scripts/task-end-ship.sh scripts/install-mobile-dependencies.sh
 
   node-tests:
-    needs: scope
+    needs: [scope, fast-gate]
     if: fromJSON(needs.scope.outputs.expected_jobs)['verify'] && needs.scope.outputs.node_test_mode == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -207,7 +197,7 @@ jobs:
       - name: Node tests shard ${{ matrix.shard }}/4
         run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/4 --artifact-dir test-artifacts/shard
         env:
-          COVERAGE_BASE: ${{ startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          COVERAGE_BASE: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
       - name: Hand the shard to verify
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -221,10 +211,11 @@ jobs:
           retention-days: 1
 
   verify:
-    needs: [scope, node-tests]
+    needs: [scope, fast-gate, node-tests]
     if: >-
       always()
       && needs.scope.result == 'success'
+      && needs.fast-gate.result == 'success'
       && fromJSON(needs.scope.outputs.expected_jobs)['verify']
       && (
         (needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success')
@@ -285,40 +276,20 @@ jobs:
         with:
           script: |
             const marker = /<!--\s*hither-test-meta\s+parent:\s*([A-Za-z0-9_-]+)\s*-->/i;
-            const ref = context.ref || '';
-            if (ref === 'refs/heads/master' || ref === 'refs/heads/main' ||
-                (context.eventName === 'workflow_dispatch' && ref.startsWith('refs/heads/deliver/'))) {
+            // Branches merge without pull requests, so every run that is not a PR validates the whole map.
+            if (context.eventName !== 'pull_request') {
               core.setOutput('parent', '');
               core.setOutput('whole_map', 'true');
-              core.info('master or manual direct delivery: META_PARENT unset (validate whole map)');
+              core.info('push or manual run: META_PARENT unset (validate whole map)');
               return;
             }
-            let body = '';
-            if (context.eventName === 'pull_request') {
-              // The event body predates metadata added after the PR was opened.
-              const pr = await github.rest.pulls.get({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: context.payload.pull_request.number,
-              });
-              body = pr.data.body || '';
-            } else {
-              const branch = ref.replace(/^refs\/heads\//, '');
-              const prs = await github.rest.pulls.list({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                head: `${context.repo.owner}:${branch}`,
-                state: 'open',
-                per_page: 5,
-              });
-              if (prs.data.length === 0) {
-                core.setFailed(
-                  `No open PR for branch ${branch}. Open a PR and add <!-- hither-test-meta parent: <issue>|pure-chore --> to the body.`,
-                );
-                return;
-              }
-              body = prs.data[0].body || '';
-            }
+            // The event body predates metadata added after the PR was opened.
+            const pr = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.payload.pull_request.number,
+            });
+            const body = pr.data.body || '';
             const m = body.match(marker);
             if (!m) {
               core.setFailed(
@@ -358,7 +329,7 @@ jobs:
           node scripts/check-ci-evidence.mjs
         env:
           NODE_TEST_MODE: ${{ needs.scope.outputs.node_test_mode }}
-          COVERAGE_BASE: ${{ startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          COVERAGE_BASE: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
           COVERAGE_THRESHOLD: '85'
 
       - name: Upload safe node evidence
@@ -376,7 +347,7 @@ jobs:
           retention-days: 14
 
   mobile-checks:
-    needs: scope
+    needs: [scope, fast-gate]
     if: fromJSON(needs.scope.outputs.expected_jobs)['mobile-checks']
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -425,7 +396,7 @@ jobs:
         run: node scripts/auth-web-recovery-check.mjs
 
   backend:
-    needs: scope
+    needs: [scope, fast-gate]
     if: fromJSON(needs.scope.outputs.expected_jobs)['backend']
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -454,7 +425,8 @@ jobs:
       - name: SQL function source of truth (replayed catalog patches, no new ones)
         working-directory: ${{ github.workspace }}
         run: |
-          node --test supabase/scripts/function-source-of-truth.test.mjs supabase/scripts/gen-database-types.test.mjs
+          node --test supabase/scripts/function-source-of-truth.test.mjs
+          node --test supabase/scripts/gen-database-types.test.mjs
           node supabase/scripts/function-source-of-truth.mjs --check
 
       - name: Deno Edge fixture tests
@@ -688,7 +660,7 @@ jobs:
           retention-days: 14
 
   ci-required:
-    needs: [scope, typecheck, lint, workflow-tooling, verify, mobile-checks, backend]
+    needs: [scope, fast-gate, workflow-tooling, verify, mobile-checks, backend]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

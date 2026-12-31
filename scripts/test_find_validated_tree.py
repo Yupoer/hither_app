@@ -51,4 +51,12 @@ assert lookup([artifact()], {}) is None
 assert lookup([artifact()], {11: run()}, tree="not-a-tree") is None
 assert finder.find_validated_run(TREE, REPO, REPO_ID, lambda path: (_ for _ in ()).throw(OSError("denied"))) is None
 assert finder.find_validated_run(TREE, REPO, REPO_ID, lambda path: {"artifacts": None}) is None
+for event, ref, benchmark, expected in (
+    ("push", "refs/heads/master", "", True),
+    ("workflow_dispatch", "refs/heads/feature/x", "false", True),
+    ("workflow_dispatch", "refs/heads/feature/x", "true", False),
+    ("workflow_dispatch", "refs/heads/master", "false", False),
+    ("pull_request", "refs/pull/1/merge", "", False),
+):
+    assert finder.may_reuse(event, ref, benchmark) is expected, (event, ref, benchmark)
 print("validated tree lookup checks passed")

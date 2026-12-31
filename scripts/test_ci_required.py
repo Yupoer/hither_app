@@ -11,7 +11,7 @@ script = Path(__file__).with_name("check-ci-required.py").resolve()
 spec = importlib.util.spec_from_file_location("required", script)
 required = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(required)
-immediate_jobs = ("typecheck", "lint")
+immediate_jobs = ("fast-gate",)
 jobs = ("verify", "mobile-checks", "backend", "workflow-tooling")
 
 
@@ -93,5 +93,6 @@ for command in (
     'node supabase/tests/trip_storekit_refund_concurrency.mjs',
 ):
     assert command in commands, f'required backend gate missing: {command}'
-assert '          node scripts/test-ci-meta.mjs' in workflow.splitlines(), 'CI metadata self-check missing'
+gate = re.search(r'(?ms)^  fast-gate:\n(.*?)(?=^  \S|\Z)', workflow).group(1)
+assert '        run: node scripts/test-ci-meta.mjs' in gate.splitlines(), 'CI metadata self-check missing'
 print("CI required checks passed")

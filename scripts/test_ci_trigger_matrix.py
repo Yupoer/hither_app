@@ -41,8 +41,8 @@ assert "needs.verify.outputs.meta_covers_whole_map == 'true'" in record.group(1)
 assert "github.event.pull_request.head.repo.full_name == github.repository" in record.group(1), "fork runs must not be recorded"
 aggregate_needs = re.search(r"(?m)^  ci-required:\n    needs: \[([^\]]+)\]", source).group(1)
 assert "record-validated-tree" not in aggregate_needs, "aggregate must not wait for recording"
-manual_base = "startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master'"
-assert source.count(manual_base) == 3, "manual deliver scope, coverage shards and their merge must compare against master"
+manual_base = "github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && 'origin/master'"
+assert source.count(manual_base) == 2, "manual branch coverage shards and their merge must compare against master"
 assert "    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/master'" in source, (
     "master failure reporting must stay limited to master pushes")
 

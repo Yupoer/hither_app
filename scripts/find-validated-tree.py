@@ -10,6 +10,7 @@ API_ORIGIN = "https://api.github.com"
 WORKFLOW_PATH = ".github/workflows/ci.yml"
 ARTIFACT_PREFIX = "ci-validated-tree-"
 TRUSTED_EVENTS = {"pull_request", "workflow_dispatch"}
+DEFAULT_REF = "refs/heads/master"
 TREE = re.compile(r"[0-9a-f]{40}")
 TIMEOUT_SECONDS = 30
 
@@ -50,6 +51,13 @@ def find_validated_run(tree, repository, repository_id, get_json):
     return None
 
 
+def may_reuse(event_name, ref, benchmark):
+    """Master pushes and manual branch runs may reuse; a manual run on master always runs in full."""
+    if event_name == "push":
+        return True
+    return event_name == "workflow_dispatch" and ref != DEFAULT_REF and benchmark != "true"
+
+
 def github_getter(token):
     def get_json(path):
         request = urllib.request.Request(API_ORIGIN + path, headers={
@@ -65,7 +73,7 @@ def github_getter(token):
 if __name__ == "__main__":
     tree = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD^{tree}"], text=True).strip()
     run_id = None
-    if os.environ.get("EVENT_NAME") == "push":
+    if may_reuse(os.environ.get("EVENT_NAME"), os.environ.get("REF"), os.environ.get("BENCHMARK")):
         run_id = find_validated_run(
             tree, os.environ["REPOSITORY"], int(os.environ["REPOSITORY_ID"]),
             github_getter(os.environ["GITHUB_TOKEN"]))

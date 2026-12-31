@@ -125,7 +125,7 @@ with tempfile.TemporaryDirectory(prefix="workflow-scope-") as temp_dir:
     assert reused["product"] == "true"
     assert not any(json.loads(reused["expected_jobs"]).values())
     assert run_scope(repo, "pull_request", docs_sha, validated_tree=True)["mode"] == "selective"
-    assert run_scope(repo, "workflow_dispatch", docs_sha, validated_tree=True)["mode"] == "full"
+    assert run_scope(repo, "workflow_dispatch", docs_sha, validated_tree=True)["mode"] == "reused"
 
     git(repo, "mv", "apps/mobile/src/auth.ts", "docs-auth.md")
     git(repo, "commit", "-m", "rename-product-to-doc")

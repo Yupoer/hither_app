@@ -174,7 +174,12 @@ test('backend sources read nothing outside supabase, so app changes can skip the
   const sources = execFileSync('git', ['ls-files', '-z', 'supabase'], { cwd: root, encoding: 'utf8' }).split('\0')
     .filter(file => /\.(?:[cm]?[jt]s|sh|json)$/.test(file));
   assert.ok(sources.length > 0);
-  for (const file of sources) {
+  // The type generator checks the app copy too, so that file has to select the backend job.
+  const declared = { 'supabase/scripts/gen-database-types.mjs': 'apps/mobile/src/types/database.types.ts' };
+  const registry = JSON.parse(fs.readFileSync(new URL('scripts/ci-module-contracts.json', root)));
+  const backendPaths = registry.modules.find(module => module.id === 'backend').paths;
+  for (const target of Object.values(declared)) assert.ok(backendPaths.includes(target), target);
+  for (const file of sources.filter(file => !Object.hasOwn(declared, file))) {
     const text = fs.readFileSync(new URL(file, root), 'utf8');
     for (const [, target] of text.matchAll(/['"`]((?:\.\.\/)+[^'"`\s]*)['"`]/g)) {
       assert.ok(new URL(target, new URL(file, 'file:///repo/')).pathname.startsWith('/repo/supabase'), `${file} reads ${target}`);
@@ -194,12 +199,13 @@ test('a master push of an already validated tree skips every product job', () =>
   const registry = JSON.parse(fs.readFileSync(new URL('./ci-module-contracts.json', import.meta.url)));
   const shadowPlan = plan([{status: 'M', path: 'apps/mobile/src/utils/a.ts'}], {baseManifest: registry, headManifest: registry});
   const decide = (eventName, product, validatedTree) => decideWorkflowScope({eventName, product, validatedTree, shadowPlan});
+  assert.equal(decide('workflow_dispatch', true, true).mode, 'reused');
   const reused = decide('push', true, true);
   assert.equal(reused.mode, 'reused');
   assert.equal(reused.product, true);
   assert.deepEqual(reused.groups, []);
   assert.ok(Object.values(reused.expectedJobs).every(value => !value));
-  for (const [eventName, validatedTree] of [['push', false], ['push', undefined], ['push', 'true'], ['pull_request', true], ['workflow_dispatch', true]]) {
+  for (const [eventName, validatedTree] of [['push', false], ['push', undefined], ['push', 'true'], ['pull_request', true], ['workflow_dispatch', false]]) {
     assert.notEqual(decide(eventName, true, validatedTree).mode, 'reused', `${eventName} ${validatedTree}`);
   }
   assert.equal(decide('push', false, true).mode, 'docs');
