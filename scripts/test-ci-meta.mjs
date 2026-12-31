@@ -68,11 +68,12 @@ const repoFile = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url
 const agents = repoFile('AGENTS.md');
 for (const rule of [
   'hither_app 不使用 pull request',
-  'gh workflow run ci.yml --ref <branch>',
+  'bun run ci:local --push',
   '永遠不 force push',
   '併入 `master` 等於發布 production OTA',
   '`bun run ci:local` 必須完整通過',
   '不得手動貼 `ci-local-attestation`',
+  '不得由本機或個人帳號貼同名 `ci-required`',
 ]) assert.ok(agents.includes(rule), `AGENTS.md lost the workflow rule: ${rule}`);
 assert.match(repoFile('CLAUDE.md'), /^@AGENTS\.md$/m, 'CLAUDE.md must import the rules in AGENTS.md');
 assert.match(repoFile('lefthook.yml'), /^pre-push:\n(?:  .*\n)*?      run: node scripts\/ci-local\.mjs --pre-push$/m,
@@ -92,6 +93,8 @@ assert.match(jobs['ci-required'], /^    needs: \[scope, fast-gate, workflow-tool
   'ci-required must aggregate every gate');
 assert.ok(repoFile('scripts/find-validated-tree.py').includes(`ATTESTATION_CONTEXT = "${ATTESTATION_CONTEXT}"`),
   'ci:local and scope must agree on the attestation context');
+assert.doesNotMatch(repoFile('scripts/ci-local.mjs'), /['"]ci-required['"]/,
+  'ci:local must never post a user commit status named ci-required because branch protection pins it to GitHub Actions');
 
 // An attested tree skips these jobs, so ci:local must run every one of their steps.
 const steps = ciRunSteps(workflow);

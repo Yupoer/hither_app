@@ -12,22 +12,22 @@ events = match.group(1)
 push = re.search(r"(?m)^  push:\n    branches: \[([^\n]+)\]$", events)
 assert push, "CI push branch filter is missing"
 branches = re.findall(r'"([^"]+)"', push.group(1))
-assert branches == ["master"], f"feature branch pushes must not duplicate PR CI: {branches}"
+assert branches == ["**"], f"all branch pushes must run CI so branch protection accepts push checks: {branches}"
 assert re.search(r"(?m)^  pull_request:$", events), "PR merge-result CI is required"
 assert re.search(r"(?m)^  workflow_dispatch:$", events), "manual direct-delivery CI is required"
 
 matrix = {
     ("push", "master"): True,
-    ("push", "deliver/example"): False,
-    ("push", "feature/example"): False,
-    ("push", "v1.2.3"): False,
+    ("push", "deliver/example"): True,
+    ("push", "feature/example"): True,
+    ("push", "refs/tags/v1.2.3"): False,
     ("pull_request", "deliver/example"): True,
     ("pull_request", "feature/example"): True,
     ("workflow_dispatch", "deliver/example"): True,
     ("workflow_dispatch", "master"): True,
 }
 for (event, ref), expected in matrix.items():
-    actual = (ref in branches if event == "push" else
+    actual = (not ref.startswith("refs/tags/") if event == "push" and branches == ["**"] else
               bool(re.search(rf"(?m)^  {event}:$", events)))
     assert actual is expected, (event, ref, expected, actual)
 
@@ -41,8 +41,8 @@ assert "needs.verify.outputs.meta_covers_whole_map == 'true'" in record.group(1)
 assert "github.event.pull_request.head.repo.full_name == github.repository" in record.group(1), "fork runs must not be recorded"
 aggregate_needs = re.search(r"(?m)^  ci-required:\n    needs: \[([^\]]+)\]", source).group(1)
 assert "record-validated-tree" not in aggregate_needs, "aggregate must not wait for recording"
-manual_base = "github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && 'origin/master'"
-assert source.count(manual_base) == 2, "manual branch coverage shards and their merge must compare against master"
+branch_base = "github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master'"
+assert source.count(branch_base) == 2, "non-master branch coverage shards and their merge must compare against master"
 assert "    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/master'" in source, (
     "master failure reporting must stay limited to master pushes")
 

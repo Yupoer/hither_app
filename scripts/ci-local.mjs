@@ -272,11 +272,9 @@ async function runSuite({ sha, base, logs }) {
 function publish(sha, receipt) {
   const gh = args => execFileSync('gh', ['api', ...args], { cwd: root, env: cleanEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const description = `tree=${receipt.tree} host=${receipt.host} local CI passed`.slice(0, 140);
-  for (const context of [ATTESTATION_CONTEXT, 'ci-required']) {
-    gh(['-X', 'POST', `repos/{owner}/{repo}/statuses/${sha}`, '-f', 'state=success',
-      '-f', `context=${context}`, '-f', `description=${description}`]);
-    console.log(`ci:local posted ${context} on ${sha}`);
-  }
+  gh(['-X', 'POST', `repos/{owner}/{repo}/statuses/${sha}`, '-f', 'state=success',
+    '-f', `context=${ATTESTATION_CONTEXT}`, '-f', `description=${description}`]);
+  console.log(`ci:local posted ${ATTESTATION_CONTEXT} on ${sha}`);
 }
 
 function onGitHub(sha) {

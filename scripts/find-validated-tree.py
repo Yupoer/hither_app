@@ -21,9 +21,14 @@ def trusted_run(run, repository_id):
     if not isinstance(run, dict):
         return False
     repositories = (run.get("repository"), run.get("head_repository"))
+    event = run.get("event")
+    trusted_event = (
+        event in TRUSTED_EVENTS
+        or (event == "push" and run.get("head_branch") not in (None, "", "master"))
+    )
     return (
         str(run.get("path", "")).split("@", 1)[0] == WORKFLOW_PATH
-        and run.get("event") in TRUSTED_EVENTS
+        and trusted_event
         and run.get("status") == "completed"
         and run.get("conclusion") == "success"
         and all(isinstance(item, dict) and item.get("id") == repository_id for item in repositories)

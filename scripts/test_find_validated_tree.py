@@ -34,10 +34,12 @@ def lookup(artifacts, runs, tree=TREE):
 
 assert lookup([artifact()], {11: run()}) == 11
 assert lookup([artifact()], {11: run(event="workflow_dispatch", path=".github/workflows/ci.yml@refs/heads/deliver/x")}) == 11
+assert lookup([artifact()], {11: run(event="push", head_branch="deliver/x")}) == 11
 assert lookup([artifact(run_id=5), artifact()], {5: run(id=5, conclusion="failure"), 11: run()}) == 11
 assert lookup([], {}) is None
 for rejected in (
     run(conclusion="failure"), run(conclusion=None, status="in_progress"), run(event="push"),
+    run(event="push", head_branch="master"), run(event="push", head_branch=""),
     run(event="schedule"), run(path=".github/workflows/other.yml"),
     run(repository={"id": 8}), run(head_repository={"id": 8}), run(head_repository=None), run(repository="x"),
 ):
