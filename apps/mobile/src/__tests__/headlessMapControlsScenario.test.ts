@@ -39,6 +39,8 @@ describe('legacy Android Map controls', () => {
     await device.input({ kind: 'animation', finished: true });
     await world.waitFor(device, (value: Observation) => has(value, 'settings-go-home'), 'Map settings parent');
   }
+  const confirmation = (world: InstanceType<typeof World>, device: Device) =>
+    world.waitFor(device, (value: Observation) => value.external.alerts > 0, 'stealth confirmation');
   async function presence(world: InstanceType<typeof World>, device: Device, value: string) {
     await device.perform('map.presence.select', { value });
     await device.input({ kind: 'alert', index: ['follow', 'solo', 'stealth'].indexOf(value) });
@@ -55,9 +57,11 @@ describe('legacy Android Map controls', () => {
       await presence(world, device, 'follow');
       expect(world.backend.memberships.find((row: any) => row.user_id === LEADER).solo).toBe(false);
       await presence(world, device, 'stealth');
+      await confirmation(world, device);
       await device.input({ kind: 'alert', index: 0 });
       expect((await device.observe()).presentation.preferences.sharingEnabled).toBe(true);
       await presence(world, device, 'stealth');
+      await confirmation(world, device);
       await device.input({ kind: 'alert', index: 1 });
       await world.waitFor(device, (value: Observation) => value.presentation.preferences.sharingEnabled === false, 'accepted stealth privacy');
       expect(world.backend.tables.notification_preferences[0]).toMatchObject({ user_id: LEADER, journey: false, arrival: false });
