@@ -140,12 +140,11 @@ async function runSuite({ sha, base, logs }) {
     await host('verify', 'Test meta (L1 map + L2 anti-fake)', { META_PARENT: '' });
     fs.rmSync(path.join(app, 'test-artifacts/shards'), { recursive: true, force: true });
     const name = 'Node tests shard ${{ matrix.shard }}/4';
-    // Each worker also forks headless actors, so this stays well below the core count to fit in 16 GB.
-    const workers = Math.max(1, Math.floor(os.availableParallelism() / 6));
     const outcomes = await Promise.allSettled([1, 2, 3, 4].map(shard => step(`node-tests shard ${shard}`, log => {
       const script = block('node-tests', name).replaceAll('${{ matrix.shard }}', String(shard));
+      // One Jest worker per shard: each also forks headless actors, and more of them miss wall-clock deadlines in 16 GB.
       const isolated = script.replace('--artifact-dir test-artifacts/shard',
-        `--artifact-dir test-artifacts/shards/${shard} --jest-max-workers ${workers}`);
+        `--artifact-dir test-artifacts/shards/${shard} --jest-max-workers 1`);
       if (isolated === script) throw new Error('the CI shard command no longer names --artifact-dir test-artifacts/shard');
       return execute(bash, ['-eo', 'pipefail', '-c', isolated], log, { cwd: app, env: { ...env, ...coverage } });
     })));
