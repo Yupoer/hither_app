@@ -17,7 +17,8 @@ if [ ! -f "$lefthook" ]; then
   echo "pre-push: tools are not installed. Run: bash scripts/install-mobile-dependencies.sh" >&2
   exit 1
 fi
-exec node "$lefthook" run pre-push --no-auto-install "$@"
+# --force: lefthook skips a push whose file list is empty, such as a fast-forward of an already pushed branch.
+exec node "$lefthook" run pre-push --no-auto-install --force "$@"
 `;
 
 function installHook() {
