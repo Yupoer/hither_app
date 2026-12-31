@@ -135,3 +135,47 @@ Ranked by PLO's stated priorities (**completeness → broadest support → free 
    - **Optionally adopt `tsgo`** once TypeScript 7 reaches GA (or as a local pre-check now: **4.0s vs 26.1s**, 0 compatibility errors **[Measured]**).
    - **Keep ESLint with `--cache --cache-strategy content`** (**6.6s warm** **[Measured]**) rather than dropping the 16 ERROR-severity Expo/custom/`no-restricted-syntax` rules for Oxlint; revisit Oxlint only if/when JS plugins cover all 16 rules cleanly.
    - **If PLO still wants local Windows-host execution for GitHub Actions jobs** (e.g., to save GitHub minutes rather than beat parallel wall time), a **free, open-source GitHub Actions self-hosted runner inside WSL2 Ubuntu** is strictly superior to `localci`/`act`/`Dagger` on Priority #1 (100% workflow + OTA trigger fidelity) and Priority #2 (real Linux + Docker Desktop WSL2 Postgres/pgTAP + PGlite without CRLF bugs), though constrained by this laptop's 15.5 GB RAM and uptime.
+
+---
+
+## 7. Implemented changes: before and after
+
+Measured on the same Windows host on 2026-12-31, after the fast gate, pre-push hook and test fixes landed. Sections 1 to 6 are the earlier evaluation; where they recommend keeping `tsc` and full ESLint as gates, this section records what replaced them.
+
+### Gate tools [Measured]
+
+| Step | Before | After | Note |
+| --- | ---: | ---: | --- |
+| Typecheck | `tsc` 6.0.3: 14.3s, 14.3s | TypeScript 7.1.2: 1.7s, 1.6s | GA release, installed in `tools/ci`; `typescript` 6 stays for ts-jest and typescript-eslint |
+| Lint, cold cache | full ESLint: 60.1s | Oxlint 1.7s + slim ESLint 43.2s | `react-hooks/config` was 93% of slim ESLint rule time in a `TIMING=1` run |
+| Lint, warm cache | full ESLint: 1.9s | Oxlint 1.7s + slim ESLint 1.8s | no warm-cache gain |
+| Whole fast gate, warm | — | 6.7s, 7.0s | `node scripts/fast-gate.mjs` |
+
+Wall times on this host vary with load: the same cold full ESLint took 123.6s in section 2.
+
+Oxlint type-aware uses the `tsgolint` backend. `tsrs` 7.1.0 is published, but the Oxlint documentation still introduces it with "To try".
+
+`.oxlintrc.json` is generated from `apps/mobile/eslint.config.js` by `apps/mobile/scripts/gen-oxlintrc.mjs`; the fast gate fails when it is out of date. A probe with deliberate violations produced 42 ESLint error rule and file pairs, and Oxlint plus slim ESLint reported all of them. Oxlint is stricter than ESLint in nine existing file and rule pairs, which the generator keeps at `warn`.
+
+### Test speedups
+
+| Candidate | Before [Measured] | After [Measured] | Kept |
+| --- | --- | --- | --- |
+| `@swc/jest` for node tests | ts-jest: 204.9s | 216.9s, 41 suites failed on `jest.mock` hoisting | No |
+| `pg_prove -j` for pgTAP (59 files, local Supabase) | `-j1`: 30.3s | `-j4`: 29.2s with a `40P01` deadlock; `-j8`: 29.6s | No: `security_group_command_import_arrival.test.sql` alone takes 26s |
+| Component tests, cold cache, five pairs | `--runInBand`: median 71s | `--maxWorkers=2`: median 58s, 104/104 | Yes; pairs ranged from 17s slower to 41s faster |
+
+The component timeout was `useGroupStateRecoveryRace.test.tsx` cold-loading the telemetry module graph inside a test. The suite now mocks it.
+
+### Verification commands
+
+| Command | Result |
+| --- | --- |
+| `node scripts/fast-gate.mjs` | pass |
+| `COVERAGE_BASE=origin/master node scripts/check-changed-coverage.mjs --full-node-tests --jest-max-workers 7` (in `apps/mobile`) | 485/485 suites, 4514 tests, changed functions 85.84%, 198s (before the auth fix; see the branch CI run for the final tree) |
+| `node node_modules/jest/bin/jest.js --config jest.config.components.js --maxWorkers=2` | 14/14 suites, 104/104 tests |
+| `node scripts/test-ci-meta.mjs` | pass; fails for each of nine removed rules, triggers, jobs or hook entries |
+| PGlite SQL regressions | 7/7 pass on Windows CRLF checkout |
+| Workflow tooling tests in a `node:22-bookworm` container | pass; on Windows the POSIX-only iOS and `check-quick` tests fail |
+
+GitHub Actions timings for this change are recorded on the branch and `master` CI runs, not here: editing this file after the branch run would change the tested commit.
