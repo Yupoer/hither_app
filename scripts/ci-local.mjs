@@ -140,7 +140,8 @@ async function runSuite({ sha, base, logs }) {
     await host('verify', 'Test meta (L1 map + L2 anti-fake)', { META_PARENT: '' });
     fs.rmSync(path.join(app, 'test-artifacts/shards'), { recursive: true, force: true });
     const name = 'Node tests shard ${{ matrix.shard }}/4';
-    const workers = Math.max(1, Math.floor(os.availableParallelism() / 4));
+    // Each worker also forks headless actors, so this stays well below the core count to fit in 16 GB.
+    const workers = Math.max(1, Math.floor(os.availableParallelism() / 6));
     const outcomes = await Promise.allSettled([1, 2, 3, 4].map(shard => step(`node-tests shard ${shard}`, log => {
       const script = block('node-tests', name).replaceAll('${{ matrix.shard }}', String(shard));
       const isolated = script.replace('--artifact-dir test-artifacts/shard',
