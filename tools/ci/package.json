@@ -1,0 +1,14 @@
+{
+  "name": "@hither/ci-tools",
+  "private": true,
+  "description": "Host-side gate tooling. Kept outside apps/mobile so platform binaries never enter the OTA compatibility comparison.",
+  "devDependencies": {
+    "@swc/core": "1.16.32",
+    "@swc/jest": "0.2.39",
+    "lefthook": "2.3.3",
+    "oxlint": "1.100.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2"
+  },
+  "trustedDependencies": []
+}

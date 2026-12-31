@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Retired: local commits and pushes must not trigger release or duplicate CI.
+# Installs tools/ci and the pre-push fast gate. Release hooks stay retired.
 set -eu
-echo 'Hither does not install Git hooks. Run scoped validation; CI gates PR merges.'
-echo 'Existing legacy hooks must be removed after inspecting their contents.'
+cd "$(dirname "$0")/.."
+node apps/mobile/scripts/setup-tools.mjs

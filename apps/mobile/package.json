@@ -26,7 +26,7 @@
     "test:coverage:changed": "node scripts/check-changed-coverage.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "postinstall": "patch-package",
+    "postinstall": "patch-package && node -e \"require('fs').existsSync('scripts/setup-tools.mjs')&&require('child_process').execFileSync(process.execPath,['scripts/setup-tools.mjs'],{stdio:'inherit'})\"",
     "verify:lock": "npm ci --include=dev --ignore-scripts",
     "verify:runtime": "node scripts/verify-runtime-alignment.mjs",
     "verify:ios-release-launch": "python3 scripts/verify-ios-release-launch.py",
