@@ -174,7 +174,6 @@ test('backend sources read nothing outside supabase, so app changes can skip the
   const sources = execFileSync('git', ['ls-files', '-z', 'supabase'], { cwd: root, encoding: 'utf8' }).split('\0')
     .filter(file => /\.(?:[cm]?[jt]s|sh|json)$/.test(file));
   assert.ok(sources.length > 0);
-  // The type generator checks the app copy too, so that file has to select the backend job.
   const declared = { 'supabase/scripts/gen-database-types.mjs': 'apps/mobile/src/types/database.types.ts' };
   const registry = JSON.parse(fs.readFileSync(new URL('scripts/ci-module-contracts.json', root)));
   const backendPaths = registry.modules.find(module => module.id === 'backend').paths;

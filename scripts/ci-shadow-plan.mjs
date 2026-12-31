@@ -167,7 +167,6 @@ export function decideNodeTestMode({ eventName, mode, shadowPlan }) {
 
 export function decideWorkflowScope({ eventName, product, validatedTree = false, shadowPlan }) {
   product ||= eventName === 'workflow_dispatch';
-  // find-validated-tree.py decides which refs and runs may reuse; a pull request never does.
   const reused = product && eventName !== 'pull_request' && validatedTree === true;
   const mode = !product ? 'docs' : reused ? 'reused'
     : eventName !== 'pull_request' || shadowPlan.fallbackReasons.length ? 'full' : 'selective';

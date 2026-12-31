@@ -1,4 +1,3 @@
-// Installs tools/ci and the pre-push hook. Runs from postinstall and scripts/install-mobile-dependencies.sh.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

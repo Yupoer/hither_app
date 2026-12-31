@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Usage: fast-gate.mjs [--changed [--base <ref>]]
 const root = fileURLToPath(new URL('../', import.meta.url));
 const app = path.join(root, 'apps/mobile');
 const tools = path.join(root, 'tools/ci/node_modules');

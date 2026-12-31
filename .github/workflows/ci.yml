@@ -362,7 +362,7 @@ jobs:
           installed-cache: 'true'
 
       - name: Component tests (jest-expo)
-        run: bun run test --config jest.config.components.js --runInBand --silent
+        run: bun run test --config jest.config.components.js --maxWorkers=2 --silent
         env:
           NODE_OPTIONS: --experimental-vm-modules
 

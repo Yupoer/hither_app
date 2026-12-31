@@ -45,6 +45,8 @@ jest.mock('../state/coreDataSync', () => ({
   subscribeCoreOutboxChanges: (listener: () => void) => mockSubscribeOutbox(listener),
 }));
 
+jest.mock('../state/performance', () => ({ recordClassifiedError: jest.fn(async () => undefined) }));
+
 jest.mock('../state/energyObservability', () => ({
   energyObservability: { increment: jest.fn(), event: jest.fn() },
 }));

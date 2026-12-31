@@ -8,7 +8,6 @@ const eslintOnly = require('./eslint-only-rules.cjs');
 const target = new URL('../../../.oxlintrc.json', import.meta.url);
 const PREFIX = 'apps/mobile/';
 
-// Existing code that Oxlint reports and the ESLint rule of the same name does not. Kept visible as warnings; shrink over time.
 const STRICTER_THAN_ESLINT = {
   'react/display-name': ['src/__tests__/sheetPresentationAdaptive.test.tsx'],
   'react/immutability': ['src/components/AppText.tsx'],
