@@ -1,0 +1,14 @@
+[
+  "src/__tests__/arrivalSync.test.ts",
+  "src/__tests__/authCallbackSecurity.test.ts",
+  "src/__tests__/authContract.test.ts",
+  "src/__tests__/authenticatedTransportRecovery.test.ts",
+  "src/__tests__/client.test.ts",
+  "src/__tests__/coreDataSyncOrchestration.test.ts",
+  "src/__tests__/coreOperationOutboxDurable.test.ts",
+  "src/__tests__/deleteAccountFlow.test.ts",
+  "src/__tests__/entitlementContract.test.ts",
+  "src/__tests__/groupSyncOrchestration.test.ts",
+  "src/__tests__/locationOutbox.test.ts",
+  "src/__tests__/navigationSessionLifecycle.test.ts"
+]

@@ -111,9 +111,12 @@ with tempfile.TemporaryDirectory(prefix="workflow-scope-") as temp_dir:
     product_sha = git(repo, "rev-parse", "HEAD")
     selective = run_scope(repo, "pull_request", docs_sha)
     assert selective["mode"] == "selective", selective
+    assert selective["node_test_mode"] == "related", selective
     assert {job for job, value in json.loads(selective["expected_jobs"]).items() if value} == {"verify", "mobile-checks"}
     assert "location-sync-formal" not in json.loads(selective["groups"])
-    assert run_scope(repo, "push", docs_sha)["mode"] == "full"
+    master_push = run_scope(repo, "push", docs_sha)
+    assert master_push["mode"] == "full"
+    assert master_push["node_test_mode"] == "full"
     assert run_scope(repo, "pull_request", "missing-ref")["mode"] == "full"
     assert run_scope(repo, "pull_request", docs_sha)["product"] == "true"
     assert run_scope(repo, "push", docs_sha)["product"] == "true"

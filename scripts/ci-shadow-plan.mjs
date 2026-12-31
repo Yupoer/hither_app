@@ -142,6 +142,30 @@ export const IMMEDIATE_JOBS = Object.freeze({
   lint: ['lint'],
 });
 
+function isRelatedSafePath(file) {
+  if (file.endsWith('.md') && !file.startsWith('.cursor/skills/verify-location-sync-formally/') &&
+      file !== '.agents/skills/verify-location-sync-formally/SKILL.md') {
+    return true;
+  }
+  return file.startsWith('apps/mobile/src/') ||
+    file.startsWith('apps/mobile/__tests__/') ||
+    file === 'apps/mobile/App.tsx' ||
+    file === 'apps/mobile/index.ts';
+}
+
+export function decideNodeTestMode({ eventName, mode, shadowPlan }) {
+  if (eventName !== 'pull_request' || mode !== 'selective') return 'full';
+  if (!shadowPlan || shadowPlan.fallbackReasons?.length || !Array.isArray(shadowPlan.changes) || shadowPlan.changes.length === 0) {
+    return 'full';
+  }
+  for (const change of shadowPlan.changes) {
+    if (change.status === 'D' || change.status === 'R') return 'full';
+    const paths = [change.path, ...(change.oldPath ? [change.oldPath] : [])];
+    if (paths.some(file => !isRelatedSafePath(file))) return 'full';
+  }
+  return 'related';
+}
+
 export function decideWorkflowScope({ eventName, product, validatedTree = false, shadowPlan }) {
   product ||= eventName === 'workflow_dispatch';
   const reused = product && eventName === 'push' && validatedTree === true;
@@ -150,7 +174,8 @@ export function decideWorkflowScope({ eventName, product, validatedTree = false,
   const groups = mode === 'docs' || mode === 'reused' ? [] : mode === 'full' ? [...ALL_GROUPS] : shadowPlan.proposedGroups;
   const expectedJobs = Object.fromEntries(Object.entries(JOB_GROUPS).map(([job, owned]) =>
     [job, mode === 'full' || mode === 'selective' && (job === 'verify' || owned.some(group => groups.includes(group)))]));
-  return { product, mode, groups, expectedJobs, reasons: shadowPlan.fallbackReasons };
+  const nodeTestMode = decideNodeTestMode({ eventName, mode, shadowPlan });
+  return { product, mode, nodeTestMode, groups, expectedJobs, reasons: shadowPlan.fallbackReasons };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

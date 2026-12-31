@@ -34,6 +34,6 @@ if __name__ == "__main__":
     decision = classify(os.environ.get("EVENT_NAME", ""), os.environ.get("BASE_SHA", ""),
                         os.environ.get("TREE_VALIDATED") == "true")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
-        for key, value in (("product", decision["product"]), ("mode", decision["mode"]),
+        for key, value in (("product", decision["product"]), ("mode", decision["mode"]), ("node_test_mode", decision["nodeTestMode"]),
                            ("groups", decision["groups"]), ("expected_jobs", decision["expectedJobs"]), ("reasons", decision["reasons"])):
             out.write(f"{key}={json.dumps(value, separators=(',', ':')) if not isinstance(value, str) else value}\n")

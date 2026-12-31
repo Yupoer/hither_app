@@ -205,6 +205,34 @@ test('a master push of an already validated tree skips every product job', () =>
   assert.equal(decide('push', false, true).mode, 'docs');
 });
 
+test('node test mode uses related+smoke on normal mobile PRs and full suite on master, configs, CI, deletes, or unclassifiable changes', () => {
+  const registry = JSON.parse(fs.readFileSync(new URL('./ci-module-contracts.json', import.meta.url)));
+  const decide = (eventName, changes) => decideWorkflowScope({
+    eventName, product: true,
+    shadowPlan: plan(changes, { baseManifest: registry, headManifest: registry }),
+  });
+  assert.equal(decide('pull_request', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }]).nodeTestMode, 'related');
+  assert.equal(decide('pull_request', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }, { status: 'M', path: 'README.md' }]).nodeTestMode, 'related');
+  assert.equal(decide('pull_request', [{ status: 'A', path: 'apps/mobile/src/__tests__/new.test.ts' }]).nodeTestMode, 'related');
+  assert.equal(decide('push', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }]).nodeTestMode, 'full');
+  assert.equal(decide('workflow_dispatch', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }]).nodeTestMode, 'full');
+  for (const change of [
+    { status: 'D', path: 'apps/mobile/src/utils/a.ts' },
+    { status: 'R', oldPath: 'apps/mobile/src/utils/a.ts', path: 'apps/mobile/src/utils/b.ts' },
+    { status: 'M', path: 'apps/mobile/package.json' },
+    { status: 'M', path: 'apps/mobile/tsconfig.json' },
+    { status: 'M', path: 'apps/mobile/jest.config.js' },
+    { status: 'M', path: 'apps/mobile/test/shardSequencer.cjs' },
+    { status: 'M', path: 'apps/mobile/scripts/check-changed-coverage.mjs' },
+    { status: 'M', path: '.github/workflows/ci.yml' },
+    { status: 'M', path: 'scripts/check-workflow-scope.py' },
+    { status: 'M', path: 'supabase/migrations/a.sql' },
+    { status: 'M', path: 'unknown.ts' },
+  ]) {
+    assert.equal(decide('pull_request', [change]).nodeTestMode, 'full', JSON.stringify(change));
+  }
+});
+
 test('fixed workflow gates exactly match the planner registry', () => {
   const workflow = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const required = workflow.match(/  ci-required:\r?\n    needs: \[([^\]]+)\]/)[1].split(',').map(s => s.trim());
@@ -215,11 +243,11 @@ test('fixed workflow gates exactly match the planner registry', () => {
   }
   for (const job of Object.keys(JOB_GROUPS)) {
     const block = workflow.slice(workflow.indexOf(`  ${job}:`)).split(/\r?\n  \S/)[0];
-    assert.ok(block.includes(`if: fromJSON(needs.scope.outputs.expected_jobs)['${job}']`), job);
+    assert.ok(block.includes(`fromJSON(needs.scope.outputs.expected_jobs)['${job}']`), job);
   }
   const scopeBlock = workflow.slice(workflow.indexOf('  scope:')).split(/\r?\n  \S/)[0];
   assert.ok(!scopeBlock.includes('Verify workflow tooling'), 'scope must stay free of CI-tooling self-tests');
-  for (const output of ['product', 'mode', 'groups', 'expected_jobs']) assert.ok(workflow.includes(output + ": " + "$" + "{{ steps.scope.outputs." + output + " }}"));
+  for (const output of ['product', 'mode', 'node_test_mode', 'groups', 'expected_jobs']) assert.ok(workflow.includes(output + ": " + "$" + "{{ steps.scope.outputs." + output + " }}"));
   const verify = workflow.slice(workflow.indexOf('  verify:')).split(/\r?\n  \S/)[0];
   const selected = "contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')";
   const steps = [

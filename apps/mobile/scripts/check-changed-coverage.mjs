@@ -20,8 +20,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(appRoot, '../..');
 const fullNodeTests = process.argv.slice(2).includes('--full-node-tests');
+const relatedNodeTests = process.argv.slice(2).includes('--related-node-tests');
+if (fullNodeTests && relatedNodeTests) throw new Error('--full-node-tests and --related-node-tests are exclusive');
+const ciMode = fullNodeTests || relatedNodeTests;
 const options = new Map();
-const flags = new Set(['--full-node-tests', '--plan-only']);
+const flags = new Set(['--full-node-tests', '--related-node-tests', '--plan-only']);
 for (let i = 2; i < process.argv.length; i += 1) {
   const arg = process.argv[i];
   if (flags.has(arg)) continue;
@@ -44,7 +47,7 @@ const receiptPath = path.join(artifactDir, 'node-receipt.json');
 const coverageDir = options.has('--artifact-dir') ? path.join(artifactDir, 'coverage') : path.join(appRoot, 'coverage-changed');
 const shadowPlanPath = path.join(artifactDir, 'ci-shadow-plan.json');
 let diffMode = 'triple-dot';
-if (fullNodeTests) {
+if (ciMode) {
   fs.rmSync(coverageDir, { recursive: true, force: true });
   fs.mkdirSync(artifactDir, { recursive: true });
   for (const file of [rawResultPath, receiptPath, shadowPlanPath, ...['headless-scenarios.raw.json', 'headless-scenarios.json', 'headless-scenarios.md'].map(file => path.join(artifactDir, file))]) fs.rmSync(file, { force: true });
@@ -252,15 +255,48 @@ function mergeShards(changed, identity) {
   }
 }
 
+function loadCoreSmokeSuites() {
+  const smokePath = path.join(appRoot, 'test/core-smoke-tests.json');
+  const suites = JSON.parse(fs.readFileSync(smokePath, 'utf8'));
+  if (!Array.isArray(suites) || suites.length === 0) throw new Error('core-smoke-tests.json must list at least one suite');
+  for (const suite of suites) {
+    if (typeof suite !== 'string' || !fs.existsSync(path.join(appRoot, suite))) {
+      throw new Error(`core smoke suite missing: ${suite}`);
+    }
+  }
+  return suites;
+}
+
+function selectRelatedSuites(allAppChanged) {
+  const smokeSuites = loadCoreSmokeSuites();
+  const existingAppFiles = allAppChanged.filter((f) => fs.existsSync(path.join(appRoot, f)));
+  const deletedCodeFiles = allAppChanged.filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !fs.existsSync(path.join(appRoot, f)));
+  if (deletedCodeFiles.length > 0 || existingAppFiles.length === 0) {
+    return { fallbackFull: true, reason: deletedCodeFiles.length > 0 ? 'deleted-code-file' : 'no-existing-app-files', smokeSuites };
+  }
+  const listed = spawnSync(process.execPath, [jestBin, '--listTests', '--json', '--findRelatedTests', ...existingAppFiles], {
+    cwd: appRoot,
+    encoding: 'utf8',
+    env: process.env,
+  });
+  if (listed.error || listed.signal || listed.status !== 0) {
+    throw new Error(`jest --findRelatedTests failed: ${listed.error?.message || listed.signal || listed.status}`);
+  }
+  const parsed = JSON.parse(listed.stdout);
+  if (!Array.isArray(parsed)) throw new Error('jest --listTests --findRelatedTests returned non-array');
+  const relatedSuites = parsed.map((abs) => path.relative(appRoot, abs).split(path.sep).join('/'));
+  const selectedSuites = [...new Set([...relatedSuites, ...smokeSuites])].sort();
+  return { fallbackFull: false, relatedSuites, smokeSuites, selectedSuites };
+}
+
 function main() {
   const base = resolveBase();
-  const changed = listChangedFiles(base)
-    .map(toAppRel)
-    .filter(Boolean)
-    .filter(isGateSource);
+  const rawChanged = listChangedFiles(base);
+  const allAppChanged = rawChanged.map(toAppRel).filter(Boolean);
+  const changed = allAppChanged.filter(isGateSource);
 
   console.log(`[coverage:changed] base=${base} threshold=${threshold}%`);
-  if (changed.length === 0 && !fullNodeTests) {
+  if (changed.length === 0 && !ciMode) {
     console.log('[coverage:changed] no qualifying changed source files — skip (ok)');
     return 0;
   }
@@ -268,7 +304,7 @@ function main() {
   console.log(`[coverage:changed] ${changed.length} file(s):`);
   for (const f of changed) console.log(`  - ${f}`);
   fs.rmSync(coverageDir, { recursive: true, force: true });
-  const identity = fullNodeTests ? sourceIdentity(base) : null;
+  const identity = ciMode ? sourceIdentity(base) : null;
   if (process.argv.includes('--plan-only')) {
     fs.mkdirSync(artifactDir, { recursive: true });
     fs.writeFileSync(path.join(artifactDir, 'node-plan.json'), JSON.stringify({ identity,
@@ -276,12 +312,36 @@ function main() {
     return 0;
   }
   if (shard) return runShard(changed, identity);
-  if (fullNodeTests) {
+  if (ciMode) {
     const shadowPlan = observeShadowPlan({ identity, eligibleAppPaths: changed, git });
     fs.writeFileSync(shadowPlanPath, JSON.stringify(shadowPlan, null, 2) + '\n');
   }
-  const receipt = fullNodeTests ? {
-    schemaVersion: 1, identity, mode: changed.length ? 'full-coverage' : 'full-plain',
+  let relatedSelection = null;
+  if (relatedNodeTests) {
+    try {
+      relatedSelection = selectRelatedSuites(allAppChanged);
+      if (relatedSelection.fallbackFull) {
+        console.log(`[coverage:changed] related-mode fallback to full suite (${relatedSelection.reason})`);
+      } else {
+        console.log(`[coverage:changed] related mode: ${relatedSelection.relatedSuites.length} related + ${relatedSelection.smokeSuites.length} smoke = ${relatedSelection.selectedSuites.length} suite(s)`);
+      }
+    } catch (error) {
+      console.error('[coverage:changed] related test selection failed:', error.message);
+      fs.writeFileSync(receiptPath, JSON.stringify({
+        schemaVersion: 1, identity, mode: changed.length ? 'related-coverage' : 'related-plain',
+        status: 'failed', exitCode: 1, reason: 'related-selection-failed', suites: [], suiteEvidence: 'unavailable',
+        otherRunnerCases: 'unavailable', coverage: { eligibleAppPaths: changed, threshold },
+      }, null, 2) + '\n');
+      return 1;
+    }
+  }
+  const useRelated = Boolean(relatedSelection && !relatedSelection.fallbackFull);
+  const receiptMode = useRelated
+    ? (changed.length ? 'related-coverage' : 'related-plain')
+    : (changed.length ? 'full-coverage' : 'full-plain');
+  const receipt = ciMode ? {
+    schemaVersion: 1, identity, mode: receiptMode,
+    ...(useRelated ? { selection: { relatedCount: relatedSelection.relatedSuites.length, smokeCount: relatedSelection.smokeSuites.length, selectedCount: relatedSelection.selectedSuites.length } } : {}),
     status: 'failed', exitCode: 1, suites: [], suiteEvidence: 'unavailable',
     otherRunnerCases: 'unavailable', coverage: { eligibleAppPaths: changed, threshold },
   } : null;
@@ -295,22 +355,35 @@ function main() {
     return code;
   };
 
-  const args = changed.length ? [
+  const args = useRelated ? [
+    'jest',
+    '--silent',
+    '--runTestsByPath',
+    ...relatedSelection.selectedSuites,
+    ...(changed.length ? [
+      '--coverage',
+      '--coverageDirectory',
+      coverageDir,
+      '--coverageReporters=json-summary',
+      '--coverageReporters=text-summary',
+      ...changed.flatMap((f) => ['--collectCoverageFrom', f]),
+    ] : []),
+  ] : changed.length ? [
     'jest',
     ...(!workers ? ['--runInBand'] : []),
     '--silent',
-    ...(!fullNodeTests ? ['--forceExit'] : []),
+    ...(!ciMode ? ['--forceExit'] : []),
     '--coverage',
     '--coverageDirectory',
     coverageDir,
     '--coverageReporters=json-summary',
     '--coverageReporters=text-summary',
     ...changed.flatMap((f) => ['--collectCoverageFrom', f]),
-    ...(!fullNodeTests ? ['--passWithNoTests'] : []),
+    ...(!ciMode ? ['--passWithNoTests'] : []),
   ] : ['jest'];
   if (workers) args.push('--maxWorkers', workers);
   if (options.has('--jest-cache-directory')) args.push('--cacheDirectory', path.resolve(appRoot, options.get('--jest-cache-directory')));
-  if (fullNodeTests) args.push('--json', `--outputFile=${path.relative(appRoot, rawResultPath)}`);
+  if (ciMode) args.push('--json', `--outputFile=${path.relative(appRoot, rawResultPath)}`);
 
   const r = mergeShardDirs ? mergeShards(changed, identity) : runJest(args.slice(1));
   if (r.stdout) process.stdout.write(r.stdout);
