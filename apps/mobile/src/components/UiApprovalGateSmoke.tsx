@@ -1,2 +1,2 @@
-export const uiApprovalSmokeVersion = 1;
+export const uiApprovalSmokeVersion = 2;
 
