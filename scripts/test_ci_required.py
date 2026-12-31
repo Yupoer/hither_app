@@ -15,14 +15,16 @@ immediate_jobs = ("fast-gate",)
 jobs = ("verify", "mobile-checks", "backend", "workflow-tooling")
 
 
-def outcome(mode, selected):
+def outcome(mode, selected, validated=None):
     expected = {job: job in selected for job in jobs}
+    validated = mode == "reused" if validated is None else validated
     return {
         "scope": {"result": "success", "outputs": {
             "product": "false" if mode == "docs" else "true", "mode": mode,
+            "validated": "true" if validated else "false",
             "expected_jobs": json.dumps(expected),
         }},
-        **{job: {"result": "success"} for job in immediate_jobs},
+        **{job: {"result": "skipped" if validated else "success"} for job in immediate_jobs},
         **{job: {"result": "success" if expected[job] else "skipped"} for job in jobs},
     }
 
@@ -35,14 +37,14 @@ def accepts(payload):
         return False
 
 
-valid = [outcome("docs", []), outcome("full", jobs), outcome("selective", ["verify", "mobile-checks"]), outcome("reused", [])]
+valid = [outcome("docs", []), outcome("full", jobs), outcome("selective", ["verify", "mobile-checks"]), outcome("reused", []), outcome("docs", [], validated=True)]
 for payload in valid:
     assert accepts(payload)
     for job in immediate_jobs:
         for result in ("success", "skipped", "failure", "cancelled", "unknown", None):
             altered = copy.deepcopy(payload)
             altered[job]["result"] = result
-            assert accepts(altered) == (result == "success"), (job, result)
+            assert accepts(altered) == (result == payload[job]["result"]), (job, result)
     for job in jobs:
         for result in ("success", "skipped", "failure", "cancelled", "unknown", None):
             altered = copy.deepcopy(payload)
@@ -50,6 +52,9 @@ for payload in valid:
             assert accepts(altered) == (result == payload[job]["result"]), (job, result)
 
 invalid = [{}, [], None, outcome("full", ["verify"]), outcome("selective", ["mobile-checks"]), outcome("reused", ["verify"]), outcome("reused", jobs)]
+invalid += [outcome("full", jobs, validated=True), outcome("selective", ["verify"], validated=True), outcome("reused", [], validated=False)]
+for validated in ("", "True", True, None):
+    altered = copy.deepcopy(valid[1]); altered["scope"]["outputs"]["validated"] = validated; invalid.append(altered)
 for product in ("", "True", "unknown", True, None):
     altered = copy.deepcopy(valid[1]); altered["scope"]["outputs"]["product"] = product; invalid.append(altered)
 for expected in ("not json", "null", "[]", "{}", json.dumps({job: 1 for job in jobs}), json.dumps({**{job: True for job in jobs}, "unknown": True})):

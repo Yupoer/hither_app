@@ -4,11 +4,15 @@ name: CI
 #   1. Logic and component regressions       -> jest + jest-expo
 #   2. Test meta (acceptance map L1 + anti-fake L2)
 #   3. Changed-function coverage ≥85%        -> test:ci
-#   4. TypeScript and lint regressions       -> fast-gate job (scripts/fast-gate.mjs); test jobs need it
+#   4. TypeScript and lint regressions       -> fast-gate job (scripts/fast-gate.mjs), parallel with the tests
 #   5. iOS runtime / OTA alignment           -> verify:runtime
 #   6. Expo dependency version drift         -> expo install --check
 #   7. Expo doctor                           -> expo-doctor (blocking)
 #   8. All SQL regressions + promo race      -> supabase test db (pgTAP) + PGlite *.mjs
+#
+# `bun run ci:local` (apps/mobile) runs these gates on a developer machine and attests the tree with a
+# `ci-local-attestation` commit status. `scope` accepts the repository owner's attestation for the exact tree,
+# every gate job is skipped, and `ci-required` passes in seconds. Without one, everything runs here.
 #
 # Store/TestFlight release must pass runtime alignment so incompatible native
 # binaries cannot load an OTA built for a different engine/RN/Hermes set.
@@ -24,6 +28,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      full:
+        description: Run every gate even if this tree was attested or already validated.
+        type: boolean
+        default: false
       benchmark:
         description: Collect optional paired optimization evidence in addition to full CI.
         type: boolean
@@ -47,6 +55,8 @@ concurrency:
 
 jobs:
   fast-gate:
+    needs: scope
+    if: needs.scope.outputs.validated != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -90,7 +100,9 @@ jobs:
     permissions:
       contents: read
       actions: read
+      statuses: read
     outputs:
+      validated: ${{ steps.validated.outputs.validated }}
       product: ${{ steps.scope.outputs.product }}
       mode: ${{ steps.scope.outputs.mode }}
       node_test_mode: ${{ steps.scope.outputs.node_test_mode }}
@@ -104,7 +116,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Look for an already validated tree
+      - name: Look for a local attestation or an already validated tree
         id: validated
         shell: bash
         env:
@@ -114,6 +126,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           REF: ${{ github.ref }}
           BENCHMARK: ${{ inputs.benchmark }}
+          FULL: ${{ inputs.full }}
+          SHA: ${{ github.sha }}
+          OWNER_ID: ${{ github.repository_owner_id }}
         run: python3 scripts/find-validated-tree.py
 
       - name: Classify rules and documentation changes
@@ -127,7 +142,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
   workflow-tooling:
-    needs: [scope, fast-gate]
+    needs: scope
     if: fromJSON(needs.scope.outputs.expected_jobs)['workflow-tooling']
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -173,7 +188,7 @@ jobs:
           bash -n scripts/install-git-hooks.sh scripts/ota-auto-ship.sh scripts/task-end-ship.sh scripts/install-mobile-dependencies.sh
 
   node-tests:
-    needs: [scope, fast-gate]
+    needs: scope
     if: fromJSON(needs.scope.outputs.expected_jobs)['verify'] && needs.scope.outputs.node_test_mode == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -212,11 +227,10 @@ jobs:
           retention-days: 1
 
   verify:
-    needs: [scope, fast-gate, node-tests]
+    needs: [scope, node-tests]
     if: >-
       always()
       && needs.scope.result == 'success'
-      && needs.fast-gate.result == 'success'
       && fromJSON(needs.scope.outputs.expected_jobs)['verify']
       && (
         (needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success')
@@ -348,7 +362,7 @@ jobs:
           retention-days: 14
 
   mobile-checks:
-    needs: [scope, fast-gate]
+    needs: scope
     if: fromJSON(needs.scope.outputs.expected_jobs)['mobile-checks']
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -361,8 +375,17 @@ jobs:
         with:
           installed-cache: 'true'
 
+      # Babel transform is most of the component run: locally 72s cold and 15s with a warm cache.
+      - name: Cache component test transforms
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/mobile/.expo/cache/jest-components
+          key: jest-components-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js') }}-${{ github.sha }}
+          restore-keys: |
+            jest-components-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js') }}-
+
       - name: Component tests (jest-expo)
-        run: bun run test --config jest.config.components.js --maxWorkers=2 --silent
+        run: bun run test --config jest.config.components.js --maxWorkers=2 --silent --cacheDirectory .expo/cache/jest-components
         env:
           NODE_OPTIONS: --experimental-vm-modules
 
@@ -397,7 +420,7 @@ jobs:
         run: node scripts/auth-web-recovery-check.mjs
 
   backend:
-    needs: [scope, fast-gate]
+    needs: scope
     if: fromJSON(needs.scope.outputs.expected_jobs)['backend']
     runs-on: ubuntu-latest
     timeout-minutes: 30

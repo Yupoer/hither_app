@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { ATTESTATION_CONTEXT, CI_STEPS, ciRunSteps } from './ci-local.mjs';
 
 const workflow = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const step = workflow.split('      - name: Resolve META_PARENT')[1]
@@ -70,10 +71,13 @@ for (const rule of [
   'gh workflow run ci.yml --ref <branch>',
   '永遠不 force push',
   '併入 `master` 等於發布 production OTA',
+  '`bun run ci:local` 必須完整通過',
+  '不得手動貼 `ci-local-attestation`',
 ]) assert.ok(agents.includes(rule), `AGENTS.md lost the workflow rule: ${rule}`);
 assert.match(repoFile('CLAUDE.md'), /^@AGENTS\.md$/m, 'CLAUDE.md must import the rules in AGENTS.md');
-assert.match(repoFile('lefthook.yml'), /^pre-push:\n(?:  .*\n)*?      run: node scripts\/fast-gate\.mjs --changed$/m,
-  'lefthook.yml must run the fast gate before push');
+assert.match(repoFile('lefthook.yml'), /^pre-push:\n(?:  .*\n)*?      run: node scripts\/ci-local\.mjs --pre-push$/m,
+  'lefthook.yml must run the full local CI before push');
+assert.equal(JSON.parse(repoFile('apps/mobile/package.json')).scripts['ci:local'], 'node ../../scripts/ci-local.mjs');
 assert.match(JSON.parse(repoFile('apps/mobile/package.json')).scripts.postinstall, /scripts\/setup-tools\.mjs/,
   'postinstall must install the pre-push hook');
 assert.match(workflow, /^on:\n(?:  .*\n|\n)*?  workflow_dispatch:$/m, 'ci.yml must keep workflow_dispatch for branch runs');
@@ -81,7 +85,22 @@ const jobs = Object.fromEntries(workflow.split(/^jobs:\n/m)[1].split(/^(?=  [\w-
   .map((block) => [block.match(/^  ([\w-]+):/)?.[1], block]));
 assert.match(jobs['fast-gate'] ?? '', /^        run: node scripts\/fast-gate\.mjs$/m, 'ci.yml must keep the fast-gate job');
 for (const job of ['workflow-tooling', 'node-tests', 'verify', 'mobile-checks', 'backend']) {
-  assert.match(jobs[job], /^    needs: \[scope, fast-gate[\],]/m, `${job} must wait for the fast gate`);
+  assert.doesNotMatch(jobs[job], /^    needs: .*fast-gate/m, `${job} must run in parallel with the fast gate`);
+}
+assert.match(jobs['fast-gate'], /^    if: needs\.scope\.outputs\.validated != 'true'$/m, 'only a validated tree may skip the fast gate');
+assert.match(jobs['ci-required'], /^    needs: \[scope, fast-gate, workflow-tooling, verify, mobile-checks, backend\]\n    if: always\(\)$/m,
+  'ci-required must aggregate every gate');
+assert.ok(repoFile('scripts/find-validated-tree.py').includes(`ATTESTATION_CONTEXT = "${ATTESTATION_CONTEXT}"`),
+  'ci:local and scope must agree on the attestation context');
+
+// An attested tree skips these jobs, so ci:local must run every one of their steps.
+const steps = ciRunSteps(workflow);
+const ungated = ['scope', 'benchmark-workers', 'benchmark-cache', 'ci-required', 'record-validated-tree', 'open-issue'];
+assert.deepEqual(Object.keys(steps).filter(job => !ungated.includes(job)).sort(), Object.keys(CI_STEPS).sort(),
+  'scripts/ci-local.mjs must cover every gate job in ci.yml');
+for (const [job, covered] of Object.entries(CI_STEPS)) {
+  assert.deepEqual(Object.keys(steps[job]).sort(), Object.keys(covered).sort(),
+    `scripts/ci-local.mjs must cover every run step of ${job}`);
 }
 
 console.log('CI metadata checks passed');

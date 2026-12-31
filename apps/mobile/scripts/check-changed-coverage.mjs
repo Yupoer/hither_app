@@ -197,6 +197,7 @@ function runJest(args) {
 function runShard(changed, identity) {
   const [, index, count] = shard;
   const r = runJest(['--silent', `--shard=${index}/${count}`, '--json', `--outputFile=${path.relative(appRoot, rawResultPath)}`,
+    ...(workers ? ['--maxWorkers', workers] : []),
     ...(changed.length ? ['--coverage', '--coverageDirectory', coverageDir, '--coverageReporters=json',
       ...changed.flatMap((f) => ['--collectCoverageFrom', f])] : [])]);
   fs.writeFileSync(path.join(artifactDir, 'shard.json'), JSON.stringify({ index: Number(index), count: Number(count),
