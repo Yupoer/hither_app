@@ -18243,7 +18243,7 @@
     "file": "src/utils/travelModeClassifier.ts",
     "kind": "export",
     "name": "TravelModeClassifier",
-    "hash": "41102b77bd72af75396ce1020fdc4f7d1b65c34e962a1d8f1934fff497621c34"
+    "hash": "326589d42396de17796ad41041f62a7b12677008325e0ab761255a9573b41f8e"
   },
   {
     "file": "src/utils/tripDay.ts",
