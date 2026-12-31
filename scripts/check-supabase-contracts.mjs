@@ -713,11 +713,37 @@ export function checkAuthConfigSync(root) {
   return { failures };
 }
 
+export function checkDatabaseTypesSync(root) {
+  const failures = [];
+  const mobilePath = 'apps/mobile/src/types/database.types.ts';
+  const edgePath = 'supabase/functions/_shared/database.types.ts';
+  const mobileFull = join(root, mobilePath);
+  const edgeFull = join(root, edgePath);
+  const hasMobile = existsSync(mobileFull);
+  const hasEdge = existsSync(edgeFull);
+  if (!hasMobile && !hasEdge) return { failures };
+  if (!hasMobile) {
+    failures.push(`${mobilePath}: missing generated Supabase Database types copy.`);
+    return { failures };
+  }
+  if (!hasEdge) {
+    failures.push(`${edgePath}: missing generated Supabase Database types copy.`);
+    return { failures };
+  }
+  const mobileText = readFileSync(mobileFull, 'utf8').replace(/\r\n/g, '\n');
+  const edgeText = readFileSync(edgeFull, 'utf8').replace(/\r\n/g, '\n');
+  if (mobileText !== edgeText) {
+    failures.push(`${mobilePath} and ${edgePath} diverged; regenerate with supabase/scripts/gen-database-types.mjs.`);
+  }
+  return { failures };
+}
+
 export function checkSupabaseContracts(root) {
   const auth = checkAuthConfigSync(root);
   const rpc = checkRpcContracts(root);
+  const dbTypes = checkDatabaseTypesSync(root);
   return {
-    failures: [...auth.failures, ...rpc.failures],
+    failures: [...auth.failures, ...rpc.failures, ...dbTypes.failures],
     checkedCalls: rpc.checkedCalls,
     sqlFunctions: rpc.sqlFunctions,
   };

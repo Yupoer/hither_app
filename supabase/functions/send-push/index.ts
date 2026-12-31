@@ -5,6 +5,7 @@
 // Live Activity / push-to-start remain iOS/APNs only.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
 import { commandSenderIsAuthorized, webhookAuthorization } from "./auth.ts";
 import { isExpiredPush } from "./deadline.ts";
 import {
@@ -109,7 +110,7 @@ function readSupabaseAdminKey(): string {
   return legacyKey;
 }
 
-const supabase = createClient(
+const supabase = createClient<Database>(
   Deno.env.get("SUPABASE_URL")!,
   readSupabaseAdminKey(),
 );

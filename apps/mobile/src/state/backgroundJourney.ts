@@ -91,12 +91,31 @@ function manualUndoMarkerKey(marker: Pick<BackgroundManualUndoMarker, 'actorId' 
   return `${marker.actorId}:${marker.groupId}:${marker.destinationId}:${marker.navigationSessionId}`;
 }
 
+function isManualUndoMarker(value: unknown): value is BackgroundManualUndoMarker {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.actorId === 'string' &&
+    typeof candidate.groupId === 'string' &&
+    typeof candidate.destinationId === 'string' &&
+    typeof candidate.navigationSessionId === 'string' &&
+    typeof candidate.occurredAt === 'string' &&
+    typeof candidate.suppressed === 'boolean' &&
+    (candidate.operationId === undefined || candidate.operationId === null || typeof candidate.operationId === 'string')
+  );
+}
+
 async function readManualUndoMarkers(): Promise<Record<string, BackgroundManualUndoMarker>> {
   try {
     const raw = await AsyncStorage.getItem(BACKGROUND_MANUAL_UNDO_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, BackgroundManualUndoMarker>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const valid: Record<string, BackgroundManualUndoMarker> = {};
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (isManualUndoMarker(entry)) valid[key] = entry;
+    }
+    return valid;
   } catch {
     return {};
   }

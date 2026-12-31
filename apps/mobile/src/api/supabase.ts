@@ -2,6 +2,7 @@
 import 'react-native-url-polyfill/auto';
 import { requestWithDeadline } from '../utils/requestDeadline';
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from '../types/database.types';
 import { supabaseAuthStorage } from './authStorage';
 import { withSupabasePerformanceTracing } from './instrumentedSupabase';
 import { configureDefaultAuthRecovery } from './authRecovery';
@@ -33,7 +34,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-export const baseSupabase = createClient(supabaseUrl, supabaseAnonKey, {
+export const baseSupabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   global: { fetch: withRetryableAuthRefresh((input, init) => requestWithDeadline(signal => fetch(input, { ...init, signal }), 10_000, init?.signal)) },
   auth: {
     storage: supabaseAuthStorage,

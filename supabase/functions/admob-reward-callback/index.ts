@@ -9,6 +9,7 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
 import {
   ALLOWED_AD_UNITS,
   latencyBucketMs,
@@ -198,7 +199,7 @@ export async function handleAdmobRewardRequest(
     } else {
       const supabaseUrl = Deno.env.get("SUPABASE_URL");
       if (!supabaseUrl) throw new Error("SUPABASE_URL missing");
-      const admin = createClient(supabaseUrl, readSupabaseAdminKey(), {
+      const admin = createClient<Database>(supabaseUrl, readSupabaseAdminKey(), {
         auth: { persistSession: false, autoRefreshToken: false },
       });
       const { data, error } = await admin.rpc("credit_rewarded_ad_transaction", {

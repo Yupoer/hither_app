@@ -131,19 +131,19 @@ export async function applyCoreOperation(
       throw error;
     }
   }
-  const rpcName = operation.operationType === 'switch_gathering'
-    ? 'apply_leader_gathering_switch'
-    : 'apply_core_operation';
-  const rpcArgs = operation.operationType === 'switch_gathering'
-    ? {
+  const { data, error } = operation.operationType === 'switch_gathering'
+    ? await supabase.rpc('apply_leader_gathering_switch', {
         p_operation_id: operation.id,
         p_group_id: operation.groupId,
         p_entity_id: operation.entityId,
         p_entity_version: operation.entityVersion,
-        p_destination_id: operation.payload.activeDestinationId,
+        p_destination_id:
+          typeof operation.payload.activeDestinationId === 'string'
+            ? operation.payload.activeDestinationId
+            : null,
         p_created_at: new Date(operation.createdAt).toISOString(),
-      }
-    : {
+      })
+    : await supabase.rpc('apply_core_operation', {
         p_operation_id: operation.id,
         p_group_id: operation.groupId,
         p_entity_type: operation.entityType,
@@ -152,8 +152,7 @@ export async function applyCoreOperation(
         p_operation_type: operation.operationType,
         p_payload: operationWirePayload(operation.payload),
         p_created_at: new Date(operation.createdAt).toISOString(),
-      };
-  const { data, error } = await supabase.rpc(rpcName, rpcArgs);
+      });
   orThrow(error);
 
   const row = (Array.isArray(data) ? data[0] : data) as ApplyRpcRow | null;

@@ -175,6 +175,73 @@ const squareShadow = {
   },
 };
 
+const noDoubleAssertion = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      forbidden: 'Double type assertions (e.g. `as unknown as T` or `as any as T`) bypass type safety. Validate the value with a type guard instead.',
+    },
+  },
+  create(context) {
+    const unwrap = (node) => {
+      let current = node;
+      while (current && (current.type === 'TSNonNullExpression' || current.type === 'ChainExpression')) {
+        current = current.expression;
+      }
+      return current;
+    };
+    const check = (node) => {
+      const inner = unwrap(node.expression);
+      if (inner && (inner.type === 'TSAsExpression' || inner.type === 'TSTypeAssertion')) {
+        context.report({ node, messageId: 'forbidden' });
+      }
+    };
+    return {
+      TSAsExpression: check,
+      TSTypeAssertion: check,
+    };
+  },
+};
+
+const noUnvalidatedJsonParse = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      forbidden: 'JSON.parse returns `any`. Use parseStoredJson / parseStoredJsonWith (src/utils/storedJson.ts) or assign to an explicit `: unknown` binding before validating.',
+    },
+  },
+  create(context) {
+    const isUnknownType = (typeNode) => typeNode?.type === 'TSUnknownKeyword';
+    const isSafeParse = (node) => {
+      const parent = node.parent;
+      if (!parent) return false;
+      if (parent.type === 'TSAsExpression' && isUnknownType(parent.typeAnnotation)) {
+        const grand = parent.parent;
+        return !grand || (grand.type !== 'TSAsExpression' && grand.type !== 'TSTypeAssertion');
+      }
+      if (parent.type === 'VariableDeclarator' && parent.id?.typeAnnotation?.typeAnnotation) {
+        return isUnknownType(parent.id.typeAnnotation.typeAnnotation);
+      }
+      if (parent.type === 'ConditionalExpression') {
+        const grand = parent.parent;
+        if (grand?.type === 'VariableDeclarator' && grand.id?.typeAnnotation?.typeAnnotation) {
+          return isUnknownType(grand.id.typeAnnotation.typeAnnotation);
+        }
+      }
+      return false;
+    };
+    return {
+      "CallExpression[callee.object.name='JSON'][callee.property.name='parse']"(node) {
+        if (!isSafeParse(node)) {
+          context.report({ node, messageId: 'forbidden' });
+        }
+      },
+    };
+  },
+};
+
 const LEGACY_REACT_COMPILER_EXCEPTIONS = {
   'react-hooks/refs': [
     'src/components/AmicroButton.tsx',
@@ -272,7 +339,48 @@ const LEGACY_REACT_COMPILER_EXCEPTIONS = {
   ],
 };
 
-for (const [rule, files] of Object.entries(LEGACY_REACT_COMPILER_EXCEPTIONS)) {
+// Frozen legacy ratchet allowlists: new code must not introduce `any`,
+// double assertions, or unvalidated `JSON.parse`. Shrink these lists over time.
+const LEGACY_TYPE_SAFETY_EXCEPTIONS = {
+  '@typescript-eslint/no-explicit-any': [
+    'src/api/authenticatedTransport.ts',
+    'src/api/instrumentedSupabase.ts',
+    'src/api/services/GroupService.ts',
+    'src/components/DestinationReorderList.tsx',
+    'src/components/GroupMap.tsx',
+    'src/screens/MapScreen/components/FlockRow.tsx',
+    'src/screens/MapScreen/components/MeetTimeChip.tsx',
+    'src/screens/MapScreen/components/ProfileOverlay.tsx',
+    'src/screens/MapScreen/components/RefreshLocationsButton.tsx',
+    'src/screens/MapScreen/components/SettingsOverlay.tsx',
+    'src/screens/MapScreen/components/SubgroupSection.tsx',
+    'src/utils/styleScaling.ts',
+  ],
+  'hither/no-double-assertion': [
+    'src/components/BottomSheet.tsx',
+    'src/state/coreDataStore.ts',
+    'src/state/coreOperationOutbox.ts',
+    'src/state/performance.ts',
+    'src/utils/activityLog.ts',
+    'src/utils/destinationEmojiColor.ts',
+  ],
+  'hither/no-unvalidated-json-parse': [
+    'src/auth/callbacks.ts',
+    'src/featureTour/addPlaceTour.ts',
+    'src/featureTour/routeReorderTour.tsx',
+    'src/featureTour/storage.ts',
+    'src/onboarding/sync.ts',
+    'src/screens/MapScreen/MapScreenResources.tsx',
+    'src/screens/MapScreen/components/StorePane.tsx',
+    'src/screens/MapScreen/hooks/useMemberInbox.tsx',
+    'src/services/premiumProjectionCache.ts',
+    'src/utils/crashClass.ts',
+    'src/utils/liveActivityTokenGate.ts',
+    'src/utils/notificationActions.ts',
+  ],
+};
+
+for (const [rule, files] of Object.entries({ ...LEGACY_REACT_COMPILER_EXCEPTIONS, ...LEGACY_TYPE_SAFETY_EXCEPTIONS })) {
   for (const file of files) {
     if (/[*?{[]/.test(file)) throw new Error(`${rule} exception must name a file, not a glob: ${file}`);
     if (!fs.existsSync(path.join(__dirname, file))) throw new Error(`${rule} exception names a missing file: ${file}`);
@@ -346,12 +454,34 @@ module.exports = defineConfig([
   })),
   {
     files: ['src/**/*.{js,jsx,ts,tsx}'],
-    plugins: { hither: { rules: { 'no-react-effects': noReactEffects, 'no-fading-glass': noFadingGlass, 'no-square-shadow': squareShadow } } },
-    rules: { 'hither/no-react-effects': 'error', 'hither/no-fading-glass': 'error', 'hither/no-square-shadow': 'error' },
+    plugins: {
+      hither: {
+        rules: {
+          'no-react-effects': noReactEffects,
+          'no-fading-glass': noFadingGlass,
+          'no-square-shadow': squareShadow,
+          'no-double-assertion': noDoubleAssertion,
+          'no-unvalidated-json-parse': noUnvalidatedJsonParse,
+        },
+      },
+    },
+    rules: {
+      'hither/no-react-effects': 'error',
+      'hither/no-fading-glass': 'error',
+      'hither/no-square-shadow': 'error',
+    },
   },
   {
-    files: ['App.tsx'],
-    plugins: { hither: { rules: { 'no-fading-glass': noFadingGlass } } },
+    files: ['App.tsx', 'index.ts'],
+    plugins: {
+      hither: {
+        rules: {
+          'no-fading-glass': noFadingGlass,
+          'no-double-assertion': noDoubleAssertion,
+          'no-unvalidated-json-parse': noUnvalidatedJsonParse,
+        },
+      },
+    },
     rules: { 'hither/no-fading-glass': 'error' },
   },
   {
@@ -362,10 +492,17 @@ module.exports = defineConfig([
       '@typescript-eslint/ban-ts-comment': ['error', {
         'ts-ignore': true, 'ts-nocheck': true, 'ts-expect-error': true,
       }],
+      '@typescript-eslint/no-explicit-any': 'error',
+      'hither/no-double-assertion': 'error',
+      'hither/no-unvalidated-json-parse': 'error',
       'no-restricted-syntax': ['error', ...APP_SYNTAX, ...GLASS_BACKGROUNDS, ...PROVIDER_AUTH, ...GOOGLE_NATIVE_REQUIRE, ...GENERIC_AUTH_COPY],
       'no-restricted-imports': ['error', { paths: RESTRICTED_IMPORTS_PATHS, patterns: RESTRICTED_IMPORTS_PATTERNS }],
     },
   },
+  ...Object.entries(LEGACY_TYPE_SAFETY_EXCEPTIONS).map(([rule, files]) => ({
+    files,
+    rules: { [rule]: 'off' },
+  })),
   {
     files: ['src/components/SwiftUIGlassSurface.tsx', 'src/components/SwiftUIGlassSurface.ios.tsx', 'src/screens/MapScreen/components/D6NativeSurface.tsx'],
     rules: { 'no-restricted-syntax': ['error', ...APP_SYNTAX, ...PROVIDER_AUTH, ...GOOGLE_NATIVE_REQUIRE, ...GENERIC_AUTH_COPY] },

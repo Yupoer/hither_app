@@ -9,7 +9,28 @@ import {
 } from '../utils/locationPolicy';
 import type { ArrivalState } from '../utils/navigationArrival';
 import { getActiveLanguage, translate } from '../i18n';
-import { parseStoredJson } from '../utils/storedJson';
+import { isPlainRecord, parseStoredJson, parseStoredJsonWith } from '../utils/storedJson';
+
+function isBackgroundJourneyConfig(value: unknown): value is BackgroundJourneyConfig {
+  if (!isPlainRecord(value)) return false;
+  return (
+    typeof value.groupId === 'string' &&
+    (value.navigationSessionId === null || typeof value.navigationSessionId === 'string') &&
+    typeof value.destinationId === 'string' &&
+    isPlainRecord(value.destination) &&
+    typeof value.destination.latitude === 'number' &&
+    typeof value.destination.longitude === 'number' &&
+    typeof value.arrivalRadiusMeters === 'number' &&
+    typeof value.initialDistanceM === 'number' &&
+    typeof value.sequence === 'number' &&
+    typeof value.travelMode === 'string' &&
+    typeof value.sharingEnabled === 'boolean'
+  );
+}
+
+function parseBackgroundJourneyConfig(value: unknown): BackgroundJourneyConfig | null {
+  return isBackgroundJourneyConfig(value) ? value : null;
+}
 
 export const BACKGROUND_JOURNEY_TASK = 'hither-background-journey-location';
 export const BACKGROUND_JOURNEY_KEY = '@hither/background-journey';
@@ -282,15 +303,8 @@ export function createBackgroundJourneyController(
           if (await preparePermissions() !== 'ready') return 'permission_denied';
         }
 
-        let previous: BackgroundJourneyConfig | null = null;
         const rawPrevious = await storage.getItem(BACKGROUND_JOURNEY_KEY);
-        if (rawPrevious) {
-          try {
-            previous = JSON.parse(rawPrevious) as BackgroundJourneyConfig;
-          } catch {
-            previous = null;
-          }
-        }
+        const previous = parseStoredJsonWith(rawPrevious, parseBackgroundJourneyConfig);
 
         if (requestedEpoch !== epoch) return 'cancelled';
         const persistedConfig = previous &&
@@ -378,14 +392,10 @@ export function createBackgroundJourneyController(
 
     async load(): Promise<BackgroundJourneyConfig | null> {
       const raw = await storage.getItem(BACKGROUND_JOURNEY_KEY);
-      if (!raw) return null;
-      try {
-        const config = JSON.parse(raw) as BackgroundJourneyConfig;
-        if (epoch === 0) epoch = config.trackingEpoch ?? 0;
-        return config;
-      } catch {
-        return null;
-      }
+      const config = parseStoredJsonWith(raw, parseBackgroundJourneyConfig);
+      if (!config) return null;
+      if (epoch === 0) epoch = config.trackingEpoch ?? 0;
+      return config;
     },
   };
 }

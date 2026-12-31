@@ -6,7 +6,7 @@
  * future Nearby spike can carry the same operation contract.
  */
 
-import type { Destination, Group, GroupState } from './index';
+import type { DailyAccommodation, Destination, DestinationKind, Group, GroupState } from './index';
 
 /** Global journey phase (OTA-01). Not a third clickable "started" button. */
 export type JourneyPhase = 'staying' | 'en_route';
@@ -204,3 +204,268 @@ export type ApplyCoreOperationResult =
   | ApplyCoreOperationAccepted
   | ApplyCoreOperationDuplicate
   | ApplyCoreOperationConflict;
+
+export interface EditDestinationPatch {
+  title?: string;
+  hasAddress: boolean;
+  address?: string;
+  hasDay: boolean;
+  day: number | null;
+  hasSubgroupId: boolean;
+  subgroupId?: string;
+  kind?: DestinationKind;
+  hasStayAnchor: boolean;
+  stayAnchor: boolean;
+  hasProviderPlaceId: boolean;
+  providerPlaceId?: string;
+  hasEmoji: boolean;
+  emoji: string | null;
+  hasMarkerColor: boolean;
+  markerColor: string | null;
+  hasMeetAt: boolean;
+  meetAt?: string;
+  hasMeetRedMinutes: boolean;
+  meetRedMinutes?: number;
+  hasLatitude: boolean;
+  latitude: number;
+  hasLongitude: boolean;
+  longitude: number;
+}
+
+export interface ReorderDestinationUpdate {
+  id: string;
+  position?: number;
+  hasDay: boolean;
+  day: number | null;
+  hasMeetAt: boolean;
+  meetAt?: string;
+  hasStayAnchor: boolean;
+  stayAnchor: boolean;
+}
+
+export type CoreOperationProjectionIntent =
+  | {
+      operationType: 'add_destination';
+      destinationId: string;
+      title: string;
+      day: number | null;
+      address?: string;
+      latitude: number;
+      longitude: number;
+      subgroupId?: string;
+      kind: DestinationKind;
+      stayAnchor: boolean;
+      providerPlaceId?: string;
+      hasEmoji: boolean;
+      emoji: string | null;
+      hasMarkerColor: boolean;
+      markerColor: string | null;
+      placement?: 'firstStop';
+    }
+  | {
+      operationType: 'delete_destination';
+      destinationId: string;
+    }
+  | {
+      operationType: 'edit_destination';
+      destinationId: string;
+      patch: EditDestinationPatch;
+    }
+  | {
+      operationType: 'complete_destination';
+      destinationId: string;
+      createdAt: number;
+    }
+  | {
+      operationType: 'set_destination_meet_time';
+      destinationId: string;
+      hasMeetAt: boolean;
+      meetAt?: string;
+      hasMeetRedMinutes: boolean;
+      meetRedMinutes?: number;
+    }
+  | {
+      operationType: 'reorder_destinations';
+      updates: ReorderDestinationUpdate[];
+    }
+  | {
+      operationType: 'set_solo';
+      actorId?: string;
+      userId: string;
+      solo: boolean;
+    }
+  | {
+      operationType: 'set_trip_details';
+      tripDays: number;
+      departureDate: string;
+    }
+  | {
+      operationType: 'set_daily_accommodation';
+      stayDate: string;
+      day?: number;
+      daily: DailyAccommodation;
+    }
+  | {
+      operationType: 'clear_daily_accommodation';
+      stayDate: string;
+      day?: number;
+    };
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseDailyAccommodation(value: unknown): DailyAccommodation | null {
+  if (!isObjectRecord(value)) return null;
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.groupId !== 'string' ||
+    typeof value.stayDate !== 'string' ||
+    typeof value.title !== 'string' ||
+    !isObjectRecord(value.coordinates) ||
+    typeof value.coordinates.latitude !== 'number' ||
+    typeof value.coordinates.longitude !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    groupId: value.groupId,
+    stayDate: value.stayDate,
+    title: value.title,
+    ...(typeof value.address === 'string' ? { address: value.address } : {}),
+    coordinates: {
+      latitude: value.coordinates.latitude,
+      longitude: value.coordinates.longitude,
+    },
+    ...(value.sourceDestinationId === null || typeof value.sourceDestinationId === 'string'
+      ? { sourceDestinationId: value.sourceDestinationId }
+      : {}),
+  };
+}
+
+export function parseCoreOperationProjectionIntent(
+  operation: CoreOperation,
+): CoreOperationProjectionIntent | null {
+  const payload = operation.payload;
+  const destinationId =
+    typeof payload.destinationId === 'string' ? payload.destinationId : operation.entityId;
+  switch (operation.operationType) {
+    case 'add_destination':
+      return {
+        operationType: 'add_destination',
+        destinationId,
+        title: String(payload.title ?? ''),
+        day: typeof payload.day === 'number' ? payload.day : null,
+        address: typeof payload.address === 'string' ? payload.address : undefined,
+        latitude: Number(payload.latitude ?? 0),
+        longitude: Number(payload.longitude ?? 0),
+        subgroupId: typeof payload.subgroupId === 'string' ? payload.subgroupId : undefined,
+        kind: payload.kind === 'accommodation' ? 'accommodation' : 'stop',
+        stayAnchor: payload.stayAnchor === true,
+        providerPlaceId: typeof payload.providerPlaceId === 'string' ? payload.providerPlaceId : undefined,
+        hasEmoji: Object.prototype.hasOwnProperty.call(payload, 'emoji'),
+        emoji: typeof payload.emoji === 'string' ? payload.emoji : null,
+        hasMarkerColor: Object.prototype.hasOwnProperty.call(payload, 'markerColor'),
+        markerColor: typeof payload.markerColor === 'string' ? payload.markerColor : null,
+        placement: payload.placement === 'firstStop' ? 'firstStop' : undefined,
+      };
+    case 'delete_destination':
+      return { operationType: 'delete_destination', destinationId };
+    case 'edit_destination': {
+      const rawPatch = isObjectRecord(payload.patch) ? payload.patch : {};
+      return {
+        operationType: 'edit_destination',
+        destinationId,
+        patch: {
+          ...(Object.prototype.hasOwnProperty.call(rawPatch, 'title') && typeof rawPatch.title === 'string'
+            ? { title: rawPatch.title }
+            : {}),
+          hasAddress: Object.prototype.hasOwnProperty.call(rawPatch, 'address'),
+          address: typeof rawPatch.address === 'string' ? rawPatch.address : undefined,
+          hasDay: Object.prototype.hasOwnProperty.call(rawPatch, 'day'),
+          day: typeof rawPatch.day === 'number' ? rawPatch.day : null,
+          hasSubgroupId: Object.prototype.hasOwnProperty.call(rawPatch, 'subgroupId'),
+          subgroupId: typeof rawPatch.subgroupId === 'string' ? rawPatch.subgroupId : undefined,
+          kind: rawPatch.kind === 'stop' || rawPatch.kind === 'accommodation' ? rawPatch.kind : undefined,
+          hasStayAnchor: Object.prototype.hasOwnProperty.call(rawPatch, 'stayAnchor'),
+          stayAnchor: rawPatch.stayAnchor === true,
+          hasProviderPlaceId: Object.prototype.hasOwnProperty.call(rawPatch, 'providerPlaceId'),
+          providerPlaceId: typeof rawPatch.providerPlaceId === 'string' ? rawPatch.providerPlaceId : undefined,
+          hasEmoji: Object.prototype.hasOwnProperty.call(rawPatch, 'emoji'),
+          emoji: typeof rawPatch.emoji === 'string' ? rawPatch.emoji : null,
+          hasMarkerColor: Object.prototype.hasOwnProperty.call(rawPatch, 'markerColor'),
+          markerColor: typeof rawPatch.markerColor === 'string' ? rawPatch.markerColor : null,
+          hasMeetAt: Object.prototype.hasOwnProperty.call(rawPatch, 'meetAt'),
+          meetAt: typeof rawPatch.meetAt === 'string' ? rawPatch.meetAt : undefined,
+          hasMeetRedMinutes: Object.prototype.hasOwnProperty.call(rawPatch, 'meetRedMinutes'),
+          meetRedMinutes: typeof rawPatch.meetRedMinutes === 'number' ? rawPatch.meetRedMinutes : undefined,
+          hasLatitude: Object.prototype.hasOwnProperty.call(rawPatch, 'latitude'),
+          latitude: Number(rawPatch.latitude),
+          hasLongitude: Object.prototype.hasOwnProperty.call(rawPatch, 'longitude'),
+          longitude: Number(rawPatch.longitude),
+        },
+      };
+    }
+    case 'complete_destination':
+      return { operationType: 'complete_destination', destinationId, createdAt: operation.createdAt };
+    case 'set_destination_meet_time':
+      return {
+        operationType: 'set_destination_meet_time',
+        destinationId,
+        hasMeetAt: Object.prototype.hasOwnProperty.call(payload, 'meetAt'),
+        meetAt: typeof payload.meetAt === 'string' ? payload.meetAt : undefined,
+        hasMeetRedMinutes: Object.prototype.hasOwnProperty.call(payload, 'meetRedMinutes'),
+        meetRedMinutes: typeof payload.meetRedMinutes === 'number' ? payload.meetRedMinutes : undefined,
+      };
+    case 'reorder_destinations': {
+      if (!Array.isArray(payload.updates)) return null;
+      const updates: ReorderDestinationUpdate[] = [];
+      for (const item of payload.updates) {
+        if (!isObjectRecord(item)) continue;
+        updates.push({
+          id: String(item.id),
+          position: typeof item.position === 'number' ? item.position : undefined,
+          hasDay: Object.prototype.hasOwnProperty.call(item, 'day'),
+          day: typeof item.day === 'number' ? item.day : null,
+          hasMeetAt: Object.prototype.hasOwnProperty.call(item, 'meetAt'),
+          meetAt: typeof item.meetAt === 'string' ? item.meetAt : undefined,
+          hasStayAnchor: Object.prototype.hasOwnProperty.call(item, 'stayAnchor'),
+          stayAnchor: item.stayAnchor === true,
+        });
+      }
+      return { operationType: 'reorder_destinations', updates };
+    }
+    case 'set_solo':
+      return {
+        operationType: 'set_solo',
+        actorId: operation.actorId,
+        userId: typeof payload.userId === 'string' ? payload.userId : '',
+        solo: payload.solo === true,
+      };
+    case 'set_trip_details':
+      return {
+        operationType: 'set_trip_details',
+        tripDays: Number(payload.tripDays),
+        departureDate: String(payload.departureDate),
+      };
+    case 'set_daily_accommodation': {
+      const daily = parseDailyAccommodation(payload.daily);
+      if (!daily) return null;
+      return {
+        operationType: 'set_daily_accommodation',
+        stayDate: String(payload.stayDate),
+        day: typeof payload.day === 'number' ? payload.day : undefined,
+        daily,
+      };
+    }
+    case 'clear_daily_accommodation':
+      return {
+        operationType: 'clear_daily_accommodation',
+        stayDate: String(payload.stayDate),
+        day: typeof payload.day === 'number' ? payload.day : undefined,
+      };
+    default:
+      return null;
+  }
+}

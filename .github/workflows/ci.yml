@@ -175,7 +175,7 @@ jobs:
           python3 -B scripts/test_ios_release_local.py
           python3 -B scripts/test_ios_release_upload.py
           node scripts/test-ci-meta.mjs
-          node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-supabase-contracts.test.mjs scripts/check-release-ci.test.mjs
+          node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs apps/mobile/scripts/type-ratchet.test.mjs supabase/scripts/gen-database-types.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-supabase-contracts.test.mjs scripts/check-release-ci.test.mjs
           node scripts/check-skill-refs.mjs
           node scripts/check-native-location-accuracy.mjs
           node scripts/check-supabase-contracts.mjs
@@ -454,7 +454,7 @@ jobs:
       - name: SQL function source of truth (replayed catalog patches, no new ones)
         working-directory: ${{ github.workspace }}
         run: |
-          node --test supabase/scripts/function-source-of-truth.test.mjs
+          node --test supabase/scripts/function-source-of-truth.test.mjs supabase/scripts/gen-database-types.test.mjs
           node supabase/scripts/function-source-of-truth.mjs --check
 
       - name: Deno Edge fixture tests
@@ -498,6 +498,13 @@ jobs:
             --before-migration=20261102152223_scheduled_navigation_start.sql:../verification-probes/scheduled_navigation_upgrade.seed.sql \
             ../verification-probes/scheduled_navigation_upgrade.sql
 
+      - name: Check Supabase Database types against migrations
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          pglite="$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js"
+          node supabase/scripts/gen-database-types.mjs --check --pglite "$pglite"
+
       - name: Isolated PGlite SQL regressions
         shell: bash
         working-directory: ${{ github.workspace }}
@@ -520,6 +527,8 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           supabase db start
+          supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
+          node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"
           mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
           test "${#tests[@]}" -gt 0
           supabase test db --local "${tests[@]}"

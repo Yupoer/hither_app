@@ -1,6 +1,7 @@
 /** App Store Server Notifications V2 receiver (Ticket 8). */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import type { Database } from '../_shared/database.types.ts';
 import {
   allowedStoreKitEnvironments,
   storeKitConfigFromEnv,
@@ -69,7 +70,7 @@ type NotificationHandlerDependencies = {
 };
 
 function defaultAdminClient(url: string, key: string): AdminClient {
-  return createClient(url, key) as unknown as AdminClient;
+  return createClient<Database>(url, key) as unknown as AdminClient;
 }
 
 function text(value: unknown): string | null {

@@ -99,7 +99,7 @@ export async function fetchPendingStartRequests(groupId: string, userId: string)
     .eq('request_status', 'pending')
     .order('created_at', { ascending: true });
   orThrow(error);
-  return (data ?? []).map(row => ({ id: row.id, senderId: row.sender_id, title: row.message }));
+  return (data ?? []).map(row => ({ id: row.id, senderId: row.sender_id, title: row.message ?? '' }));
 }
 
 export async function resolveGatheringStart(requestId: string, approve: boolean): Promise<void> {

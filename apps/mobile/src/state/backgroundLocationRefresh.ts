@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isPlainRecord, parseStoredJsonWith } from '../utils/storedJson';
 import * as Crypto from 'expo-crypto';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
@@ -29,6 +30,21 @@ interface LocationRefreshPayload {
   groupId?: string;
 }
 
+function parseLocationRefreshPayload(value: unknown): LocationRefreshPayload | null {
+  if (!isPlainRecord(value)) return null;
+  const category = typeof value.category === 'string' ? value.category : undefined;
+  const groupId = typeof value.groupId === 'string' ? value.groupId : undefined;
+  return { category, groupId };
+}
+
+function parsePendingRefreshMarker(value: unknown): { groupId?: string; requestedAt?: number } | null {
+  if (!isPlainRecord(value)) return null;
+  return {
+    ...(typeof value.groupId === 'string' ? { groupId: value.groupId } : {}),
+    ...(typeof value.requestedAt === 'number' ? { requestedAt: value.requestedAt } : {}),
+  };
+}
+
 function parsePayload(data: unknown): LocationRefreshPayload | null {
   const value = data as {
     data?: { dataString?: string } | LocationRefreshPayload;
@@ -37,17 +53,10 @@ function parsePayload(data: unknown): LocationRefreshPayload | null {
   const dataString = value?.data && 'dataString' in value.data
     ? value.data.dataString
     : value?.dataString;
-  if (dataString) {
-    try {
-      return JSON.parse(dataString) as LocationRefreshPayload;
-    } catch {
-      return null;
-    }
+  if (typeof dataString === 'string') {
+    return parseStoredJsonWith(dataString, parseLocationRefreshPayload);
   }
-  const direct = value?.data;
-  return direct && typeof direct === 'object'
-    ? direct as LocationRefreshPayload
-    : null;
+  return parseLocationRefreshPayload(value?.data);
 }
 
 async function rememberPendingRefresh(groupId: string, requestedAt: string): Promise<string> {
@@ -94,13 +103,8 @@ export async function recoverPendingLocationRefreshFromSample(
 ): Promise<void> {
   if (AppState.currentState === 'active') return;
   let raw = await AsyncStorage.getItem(PENDING_LOCATION_REFRESH_KEY);
-  let matchingMarker = false;
-  if (raw) {
-    try {
-      const marker: { groupId?: string; requestedAt?: number } = JSON.parse(raw);
-      matchingMarker = marker.groupId === groupId && fix.timestamp >= (marker.requestedAt ?? 0);
-    } catch { /* An exchange reply can recover independently of a legacy marker. */ }
-  }
+  const marker = parseStoredJsonWith(raw, parsePendingRefreshMarker);
+  let matchingMarker = Boolean(marker && marker.groupId === groupId && fix.timestamp >= (marker.requestedAt ?? 0));
   if (suppliedPending === undefined && !matchingMarker) return;
   const access = await captureLocationAccess(groupId);
   if (!access) return;
@@ -251,15 +255,14 @@ export async function consumePendingLocationRefresh(
 ): Promise<string | null> {
   const raw = await AsyncStorage.getItem(PENDING_LOCATION_REFRESH_KEY);
   if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as { groupId?: string };
-    if (!value.groupId || (groupId && value.groupId !== groupId)) return null;
-    await AsyncStorage.removeItem(PENDING_LOCATION_REFRESH_KEY);
-    return value.groupId;
-  } catch {
+  const value = parseStoredJsonWith(raw, parsePendingRefreshMarker);
+  if (!value) {
     await AsyncStorage.removeItem(PENDING_LOCATION_REFRESH_KEY);
     return null;
   }
+  if (!value.groupId || (groupId && value.groupId !== groupId)) return null;
+  await AsyncStorage.removeItem(PENDING_LOCATION_REFRESH_KEY);
+  return value.groupId;
 }
 
 export async function consumePendingLocationPermission(): Promise<boolean> {

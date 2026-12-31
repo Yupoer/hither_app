@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isPlainRecord, parseStoredJsonWith } from '../utils/storedJson';
 import { readSystemLanguage, subscribeSystemLanguage } from './systemLanguage';
 import type { TravelMode } from '../utils/geo';
 import {
@@ -291,9 +292,18 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         const red = Number(storedMeetRed[1]);
         if ((MEET_RED_OPTIONS as readonly number[]).includes(red)) setMeetRedMinState(red);
         if (storedDayColors[1]) {
-          try {
-            setDayColorsState(JSON.parse(storedDayColors[1]));
-          } catch {}
+          const parsedColors = parseStoredJsonWith(storedDayColors[1], (parsed) => {
+            if (!isPlainRecord(parsed)) return null;
+            const valid: Record<number, string> = {};
+            for (const [key, value] of Object.entries(parsed)) {
+              const day = Number(key);
+              if (Number.isInteger(day) && typeof value === 'string') {
+                valid[day] = value;
+              }
+            }
+            return valid;
+          });
+          if (parsedColors) setDayColorsState(parsedColors);
         }
         if (storedGatherCardDefaultExpanded[1] === 'true') {
           setGatherCardDefaultExpandedState(true);
