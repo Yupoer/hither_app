@@ -18,6 +18,7 @@ import {
   etaToRadiusBoundary,
   ARRIVAL_RADIUS_M,
 } from './journeyProgress';
+import { clampEtaToPhysicalBound } from './etaSmoothing';
 import { scaleWalkRouteEta } from './walkingPace';
 
 export type ProgressFreshness = 'live' | 'stale' | 'unknown';
@@ -330,20 +331,20 @@ export function derivePersonalProgress(
     };
   }
 
-  // Full GPS loss with only sticky last-valid fields.
   if (!hasDevice && distanceMetersValue === input.lastValidDistanceM) {
     const stickyProgress =
       input.lastValidProgress != null && Number.isFinite(input.lastValidProgress)
         ? clampDisplayProgress(input.lastValidProgress)
         : input.previousProgressMax ?? null;
+    const rawStickyEta =
+      input.lastValidEtaSeconds != null && Number.isFinite(input.lastValidEtaSeconds)
+        ? Math.max(0, input.lastValidEtaSeconds)
+        : distanceMetersValue != null
+          ? etaToRadiusBoundary(etaSecondsFor(distanceMetersValue, input.travelMode, input.walkingSpeedMps), distanceMetersValue, radius)
+          : null;
     return {
       distanceMeters: distanceMetersValue,
-      etaSeconds:
-        input.lastValidEtaSeconds != null && Number.isFinite(input.lastValidEtaSeconds)
-          ? Math.max(0, input.lastValidEtaSeconds)
-          : distanceMetersValue != null
-            ? etaToRadiusBoundary(etaSecondsFor(distanceMetersValue, input.travelMode, input.walkingSpeedMps), distanceMetersValue, input.arrivalRadiusM ?? ARRIVAL_RADIUS_M)
-            : null,
+      etaSeconds: rawStickyEta == null ? null : clampEtaToPhysicalBound(rawStickyEta, distanceMetersValue, radius),
       progress: stickyProgress,
       freshness: distanceMetersValue != null ? 'stale' : 'unknown',
       arrived: false,
@@ -365,10 +366,11 @@ export function derivePersonalProgress(
 
   if (freshness === 'stale' && input.lastValidDistanceM != null
     && Number.isFinite(input.lastValidDistanceM)) {
+    const rawStaleEta = input.lastValidEtaSeconds ?? etaToRadiusBoundary(
+      etaSecondsFor(input.lastValidDistanceM, input.travelMode, input.walkingSpeedMps),
+      input.lastValidDistanceM, radius);
     return { distanceMeters: input.lastValidDistanceM,
-      etaSeconds: input.lastValidEtaSeconds ?? etaToRadiusBoundary(
-        etaSecondsFor(input.lastValidDistanceM, input.travelMode, input.walkingSpeedMps),
-        input.lastValidDistanceM, input.arrivalRadiusM ?? ARRIVAL_RADIUS_M),
+      etaSeconds: clampEtaToPhysicalBound(rawStaleEta, input.lastValidDistanceM, radius),
       progress: input.lastValidProgress == null ? null : clampDisplayProgress(input.lastValidProgress),
       freshness, arrived: false, completed: false };
   }
@@ -401,7 +403,7 @@ export function derivePersonalProgress(
           && Number.isFinite(etaAnchorStraightM) && etaAnchorStraightM > radius
           ? adjustedRouteEta * straightM / etaAnchorStraightM
           : null;
-  const etaToPinSeconds =
+  const rawEtaToPinSeconds =
     distanceMetersValue == null
       ? input.lastValidEtaSeconds != null && Number.isFinite(input.lastValidEtaSeconds)
         ? Math.max(0, input.lastValidEtaSeconds)
@@ -414,12 +416,23 @@ export function derivePersonalProgress(
           ? Math.max(0, input.lastValidEtaSeconds)
           : etaSecondsFor(distanceMetersValue, input.travelMode, input.walkingSpeedMps));
 
-  // Last-valid ETA is already measured to the boundary, so never subtract twice.
-  const etaSeconds = etaToPinSeconds == null ? null
-    : usedStickyDistance && etaToPinSeconds === input.lastValidEtaSeconds
-      ? etaToPinSeconds
+  const etaToPinSeconds = rawEtaToPinSeconds == null
+    ? null
+    : distanceMetersValue == null
+      ? rawEtaToPinSeconds
+      : clampEtaToPhysicalBound(rawEtaToPinSeconds, distanceMetersValue, 0);
+
+  const rawEtaSeconds = etaToPinSeconds == null ? null
+    : usedStickyDistance && rawEtaToPinSeconds === input.lastValidEtaSeconds
+      ? rawEtaToPinSeconds
       : distanceMetersValue == null ? etaToPinSeconds
         : etaToRadiusBoundary(etaToPinSeconds, distanceMetersValue, radius);
+
+  const etaSeconds = rawEtaSeconds == null
+    ? null
+    : distanceMetersValue == null
+      ? rawEtaSeconds
+      : clampEtaToPhysicalBound(rawEtaSeconds, distanceMetersValue, radius);
 
   let progress: number | null = null;
   const initialM = input.initialDistanceM;

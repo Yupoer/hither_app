@@ -416,15 +416,19 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
-  const [etaAnchor, setEtaAnchor] = useState(() => ({ eta, at: now }));
+  const [etaAnchor, setEtaAnchor] = useState<{ eta: number | null; at: number | null }>(() => ({ eta, at: null }));
   if (etaAnchor.eta !== eta) {
-    setEtaAnchor({ eta, at: now });
+    setEtaAnchor({ eta, at: null });
   }
+  const handleClockTick = useCallback((tickNow: number) => {
+    setNow(tickNow);
+    setEtaAnchor(current => (current.at == null ? { ...current, at: tickNow } : current));
+  }, []);
   const { textScale = 1 } = usePreferences();
   const largeText = fontScale > 1.45;
   const going = phase === 'going';
   const effectiveEta = going && eta != null && Number.isFinite(eta) && eta >= 0 && eta < 3600
-    ? Math.max(0, eta - Math.max(0, (now - etaAnchor.at) / 1000))
+    ? Math.max(0, eta - (etaAnchor.at == null ? 0 : Math.max(0, (now - etaAnchor.at) / 1000)))
     : eta;
   const countdownActive = visible && (
     (phase === 'ready' && Boolean(stop.meetAt)) ||
@@ -451,7 +455,7 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
   return (
     <LayoutAnimationConfig skipEntering>
     <View style={[styles.headerRow, stacked && styles.headerRowStacked]}>
-      {countdownActive ? <MeetingClock key={`${phase}:${stop.meetAt ?? ''}`} onTick={setNow} intervalMs={1000} /> : null}
+      {countdownActive ? <MeetingClock key={`${phase}:${stop.meetAt ?? ''}`} onTick={handleClockTick} intervalMs={1000} /> : null}
       <View style={[styles.headerMain,
         !stacked && !going && hasTime && { maxWidth: titleMaxWidth }, stacked && styles.headerMainStacked]}>
         {itineraryDay != null ? <Reanimated.View layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}>
@@ -500,15 +504,19 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
-  const [etaAnchor, setEtaAnchor] = useState(() => ({ eta: etaSeconds, at: now }));
+  const [etaAnchor, setEtaAnchor] = useState<{ eta: number | null; at: number | null }>(() => ({ eta: etaSeconds, at: null }));
   if (etaAnchor.eta !== etaSeconds) {
-    setEtaAnchor({ eta: etaSeconds, at: now });
+    setEtaAnchor({ eta: etaSeconds, at: null });
   }
+  const handleClockTick = useCallback((tickNow: number) => {
+    setNow(tickNow);
+    setEtaAnchor(current => (current.at == null ? { ...current, at: tickNow } : current));
+  }, []);
   const { textScale = 1 } = usePreferences();
   const largeText = fontScale > 1.45;
   const going = phase === 'going';
   const effectiveEta = going && etaSeconds != null && Number.isFinite(etaSeconds) && etaSeconds >= 0 && etaSeconds < 3600
-    ? Math.max(0, etaSeconds - Math.max(0, (now - etaAnchor.at) / 1000))
+    ? Math.max(0, etaSeconds - (etaAnchor.at == null ? 0 : Math.max(0, (now - etaAnchor.at) / 1000)))
     : etaSeconds;
   const countdownActive = visible && (
     (phase === 'ready' && Boolean(stop.meetAt)) ||
@@ -534,7 +542,7 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
   return (
     <LayoutAnimationConfig skipEntering>
     <View style={styles.wideHeader}>
-      {countdownActive ? <MeetingClock key={`${phase}:${stop.meetAt ?? ''}`} onTick={setNow} intervalMs={1000} /> : null}
+      {countdownActive ? <MeetingClock key={`${phase}:${stop.meetAt ?? ''}`} onTick={handleClockTick} intervalMs={1000} /> : null}
       {itineraryDay != null ? (
         <View style={styles.wideHeaderTopRow}>
           <View testID="home-wide-day-pill" style={styles.wideDayPill}>
