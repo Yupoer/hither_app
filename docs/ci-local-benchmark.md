@@ -155,7 +155,7 @@ Wall times on this host vary with load: the same cold full ESLint took 123.6s in
 
 Oxlint type-aware uses the `tsgolint` backend. `tsrs` 7.1.0 is published, but the Oxlint documentation still introduces it with "To try".
 
-`.oxlintrc.json` is generated from `apps/mobile/eslint.config.js` by `apps/mobile/scripts/gen-oxlintrc.mjs`; the fast gate fails when it is out of date. A probe with deliberate violations produced 42 ESLint error rule and file pairs, and Oxlint plus slim ESLint reported all of them. Oxlint is stricter than ESLint in nine existing file and rule pairs, which the generator keeps at `warn`.
+`.oxlintrc.json` is generated from `apps/mobile/eslint.config.js` by `apps/mobile/scripts/gen-oxlintrc.mjs`; the fast gate fails when it is out of date. A probe with deliberate violations produced 42 ESLint error rule and file pairs, and Oxlint plus slim ESLint reported all of them. Oxlint is stricter than ESLint in eight existing file and rule pairs, which the generator keeps at `warn`.
 
 ### Test speedups
 
@@ -163,7 +163,7 @@ Oxlint type-aware uses the `tsgolint` backend. `tsrs` 7.1.0 is published, but th
 | --- | --- | --- | --- |
 | `@swc/jest` for node tests | ts-jest: 204.9s | 216.9s, 41 suites failed on `jest.mock` hoisting | No |
 | `pg_prove -j` for pgTAP (59 files, local Supabase) | `-j1`: 30.3s | `-j4`: 29.2s with a `40P01` deadlock; `-j8`: 29.6s | No: `security_group_command_import_arrival.test.sql` alone takes 26s |
-| Component tests, cold cache, five pairs | `--runInBand`: median 71s | `--maxWorkers=2`: median 58s, 104/104 | Yes; pairs ranged from 17s slower to 41s faster |
+| Component tests, cold cache, five pairs | `--runInBand`: median 71s | `--maxWorkers=2`: median 58s, 104/104 | Yes, a weak gain: the ranges overlap, and pairs ran from 15s slower to 13s faster (2 of 5 slower) |
 
 The component timeout was `useGroupStateRecoveryRace.test.tsx` cold-loading the telemetry module graph inside a test. The suite now mocks it.
 
@@ -172,7 +172,7 @@ The component timeout was `useGroupStateRecoveryRace.test.tsx` cold-loading the 
 | Command | Result |
 | --- | --- |
 | `node scripts/fast-gate.mjs` | pass |
-| `COVERAGE_BASE=origin/master node scripts/check-changed-coverage.mjs --full-node-tests --jest-max-workers 7` (in `apps/mobile`) | 485/485 suites, 4514 tests, changed functions 85.84%, 198s (before the auth fix; see the branch CI run for the final tree) |
+| `COVERAGE_BASE=origin/master node scripts/check-changed-coverage.mjs --full-node-tests --jest-max-workers 7` (in `apps/mobile`) | 485/485 suites, 4515 tests, changed functions 85.88%, 193s |
 | `node node_modules/jest/bin/jest.js --config jest.config.components.js --maxWorkers=2` | 14/14 suites, 104/104 tests |
 | `node scripts/test-ci-meta.mjs` | pass; fails for each of nine removed rules, triggers, jobs or hook entries |
 | PGlite SQL regressions | 7/7 pass on Windows CRLF checkout |

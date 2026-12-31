@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +33,11 @@ function installHook() {
 }
 
 if (!process.env.EAS_BUILD && fs.existsSync(path.join(tools, 'package.json'))) {
-  execFileSync('bun', ['install', '--frozen-lockfile'], { cwd: tools, stdio: 'inherit' });
   if (!process.env.CI) installHook();
+  const install = spawnSync('bun', ['install', '--frozen-lockfile'], { cwd: tools, stdio: 'inherit' });
+  if (install.error?.code === 'ENOENT') {
+    console.warn('setup-tools: Bun is not on PATH, so the fast-gate tools were not installed and git push stays blocked. Install Bun, then run: node apps/mobile/scripts/setup-tools.mjs');
+  } else if (install.status !== 0) {
+    process.exit(install.status ?? 1);
+  }
 }
