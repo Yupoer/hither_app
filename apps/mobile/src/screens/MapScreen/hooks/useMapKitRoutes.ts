@@ -33,6 +33,8 @@ interface MapKitRouteInputs {
   travelMode: TravelMode;
   highAccuracy?: boolean;
   arrivalRadiusM?: number;
+  foregroundActive?: boolean;
+  onSelfRoute?: (route: DirectionsResult | null) => void;
 }
 
 export interface MapKitRoutesState {
@@ -126,9 +128,9 @@ export function useMapKitRoutes(inputs: MapKitRouteInputs): MapKitRoutesState & 
     travelMode,
     highAccuracy = false,
     arrivalRadiusM = 50,
+    foregroundActive = true,
+    onSelfRoute,
   } = inputs;
-  // Target identity is exact; origin jitter remains governed by the route gate.
-  // Hide old-target geometry during render, before the directions effect runs.
   const targetKey = gathering
     ? [gathering.id ?? '', gathering.coordinates.latitude,
         gathering.coordinates.longitude, travelMode].join('|')
@@ -142,10 +144,11 @@ export function useMapKitRoutes(inputs: MapKitRouteInputs): MapKitRoutesState & 
   const [owner] = useState<MapKitRouteOwner>(() => ({
     cache: new Map(), selfRouteGate: { lastCoords: null, lastAtMs: 0 },
     routedSelf: undefined, lastEffectKey: '', retryAt: null, requestGeneration: 0,
-    selfRouteGeneration: 0, setState,
+    selfRouteGeneration: 0, wasForeground: foregroundActive, resumePending: false, onSelfRoute, setState,
   }));
+  owner.onSelfRoute = onSelfRoute;
   const lifecycle = createElement(MapKitRouteLifecycle, { owner,
-    selfCoordinates, gathering, travelMode, highAccuracy, arrivalRadiusM, targetKey });
+    selfCoordinates, gathering, travelMode, highAccuracy, arrivalRadiusM, foregroundActive, targetKey });
   if (state.targetKey !== targetKey) {
     return { selfRoute: null, memberRoutes: {},
       selfRouteGeneration: state.selfRouteGeneration, lifecycle };
@@ -155,7 +158,7 @@ export function useMapKitRoutes(inputs: MapKitRouteInputs): MapKitRoutesState & 
 
 type CommittedRouteInput = Pick<MapKitRouteInputs,
   'selfCoordinates' | 'gathering' | 'travelMode'> & {
-  highAccuracy: boolean; arrivalRadiusM: number; targetKey: string; generation: number;
+  highAccuracy: boolean; arrivalRadiusM: number; foregroundActive: boolean; targetKey: string; generation: number;
 };
 interface MapKitRouteOwner {
   cache: Map<string, RouteCacheEntry>;
@@ -165,48 +168,58 @@ interface MapKitRouteOwner {
   retryAt: number | null;
   requestGeneration: number;
   selfRouteGeneration: number;
+  wasForeground: boolean;
+  resumePending: boolean;
+  onSelfRoute?: (route: DirectionsResult | null) => void;
   setState: Dispatch<SetStateAction<MapKitRoutesState & { targetKey: string }>>;
 }
 
-function MapKitRouteLifecycle({ owner, selfCoordinates, gathering, travelMode, highAccuracy, arrivalRadiusM, targetKey }: {
+function MapKitRouteLifecycle({ owner, selfCoordinates, gathering, travelMode, highAccuracy, arrivalRadiusM, foregroundActive, targetKey }: {
   owner: MapKitRouteOwner;
 } & Omit<CommittedRouteInput, 'generation'>): ReactElement {
   const [routeInput, setRouteInput] = useState(() => ({
-    selfCoordinates, gathering, travelMode, highAccuracy, arrivalRadiusM, targetKey, generation: 0,
+    selfCoordinates, gathering, travelMode, highAccuracy, arrivalRadiusM, foregroundActive, targetKey, generation: 0,
   }));
   if (!Object.is(routeInput.selfCoordinates, selfCoordinates)
     || !Object.is(routeInput.gathering, gathering)
     || !Object.is(routeInput.travelMode, travelMode)
     || !Object.is(routeInput.highAccuracy, highAccuracy)
     || !Object.is(routeInput.arrivalRadiusM, arrivalRadiusM)
+    || !Object.is(routeInput.foregroundActive, foregroundActive)
     || !Object.is(routeInput.targetKey, targetKey)) {
-    setRouteInput({ selfCoordinates, gathering, travelMode, highAccuracy, arrivalRadiusM, targetKey,
+    setRouteInput({ selfCoordinates, gathering, travelMode, highAccuracy, arrivalRadiusM, foregroundActive, targetKey,
       generation: routeInput.generation + 1 });
   }
   useMountEffect(() => () => {
     owner.requestGeneration += 1;
-    // Strict replay reattaches to the cached pending request after invalidation.
     owner.lastEffectKey = '';
   });
   return createElement(MapKitRouteRequest, { key: routeInput.generation, owner, input: routeInput });
 }
 
-/** Reevaluation owns no cancellation. Only a meaningful route key supersedes a request. */
 function MapKitRouteRequest({ owner, input }: {
   owner: MapKitRouteOwner; input: CommittedRouteInput;
 }): null {
   useMountEffect(() => {
-    const { selfCoordinates, gathering, travelMode, highAccuracy, arrivalRadiusM, targetKey } = input;
+    const { selfCoordinates, gathering, travelMode, highAccuracy, arrivalRadiusM, foregroundActive, targetKey } = input;
+    if (!owner.wasForeground && foregroundActive) {
+      owner.resumePending = true;
+    }
+    owner.wasForeground = foregroundActive;
     const policy = routeLocationPolicy(highAccuracy, Boolean(selfCoordinates && gathering
       && distanceMeters(selfCoordinates, gathering.coordinates) <= arrivalRadiusM + 300));
     const now = Date.now();
     const decimals = policy.routeCoordDecimals;
 
-    // Stabilize self coords: skip tiny GPS jitter for MapKit.
     let routedSelf = owner.routedSelf;
     if (selfCoordinates) {
+      const movedSinceGate = owner.selfRouteGate.lastCoords
+        ? distanceMeters(owner.selfRouteGate.lastCoords, selfCoordinates)
+        : Number.POSITIVE_INFINITY;
+      const resumeRecompute = owner.resumePending && movedSinceGate >= policy.routeMinDistanceM;
       if (
-        shouldRecomputeRoute(
+        resumeRecompute
+        || shouldRecomputeRoute(
           selfCoordinates,
           now,
           owner.selfRouteGate,
@@ -219,6 +232,7 @@ function MapKitRouteRequest({ owner, input }: {
         };
         routedSelf = selfCoordinates;
         owner.routedSelf = selfCoordinates;
+        owner.resumePending = false;
       } else if (!routedSelf) {
         routedSelf = selfCoordinates;
         owner.routedSelf = selfCoordinates;
@@ -296,6 +310,7 @@ function MapKitRouteRequest({ owner, input }: {
       // Out-of-order responses are ignored when the request generation changes.
       // Always bump generation so equal-distance results still re-anchor (#145).
       owner.selfRouteGeneration += 1;
+      owner.onSelfRoute?.(next.selfRoute);
       owner.setState({
         targetKey,
         selfRoute: next.selfRoute,
