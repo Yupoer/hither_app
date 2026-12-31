@@ -627,7 +627,7 @@
     "file": "src/api/localAuthActor.ts",
     "kind": "export",
     "name": "readLocalAuthActor",
-    "hash": "323a7957843aa3233b070b236ee08f8a3087f3429295c00dde5527a9c86d6883"
+    "hash": "1113c82990414f7d4c603c3235546291cd1c1499a93d8fb6a22d9d8d714c2fb0"
   },
   {
     "file": "src/api/services/CoordinationRequestService.ts",
@@ -705,7 +705,7 @@
     "file": "src/api/services/CoreDataService.ts",
     "kind": "export",
     "name": "applyCoreOperation",
-    "hash": "45c9d26f7b22dc9be0f4ea77a349426200db84ff932705d79beb35c0573e8cf4"
+    "hash": "650b2010822269406ba2d2c1d810b9c40928bf9419ad5908bb87e325e14be70f"
   },
   {
     "file": "src/api/services/CoreDataService.ts",
@@ -1167,7 +1167,7 @@
     "file": "src/api/services/GroupSyncService.ts",
     "kind": "export",
     "name": "exchangeGroup",
-    "hash": "db9081535979c01168d0ab07e624685154042a34700721da5cb456dbf7399404"
+    "hash": "e6ce771ab386a6393726110cedbb3965c1c34ce38f6745bf9de75da65735b431"
   },
   {
     "file": "src/api/services/LiveActivityService.ts",
@@ -1233,7 +1233,7 @@
     "file": "src/api/services/LocationService.ts",
     "kind": "export",
     "name": "ingestLocationBatch",
-    "hash": "e1401c9b8d84e4dfa1f9fa89a1a1ee1321237e45a56b526eff73460eb63ae736"
+    "hash": "ab5b2e8fba489b8a31e37c50ae6339305f67bb8f8bc5e1752643d842a9ee894b"
   },
   {
     "file": "src/api/services/LocationService.ts",
@@ -1293,7 +1293,7 @@
     "file": "src/api/services/NavigationService.ts",
     "kind": "export",
     "name": "ackNavigationSession",
-    "hash": "18d4a6d4007d2b640eb749271f5a74d646790f82dde7b0d283bb334529f72636"
+    "hash": "566ed70621dbd43305a7bc018870bde497dec8a4c3cd868f3884de7a16fd9050"
   },
   {
     "file": "src/api/services/NavigationService.ts",
@@ -1329,7 +1329,7 @@
     "file": "src/api/services/NavigationService.ts",
     "kind": "export",
     "name": "getBackgroundNavigationContext",
-    "hash": "373041637583d44de7a753890e86422da9faf7e972635675ee20e83bf774752f"
+    "hash": "a530876b7071dcff56d47b8eb5636e39f849371d9a6f6da012268dd718341441"
   },
   {
     "file": "src/api/services/NavigationService.ts",
@@ -1347,13 +1347,13 @@
     "file": "src/api/services/NavigationService.ts",
     "kind": "export",
     "name": "subscribeSessionMemberStates",
-    "hash": "5c96c4695883017347fc9e88bd6bba1b8fdd6103b10ec69b06bb26477722e3e7"
+    "hash": "0ab432147ae7733521519b01b8d75f4d55cc1ab589759f4908f05ef1a793433b"
   },
   {
     "file": "src/api/services/NavigationService.ts",
     "kind": "export",
     "name": "subscribeNavigationSession",
-    "hash": "d61defe65a22e5a6fdb99edb5ed3966ecbc567dcb741a47547c981987184803f"
+    "hash": "0e12ef51587dddf11a1041773880147a64e859506b352f6bbf6014c5c770ee04"
   },
   {
     "file": "src/api/services/NotificationService.ts",
@@ -1383,7 +1383,7 @@
     "file": "src/api/services/NotificationService.ts",
     "kind": "export",
     "name": "fetchPendingStartRequests",
-    "hash": "92cde96b40c13672c099d5567cd6292cc19c6f7b362d7457a391a5bc8304301a"
+    "hash": "ac728a868a89b928b36f143192bc4ff74b6820b6a4afdac79dc1c97e18772957"
   },
   {
     "file": "src/api/services/NotificationService.ts",
@@ -1419,13 +1419,13 @@
     "file": "src/api/services/ProfileService.ts",
     "kind": "export",
     "name": "updateProfile",
-    "hash": "0fdbd6e32ff341f6e5ce3c30751ae634b42754912f91b17db5907cf0a03dda8b"
+    "hash": "8eaca8cc83528245ef4c0d39832e34f462599b710f6db8d1021743f47e562be4"
   },
   {
     "file": "src/api/services/ProfileService.ts",
     "kind": "export",
     "name": "saveOnboardingProfile",
-    "hash": "9018e4d5abc604b3be7c8fa095be3da08190c654663f08e75559bf60b4d6117a"
+    "hash": "6badfa863e78faa01f367588d2bf27b931b485093b716c40c98c89bfdc12cc26"
   },
   {
     "file": "src/api/services/ProfileService.ts",
@@ -1575,7 +1575,7 @@
     "file": "src/api/supabaseAuthRecoveryAdapter.ts",
     "kind": "export",
     "name": "createSupabaseAuthRecoveryAdapter",
-    "hash": "7f5c0ea18a1f602f4a07e94804587c453c21c0d6c6c57002e6bf078dbd74a0d1"
+    "hash": "caccd78c144fc00a1fb4bedca42e9e5cbc2d4bec78d1f0f5adf2f340925e9458"
   },
   {
     "file": "src/auth/callbacks.ts",
@@ -13641,7 +13641,7 @@
     "file": "src/state/PreferencesContext.tsx",
     "kind": "export",
     "name": "PreferencesProvider",
-    "hash": "2900ef83af158590e7f418a2f64d943c12418632b61e84f3b5804301d6353b87"
+    "hash": "86157b7ed2b9a6363c29ac331793b94a7622c2f609a14c6b7c1641fdc410c69b"
   },
   {
     "file": "src/state/PreferencesContext.tsx",
@@ -13659,7 +13659,7 @@
     "file": "src/state/PreferencesContext.tsx",
     "kind": "lifecycle",
     "name": "useMountEffect",
-    "hash": "2d9cda57815250ba93073c44ab6b1336ea2a9c72df850abb044544e01f4c17ed"
+    "hash": "ac524535e9ab5c581b57da232c8fd1778cd3c9f3419f1201075d2bfe575f7316"
   },
   {
     "file": "src/state/PreferencesContext.tsx",
@@ -13893,13 +13893,13 @@
     "file": "src/state/backgroundJourneyController.ts",
     "kind": "export",
     "name": "createBackgroundJourneyController",
-    "hash": "a4ed2cbc30914fd2fc2fb197a3b8e2bc4d208d9feca49aea779e8c61652cf1a8"
+    "hash": "b58d697df5c370fa1bdfd9152d9aa8b69a2e04ac8cc5bd2f0214018bcceb46cf"
   },
   {
     "file": "src/state/backgroundLocationRefresh.ts",
     "kind": "export",
     "name": "recoverPendingLocationRefreshFromSample",
-    "hash": "2dac8752530e39f1d2ab737aa78d03c35c6a1c9141c863f5ceb28d83a92c9ad7"
+    "hash": "63541d47a1d790f091b1ee13dceac578ae87c8991d461a1502c2c3fe2f5f2b5e"
   },
   {
     "file": "src/state/backgroundLocationRefresh.ts",
@@ -13923,7 +13923,7 @@
     "file": "src/state/backgroundLocationRefresh.ts",
     "kind": "export",
     "name": "consumePendingLocationRefresh",
-    "hash": "de207514eb82f04913d64ed94caf92f3e58d008ad743ed12e24c3ac77048097a"
+    "hash": "36be0c4b49d42cfb21f6864b508977c4377b71877e82152be50201c1f6c20783"
   },
   {
     "file": "src/state/backgroundLocationRefresh.ts",
@@ -14235,13 +14235,13 @@
     "file": "src/state/coreOperationProjection.ts",
     "kind": "export",
     "name": "projectOperationDestinations",
-    "hash": "167fcf99f2ad79438286c417aa05335005a39af28aabdcb1e601d52040165929"
+    "hash": "1ccde5ef9523c9f22e7e3a6ac32188a71a1727ad8506b1aae9fbe61138c506e4"
   },
   {
     "file": "src/state/coreOperationProjection.ts",
     "kind": "export",
     "name": "projectOperationGroupState",
-    "hash": "fc9c527477dc6ba87e0e2f885119db0cd9b8589e33c47f6728b624de7af8886d"
+    "hash": "2dde0a726168c13e611e73448edfa5968389d6d8ff9e5b681b46a675d734188c"
   },
   {
     "file": "src/state/coreSyncRuntime.ts",
@@ -14553,13 +14553,13 @@
     "file": "src/state/itineraryRollback.ts",
     "kind": "export",
     "name": "operationWirePayload",
-    "hash": "6e91f98a9513a865624b599218e8920c2ea73760fc4819680b3495a3f35daeca"
+    "hash": "f211ad7a40aee884ced388bdf00e621b66b30c1048c20ee03edd240fd9741126"
   },
   {
     "file": "src/state/itineraryRollback.ts",
     "kind": "export",
     "name": "rollbackItinerary",
-    "hash": "56c52e1e33f25ac4c8f5c3298b7ee485c6599ca822a0bda57ec9b36eae1b7128"
+    "hash": "e600683711975a90e65278eefb2d911e456d7fb0d929817dc7abd7d6d43ea3a4"
   },
   {
     "file": "src/state/itineraryRollback.ts",
@@ -15724,6 +15724,12 @@
     "kind": "export",
     "name": "fontScaleBucket",
     "hash": "8d93b5c6fdfdd79bff587d43e043993df4ca5a913c2025afaa22cf1495c7ea98"
+  },
+  {
+    "file": "src/types/coreData.ts",
+    "kind": "export",
+    "name": "parseCoreOperationProjectionIntent",
+    "hash": "f6c5eb5966434c04161c85ea83cfdc9c1c3a7f3401b583d358a900e6a931f95d"
   },
   {
     "file": "src/types/index.ts",
@@ -18032,8 +18038,32 @@
   {
     "file": "src/utils/storedJson.ts",
     "kind": "export",
+    "name": "isPlainRecord",
+    "hash": "01acc8a62ad24eb729cb19881102c52bd183db1d400ef65bb7f26da785d09958"
+  },
+  {
+    "file": "src/utils/storedJson.ts",
+    "kind": "export",
+    "name": "toJsonValue",
+    "hash": "6e31a0842548f6bdf385c28962cd13f929c0583a1b98d61e878ae5dbc6e8e717"
+  },
+  {
+    "file": "src/utils/storedJson.ts",
+    "kind": "export",
+    "name": "toJsonRecord",
+    "hash": "088ff0888696c0da72868fb19708f2866c90486ab119be323c3e123355d3f419"
+  },
+  {
+    "file": "src/utils/storedJson.ts",
+    "kind": "export",
     "name": "parseStoredJson",
     "hash": "58614cd28cf6f3ab9875639a8236315ecb9da929aa984447ed372e0674c78c0e"
+  },
+  {
+    "file": "src/utils/storedJson.ts",
+    "kind": "export",
+    "name": "parseStoredJsonWith",
+    "hash": "ed35144472aa19d30ad8bfcf84e9224a9598726b4f7c04d9aa7dd1c4bae4ace3"
   },
   {
     "file": "src/utils/storedJson.ts",
