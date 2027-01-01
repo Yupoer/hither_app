@@ -3003,7 +3003,7 @@
     "file": "src/components/MapRecenterControl.ios.tsx",
     "kind": "export",
     "name": "MapRecenterControl",
-    "hash": "8ccb517c8e142cb3e0c1784b6c5ef744c7a9314c756b1ab6951127227de8ea3f"
+    "hash": "338a852948516159a7907d782441abe1e4d650dddf4cd20852cfce92c7f644b9"
   },
   {
     "file": "src/components/MapRecenterControl.ios.tsx",
@@ -3921,7 +3921,7 @@
     "file": "src/components/SwiftUIGlassSurface.ios.tsx",
     "kind": "export",
     "name": "SwiftUIGlassSurface",
-    "hash": "2a9ef177f266163b693b33462ac04260ed915b63e9b9c352c42065058a02eed2"
+    "hash": "934182474da310524aa98011a92e189817288451e40a60ffa2c89cb3b82da5c8"
   },
   {
     "file": "src/components/SwiftUIGlassSurface.tsx",
@@ -4072,6 +4072,12 @@
     "kind": "export",
     "name": "D6_SURFACE_COLORS",
     "hash": "ac9e22ef59112515bb8a9e7ad627a19ddde377d5f0b250b63351b2f9e031309e"
+  },
+  {
+    "file": "src/components/mapSheetChrome.ts",
+    "kind": "export",
+    "name": "MAP_RECENTER_DAY_ICONS",
+    "hash": "42346d62011ad1e75475ae5718c8baf2fb3abfdda283e00e1f58bffef804d130"
   },
   {
     "file": "src/components/mapSheetChrome.ts",
