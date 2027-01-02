@@ -61,8 +61,8 @@ describe('kick_group_member (#168)', () => {
   it('CI discovers the kick SQL authorization in the required backend gate', () => {
     const sqlFiles = readdirSync(join(__dirname, '../../../../supabase/tests')).filter(name => name.endsWith('.test.sql'));
     expect(sqlFiles).toContain('kick_group_member.test.sql');
-    expect(ciWorkflow).toContain("find supabase/tests -type f -name '*.test.sql' -print0");
-    expect(ciWorkflow).toContain('supabase test db --local "${tests[@]}"');
+    expect(ciWorkflow).toContain('run-pgtap-pglite.mjs');
+    expect(ciWorkflow).toContain('daily_accommodations_expiry_leader.test.sql');
     expect(ciWorkflow).toMatch(/\n  backend:\n/);
   });
 

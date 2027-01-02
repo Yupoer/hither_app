@@ -593,8 +593,8 @@ jobs:
           export HITHER_TEST_DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/postgres"
           if ! sudo -u postgres psql -tAc "select 1 from pg_available_extensions where name='pgtap'" | grep -q 1; then
             t_apt=$(date +%s)
-            sudo apt-get update -qq && sudo apt-get install -y -qq "postgresql-${pg_ver}-pgtap" >/dev/null
-            echo "timing: apt pgtap=$(( $(date +%s) - t_apt ))s"
+            sudo tar -xzf "$pglite_nm/@electric-sql/pglite-pgtap/dist/pgtap.tar.gz" --strip-components=3 -C "/usr/share/postgresql/${pg_ver}/extension" share/postgresql/extension/
+            echo "timing: extract pgtap=$(( $(date +%s) - t_apt ))s"
           fi
           t_mig=$(date +%s)
           {
