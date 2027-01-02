@@ -380,12 +380,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/mobile/.expo/cache/jest-components
-          key: jest-components-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js') }}-${{ github.sha }}
-          restore-keys: |
-            jest-components-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js') }}-
+          key: jest-components-oxc-cold-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js', 'apps/mobile/jest.transformer.oxc.js') }}-${{ github.run_id }}
 
       - name: Component tests (jest-expo)
-        run: bun run test --config jest.config.components.js --maxWorkers=2 --silent --cacheDirectory .expo/cache/jest-components
+        run: bun run test --config jest.config.components.js --maxWorkers=2 --silent --no-cache
         env:
           NODE_OPTIONS: --experimental-vm-modules
 

@@ -1,7 +1,6 @@
 // Expo CLI loads apps/mobile/.env for builds, but Jest does not. Component
 // tests only need a syntactically valid client configuration; all network
 // boundaries remain mocked by the individual suites.
-const { jest } = require('@jest/globals');
 
 function mockSharedValue(value) {
   const listeners = new Map();
