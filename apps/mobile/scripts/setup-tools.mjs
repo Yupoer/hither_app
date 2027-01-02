@@ -32,7 +32,7 @@ function installHook() {
   fs.chmodSync(hook, 0o755);
 }
 
-if (!process.env.EAS_BUILD && fs.existsSync(path.join(tools, 'package.json'))) {
+if (!process.env.EAS_BUILD && !process.env.CI_SKIP_TOOLS && fs.existsSync(path.join(tools, 'package.json'))) {
   if (!process.env.CI) installHook();
   const install = spawnSync('bun', ['install', '--frozen-lockfile'], { cwd: tools, stdio: 'inherit' });
   if (install.error?.code === 'ENOENT') {

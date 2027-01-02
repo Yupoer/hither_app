@@ -66,9 +66,10 @@ function splitEslintTargets(list) {
     if (fs.existsSync(path.join(app, single))) files.push(single);
   }
   files.sort();
-  const buckets = [[], [], []];
-  files.forEach((f, i) => buckets[i % 3].push(f));
-  return buckets.filter(h => h.length > 0);
+  const halfA = [];
+  const halfB = [];
+  files.forEach((f, i) => (i % 2 === 0 ? halfA : halfB).push(f));
+  return [halfA, halfB].filter(h => h.length > 0);
 }
 
 const targets = lintTargets();

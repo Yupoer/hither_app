@@ -226,6 +226,7 @@ jobs:
       - uses: ./.github/actions/setup-mobile
         with:
           installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
+          install-tools: 'false'
 
       - name: Node tests shard ${{ matrix.shard }}/14
         run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/14 --artifact-dir test-artifacts/shard --jest-max-workers 1
@@ -265,6 +266,7 @@ jobs:
       - uses: ./.github/actions/setup-mobile
         with:
           installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
+          install-tools: 'false'
 
       - name: Set up Java for location sync verification
         if: contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')
@@ -389,6 +391,7 @@ jobs:
       - uses: ./.github/actions/setup-mobile
         with:
           installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
+          install-tools: 'false'
 
       - name: Cache component test transforms
         if: ${{ !inputs.no_cache }}

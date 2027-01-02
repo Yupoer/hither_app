@@ -7,6 +7,9 @@ inputs:
   save-cache:
     description: Designate this caller as the installed-tree cache writer.
     default: 'false'
+  install-tools:
+    description: Install host-side fast-gate tooling (tools/ci). Only fast-gate needs it in CI.
+    default: 'true'
 outputs:
   exact-key:
     value: ${{ steps.key.outputs.key }}
@@ -34,9 +37,11 @@ runs:
     - if: steps.restore.outputs.cache-hit != 'true'
       shell: bash
       working-directory: ${{ github.workspace }}
+      env:
+        CI_SKIP_TOOLS: ${{ inputs.install-tools == 'false' && '1' || '' }}
       run: bash scripts/install-mobile-dependencies.sh
     # A restored app tree skips the install script, so the gate tools need their own install.
-    - if: steps.restore.outputs.cache-hit == 'true'
+    - if: steps.restore.outputs.cache-hit == 'true' && inputs.install-tools == 'true'
       shell: bash
       working-directory: ${{ github.workspace }}
       run: node apps/mobile/scripts/setup-tools.mjs
