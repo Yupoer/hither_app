@@ -32,6 +32,10 @@ on:
         description: Run every gate even if this tree was attested or already validated.
         type: boolean
         default: false
+      no_cache:
+        description: Bypass all CI caches to measure worst-case zero-cache time.
+        type: boolean
+        default: false
       benchmark:
         description: Collect optional paired optimization evidence in addition to full CI.
         type: boolean
@@ -58,11 +62,13 @@ jobs:
     needs: scope
     if: needs.scope.outputs.validated != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 3
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          filter: blob:none
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -73,17 +79,22 @@ jobs:
 
       - uses: ./.github/actions/setup-mobile
         with:
-          installed-cache: 'false'
-          save-cache: 'false'
+          installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
+          save-cache: ${{ inputs.no_cache && 'false' || 'true' }}
 
       - name: Cache ESLint results
+        if: ${{ !inputs.no_cache }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/mobile/.expo/cache/eslint
-          key: eslint-slim-v1-cold-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js', 'apps/mobile/scripts/eslint.slim.config.js', 'apps/mobile/scripts/eslint-only-rules.cjs') }}-${{ github.run_id }}
+          key: eslint-slim-v2-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js', 'apps/mobile/scripts/eslint.slim.config.js', 'apps/mobile/scripts/eslint-only-rules.cjs') }}-${{ github.sha }}
+          restore-keys: |
+            eslint-slim-v2-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js', 'apps/mobile/scripts/eslint.slim.config.js', 'apps/mobile/scripts/eslint-only-rules.cjs') }}-
 
       - name: Fast gate (TypeScript 7, Oxlint type-aware, ESLint rules Oxlint lacks)
         run: node scripts/fast-gate.mjs
+        env:
+          NO_CACHE: ${{ inputs.no_cache && 'true' || 'false' }}
 
       - name: Repository contract checks
         run: |
@@ -94,7 +105,7 @@ jobs:
 
   scope:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 2
     permissions:
       contents: read
       actions: read
@@ -111,6 +122,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
@@ -144,13 +156,14 @@ jobs:
     needs: scope
     if: fromJSON(needs.scope.outputs.expected_jobs)['workflow-tooling']
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -198,7 +211,7 @@ jobs:
     needs: scope
     if: fromJSON(needs.scope.outputs.expected_jobs)['verify'] && needs.scope.outputs.node_test_mode == 'full'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 4
     strategy:
       fail-fast: true
       matrix:
@@ -212,10 +225,11 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - uses: ./.github/actions/setup-mobile
         with:
-          installed-cache: 'false'
+          installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
 
       - name: Node tests shard ${{ matrix.shard }}/12
         run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/12 --artifact-dir test-artifacts/shard
@@ -244,7 +258,7 @@ jobs:
         || (needs.scope.outputs.node_test_mode == 'related' && needs.node-tests.result == 'skipped')
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 4
     outputs:
       meta_covers_whole_map: ${{ steps.test_meta.outputs.whole_map }}
     permissions:
@@ -257,10 +271,11 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - uses: ./.github/actions/setup-mobile
         with:
-          installed-cache: 'false'
+          installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
 
       - name: Set up Java for location sync verification
         if: contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')
@@ -372,38 +387,45 @@ jobs:
     needs: scope
     if: fromJSON(needs.scope.outputs.expected_jobs)['mobile-checks']
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 3
     defaults:
       run:
         working-directory: apps/mobile
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          filter: blob:none
       - uses: ./.github/actions/setup-mobile
         with:
-          installed-cache: 'false'
+          installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
 
-      # Babel transform is most of the component run: locally 72s cold and 15s with a warm cache.
       - name: Cache component test transforms
+        if: ${{ !inputs.no_cache }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/mobile/.expo/cache/jest-components
-          key: jest-components-oxc-cold-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js', 'apps/mobile/jest.transformer.oxc.js') }}-${{ github.run_id }}
+          key: jest-components-oxc-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js', 'apps/mobile/jest.transformer.oxc.js') }}-${{ github.sha }}
+          restore-keys: |
+            jest-components-oxc-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js', 'apps/mobile/jest.transformer.oxc.js') }}-
 
       - name: Component tests (jest-expo)
         run: |
+          cache_args="--cacheDirectory .expo/cache/jest-components"
+          if [ "$NO_CACHE" = "true" ]; then cache_args="--no-cache"; fi
           if [ "$COMPONENT_TEST_MODE" = "related" ]; then
             BASE="${BASE_SHA:-origin/master}"
             changed=$(git -C "${{ github.workspace }}" diff --name-only "$BASE...HEAD" -- apps/mobile/ | sed 's|^apps/mobile/||' | tr '\n' ' ')
             if [ -n "$changed" ]; then
-              bun run test --config jest.config.components.js --maxWorkers=2 --silent --no-cache --findRelatedTests --passWithNoTests $changed
+              bun run test --config jest.config.components.js --maxWorkers=2 --silent $cache_args --findRelatedTests --passWithNoTests $changed
             else
               echo "No mobile changes; skipping related component tests"
             fi
           else
-            bun run test --config jest.config.components.js --maxWorkers=2 --silent --no-cache
+            bun run test --config jest.config.components.js --maxWorkers=2 --silent $cache_args
           fi
         env:
           NODE_OPTIONS: --experimental-vm-modules
+          NO_CACHE: ${{ inputs.no_cache && 'true' || 'false' }}
           COMPONENT_TEST_MODE: ${{ needs.scope.outputs.component_test_mode }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref != 'refs/heads/master' && 'origin/master') || github.event.before }}
 
@@ -441,9 +463,11 @@ jobs:
     needs: scope
     if: fromJSON(needs.scope.outputs.expected_jobs)['backend']
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          filter: blob:none
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
@@ -457,10 +481,13 @@ jobs:
           deno-version: v2.x
 
       - name: Cache Deno dependencies
+        if: ${{ !inputs.no_cache }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/deno
-          key: deno-v1-cold-${{ runner.os }}-${{ hashFiles('supabase/functions/**/*.ts') }}-${{ github.run_id }}
+          key: deno-v2-${{ runner.os }}-${{ hashFiles('supabase/functions/**/*.ts') }}
+          restore-keys: |
+            deno-v2-${{ runner.os }}-
 
       - name: SQL function source of truth (replayed catalog patches, no new ones)
         working-directory: ${{ github.workspace }}
@@ -492,10 +519,11 @@ jobs:
 
       - name: Cache PGlite for local SQL regressions
         id: pglite-cache
+        if: ${{ !inputs.no_cache }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/hither-scheduled-upgrade/node_modules
-          key: pglite-0.5.8-cold-${{ runner.os }}-${{ github.run_id }}
+          key: pglite-0.5.8-${{ runner.os }}
 
       - name: Scheduled navigation pre-migration upgrade regression
         shell: bash

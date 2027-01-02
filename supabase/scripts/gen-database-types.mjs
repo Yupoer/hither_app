@@ -515,15 +515,21 @@ export function extractPublicSchemaInventory(tsSource) {
   const topLevelKeys = (block) => {
     const keys = [];
     let depth = 0;
-    for (const line of block.split('\n')) {
+    let i = 0;
+    while (i < block.length) {
+      const ch = block[i];
       if (depth === 0) {
-        const m = /^\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z_][A-Za-z0-9_]*))\s*:/.exec(line);
-        if (m) keys.push(m[1] ?? m[2] ?? m[3]);
+        const rest = block.slice(i);
+        const m = /^(?:^|[\s,{])(?:"([^"]+)"|'([^']+)'|([A-Za-z_][A-Za-z0-9_]*))\s*\??\s*:/.exec(rest);
+        if (m && (i === 0 || /[\s,{]/.test(block[i - 1]) || /[\s,{]/.test(rest[0]))) {
+          keys.push(m[1] ?? m[2] ?? m[3]);
+          i += m[0].length;
+          continue;
+        }
       }
-      for (const ch of line) {
-        if (ch === '{') depth += 1;
-        else if (ch === '}') depth -= 1;
-      }
+      if (ch === '{' || ch === '[') depth += 1;
+      else if (ch === '}' || ch === ']') depth = Math.max(0, depth - 1);
+      i += 1;
     }
     return [...new Set(keys)].sort();
   };
@@ -535,9 +541,21 @@ export function extractPublicSchemaInventory(tsSource) {
 
   const tableColumns = {};
   for (const table of topLevelKeys(tablesBlock)) {
-    const re = new RegExp(`(?:^|\\n)\\s*(?:"${table}"|'${table}'|${table})\\s*:\\s*\\{[\\s\\S]*?Row:\\s*\\{([\\s\\S]*?)\\n\\s*\\}`);
+    const esc = table.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(?:^|[\\s,{])(?:"${esc}"|'${esc}'|${esc})\\s*:\\s*\\{[\\s\\S]*?Row:\\s*\\{`);
     const match = re.exec(tablesBlock);
-    tableColumns[table] = match ? topLevelKeys(match[1]) : [];
+    if (!match) {
+      tableColumns[table] = [];
+      continue;
+    }
+    let depth = 1;
+    let end = match.index + match[0].length;
+    while (end < tablesBlock.length && depth > 0) {
+      if (tablesBlock[end] === '{') depth += 1;
+      else if (tablesBlock[end] === '}') depth -= 1;
+      end += 1;
+    }
+    tableColumns[table] = topLevelKeys(tablesBlock.slice(match.index + match[0].length, end - 1));
   }
 
   return {

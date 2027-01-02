@@ -56,7 +56,10 @@ if (targets.length) {
     check('oxlint --type-aware', path.join(tools, 'oxlint/bin/oxlint'),
       ['-c', '../../.oxlintrc.json', '--type-aware', '--tsconfig', 'tsconfig.json', ...(changedOnly ? ['--quiet'] : []), ...targets]),
     check('eslint (rules Oxlint lacks)', 'node_modules/eslint/bin/eslint.js',
-      ['-c', 'scripts/eslint.slim.config.js', '--concurrency=auto', '--cache', '--cache-strategy', 'content', '--cache-location', '.expo/cache/eslint/.eslintcache-slim',
+      ['-c', 'scripts/eslint.slim.config.js', '--concurrency=auto',
+        ...(process.env.NO_CACHE === 'true'
+          ? ['--no-cache']
+          : ['--cache', '--cache-strategy', 'content', '--cache-location', '.expo/cache/eslint/.eslintcache-slim']),
         '--no-warn-ignored', ...targets]),
   );
 } else {
