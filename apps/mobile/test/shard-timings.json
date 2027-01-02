@@ -1,7 +1,7 @@
 {
   "src/__tests__/headlessAccountScenario.test.ts": 24.599,
   "src/__tests__/headlessTeamSwitchLifecycle.test.ts": 24.277,
-  "src/__tests__/headlessTokyoTripScenario.test.ts": 25.000,
+  "src/__tests__/headlessTokyoTripScenario.test.ts": 19.591,
   "src/__tests__/headlessMapScenario.part2.test.ts": 17.359,
   "src/__tests__/headlessNotificationJourneyScenario.test.ts": 15.700,
   "src/__tests__/headlessStoreScenario.test.ts": 15.325,

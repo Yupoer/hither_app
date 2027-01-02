@@ -207,7 +207,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     permissions:
       contents: read
     defaults:
@@ -225,8 +225,8 @@ jobs:
           installed-cache: 'false'
           install-tools: 'false'
 
-      - name: Node tests shard ${{ matrix.shard }}/13
-        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/13 --verify-shard --artifact-dir test-artifacts/shard --jest-max-workers 2
+      - name: Node tests shard ${{ matrix.shard }}/14
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/14 --verify-shard --artifact-dir test-artifacts/shard --jest-max-workers 1
         env:
           COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
@@ -372,15 +372,15 @@ jobs:
                   if (!listedSet.has(c.file)) throw new Error('scenario file missing from jest --listTests: ' + c.file);
                 }
               }
-              const parts = await Promise.all(Array.from({ length: 13 }, (_, idx) =>
-                execFile(process.execPath, ['node_modules/jest/bin/jest.js', '--listTests', '--json', '--shard=' + (idx + 1) + '/13'], { encoding: 'utf8' })
+              const parts = await Promise.all(Array.from({ length: 14 }, (_, idx) =>
+                execFile(process.execPath, ['node_modules/jest/bin/jest.js', '--listTests', '--json', '--shard=' + (idx + 1) + '/14'], { encoding: 'utf8' })
                   .then(r => JSON.parse(r.stdout))
               ));
               const seen = parts.flat();
               if (JSON.stringify([...seen].sort()) !== JSON.stringify([...all].sort())) {
-                throw new Error('deterministic 13-shard partition mismatch: seen=' + seen.length + ' all=' + all.length);
+                throw new Error('deterministic 14-shard partition mismatch: seen=' + seen.length + ' all=' + all.length);
               }
-              console.log('Verified deterministic 13-shard partition (' + all.length + ' suites) and ' + sc.families.length + ' scenario families.');
+              console.log('Verified deterministic 14-shard partition (' + all.length + ' suites) and ' + sc.families.length + ' scenario families.');
             })().catch(e => { console.error(e); process.exit(1); });
           "
 
