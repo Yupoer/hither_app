@@ -123,9 +123,6 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
 
       - name: Look for a local attestation or an already validated tree
         id: validated
@@ -214,7 +211,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     permissions:
       contents: read
     defaults:
@@ -230,8 +227,8 @@ jobs:
         with:
           installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
 
-      - name: Node tests shard ${{ matrix.shard }}/12
-        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/12 --artifact-dir test-artifacts/shard --jest-max-workers 1
+      - name: Node tests shard ${{ matrix.shard }}/14
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/14 --artifact-dir test-artifacts/shard --jest-max-workers 1
         env:
           COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
