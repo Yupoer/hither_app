@@ -46,6 +46,32 @@ function check(name, script, args) {
   });
 }
 
+function splitEslintTargets(list) {
+  if (list.length !== LINT_ROOTS.length || !list.every((t, i) => t === LINT_ROOTS[i])) {
+    return [list];
+  }
+  const files = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(path.join(app, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && entry.name !== '.expo') walk(rel);
+      } else if (/\.[cm]?[jt]sx?$/.test(entry.name)) {
+        files.push(rel);
+      }
+    }
+  };
+  walk('src');
+  for (const single of ['App.tsx', 'index.ts']) {
+    if (fs.existsSync(path.join(app, single))) files.push(single);
+  }
+  files.sort();
+  const halfA = [];
+  const halfB = [];
+  files.forEach((f, i) => (i % 2 === 0 ? halfA : halfB).push(f));
+  return [halfA, halfB].filter(h => h.length > 0);
+}
+
 const targets = lintTargets();
 const tasks = [
   check('oxlint config is current', 'scripts/gen-oxlintrc.mjs', ['--check']),
@@ -55,13 +81,18 @@ if (targets.length) {
   tasks.push(
     check('oxlint --type-aware', path.join(tools, 'oxlint/bin/oxlint'),
       ['-c', '../../.oxlintrc.json', '--type-aware', '--tsconfig', 'tsconfig.json', ...(changedOnly ? ['--quiet'] : []), ...targets]),
-    check('eslint (rules Oxlint lacks)', 'node_modules/eslint/bin/eslint.js',
-      ['-c', 'scripts/eslint.slim.config.js', '--concurrency=auto',
-        ...(process.env.NO_CACHE === 'true'
-          ? ['--no-cache']
-          : ['--cache', '--cache-strategy', 'content', '--cache-location', '.expo/cache/eslint/.eslintcache-slim']),
-        '--no-warn-ignored', ...targets]),
   );
+  const eslintShards = splitEslintTargets(targets);
+  eslintShards.forEach((shardFiles, idx) => {
+    const label = eslintShards.length > 1 ? `eslint shard ${idx + 1}/${eslintShards.length}` : 'eslint (rules Oxlint lacks)';
+    const cacheArgs = process.env.NO_CACHE === 'true'
+      ? ['--no-cache']
+      : ['--cache', '--cache-strategy', 'content', '--cache-location', `.expo/cache/eslint/.eslintcache-slim-${idx + 1}`];
+    tasks.push(
+      check(label, 'node_modules/eslint/bin/eslint.js',
+        ['-c', 'scripts/eslint.slim.config.js', '--no-warn-ignored', ...cacheArgs, ...shardFiles]),
+    );
+  });
 } else {
   console.log('fast gate: no changed lint files');
 }

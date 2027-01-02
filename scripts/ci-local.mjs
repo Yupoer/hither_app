@@ -39,12 +39,14 @@ export const CI_STEPS = {
   },
   backend: {
     'SQL function source of truth (replayed catalog patches, no new ones)': 'linux',
-    'Deno Edge fixture tests': 'linux',
     'Strip migration BOM for local supabase CLI': 'linux',
+    'All Supabase SQL regressions (pgTAP)': 'database',
+  },
+  'backend-fast': {
+    'Deno Edge fixture tests': 'linux',
     'Scheduled navigation pre-migration upgrade regression': 'linux',
     'Check Supabase Database types against migrations': 'linux',
     'Isolated PGlite SQL regressions': 'linux',
-    'All Supabase SQL regressions (pgTAP)': 'database',
   },
 };
 

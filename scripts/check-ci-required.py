@@ -3,7 +3,7 @@ import os
 import sys
 
 IMMEDIATE_JOBS = {"fast-gate"}
-REQUIRED_JOBS = {"formal-meta", "mobile-checks", "backend", "workflow-tooling"}
+REQUIRED_JOBS = {"formal-meta", "mobile-checks", "backend", "backend-fast", "workflow-tooling"}
 
 
 def check(needs):

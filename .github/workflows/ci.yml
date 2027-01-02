@@ -208,7 +208,7 @@ jobs:
 
   node-tests:
     needs: scope
-    if: fromJSON(needs.scope.outputs.expected_jobs)['verify'] && needs.scope.outputs.node_test_mode == 'full'
+    if: fromJSON(needs.scope.outputs.expected_jobs)['formal-meta'] && needs.scope.outputs.node_test_mode == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     strategy:
@@ -466,6 +466,60 @@ jobs:
         with:
           node-version: 22
 
+      - name: SQL function source of truth (replayed catalog patches, no new ones)
+        working-directory: ${{ github.workspace }}
+        run: |
+          node --test supabase/scripts/function-source-of-truth.test.mjs
+          node --test supabase/scripts/gen-database-types.test.mjs
+          node supabase/scripts/function-source-of-truth.mjs --check
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.8.0
+
+      - name: Strip migration BOM for local supabase CLI
+        working-directory: ${{ github.workspace }}
+        run: node supabase/scripts/strip-migration-bom.mjs
+
+      - name: All Supabase SQL regressions (pgTAP)
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          SUPABASE_EXPERIMENTAL_STACK_ENABLED: '1'
+        run: |
+          t0=$(date +%s)
+          supabase start -x rest,functions,studio,mail,analytics,pooler
+          echo "timing: supabase start=$(( $(date +%s) - t0 ))s"
+          export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
+          t1=$(date +%s)
+          supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
+          if ! node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"; then
+            exit 1
+          fi
+          echo "timing: gen types+drift=$(( $(date +%s) - t1 ))s"
+          mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
+          test "${#tests[@]}" -gt 0
+          t2=$(date +%s)
+          supabase test db --local "${tests[@]}"
+          echo "timing: pgTAP=$(( $(date +%s) - t2 ))s"
+          t3=$(date +%s)
+          node supabase/tests/promo_redemption_concurrency.mjs
+          node supabase/tests/trip_storekit_refund_concurrency.mjs
+          echo "timing: concurrency=$(( $(date +%s) - t3 ))s"
+
+  backend-fast:
+    needs: scope
+    if: fromJSON(needs.scope.outputs.expected_jobs)['backend-fast']
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          filter: blob:none
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
@@ -483,13 +537,6 @@ jobs:
           restore-keys: |
             deno-v2-${{ runner.os }}-
 
-      - name: SQL function source of truth (replayed catalog patches, no new ones)
-        working-directory: ${{ github.workspace }}
-        run: |
-          node --test supabase/scripts/function-source-of-truth.test.mjs
-          node --test supabase/scripts/gen-database-types.test.mjs
-          node supabase/scripts/function-source-of-truth.mjs --check
-
       - name: Deno Edge fixture tests
         working-directory: ${{ github.workspace }}
         run: |
@@ -502,14 +549,6 @@ jobs:
             supabase/functions/sync-app-store-subscription/index_test.ts \
             supabase/functions/google-maps/index_test.ts \
             supabase/functions/admob-reward-callback/ssv_test.ts
-
-      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
-        with:
-          version: 3.8.0
-
-      - name: Strip migration BOM for local supabase CLI
-        working-directory: ${{ github.workspace }}
-        run: node supabase/scripts/strip-migration-bom.mjs
 
       - name: Cache PGlite for local SQL regressions
         id: pglite-cache
@@ -553,32 +592,6 @@ jobs:
           done
           test "${#pglite_tests[@]}" -gt 0
           printf '%s\0' "${pglite_tests[@]}" | xargs -0 -P 4 -I{} bash -eo pipefail -c 'echo "::group::{}"; node "{}" "'"$pglite"'"; echo "::endgroup::"'
-
-      - name: All Supabase SQL regressions (pgTAP)
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          SUPABASE_EXPERIMENTAL_STACK_ENABLED: '1'
-        run: |
-          t0=$(date +%s)
-          supabase start -x rest,functions,studio,mail,analytics,pooler
-          echo "timing: supabase start=$(( $(date +%s) - t0 ))s"
-          export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
-          t1=$(date +%s)
-          supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
-          if ! node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"; then
-            exit 1
-          fi
-          echo "timing: gen types+drift=$(( $(date +%s) - t1 ))s"
-          mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
-          test "${#tests[@]}" -gt 0
-          t2=$(date +%s)
-          supabase test db --local "${tests[@]}"
-          echo "timing: pgTAP=$(( $(date +%s) - t2 ))s"
-          t3=$(date +%s)
-          node supabase/tests/promo_redemption_concurrency.mjs
-          node supabase/tests/trip_storekit_refund_concurrency.mjs
-          echo "timing: concurrency=$(( $(date +%s) - t3 ))s"
 
   benchmark-workers:
     needs: scope
@@ -733,7 +746,7 @@ jobs:
           retention-days: 14
 
   ci-required:
-    needs: [scope, fast-gate, workflow-tooling, formal-meta, node-tests, mobile-checks, backend]
+    needs: [scope, fast-gate, workflow-tooling, formal-meta, node-tests, mobile-checks, backend, backend-fast]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

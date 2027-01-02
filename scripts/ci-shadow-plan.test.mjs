@@ -145,7 +145,7 @@ test('formal registry follows the source map and selects its verification inputs
   assert.ok(Object.values(decide('push', true, ['apps/mobile/src/utils/a.ts']).expectedJobs).every(Boolean));
   assert.ok(Object.values(decide('pull_request', false, ['README.md']).expectedJobs).every(value => !value));
   const app = ['formal-meta', 'mobile-checks'];
-  const all = ['formal-meta', 'mobile-checks', 'backend', 'workflow-tooling'];
+  const all = ['formal-meta', 'mobile-checks', 'backend', 'backend-fast', 'workflow-tooling'];
   for (const [paths, jobs] of [
     [['apps/mobile/src/utils/a.ts'], app],
     [['apps/mobile/src/state/groupSync.ts'], app],
@@ -158,10 +158,10 @@ test('formal registry follows the source map and selects its verification inputs
     [['apps/mobile/modules/a.swift', 'apps/mobile/src/__tests__/native/Probe.swift'], app],
     [['apps/legal-site/auth.js'], app],
     [['apps/mobile/scripts/check-quick.mjs'], ['formal-meta', 'mobile-checks', 'workflow-tooling']],
-    [['supabase/tests/a.test.sql'], ['formal-meta', 'backend']],
-    [['supabase/migrations/a.sql'], ['formal-meta', 'mobile-checks', 'backend']],
-    [['supabase/functions/send-push/index.ts'], ['formal-meta', 'mobile-checks', 'backend']],
-    [['apps/mobile/src/utils/a.ts', 'supabase/tests/a.test.sql'], ['formal-meta', 'mobile-checks', 'backend']],
+    [['supabase/tests/a.test.sql'], ['formal-meta', 'backend', 'backend-fast']],
+    [['supabase/migrations/a.sql'], ['formal-meta', 'mobile-checks', 'backend', 'backend-fast']],
+    [['supabase/functions/send-push/index.ts'], ['formal-meta', 'mobile-checks', 'backend', 'backend-fast']],
+    [['apps/mobile/src/utils/a.ts', 'supabase/tests/a.test.sql'], ['formal-meta', 'mobile-checks', 'backend', 'backend-fast']],
     [['scripts/plan-auto-ota.py', '.github/workflows/claude-fix.yml', 'release/ios-production-binary.json'], ['formal-meta', 'workflow-tooling']],
     [['.github/workflows/ci.yml'], all],
     [['unknown.ts'], all],
