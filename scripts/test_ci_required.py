@@ -12,7 +12,7 @@ spec = importlib.util.spec_from_file_location("required", script)
 required = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(required)
 immediate_jobs = ("fast-gate",)
-jobs = ("formal-meta", "mobile-checks", "backend", "backend-fast", "workflow-tooling")
+jobs = ("formal-meta", "mobile-checks", "backend", "workflow-tooling")
 
 
 def outcome(mode, selected, validated=None):

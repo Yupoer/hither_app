@@ -134,7 +134,6 @@ export const JOB_GROUPS = Object.freeze({
   'formal-meta': ['test-meta', 'location-sync-formal'],
   'mobile-checks': ['components', 'runtime-alignment', 'expo-dependencies', 'expo-doctor', 'auth-web'],
   backend: ['backend'],
-  'backend-fast': ['backend'],
   'workflow-tooling': ['workflow-tooling'],
 });
 

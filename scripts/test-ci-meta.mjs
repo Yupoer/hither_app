@@ -89,7 +89,7 @@ for (const job of ['workflow-tooling', 'node-tests', 'formal-meta', 'mobile-chec
   assert.doesNotMatch(jobs[job], /^    needs: .*fast-gate/m, `${job} must run in parallel with the fast gate`);
 }
 assert.match(jobs['fast-gate'], /^    if: needs\.scope\.outputs\.validated != 'true'$/m, 'only a validated tree may skip the fast gate');
-assert.match(jobs['ci-required'], /^    needs: \[scope, fast-gate, workflow-tooling, formal-meta, node-tests, mobile-checks, backend, backend-fast\]\n    if: always\(\)$/m,
+assert.match(jobs['ci-required'], /^    needs: \[scope, fast-gate, workflow-tooling, formal-meta, node-tests, mobile-checks, backend\]\n    if: always\(\)$/m,
   'ci-required must aggregate every gate');
 assert.ok(repoFile('scripts/find-validated-tree.py').includes(`ATTESTATION_CONTEXT = "${ATTESTATION_CONTEXT}"`),
   'ci:local and scope must agree on the attestation context');

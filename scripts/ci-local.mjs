@@ -22,7 +22,7 @@ export const CI_STEPS = {
     'Repository contract checks': 'host',
   },
   'workflow-tooling': { 'Verify workflow tooling': 'linux' },
-  'node-tests': { 'Node tests shard ${{ matrix.shard }}/14': 'host' },
+  'node-tests': { 'Node tests shard ${{ matrix.shard }}/15': 'host' },
   'formal-meta': {
     'Download pinned TLA tools': 'image',
     'Verify location sync model and real source replay': 'linux',
@@ -40,13 +40,8 @@ export const CI_STEPS = {
   backend: {
     'SQL function source of truth (replayed catalog patches, no new ones)': 'linux',
     'Strip migration BOM for local supabase CLI': 'linux',
-    'All Supabase SQL regressions (pgTAP)': 'database',
-  },
-  'backend-fast': {
-    'Deno Edge fixture tests': 'linux',
     'Scheduled navigation pre-migration upgrade regression': 'linux',
-    'Check Supabase Database types against migrations': 'linux',
-    'Isolated PGlite SQL regressions': 'linux',
+    'All Supabase SQL regressions (pgTAP)': 'database',
   },
 };
 
@@ -142,8 +137,8 @@ async function runSuite({ sha, base, logs }) {
     const coverage = { NODE_TEST_MODE: 'full', COVERAGE_BASE: base, COVERAGE_THRESHOLD: '85' };
     await host('verify', 'Test meta (L1 map + L2 anti-fake)', { META_PARENT: '' });
     fs.rmSync(path.join(app, 'test-artifacts/shards'), { recursive: true, force: true });
-    const name = 'Node tests shard ${{ matrix.shard }}/14';
-    const outcomes = await Promise.allSettled([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(shard => step(`node-tests shard ${shard}`, log => {
+    const name = 'Node tests shard ${{ matrix.shard }}/15';
+    const outcomes = await Promise.allSettled([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(shard => step(`node-tests shard ${shard}`, log => {
       const script = block('node-tests', name).replaceAll('${{ matrix.shard }}', String(shard));
       // One Jest worker per shard: each also forks headless actors, and more of them miss wall-clock deadlines in 16 GB.
       const isolated = script.replace('--artifact-dir test-artifacts/shard',

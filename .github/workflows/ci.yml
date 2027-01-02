@@ -211,7 +211,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     permissions:
       contents: read
     defaults:
@@ -228,8 +228,8 @@ jobs:
           installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
           install-tools: 'false'
 
-      - name: Node tests shard ${{ matrix.shard }}/14
-        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/14 --artifact-dir test-artifacts/shard --jest-max-workers 1
+      - name: Node tests shard ${{ matrix.shard }}/15
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/15 --artifact-dir test-artifacts/shard --jest-max-workers 1
         env:
           COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
@@ -466,60 +466,6 @@ jobs:
         with:
           node-version: 22
 
-      - name: SQL function source of truth (replayed catalog patches, no new ones)
-        working-directory: ${{ github.workspace }}
-        run: |
-          node --test supabase/scripts/function-source-of-truth.test.mjs
-          node --test supabase/scripts/gen-database-types.test.mjs
-          node supabase/scripts/function-source-of-truth.mjs --check
-
-      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
-        with:
-          version: 3.8.0
-
-      - name: Strip migration BOM for local supabase CLI
-        working-directory: ${{ github.workspace }}
-        run: node supabase/scripts/strip-migration-bom.mjs
-
-      - name: All Supabase SQL regressions (pgTAP)
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          SUPABASE_EXPERIMENTAL_STACK_ENABLED: '1'
-        run: |
-          t0=$(date +%s)
-          supabase start -x rest,functions,studio,mail,analytics,pooler
-          echo "timing: supabase start=$(( $(date +%s) - t0 ))s"
-          export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
-          t1=$(date +%s)
-          supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
-          if ! node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"; then
-            exit 1
-          fi
-          echo "timing: gen types+drift=$(( $(date +%s) - t1 ))s"
-          mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
-          test "${#tests[@]}" -gt 0
-          t2=$(date +%s)
-          supabase test db --local "${tests[@]}"
-          echo "timing: pgTAP=$(( $(date +%s) - t2 ))s"
-          t3=$(date +%s)
-          node supabase/tests/promo_redemption_concurrency.mjs
-          node supabase/tests/trip_storekit_refund_concurrency.mjs
-          echo "timing: concurrency=$(( $(date +%s) - t3 ))s"
-
-  backend-fast:
-    needs: scope
-    if: fromJSON(needs.scope.outputs.expected_jobs)['backend-fast']
-    runs-on: ubuntu-latest
-    timeout-minutes: 4
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          filter: blob:none
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
@@ -537,19 +483,6 @@ jobs:
           restore-keys: |
             deno-v2-${{ runner.os }}-
 
-      - name: Deno Edge fixture tests
-        working-directory: ${{ github.workspace }}
-        run: |
-          deno test --allow-env --allow-net --allow-read --allow-import \
-            supabase/functions/_shared/storekit_test.ts \
-            supabase/functions/_shared/storekit_certificate_test.ts \
-            supabase/functions/send-push/ \
-            supabase/functions/verify-and-apply-purchase/index_test.ts \
-            supabase/functions/apple-server-notifications/index_test.ts \
-            supabase/functions/sync-app-store-subscription/index_test.ts \
-            supabase/functions/google-maps/index_test.ts \
-            supabase/functions/admob-reward-callback/ssv_test.ts
-
       - name: Cache PGlite for local SQL regressions
         id: pglite-cache
         if: ${{ !inputs.no_cache }}
@@ -557,6 +490,21 @@ jobs:
         with:
           path: ${{ runner.temp }}/hither-scheduled-upgrade/node_modules
           key: pglite-0.5.8-${{ runner.os }}
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.8.0
+
+      - name: SQL function source of truth (replayed catalog patches, no new ones)
+        working-directory: ${{ github.workspace }}
+        run: |
+          node --test supabase/scripts/function-source-of-truth.test.mjs
+          node --test supabase/scripts/gen-database-types.test.mjs
+          node supabase/scripts/function-source-of-truth.mjs --check
+
+      - name: Strip migration BOM for local supabase CLI
+        working-directory: ${{ github.workspace }}
+        run: node supabase/scripts/strip-migration-bom.mjs
 
       - name: Scheduled navigation pre-migration upgrade regression
         shell: bash
@@ -571,27 +519,64 @@ jobs:
             --before-migration=20261102152223_scheduled_navigation_start.sql:../verification-probes/scheduled_navigation_upgrade.seed.sql \
             ../verification-probes/scheduled_navigation_upgrade.sql
 
-      - name: Check Supabase Database types against migrations
+      - name: All Supabase SQL regressions (pgTAP)
         shell: bash
         working-directory: ${{ github.workspace }}
+        env:
+          SUPABASE_EXPERIMENTAL_STACK_ENABLED: '1'
         run: |
+          set -e
           pglite="$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js"
-          node supabase/scripts/gen-database-types.mjs --check --pglite "$pglite"
+          (
+            deno test --allow-env --allow-net --allow-read --allow-import \
+              supabase/functions/_shared/storekit_test.ts \
+              supabase/functions/_shared/storekit_certificate_test.ts \
+              supabase/functions/send-push/ \
+              supabase/functions/verify-and-apply-purchase/index_test.ts \
+              supabase/functions/apple-server-notifications/index_test.ts \
+              supabase/functions/sync-app-store-subscription/index_test.ts \
+              supabase/functions/google-maps/index_test.ts \
+              supabase/functions/admob-reward-callback/ssv_test.ts
+          ) > "$RUNNER_TEMP/deno.log" 2>&1 &
+          deno_pid=$!
+          (
+            node supabase/scripts/gen-database-types.mjs --check --pglite "$pglite"
+            shopt -s nullglob
+            wired=(supabase/tests/run-security-local.mjs supabase/tests/promo_redemption_concurrency.mjs supabase/tests/trip_storekit_refund_concurrency.mjs)
+            pglite_tests=()
+            for test in supabase/tests/*.mjs; do
+              [[ " ${wired[*]} " == *" $test "* ]] && continue
+              pglite_tests+=("$test")
+            done
+            test "${#pglite_tests[@]}" -gt 0
+            printf '%s\0' "${pglite_tests[@]}" | xargs -0 -P 4 -I{} bash -eo pipefail -c 'echo "::group::{}"; node "{}" "'"$pglite"'"; echo "::endgroup::"'
+          ) > "$RUNNER_TEMP/pglite.log" 2>&1 &
+          pglite_pid=$!
 
-      - name: Isolated PGlite SQL regressions
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        run: |
-          pglite="$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js"
-          shopt -s nullglob
-          wired=(supabase/tests/run-security-local.mjs supabase/tests/promo_redemption_concurrency.mjs supabase/tests/trip_storekit_refund_concurrency.mjs)
-          pglite_tests=()
-          for test in supabase/tests/*.mjs; do
-            [[ " ${wired[*]} " == *" $test "* ]] && continue
-            pglite_tests+=("$test")
-          done
-          test "${#pglite_tests[@]}" -gt 0
-          printf '%s\0' "${pglite_tests[@]}" | xargs -0 -P 4 -I{} bash -eo pipefail -c 'echo "::group::{}"; node "{}" "'"$pglite"'"; echo "::endgroup::"'
+          t0=$(date +%s)
+          supabase start -x rest,functions,studio,mail,analytics,pooler
+          echo "timing: supabase start=$(( $(date +%s) - t0 ))s"
+          export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
+          t1=$(date +%s)
+          supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
+          node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"
+          echo "timing: gen types+drift=$(( $(date +%s) - t1 ))s"
+          mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
+          test "${#tests[@]}" -gt 0
+          t2=$(date +%s)
+          supabase test db --local "${tests[@]}"
+          echo "timing: pgTAP=$(( $(date +%s) - t2 ))s"
+          t3=$(date +%s)
+          node supabase/tests/promo_redemption_concurrency.mjs
+          node supabase/tests/trip_storekit_refund_concurrency.mjs
+          echo "timing: concurrency=$(( $(date +%s) - t3 ))s"
+
+          fail=0
+          wait "$deno_pid" || { echo "::error::Deno failed"; fail=1; }
+          wait "$pglite_pid" || { echo "::error::PGlite failed"; fail=1; }
+          cat "$RUNNER_TEMP/deno.log"
+          cat "$RUNNER_TEMP/pglite.log"
+          exit "$fail"
 
   benchmark-workers:
     needs: scope
@@ -746,7 +731,7 @@ jobs:
           retention-days: 14
 
   ci-required:
-    needs: [scope, fast-gate, workflow-tooling, formal-meta, node-tests, mobile-checks, backend, backend-fast]
+    needs: [scope, fast-gate, workflow-tooling, formal-meta, node-tests, mobile-checks, backend]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
