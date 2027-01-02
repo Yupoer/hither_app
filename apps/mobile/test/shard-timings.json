@@ -7,7 +7,7 @@
   "src/__tests__/headlessAccountScenario.test.ts": 19.273,
   "src/__tests__/headlessJourneyEntriesScenario.test.ts": 19.162,
   "src/__tests__/headlessLocationSyncScenario.part2.test.ts": 19.028,
-  "src/__tests__/headlessJourneyEntriesScenario.part2.test.ts": 18.940,
+  "src/__tests__/headlessJourneyEntriesScenario.part2.test.ts": 6.500,
   "src/__tests__/headlessAuthScenario.part2.test.ts": 15.500,
   "src/__tests__/headlessLocationSyncScenario.test.ts": 14.550,
   "src/__tests__/headlessMapControlsScenario.part2.test.ts": 14.500,
