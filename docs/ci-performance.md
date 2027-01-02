@@ -239,3 +239,165 @@
 | `record-validated-tree` | success | 1.0s | 3.0s | 1.0s | 6.0s | Set up job (1.0s) |
 
 </details>
+
+### Round 8 Wave 1 (split >20s, <=3s ci-required, 15w1 vs 8w2, zero-cache) (budget: 60s, no_cache: true)
+
+| Rank | Variant | SHA | Run | Result | Wall (trigger→ci-required) | Budget | Critical Job (wait/setup/run = total) | Slowest Step | Parallel Jobs / Start Spread |
+|---:|---|---|---|---|---:|---|---|---|---|
+| 1 | `perf/ci-v8c-8fat-w2` | `e6da10f5` | [53282126435](https://github.com/Yupoer/hither_app/actions/runs/53282126435) | failure | **110.0s** | OVER (+50.0s) | `node-tests (4)` (1.0s/16.0s/51.0s = **69.0s**) | node-tests (1): `Node tests shard 1/8` (52.0s) | 15 jobs / 96.0s |
+| 2 | `perf/ci-v8a-split-lean` | `2708de48` | [53282126799](https://github.com/Yupoer/hither_app/actions/runs/53282126799) | failure | **144.0s** | OVER (+84.0s) | `node-tests (6)` (41.0s/14.0s/44.0s = **60.0s**) | node-tests (2): `Node tests shard 2/15` (45.0s) | 22 jobs / 113.0s |
+
+<details><summary>perf/ci-v8c-8fat-w2 (53282126435) per-job split</summary>
+
+| Job | Conclusion | Wait | Setup | Run | Total | Slowest Step |
+|---|---|---:|---:|---:|---:|---|
+| `node-tests (4)` | cancelled | 1.0s | 16.0s | 51.0s | 69.0s | Node tests shard 4/8 (51.0s) |
+| `node-tests (2)` | cancelled | 3.0s | 18.0s | 48.0s | 69.0s | Node tests shard 2/8 (48.0s) |
+| `node-tests (1)` | cancelled | 1.0s | 11.0s | 52.0s | 66.0s | Node tests shard 1/8 (52.0s) |
+| `node-tests (6)` | cancelled | 2.0s | 13.0s | 50.0s | 66.0s | Node tests shard 6/8 (50.0s) |
+| `backend` | success | 2.0s | 16.0s | 39.0s | 60.0s | All Supabase SQL regressions (pgTAP) (35.0s) |
+| `node-tests (3)` | failure | 2.0s | 19.0s | 36.0s | 59.0s | Node tests shard 3/8 (36.0s) |
+| `node-tests (8)` | success | 1.0s | 12.0s | 41.0s | 56.0s | Node tests shard 8/8 (41.0s) |
+| `node-tests (5)` | success | 1.0s | 11.0s | 38.0s | 51.0s | Node tests shard 5/8 (38.0s) |
+| `node-tests (7)` | cancelled | 14.0s | 16.0s | 30.0s | 50.0s | Node tests shard 7/8 (30.0s) |
+| `mobile-checks` | success | 2.0s | 13.0s | 24.0s | 39.0s | Component tests (jest-expo) (19.0s) |
+| `formal-meta` | success | 21.0s | 19.0s | 14.0s | 37.0s | Run ./.github/actions/setup-mobile (12.0s) |
+| `fast-gate` | success | 18.0s | 16.0s | 17.0s | 37.0s | Fast gate (TypeScript 7, Oxlint type-aware, ESLint rules Oxlint lacks) (15.0s) |
+| `workflow-tooling` | success | 2.0s | 7.0s | 19.0s | 29.0s | Verify workflow tooling (19.0s) |
+| `scope` | success | 2.0s | 2.0s | 1.0s | 6.0s | Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 (2.0s) |
+| `ci-required` | failure | 21.0s | 0.0s | 2.0s | 3.0s | Require every applicable gate (no checkout) (2.0s) |
+
+</details>
+<details><summary>perf/ci-v8a-split-lean (53282126799) per-job split</summary>
+
+| Job | Conclusion | Wait | Setup | Run | Total | Slowest Step |
+|---|---|---:|---:|---:|---:|---|
+| `node-tests (6)` | cancelled | 41.0s | 14.0s | 44.0s | 60.0s | Node tests shard 6/15 (44.0s) |
+| `node-tests (5)` | success | 2.0s | 12.0s | 43.0s | 59.0s | Node tests shard 5/15 (43.0s) |
+| `node-tests (7)` | cancelled | 49.0s | 11.0s | 44.0s | 59.0s | Node tests shard 7/15 (44.0s) |
+| `backend` | success | 1.0s | 16.0s | 37.0s | 56.0s | All Supabase SQL regressions (pgTAP) (33.0s) |
+| `node-tests (4)` | success | 24.0s | 16.0s | 36.0s | 55.0s | Node tests shard 4/15 (36.0s) |
+| `node-tests (2)` | failure | 37.0s | 9.0s | 45.0s | 55.0s | Node tests shard 2/15 (45.0s) |
+| `node-tests (11)` | cancelled | 42.0s | 20.0s | 32.0s | 55.0s | Node tests shard 11/15 (32.0s) |
+| `node-tests (3)` | cancelled | 44.0s | 15.0s | 34.0s | 51.0s | Node tests shard 3/15 (34.0s) |
+| `node-tests (12)` | cancelled | 45.0s | 12.0s | 35.0s | 50.0s | Node tests shard 12/15 (35.0s) |
+| `node-tests (14)` | success | 41.0s | 12.0s | 33.0s | 48.0s | Node tests shard 14/15 (33.0s) |
+| `node-tests (9)` | cancelled | 63.0s | 19.0s | 23.0s | 46.0s | Node tests shard 9/15 (23.0s) |
+| `node-tests (13)` | success | 30.0s | 11.0s | 32.0s | 45.0s | Node tests shard 13/15 (32.0s) |
+| `node-tests (10)` | success | 41.0s | 12.0s | 30.0s | 43.0s | Node tests shard 10/15 (30.0s) |
+| `fast-gate` | success | 2.0s | 14.0s | 25.0s | 41.0s | Fast gate (TypeScript 7, Oxlint type-aware, ESLint rules Oxlint lacks) (23.0s) |
+| `node-tests (15)` | success | 40.0s | 13.0s | 26.0s | 41.0s | Node tests shard 15/15 (26.0s) |
+| `mobile-checks` | success | 1.0s | 13.0s | 23.0s | 39.0s | Component tests (jest-expo) (18.0s) |
+| `node-tests (1)` | success | 1.0s | 10.0s | 26.0s | 39.0s | Node tests shard 1/15 (26.0s) |
+| `formal-meta` | success | 10.0s | 17.0s | 17.0s | 38.0s | Run ./.github/actions/setup-mobile (10.0s) |
+| `node-tests (8)` | success | 47.0s | 11.0s | 24.0s | 36.0s | Node tests shard 8/15 (24.0s) |
+| `workflow-tooling` | success | 1.0s | 4.0s | 21.0s | 28.0s | Verify workflow tooling (21.0s) |
+| `scope` | success | 13.0s | 3.0s | 3.0s | 9.0s | Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 (2.0s) |
+| `ci-required` | failure | 2.0s | 0.0s | 1.0s | 2.0s | Require every applicable gate (no checkout) (1.0s) |
+
+</details>
+
+### Round 8 Wave 2 (GHCR prebuilt image, COLD pull, zero-cache) (budget: 60s, no_cache: true)
+
+| Rank | Variant | SHA | Run | Result | Wall (trigger→ci-required) | Budget | Critical Job (wait/setup/run = total) | Slowest Step | Parallel Jobs / Start Spread |
+|---:|---|---|---|---|---:|---|---|---|---|
+| 1 | `perf/ci-v8b-ghcr-image` | `c69596bc` | [53282414069](https://github.com/Yupoer/hither_app/actions/runs/53282414069) | failure | **89.0s** | OVER (+29.0s) | `backend` (2.0s/15.0s/32.0s = **51.0s**) | node-tests (10): `Initialize containers` (37.0s) | 22 jobs / 72.0s |
+
+<details><summary>perf/ci-v8b-ghcr-image (53282414069) per-job split</summary>
+
+| Job | Conclusion | Wait | Setup | Run | Total | Slowest Step |
+|---|---|---:|---:|---:|---:|---|
+| `backend` | success | 2.0s | 15.0s | 32.0s | 51.0s | All Supabase SQL regressions (pgTAP) (29.0s) |
+| `formal-meta` | success | 3.0s | 23.0s | 22.0s | 47.0s | Run ./.github/actions/setup-mobile (14.0s) |
+| `fast-gate` | success | 3.0s | 14.0s | 27.0s | 45.0s | Fast gate (TypeScript 7, Oxlint type-aware, ESLint rules Oxlint lacks) (24.0s) |
+| `node-tests (10)` | cancelled | 2.0s | 1.0s | 37.0s | 41.0s | Initialize containers (37.0s) |
+| `node-tests (12)` | cancelled | 2.0s | 2.0s | 35.0s | 41.0s | Initialize containers (35.0s) |
+| `node-tests (8)` | cancelled | 2.0s | 1.0s | 37.0s | 41.0s | Initialize containers (37.0s) |
+| `node-tests (2)` | cancelled | 2.0s | 2.0s | 35.0s | 40.0s | Initialize containers (35.0s) |
+| `node-tests (6)` | cancelled | 2.0s | 3.0s | 34.0s | 40.0s | Initialize containers (33.0s) |
+| `node-tests (5)` | cancelled | 2.0s | 1.0s | 36.0s | 40.0s | Initialize containers (36.0s) |
+| `node-tests (3)` | cancelled | 2.0s | 4.0s | 34.0s | 40.0s | Initialize containers (34.0s) |
+| `node-tests (4)` | cancelled | 2.0s | 2.0s | 35.0s | 40.0s | Initialize containers (35.0s) |
+| `node-tests (1)` | cancelled | 2.0s | 1.0s | 36.0s | 40.0s | Initialize containers (36.0s) |
+| `node-tests (11)` | cancelled | 2.0s | 1.0s | 36.0s | 40.0s | Initialize containers (36.0s) |
+| `node-tests (9)` | cancelled | 3.0s | 0.0s | 36.0s | 39.0s | Initialize containers (36.0s) |
+| `node-tests (15)` | cancelled | 3.0s | 1.0s | 36.0s | 39.0s | Initialize containers (36.0s) |
+| `node-tests (14)` | cancelled | 3.0s | 2.0s | 36.0s | 39.0s | Initialize containers (36.0s) |
+| `node-tests (7)` | cancelled | 2.0s | 3.0s | 32.0s | 38.0s | Initialize containers (31.0s) |
+| `node-tests (13)` | failure | 2.0s | 3.0s | 32.0s | 38.0s | Initialize containers (32.0s) |
+| `mobile-checks` | success | 17.0s | 16.0s | 19.0s | 37.0s | Component tests (jest-expo) (14.0s) |
+| `workflow-tooling` | success | 2.0s | 7.0s | 17.0s | 27.0s | Verify workflow tooling (17.0s) |
+| `scope` | success | 2.0s | 3.0s | 1.0s | 6.0s | Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 (2.0s) |
+| `ci-required` | failure | 14.0s | 0.0s | 1.0s | 5.0s | Require every applicable gate (no checkout) (1.0s) |
+
+</details>
+
+### Round 9 (v8a fixed, uncontended, zero-cache) (budget: 60s, no_cache: true)
+
+| Rank | Variant | SHA | Run | Result | Wall (trigger→ci-required) | Budget | Critical Job (wait/setup/run = total) | Slowest Step | Parallel Jobs / Start Spread |
+|---:|---|---|---|---|---:|---|---|---|---|
+| 1 | `perf/ci-v8a-split-lean` | `b76ac59a` | [53282774391](https://github.com/Yupoer/hither_app/actions/runs/53282774391) | success | **90.0s** | OVER (+30.0s) | `node-tests (2)` (2.0s/10.0s/59.0s = **70.0s**) | node-tests (2): `Node tests shard 2/15` (59.0s) | 22 jobs / 77.0s |
+
+<details><summary>perf/ci-v8a-split-lean (53282774391) per-job split</summary>
+
+| Job | Conclusion | Wait | Setup | Run | Total | Slowest Step |
+|---|---|---:|---:|---:|---:|---|
+| `node-tests (2)` | success | 2.0s | 10.0s | 59.0s | 70.0s | Node tests shard 2/15 (59.0s) |
+| `node-tests (4)` | success | 2.0s | 15.0s | 45.0s | 61.0s | Node tests shard 4/15 (45.0s) |
+| `node-tests (7)` | success | 2.0s | 11.0s | 49.0s | 61.0s | Node tests shard 7/15 (49.0s) |
+| `node-tests (14)` | success | 2.0s | 16.0s | 41.0s | 60.0s | Node tests shard 14/15 (41.0s) |
+| `node-tests (9)` | success | 2.0s | 16.0s | 42.0s | 59.0s | Node tests shard 9/15 (42.0s) |
+| `node-tests (10)` | success | 2.0s | 11.0s | 44.0s | 58.0s | Node tests shard 10/15 (44.0s) |
+| `node-tests (6)` | success | 2.0s | 12.0s | 42.0s | 57.0s | Node tests shard 6/15 (42.0s) |
+| `node-tests (5)` | success | 2.0s | 14.0s | 38.0s | 55.0s | Node tests shard 5/15 (38.0s) |
+| `node-tests (15)` | success | 2.0s | 16.0s | 36.0s | 53.0s | Node tests shard 15/15 (36.0s) |
+| `backend` | success | 2.0s | 13.0s | 36.0s | 52.0s | All Supabase SQL regressions (pgTAP) (32.0s) |
+| `node-tests (1)` | success | 2.0s | 11.0s | 37.0s | 50.0s | Node tests shard 1/15 (37.0s) |
+| `node-tests (13)` | success | 2.0s | 13.0s | 33.0s | 50.0s | Node tests shard 13/15 (33.0s) |
+| `node-tests (11)` | success | 2.0s | 15.0s | 30.0s | 47.0s | Node tests shard 11/15 (30.0s) |
+| `node-tests (3)` | success | 18.0s | 16.0s | 28.0s | 47.0s | Node tests shard 3/15 (28.0s) |
+| `node-tests (12)` | success | 14.0s | 15.0s | 28.0s | 47.0s | Node tests shard 12/15 (28.0s) |
+| `fast-gate` | success | 2.0s | 18.0s | 22.0s | 42.0s | Fast gate (TypeScript 7, Oxlint type-aware, ESLint rules Oxlint lacks) (20.0s) |
+| `node-tests (8)` | success | 2.0s | 10.0s | 31.0s | 42.0s | Node tests shard 8/15 (31.0s) |
+| `mobile-checks` | success | 2.0s | 11.0s | 25.0s | 38.0s | Component tests (jest-expo) (17.0s) |
+| `formal-meta` | success | 2.0s | 13.0s | 20.0s | 36.0s | Verify location sync model and real source replay (12.0s) |
+| `workflow-tooling` | success | 2.0s | 9.0s | 21.0s | 33.0s | Verify workflow tooling (21.0s) |
+| `scope` | success | 2.0s | 2.0s | 1.0s | 6.0s | Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 (2.0s) |
+| `ci-required` | success | 2.0s | 0.0s | 0.0s | 2.0s | (none) (0.0s) |
+
+</details>
+
+### Round 10 (exact R9 timings + map part2/part3 split, zero-cache) (budget: 60s, no_cache: true)
+
+| Rank | Variant | SHA | Run | Result | Wall (trigger→ci-required) | Budget | Critical Job (wait/setup/run = total) | Slowest Step | Parallel Jobs / Start Spread |
+|---:|---|---|---|---|---:|---|---|---|---|
+| 1 | `perf/ci-v8a-split-lean` | `c59e1486` | [53283074936](https://github.com/Yupoer/hither_app/actions/runs/53283074936) | success | **101.0s** | OVER (+41.0s) | `node-tests (7)` (2.0s/14.0s/45.0s = **62.0s**) | node-tests (1): `Node tests shard 1/15` (45.0s) | 22 jobs / 69.0s |
+
+<details><summary>perf/ci-v8a-split-lean (53283074936) per-job split</summary>
+
+| Job | Conclusion | Wait | Setup | Run | Total | Slowest Step |
+|---|---|---:|---:|---:|---:|---|
+| `node-tests (7)` | success | 2.0s | 14.0s | 45.0s | 62.0s | Node tests shard 7/15 (45.0s) |
+| `node-tests (1)` | success | 2.0s | 13.0s | 45.0s | 61.0s | Node tests shard 1/15 (45.0s) |
+| `node-tests (6)` | success | 2.0s | 18.0s | 36.0s | 57.0s | Node tests shard 6/15 (36.0s) |
+| `backend` | success | 2.0s | 12.0s | 35.0s | 51.0s | All Supabase SQL regressions (pgTAP) (31.0s) |
+| `node-tests (14)` | success | 2.0s | 12.0s | 36.0s | 51.0s | Node tests shard 14/15 (36.0s) |
+| `node-tests (3)` | success | 2.0s | 14.0s | 34.0s | 50.0s | Node tests shard 3/15 (34.0s) |
+| `node-tests (10)` | success | 2.0s | 12.0s | 36.0s | 50.0s | Node tests shard 10/15 (36.0s) |
+| `node-tests (8)` | success | 3.0s | 12.0s | 36.0s | 50.0s | Node tests shard 8/15 (36.0s) |
+| `node-tests (13)` | success | 2.0s | 12.0s | 34.0s | 48.0s | Node tests shard 13/15 (34.0s) |
+| `node-tests (2)` | success | 2.0s | 11.0s | 33.0s | 46.0s | Node tests shard 2/15 (33.0s) |
+| `node-tests (9)` | success | 13.0s | 12.0s | 31.0s | 45.0s | Node tests shard 9/15 (31.0s) |
+| `node-tests (12)` | success | 2.0s | 12.0s | 29.0s | 44.0s | Node tests shard 12/15 (29.0s) |
+| `mobile-checks` | success | 2.0s | 14.0s | 25.0s | 43.0s | Component tests (jest-expo) (19.0s) |
+| `node-tests (11)` | success | 2.0s | 8.0s | 31.0s | 43.0s | Node tests shard 11/15 (31.0s) |
+| `node-tests (4)` | success | 2.0s | 13.0s | 26.0s | 42.0s | Node tests shard 4/15 (26.0s) |
+| `node-tests (5)` | success | 13.0s | 12.0s | 27.0s | 42.0s | Node tests shard 5/15 (27.0s) |
+| `node-tests (15)` | success | 2.0s | 9.0s | 28.0s | 40.0s | Node tests shard 15/15 (28.0s) |
+| `fast-gate` | success | 16.0s | 17.0s | 17.0s | 38.0s | Fast gate (TypeScript 7, Oxlint type-aware, ESLint rules Oxlint lacks) (14.0s) |
+| `workflow-tooling` | success | 14.0s | 11.0s | 19.0s | 34.0s | Verify workflow tooling (19.0s) |
+| `formal-meta` | success | 2.0s | 12.0s | 15.0s | 30.0s | Verify location sync model and real source replay (9.0s) |
+| `scope` | success | 2.0s | 5.0s | 1.0s | 8.0s | Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 (3.0s) |
+| `ci-required` | success | 2.0s | 0.0s | 1.0s | 4.0s | Require every applicable gate (no checkout) (1.0s) |
+
+</details>
