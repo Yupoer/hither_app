@@ -105,6 +105,7 @@ live agreement (last 20 reviewed agent decisions): 0/0
 - 2026-12-24 使用者確認：所有 Liquid Glass 背景共用同一組參數（`regular`、不染色），不另外疊漸層、染色或細框。背景用 `SwiftUIGlassSurface`；跟著手指改變大小的面板用同參數的 `D6NativeSurface`；iPhone 系統彈窗用系統自己的玻璃。按鈕是可互動的玻璃，不在此限。由 `apps/mobile/eslint.config.js` 在 CI 強制。
 - 2027-01-01 使用者確認：白天主題的 Liquid Glass 用淺色，夜間主題用深色，取代上一條原先的「深色」共用參數。地圖膠囊先套用淺色玻璃與 Apple 地圖膠囊圖示色；其餘玻璃仍待連同固定白色文字一起改。由 `apps/mobile/src/__tests__/glassChromeContract.test.ts` 與膠囊主題測試強制。
 - 2026-12-29 使用者確認：為了快速回到前景，App 在背景時保留地圖，不卸載。模擬器上背景記憶體約 108 至 218 MB。原為 agent 預設（commit 86ca41ef），使用者原文「2. ok」。
+- 2026-12-29 使用者決定：自身位置的朝向扇形改成 Apple 地圖的樣子，能用 MapKit 就直接用。iOS SDK 27.2 只在 `followWithHeading` 提供朝向，該模式會旋轉地圖，所以保留原生藍點，只重畫扇形。
 
 ### 資料與同步
 
