@@ -73,16 +73,14 @@ jobs:
 
       - uses: ./.github/actions/setup-mobile
         with:
-          installed-cache: 'true'
-          save-cache: 'true'
+          installed-cache: 'false'
+          save-cache: 'false'
 
       - name: Cache ESLint results
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/mobile/.expo/cache/eslint
-          key: eslint-slim-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js', 'apps/mobile/scripts/eslint.slim.config.js', 'apps/mobile/scripts/eslint-only-rules.cjs') }}-${{ github.sha }}
-          restore-keys: |
-            eslint-slim-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js', 'apps/mobile/scripts/eslint.slim.config.js', 'apps/mobile/scripts/eslint-only-rules.cjs') }}-
+          key: eslint-slim-v1-cold-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js', 'apps/mobile/scripts/eslint.slim.config.js', 'apps/mobile/scripts/eslint-only-rules.cjs') }}-${{ github.run_id }}
 
       - name: Fast gate (TypeScript 7, Oxlint type-aware, ESLint rules Oxlint lacks)
         run: node scripts/fast-gate.mjs
@@ -208,7 +206,7 @@ jobs:
 
       - uses: ./.github/actions/setup-mobile
         with:
-          installed-cache: 'true'
+          installed-cache: 'false'
 
       - name: Node tests shard ${{ matrix.shard }}/4
         run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/4 --artifact-dir test-artifacts/shard
@@ -253,7 +251,7 @@ jobs:
 
       - uses: ./.github/actions/setup-mobile
         with:
-          installed-cache: 'true'
+          installed-cache: 'false'
 
       - name: Set up Java for location sync verification
         if: contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')
@@ -373,7 +371,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup-mobile
         with:
-          installed-cache: 'true'
+          installed-cache: 'false'
 
       # Babel transform is most of the component run: locally 72s cold and 15s with a warm cache.
       - name: Cache component test transforms
@@ -440,9 +438,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/deno
-          key: deno-v1-${{ runner.os }}-${{ hashFiles('supabase/functions/**/*.ts') }}
-          restore-keys: |
-            deno-v1-${{ runner.os }}-
+          key: deno-v1-cold-${{ runner.os }}-${{ hashFiles('supabase/functions/**/*.ts') }}-${{ github.run_id }}
 
       - name: SQL function source of truth (replayed catalog patches, no new ones)
         working-directory: ${{ github.workspace }}
@@ -477,7 +473,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/hither-scheduled-upgrade/node_modules
-          key: pglite-0.5.8-${{ runner.os }}
+          key: pglite-0.5.8-cold-${{ runner.os }}-${{ github.run_id }}
 
       - name: Scheduled navigation pre-migration upgrade regression
         shell: bash
@@ -506,21 +502,19 @@ jobs:
           pglite="$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js"
           shopt -s nullglob
           wired=(supabase/tests/run-security-local.mjs supabase/tests/promo_redemption_concurrency.mjs supabase/tests/trip_storekit_refund_concurrency.mjs)
-          ran=0
+          pglite_tests=()
           for test in supabase/tests/*.mjs; do
             [[ " ${wired[*]} " == *" $test "* ]] && continue
-            echo "::group::$test"
-            node "$test" "$pglite"
-            echo "::endgroup::"
-            ran=$((ran + 1))
+            pglite_tests+=("$test")
           done
-          test "$ran" -gt 0
+          test "${#pglite_tests[@]}" -gt 0
+          printf '%s\0' "${pglite_tests[@]}" | xargs -0 -P 4 -I{} bash -eo pipefail -c 'echo "::group::{}"; node "{}" "'"$pglite"'"; echo "::endgroup::"'
 
       - name: All Supabase SQL regressions (pgTAP)
         shell: bash
         working-directory: ${{ github.workspace }}
         run: |
-          supabase db start
+          supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor || supabase db start
           # public.ecr.aws rate-limits shared runner IPs. `db start` falls back to ghcr.io by itself; the one-off containers below do not.
           export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
           supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
