@@ -22,8 +22,9 @@ export const CI_STEPS = {
     'Repository contract checks': 'host',
   },
   'workflow-tooling': { 'Verify workflow tooling': 'linux' },
-  'node-tests': { 'Node tests shard ${{ matrix.shard }}/15': 'host' },
+  'node-tests': { 'Node tests shard ${{ matrix.shard }}/13': 'host' },
   'formal-meta': {
+    'Check inline formal-sync scope': 'host',
     'Download pinned TLA tools': 'image',
     'Verify location sync model and real source replay': 'linux',
     'Test meta (L1 map + L2 anti-fake)': 'host',
@@ -41,7 +42,7 @@ export const CI_STEPS = {
     'SQL function source of truth (replayed catalog patches, no new ones)': 'linux',
     'Strip migration BOM for local supabase CLI': 'linux',
     'Scheduled navigation pre-migration upgrade regression': 'linux',
-    'All Supabase SQL regressions (pgTAP)': 'database',
+    'All Supabase SQL regressions (PGlite pgTAP + native PostgreSQL dblink/concurrency)': 'database',
   },
 };
 
@@ -137,12 +138,13 @@ async function runSuite({ sha, base, logs }) {
     const coverage = { NODE_TEST_MODE: 'full', COVERAGE_BASE: base, COVERAGE_THRESHOLD: '85' };
     await host('verify', 'Test meta (L1 map + L2 anti-fake)', { META_PARENT: '' });
     fs.rmSync(path.join(app, 'test-artifacts/shards'), { recursive: true, force: true });
-    const name = 'Node tests shard ${{ matrix.shard }}/15';
-    const outcomes = await Promise.allSettled([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(shard => step(`node-tests shard ${shard}`, log => {
+    const name = 'Node tests shard ${{ matrix.shard }}/13';
+    const outcomes = await Promise.allSettled([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(shard => step(`node-tests shard ${shard}`, log => {
       const script = block('node-tests', name).replaceAll('${{ matrix.shard }}', String(shard));
       // One Jest worker per shard: each also forks headless actors, and more of them miss wall-clock deadlines in 16 GB.
-      const isolated = script.replace('--artifact-dir test-artifacts/shard',
-        `--artifact-dir test-artifacts/shards/${shard} --jest-max-workers 1`);
+      const isolated = script
+        .replace('--jest-max-workers 2', '--jest-max-workers 1')
+        .replace('--artifact-dir test-artifacts/shard', `--artifact-dir test-artifacts/shards/${shard}`);
       if (isolated === script) throw new Error('the CI shard command no longer names --artifact-dir test-artifacts/shard');
       return execute(bash, ['-eo', 'pipefail', '-c', isolated], log, { cwd: app, env: { ...env, ...coverage } });
     })));
@@ -197,7 +199,7 @@ async function runSuite({ sha, base, logs }) {
 
   async function databaseLane() {
     const copy = path.join(scratch, 'database');
-    const name = 'All Supabase SQL regressions (pgTAP)';
+    const name = 'All Supabase SQL regressions (PGlite pgTAP + native PostgreSQL dblink/concurrency)';
     const supabase = (log, ...args) => execute('bun', ['x', SUPABASE, ...args], log, { cwd: copy });
     let started = false;
     try {

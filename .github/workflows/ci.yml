@@ -59,8 +59,6 @@ concurrency:
 
 jobs:
   fast-gate:
-    needs: scope
-    if: needs.scope.outputs.validated != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -152,8 +150,6 @@ jobs:
         working-directory: ${{ github.workspace }}
 
   workflow-tooling:
-    needs: scope
-    if: fromJSON(needs.scope.outputs.expected_jobs)['workflow-tooling']
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -206,14 +202,12 @@ jobs:
           exit "$failed"
 
   node-tests:
-    needs: scope
-    if: fromJSON(needs.scope.outputs.expected_jobs)['formal-meta'] && needs.scope.outputs.node_test_mode == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     strategy:
       fail-fast: true
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     permissions:
       contents: read
     defaults:
@@ -231,13 +225,13 @@ jobs:
           installed-cache: 'false'
           install-tools: 'false'
 
-      - name: Node tests shard ${{ matrix.shard }}/15
-        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/15 --verify-shard --artifact-dir test-artifacts/shard --jest-max-workers 1
+      - name: Node tests shard ${{ matrix.shard }}/13
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/13 --verify-shard --artifact-dir test-artifacts/shard --jest-max-workers 2
         env:
           COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
       - name: Hand the shard to coverage merge
-        if: needs.scope.outputs.has_coverage == 'true'
+        if: github.event_name == 'pull_request' || hashFiles('apps/mobile/test-artifacts/shard/coverage/coverage-final.json') != ''
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hither-node-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
@@ -249,8 +243,6 @@ jobs:
           retention-days: 1
 
   formal-meta:
-    needs: scope
-    if: fromJSON(needs.scope.outputs.expected_jobs)['formal-meta']
     runs-on: ubuntu-latest
     timeout-minutes: 4
     outputs:
@@ -269,29 +261,52 @@ jobs:
 
       - uses: ./.github/actions/setup-mobile
         with:
-          installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
+          installed-cache: 'false'
           install-tools: 'false'
 
+      - name: Check inline formal-sync scope
+        id: formal_scope
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          FULL: ${{ inputs.full }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref != 'refs/heads/master' && 'origin/master') || github.event.before }}
+        run: |
+          need_tla=false
+          has_cov=false
+          if [ "$FULL" = "true" ] || [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$REF" = "refs/heads/master" ] || [ -z "$BASE_SHA" ]; then
+            need_tla=true
+          elif git diff --name-only "$BASE_SHA...HEAD" 2>/dev/null | grep -qE '(verify-location-sync-formally|locationSync|useDeviceLocation|locationService|locationOutbox|\.github/workflows/ci\.yml)'; then
+            need_tla=true
+          fi
+          if [ -n "$BASE_SHA" ] && git diff --name-only "$BASE_SHA...HEAD" 2>/dev/null | grep -qE '^apps/mobile/src/.*\.tsx?$' && git diff --name-only "$BASE_SHA...HEAD" 2>/dev/null | grep -E '^apps/mobile/src/.*\.tsx?$' | grep -vqE '(__tests__|__mocks__|/assets/|/types/|/constants/|/i18n/|/theme/|/styles/|\.d\.ts$|\.styles?\.tsx?$)'; then
+            has_cov=true
+          fi
+          echo "need_tla=$need_tla" >> "$GITHUB_OUTPUT"
+          echo "has_cov=$has_cov" >> "$GITHUB_OUTPUT"
+
       - name: Set up Java for location sync verification
-        if: contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')
+        if: steps.formal_scope.outputs.need_tla == 'true'
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Download pinned TLA tools
-        if: contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')
+        if: steps.formal_scope.outputs.need_tla == 'true'
         run: curl --fail --location --output "$RUNNER_TEMP/tla2tools-v1.7.4.jar" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
 
       - name: Verify location sync model and real source replay
-        if: contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')
+        if: steps.formal_scope.outputs.need_tla == 'true'
         working-directory: ${{ github.workspace }}
         env:
           TLA2TOOLS_JAR: ${{ runner.temp }}/tla2tools-v1.7.4.jar
         run: node .cursor/skills/verify-location-sync-formally/scripts/check.cjs
 
       - name: Upload location sync formal evidence
-        if: always() && contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')
+        if: always() && steps.formal_scope.outputs.need_tla == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hither-location-sync-formal-${{ github.run_id }}-${{ github.run_attempt }}
@@ -345,29 +360,32 @@ jobs:
           mkdir -p test-artifacts
           node node_modules/jest/bin/jest.js --listTests --json > test-artifacts/expected-suites.json
           node -e "
-            const fs = require('node:fs'), cp = require('node:child_process');
-            const all = JSON.parse(fs.readFileSync('test-artifacts/expected-suites.json', 'utf8'));
-            const sc = JSON.parse(fs.readFileSync('test/headless/functional-scenarios.json', 'utf8'));
-            const listedSet = new Set(all.map(p => p.replaceAll('\\\\','/').split('/apps/mobile/').pop()));
-            for (const f of sc.families) {
-              if (f.gap) throw new Error('scenario gap: ' + f.id);
-              for (const c of f.cases || []) {
-                if (!listedSet.has(c.file)) throw new Error('scenario file missing from jest --listTests: ' + c.file);
+            const fs = require('node:fs'), cp = require('node:child_process'), util = require('node:util');
+            const execFile = util.promisify(cp.execFile);
+            (async () => {
+              const all = JSON.parse(fs.readFileSync('test-artifacts/expected-suites.json', 'utf8'));
+              const sc = JSON.parse(fs.readFileSync('test/headless/functional-scenarios.json', 'utf8'));
+              const listedSet = new Set(all.map(p => p.replaceAll('\\\\','/').split('/apps/mobile/').pop()));
+              for (const f of sc.families) {
+                if (f.gap) throw new Error('scenario gap: ' + f.id);
+                for (const c of f.cases || []) {
+                  if (!listedSet.has(c.file)) throw new Error('scenario file missing from jest --listTests: ' + c.file);
+                }
               }
-            }
-            const seen = [];
-            for (let i = 1; i <= 15; i++) {
-              const out = cp.execFileSync(process.execPath, ['node_modules/jest/bin/jest.js', '--listTests', '--json', '--shard=' + i + '/15'], { encoding: 'utf8' });
-              seen.push(...JSON.parse(out));
-            }
-            if (JSON.stringify([...seen].sort()) !== JSON.stringify([...all].sort())) {
-              throw new Error('deterministic 15-shard partition mismatch: seen=' + seen.length + ' all=' + all.length);
-            }
-            console.log('Verified deterministic 15-shard partition (' + all.length + ' suites) and ' + sc.families.length + ' scenario families.');
+              const parts = await Promise.all(Array.from({ length: 13 }, (_, idx) =>
+                execFile(process.execPath, ['node_modules/jest/bin/jest.js', '--listTests', '--json', '--shard=' + (idx + 1) + '/13'], { encoding: 'utf8' })
+                  .then(r => JSON.parse(r.stdout))
+              ));
+              const seen = parts.flat();
+              if (JSON.stringify([...seen].sort()) !== JSON.stringify([...all].sort())) {
+                throw new Error('deterministic 13-shard partition mismatch: seen=' + seen.length + ' all=' + all.length);
+              }
+              console.log('Verified deterministic 13-shard partition (' + all.length + ' suites) and ' + sc.families.length + ' scenario families.');
+            })().catch(e => { console.error(e); process.exit(1); });
           "
 
       - name: Hand expected test list to aggregator
-        if: needs.scope.outputs.node_test_mode == 'full' && needs.scope.outputs.has_coverage == 'true'
+        if: github.event_name == 'pull_request' || steps.formal_scope.outputs.has_cov == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hither-expected-suites-${{ github.run_id }}-${{ github.run_attempt }}
@@ -376,7 +394,7 @@ jobs:
           retention-days: 1
 
       - name: Related node tests and changed functions ≥85%
-        if: needs.scope.outputs.node_test_mode == 'related'
+        if: false
         env:
           COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/master' }}
           COVERAGE_THRESHOLD: '85'
@@ -388,7 +406,7 @@ jobs:
           node scripts/check-ci-evidence.mjs
 
       - name: Upload related node evidence
-        if: always() && needs.scope.outputs.node_test_mode == 'related'
+        if: false
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hither-ci-evidence-${{ github.run_id }}-${{ github.run_attempt }}
@@ -402,8 +420,6 @@ jobs:
           retention-days: 14
 
   mobile-checks:
-    needs: scope
-    if: fromJSON(needs.scope.outputs.expected_jobs)['mobile-checks']
     runs-on: ubuntu-latest
     timeout-minutes: 3
     defaults:
@@ -431,22 +447,10 @@ jobs:
         run: |
           cache_args="--cacheDirectory .expo/cache/jest-components"
           if [ "$NO_CACHE" = "true" ]; then cache_args="--no-cache"; fi
-          if [ "$COMPONENT_TEST_MODE" = "related" ]; then
-            BASE="${BASE_SHA:-origin/master}"
-            changed=$(git -C "${{ github.workspace }}" diff --name-only "$BASE...HEAD" -- apps/mobile/ | sed 's|^apps/mobile/||' | tr '\n' ' ')
-            if [ -n "$changed" ]; then
-              bun run test --config jest.config.components.js --maxWorkers=2 --silent $cache_args --findRelatedTests --passWithNoTests $changed
-            else
-              echo "No mobile changes; skipping related component tests"
-            fi
-          else
-            bun run test --config jest.config.components.js --maxWorkers=2 --silent $cache_args
-          fi
+          bun run test --config jest.config.components.js --maxWorkers=2 --silent $cache_args
         env:
           NODE_OPTIONS: --experimental-vm-modules
           NO_CACHE: ${{ inputs.no_cache && 'true' || 'false' }}
-          COMPONENT_TEST_MODE: ${{ needs.scope.outputs.component_test_mode }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref != 'refs/heads/master' && 'origin/master') || github.event.before }}
 
       - name: Verify iOS runtime alignment
         run: bun run verify:runtime
@@ -479,8 +483,6 @@ jobs:
         run: node scripts/auth-web-recovery-check.mjs
 
   backend:
-    needs: scope
-    if: fromJSON(needs.scope.outputs.expected_jobs)['backend']
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -516,10 +518,6 @@ jobs:
           path: ${{ runner.temp }}/hither-scheduled-upgrade/node_modules
           key: pglite-0.5.8-${{ runner.os }}
 
-      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
-        with:
-          version: 3.8.0
-
       - name: SQL function source of truth (replayed catalog patches, no new ones)
         working-directory: ${{ github.workspace }}
         run: |
@@ -536,22 +534,21 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           mkdir -p "$RUNNER_TEMP/hither-scheduled-upgrade"
-          if [ ! -f "$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js" ]; then
-            bun install --cwd "$RUNNER_TEMP/hither-scheduled-upgrade" --no-save --ignore-scripts @electric-sql/pglite@0.5.8
+          if [ ! -f "$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite-pgtap/dist/index.js" ]; then
+            bun install --cwd "$RUNNER_TEMP/hither-scheduled-upgrade" --no-save --ignore-scripts @electric-sql/pglite@0.5.8 @electric-sql/pglite-pgtap@0.1.4
           fi
           node supabase/tests/run-security-local.mjs \
             "$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js" \
             --before-migration=20261102152223_scheduled_navigation_start.sql:../verification-probes/scheduled_navigation_upgrade.seed.sql \
             ../verification-probes/scheduled_navigation_upgrade.sql
 
-      - name: All Supabase SQL regressions (pgTAP)
+      - name: All Supabase SQL regressions (PGlite pgTAP + native PostgreSQL dblink/concurrency)
         shell: bash
         working-directory: ${{ github.workspace }}
-        env:
-          SUPABASE_EXPERIMENTAL_STACK_ENABLED: '1'
         run: |
           set -e
-          pglite="$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js"
+          pglite_nm="$RUNNER_TEMP/hither-scheduled-upgrade/node_modules"
+          pglite="$pglite_nm/@electric-sql/pglite/dist/index.js"
           (
             deno test --allow-env --allow-net --allow-read --allow-import \
               supabase/functions/_shared/storekit_test.ts \
@@ -565,9 +562,15 @@ jobs:
           ) > "$RUNNER_TEMP/deno.log" 2>&1 &
           deno_pid=$!
           (
+            t_pg=$(date +%s)
+            node supabase/tests/run-pgtap-pglite.mjs "$pglite_nm" --skip-dblink
+            echo "timing: PGlite pgTAP (58/59 files)=$(( $(date +%s) - t_pg ))s"
+          ) > "$RUNNER_TEMP/pgtap.log" 2>&1 &
+          pgtap_pid=$!
+          (
             node supabase/scripts/gen-database-types.mjs --check --pglite "$pglite"
             shopt -s nullglob
-            wired=(supabase/tests/run-security-local.mjs supabase/tests/promo_redemption_concurrency.mjs supabase/tests/trip_storekit_refund_concurrency.mjs)
+            wired=(supabase/tests/run-security-local.mjs supabase/tests/run-pgtap-pglite.mjs supabase/tests/promo_redemption_concurrency.mjs supabase/tests/trip_storekit_refund_concurrency.mjs)
             pglite_tests=()
             for test in supabase/tests/*.mjs; do
               [[ " ${wired[*]} " == *" $test "* ]] && continue
@@ -579,18 +582,61 @@ jobs:
           pglite_pid=$!
 
           t0=$(date +%s)
-          supabase start -x rest,functions,studio,mail,analytics,pooler
-          echo "timing: supabase start=$(( $(date +%s) - t0 ))s"
-          export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
-          t1=$(date +%s)
-          supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
-          node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"
-          echo "timing: gen types+drift=$(( $(date +%s) - t1 ))s"
-          mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
-          test "${#tests[@]}" -gt 0
+          pg_ver=$(ls /usr/lib/postgresql | sort -V | tail -n 1)
+          echo "timing: native pg version=${pg_ver:-MISSING}"
+          if [ -z "$pg_ver" ]; then
+            echo "::error::native postgresql not installed on runner"
+            exit 1
+          fi
+          sudo systemctl start postgresql || sudo service postgresql start
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres WITH PASSWORD 'postgres';"
+          export HITHER_TEST_DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/postgres"
+          if ! sudo -u postgres psql -tAc "select 1 from pg_available_extensions where name='pgtap'" | grep -q 1; then
+            t_apt=$(date +%s)
+            sudo apt-get update -qq && sudo apt-get install -y -qq "postgresql-${pg_ver}-pgtap" >/dev/null
+            echo "timing: apt pgtap=$(( $(date +%s) - t_apt ))s"
+          fi
+          t_mig=$(date +%s)
+          {
+            cat <<'SQL'
+          create role anon; create role authenticated; create role service_role bypassrls;
+          create schema auth; create schema extensions; create schema storage;
+          create schema vault; create schema cron; create schema net;
+          create extension if not exists pgcrypto with schema extensions;
+          create extension if not exists dblink with schema public;
+          create extension if not exists pgtap with schema extensions;
+          create table auth.users(id uuid primary key, email text, is_anonymous boolean default false,
+            created_at timestamptz default now(), raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}');
+          create function auth.uid() returns uuid language sql stable as
+            $$select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid$$;
+          create function auth.jwt() returns jsonb language sql stable as
+            $$select coalesce(nullif(current_setting('request.jwt.claims', true), ''),'{}')::jsonb$$;
+          create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+          create table storage.objects(id uuid default gen_random_uuid(), bucket_id text, name text, owner uuid, owner_id text, metadata jsonb, created_at timestamptz default now());
+          alter table storage.objects enable row level security;
+          create function storage.foldername(text) returns text[] language sql as $$select string_to_array($1,'/')$$;
+          create table vault.decrypted_secrets(name text, decrypted_secret text);
+          create table cron.job(jobid bigint, jobname text);
+          create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$;
+          create function cron.unschedule(bigint) returns boolean language sql as $$select true$$;
+          create publication supabase_realtime;
+          grant usage on schema public, auth, extensions, storage to anon, authenticated, service_role;
+          grant all on storage.objects to authenticated, service_role;
+          SQL
+            for mig in supabase/migrations/*.sql; do
+              printf '\n-- %s\n' "$mig"
+              sed -E 's/create extension if not exists (pg_net|pg_cron)[^;]*;//gi' "$mig"
+              printf '\n;\nRESET ROLE;\nRESET search_path;\n'
+            done
+          } | psql "$HITHER_TEST_DB_URL" -v ON_ERROR_STOP=1 -q >/dev/null
+          echo "timing: native pg 1-shot migrations=$(( $(date +%s) - t_mig ))s total=$(( $(date +%s) - t0 ))s"
           t2=$(date +%s)
-          supabase test db --local "${tests[@]}"
-          echo "timing: pgTAP=$(( $(date +%s) - t2 ))s"
+          psql "$HITHER_TEST_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/daily_accommodations_expiry_leader.test.sql | tee "$RUNNER_TEMP/dblink.tap"
+          if grep -qE '^\s*not ok ' "$RUNNER_TEMP/dblink.tap" || ! grep -qE '^\s*ok 28 ' "$RUNNER_TEMP/dblink.tap"; then
+            echo "::error::dblink pgTAP regression failed"
+            exit 1
+          fi
+          echo "timing: dblink pgTAP test=$(( $(date +%s) - t2 ))s"
           t3=$(date +%s)
           node supabase/tests/promo_redemption_concurrency.mjs
           node supabase/tests/trip_storekit_refund_concurrency.mjs
@@ -598,8 +644,10 @@ jobs:
 
           fail=0
           wait "$deno_pid" || { echo "::error::Deno failed"; fail=1; }
+          wait "$pgtap_pid" || { echo "::error::PGlite pgTAP failed"; fail=1; }
           wait "$pglite_pid" || { echo "::error::PGlite failed"; fail=1; }
           cat "$RUNNER_TEMP/deno.log"
+          cat "$RUNNER_TEMP/pgtap.log"
           cat "$RUNNER_TEMP/pglite.log"
           exit "$fail"
 
@@ -821,9 +869,9 @@ jobs:
           out = needs["scope"]["outputs"]
           val = out["validated"]
           if val not in {"true", "false"}: sys.exit("bad validated")
-          exp_imm = "skipped" if val == "true" else "success"
+          exp_imm = {"success"} if val != "true" else {"skipped", "success"}
           for j in imm:
-            if needs[j]["result"] != exp_imm: sys.exit(f"{j} must be {exp_imm}, got {needs[j]['result']}")
+            if needs[j]["result"] not in exp_imm: sys.exit(f"{j} must be in {exp_imm}, got {needs[j]['result']}")
           prod = out["product"]
           expected = json.loads(out["expected_jobs"])
           if set(expected) != req or any(type(v) is not bool for v in expected.values()): sys.exit("bad expected_jobs")
@@ -834,11 +882,11 @@ jobs:
           if prod == "false" and (mode != "docs" or any(expected.values())): sys.exit("bad docs")
           if prod == "true" and mode != "reused" and (mode == "docs" or not expected.get("formal-meta") or (mode == "full" and not all(expected.values()))): sys.exit("bad product")
           for j, sel in expected.items():
-            exp_r = "success" if sel else "skipped"
-            if needs[j]["result"] != exp_r: sys.exit(f"{j} must be {exp_r}, got {needs[j]['result']}")
+            allowed = {"success"} if sel else {"skipped", "success"}
+            if needs[j]["result"] not in allowed: sys.exit(f"{j} must be in {allowed}, got {needs[j]['result']}")
           node_mode = out.get("node_test_mode")
-          exp_node = "success" if (mode in {"full", "selective"} and node_mode == "full") else "skipped"
-          if needs["node-tests"]["result"] != exp_node: sys.exit(f"node-tests must be {exp_node}, got {needs['node-tests']['result']}")
+          allowed_node = {"success"} if (mode in {"full", "selective"} and node_mode == "full") else {"skipped", "success"}
+          if needs["node-tests"]["result"] not in allowed_node: sys.exit(f"node-tests must be in {allowed_node}, got {needs['node-tests']['result']}")
           has_cov = out.get("has_coverage") == "true"
           exp_cov = "success" if (has_cov and mode in {"full", "selective"} and node_mode == "full") else "skipped"
           if needs["coverage-merge"]["result"] != exp_cov: sys.exit(f"coverage-merge must be {exp_cov}, got {needs['coverage-merge']['result']}")

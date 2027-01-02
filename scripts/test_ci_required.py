@@ -41,15 +41,18 @@ valid = [outcome("docs", []), outcome("full", jobs), outcome("selective", ["form
 for payload in valid:
     assert accepts(payload)
     for job in immediate_jobs:
+        expected_set = {"skipped", "success"} if payload["scope"]["outputs"]["validated"] == "true" else {"success"}
         for result in ("success", "skipped", "failure", "cancelled", "unknown", None):
             altered = copy.deepcopy(payload)
             altered[job]["result"] = result
-            assert accepts(altered) == (result == payload[job]["result"]), (job, result)
+            assert accepts(altered) == (result in expected_set), (job, result)
     for job in jobs:
+        sel = json.loads(payload["scope"]["outputs"]["expected_jobs"])[job]
+        expected_set = {"success"} if sel else {"skipped", "success"}
         for result in ("success", "skipped", "failure", "cancelled", "unknown", None):
             altered = copy.deepcopy(payload)
             altered[job]["result"] = result
-            assert accepts(altered) == (result == payload[job]["result"]), (job, result)
+            assert accepts(altered) == (result in expected_set), (job, result)
 
 invalid = [{}, [], None, outcome("full", ["formal-meta"]), outcome("selective", ["mobile-checks"]), outcome("reused", ["formal-meta"]), outcome("reused", jobs)]
 invalid += [outcome("full", jobs, validated=True), outcome("selective", ["formal-meta"], validated=True), outcome("reused", [], validated=False)]

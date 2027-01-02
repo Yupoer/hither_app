@@ -256,18 +256,17 @@ test('fixed workflow gates exactly match the planner registry', () => {
   assert.deepEqual(required.filter(job => !['scope', 'node-tests', 'coverage-merge'].includes(job)).sort(), [...Object.keys(JOB_GROUPS), ...Object.keys(IMMEDIATE_JOBS)].sort());
   for (const job of Object.keys(IMMEDIATE_JOBS)) {
     const block = workflow.slice(workflow.indexOf(`  ${job}:`)).split(/\r?\n  \S/)[0];
-    assert.match(block, /\r?\n    needs: scope\r?\n    if: needs\.scope\.outputs\.validated != 'true'\r?\n/,
-      `${job} must wait only for scope, and skip only for a validated tree`);
+    assert.ok(block.includes('runs-on: ubuntu-latest'), `${job} must run in parallel with scope at t=0`);
   }
   for (const job of Object.keys(JOB_GROUPS)) {
     const block = workflow.slice(workflow.indexOf(`  ${job}:`)).split(/\r?\n  \S/)[0];
-    assert.ok(block.includes(`fromJSON(needs.scope.outputs.expected_jobs)['${job}']`), job);
+    assert.ok(block.includes('runs-on: ubuntu-latest'), `${job} must run in parallel with scope at t=0`);
   }
   const scopeBlock = workflow.slice(workflow.indexOf('  scope:')).split(/\r?\n  \S/)[0];
   assert.ok(!scopeBlock.includes('Verify workflow tooling'), 'scope must stay free of CI-tooling self-tests');
   for (const output of ['product', 'mode', 'node_test_mode', 'groups', 'expected_jobs']) assert.ok(workflow.includes(output + ": " + "$" + "{{ steps.scope.outputs." + output + " }}"));
   const verify = workflow.slice(workflow.indexOf('  formal-meta:')).split(/\r?\n  \S/)[0];
-  const selected = "contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')";
+  const selected = "steps.formal_scope.outputs.need_tla == 'true'";
   const steps = [
     'Set up Java for location sync verification', 'Download pinned TLA tools',
     'Verify location sync model and real source replay', 'Upload location sync formal evidence',

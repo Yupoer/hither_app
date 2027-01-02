@@ -20,10 +20,10 @@ def check(needs):
     validated = needs["scope"]["outputs"]["validated"]
     if validated not in {"true", "false"}:
         raise ValueError("scope validated must be exactly true or false")
-    immediate = "skipped" if validated == "true" else "success"
+    immediate = {"skipped", "success"} if validated == "true" else {"success"}
     for job in IMMEDIATE_JOBS:
-        if needs[job]["result"] != immediate:
-            raise ValueError(f"{job} must be {immediate}")
+        if needs[job]["result"] not in immediate:
+            raise ValueError(f"{job} must be in {immediate}")
     product = needs["scope"]["outputs"]["product"]
     if product not in {"true", "false"}:
         raise ValueError("scope product must be exactly true or false")
@@ -49,14 +49,14 @@ def check(needs):
     elif mode == "docs" or not expected.get("formal-meta") or (mode == "full" and not all(expected.values())):
         raise ValueError("product scope requires formal-meta and every job in full mode")
     for job, selected in expected.items():
-        result = "success" if selected else "skipped"
-        if needs[job]["result"] != result:
-            raise ValueError(f"{job} must be {result}")
+        allowed_r = {"success"} if selected else {"skipped", "success"}
+        if needs[job]["result"] not in allowed_r:
+            raise ValueError(f"{job} must be in {allowed_r}")
     if "node-tests" in needs:
         node_mode = outputs.get("node_test_mode")
-        expect_node = "success" if (mode in {"full", "selective"} and node_mode == "full") else "skipped"
-        if needs["node-tests"]["result"] != expect_node:
-            raise ValueError(f"node-tests must be {expect_node}")
+        allowed_node = {"success"} if (mode in {"full", "selective"} and node_mode == "full") else {"skipped", "success"}
+        if needs["node-tests"]["result"] not in allowed_node:
+            raise ValueError(f"node-tests must be in {allowed_node}")
     if "coverage-merge" in needs:
         has_cov = outputs.get("has_coverage") == "true"
         node_mode = outputs.get("node_test_mode")

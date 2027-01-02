@@ -62,6 +62,6 @@ assert probe.is_file(), "pre-migration upgrade assertions are missing"
 assert probe.with_name("scheduled_navigation_upgrade.seed.sql").is_file(), "pre-migration seed is missing"
 assert not list((probe.parents[1] / "tests").rglob("scheduled_navigation_upgrade*.sql")), (
     "upgrade assertions and seed must stay outside recursive supabase/tests discovery")
-assert "find supabase/tests -type f -name '*.test.sql' -print0 | sort -z" in source
-assert 'supabase test db --local "${tests[@]}"' in source, "all ordinary SQL regressions must still run"
+assert "run-pgtap-pglite.mjs" in source, "PGlite pgTAP runner must run ordinary SQL regressions"
+assert "daily_accommodations_expiry_leader.test.sql" in source, "dblink SQL regression must run on real PostgreSQL"
 print("CI trigger matrix checks passed")
