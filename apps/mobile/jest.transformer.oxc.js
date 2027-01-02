@@ -81,13 +81,19 @@ function transpileWithTs(sourceText, sourcePath, instrument) {
   return { code: hoisted.code };
 }
 
-function transformWithOxc(sourceText, sourcePath, withMap) {
+function transformWithOxc(sourceText, sourcePath, withMap, extra = {}) {
   const lang = langFor(sourcePath);
   const oxcResult = oxc.transformSync(sourcePath, sourceText, {
     lang,
     jsx: lang === 'tsx' || lang === 'jsx' || lang === 'js' ? { runtime: 'automatic' } : undefined,
     target: 'es2022',
     sourcemap: Boolean(withMap),
+    ...(extra.useDefineForClassFields === false
+      ? {
+          assumptions: { setPublicClassFields: true },
+          typescript: { removeClassFieldsWithoutInitializer: true },
+        }
+      : {}),
   });
   if (oxcResult.errors && oxcResult.errors.length > 0) {
     return null;
@@ -112,8 +118,8 @@ function transformWithOxc(sourceText, sourcePath, withMap) {
   return { code, map };
 }
 
-function transformForHeadless(sourceText, sourcePath) {
-  const result = transformWithOxc(sourceText, sourcePath, true);
+function transformForHeadless(sourceText, sourcePath, extra) {
+  const result = transformWithOxc(sourceText, sourcePath, true, extra);
   if (!result) {
     throw new Error(`oxc-transform failed on ${sourcePath}`);
   }

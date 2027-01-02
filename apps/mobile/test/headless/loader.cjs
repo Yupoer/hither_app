@@ -74,12 +74,44 @@ exports.install = function install({ mobileRoot, precompiled, onCompiled }) {
     }
   }
 
+  function readTsConfigChain(root) {
+    const inputs = [];
+    let useDefineForClassFields;
+    const seen = new Set();
+    let current = path.join(root, 'tsconfig.json');
+    while (current && !seen.has(current) && fs.existsSync(current)) {
+      seen.add(current);
+      const raw = fs.readFileSync(current, 'utf8');
+      inputs.push({ filename: current, hash: hash(raw) });
+      try {
+        const parsed = JSON.parse(raw);
+        if (useDefineForClassFields === undefined && typeof parsed?.compilerOptions?.useDefineForClassFields === 'boolean') {
+          useDefineForClassFields = parsed.compilerOptions.useDefineForClassFields;
+        }
+        if (typeof parsed?.extends === 'string' && parsed.extends.startsWith('.')) {
+          current = path.resolve(path.dirname(current), parsed.extends);
+          if (!current.endsWith('.json')) current += '.json';
+        } else {
+          current = null;
+        }
+      } catch {
+        current = null;
+      }
+    }
+    return { inputs, useDefineForClassFields };
+  }
+
   function initializeTransformer() {
     oxcHelper = require(transformerPath);
     assert(Object.values(actorConfig.transform).some(value => typeof value === 'string' && value.includes('jest.transformer.oxc')), 'Existing actor must use jest.transformer.oxc.js');
+    const tsChain = readTsConfigChain(mobileRoot);
     metadata = {
-      inputs: [baseConfigPath, actorConfigPath, transformerPath].map(filename => ({ filename, hash: fingerprint(filename) })),
-      version: 'oxc-v2',
+      inputs: [
+        ...[baseConfigPath, actorConfigPath, transformerPath].map(filename => ({ filename, hash: fingerprint(filename) })),
+        ...tsChain.inputs,
+      ],
+      useDefineForClassFields: tsChain.useDefineForClassFields,
+      version: 'oxc-v3',
     };
     metadata.signature = hash(JSON.stringify(metadata));
     publish(metadataPath, JSON.stringify(metadata, null, 2));
@@ -106,7 +138,9 @@ exports.install = function install({ mobileRoot, precompiled, onCompiled }) {
       if (!oxcHelper) initializeTransformer();
       fs.mkdirSync(cacheDirectory, { recursive: true });
       cacheFile = cacheKey();
-      const output = oxcHelper.transformForHeadless(source, filename);
+      const output = oxcHelper.transformForHeadless(source, filename, {
+        useDefineForClassFields: metadata.useDefineForClassFields,
+      });
       code = output.code;
       const encodedMap = output.map ? Buffer.from(output.map, 'utf8').toString('base64') : '';
       // The map lands first so a published code file always has its map beside it.

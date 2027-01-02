@@ -32,7 +32,7 @@ it('headless compilation cache reloads edited source and inherited TypeScript op
     fs.copyFileSync(path.resolve('test/headless/asset.cjs'), path.join(directory, 'test/headless/asset.cjs'));
     fs.writeFileSync(path.join(directory, 'jest.config.js'), 'module.exports = {};');
     fs.writeFileSync(path.join(directory, 'test/headless/actor.config.cjs'), `module.exports = {
-      transform: { '^.+\\\\.tsx?$': ['ts-jest', { tsconfig: { module: 'commonjs', esModuleInterop: true, isolatedModules: true } }] }
+      transform: { '^.+\\\\.tsx?$': ${JSON.stringify(path.resolve('jest.transformer.oxc.js'))} }
     };`);
     fs.writeFileSync(path.join(directory, 'tsconfig.json'), JSON.stringify({ extends: './inherited.json', compilerOptions: { types: [] }, include: ['*.ts'] }));
     fs.writeFileSync(inheritedConfig, JSON.stringify({ compilerOptions: { target: 'ES2019', moduleResolution: 'bundler', useDefineForClassFields: false } }));

@@ -183,11 +183,11 @@ jobs:
             "python3 -B scripts/test_ios_release_scripts.py" \
             "python3 -B scripts/test_ios_release_local.py" \
             "python3 -B scripts/test_ios_release_upload.py" \
-            "node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs supabase/scripts/gen-database-types.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-supabase-contracts.test.mjs scripts/check-release-ci.test.mjs" \
             "node scripts/check-skill-refs.mjs && node scripts/check-native-location-accuracy.mjs && node scripts/check-supabase-contracts.mjs && bash -n scripts/install-git-hooks.sh scripts/ota-auto-ship.sh scripts/task-end-ship.sh scripts/install-mobile-dependencies.sh"; do
             bash -eo pipefail -c "$script" &
             pids+=($!)
           done
+          node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs supabase/scripts/gen-database-types.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-supabase-contracts.test.mjs scripts/check-release-ci.test.mjs
           failed=0
           for pid in "${pids[@]}"; do
             wait "$pid" || failed=1
@@ -202,7 +202,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     permissions:
       contents: read
     defaults:
@@ -217,8 +217,8 @@ jobs:
         with:
           installed-cache: 'false'
 
-      - name: Node tests shard ${{ matrix.shard }}/8
-        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/8 --artifact-dir test-artifacts/shard
+      - name: Node tests shard ${{ matrix.shard }}/10
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/10 --artifact-dir test-artifacts/shard
         env:
           COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
@@ -490,7 +490,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           node supabase/scripts/strip-migration-bom.mjs
-          SUPABASE_EXPERIMENTAL_STACK_ENABLED=1 supabase start -x rest,auth,realtime,storage,functions,studio,mail,analytics,pooler > "$RUNNER_TEMP/supabase-start.log" 2>&1 &
+          SUPABASE_EXPERIMENTAL_STACK_ENABLED=1 supabase start -x rest,functions,studio,mail,analytics,pooler > "$RUNNER_TEMP/supabase-start.log" 2>&1 &
           echo "$!" > "$RUNNER_TEMP/supabase-start.pid"
 
       - name: Cache PGlite for local SQL regressions
@@ -548,7 +548,7 @@ jobs:
             fi
             tail -n 20 "$RUNNER_TEMP/supabase-start.log"
           else
-            supabase start -x rest,auth,realtime,storage,functions,studio,mail,analytics,pooler
+            supabase start -x rest,functions,studio,mail,analytics,pooler
           fi
           export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
           supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
