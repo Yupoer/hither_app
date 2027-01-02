@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Parallel CI experiment runner for hither_app.
+ * Parallel CI experiment runner for hither_app (supports --runs N for p50).
  *
  * Usage:
- *   bun scripts/ci-experiment.ts [--round R5] [--no-cache] [--budget 60] [--poll 15] [--no-append] [--no-push] <branch...>
+ *   bun scripts/ci-experiment.ts [--round R11] [--runs 3] [--no-cache] [--budget 60] [--poll 15] [--no-append] [--no-push] [--json path] <branch...>
  *
  * Safety:
  *   - Never pushes master/main.
@@ -15,6 +15,7 @@ import path from 'node:path';
 type CliOptions = {
   branches: string[];
   round: string;
+  runs: number;
   noCache: boolean;
   budgetSec: number;
   pollSec: number;
@@ -71,6 +72,18 @@ type VariantResult = {
   jobs: JobTiming[];
 };
 
+type VariantSummary = {
+  branch: string;
+  sha: string;
+  runs: VariantResult[];
+  allPassed: boolean;
+  p50WallSec: number;
+  minWallSec: number;
+  maxWallSec: number;
+  medianRun: VariantResult;
+  overBudget: boolean;
+};
+
 const FORBIDDEN_REFS = new Set(['master', 'main', 'refs/heads/master', 'refs/heads/main', 'HEAD']);
 const SETUP_STEP_RE = /^(?:Set up job|Complete job|Post |Run actions\/checkout|Run actions\/setup-|Run oven-sh\/setup-|Run denoland\/setup-|Run supabase\/setup-|Run \.\/\.github\/actions\/setup-|Cache |Collect |Hand the shard|Upload )/;
 
@@ -78,6 +91,7 @@ function parseArgs(argv: string[]): CliOptions {
   const opts: CliOptions = {
     branches: [],
     round: `Round ${new Date().toISOString().slice(0, 16).replace('T', ' ')}Z`,
+    runs: 1,
     noCache: false,
     budgetSec: 60,
     pollSec: 15,
@@ -92,6 +106,7 @@ function parseArgs(argv: string[]): CliOptions {
     if (arg === '--no-cache') opts.noCache = true;
     else if (arg === '--no-append') opts.appendDoc = false;
     else if (arg === '--no-push') opts.push = false;
+    else if (arg === '--runs' && argv[i + 1]) opts.runs = Number(argv[++i]);
     else if (arg === '--round' && argv[i + 1]) opts.round = argv[++i];
     else if (arg === '--budget' && argv[i + 1]) opts.budgetSec = Number(argv[++i]);
     else if (arg === '--poll' && argv[i + 1]) opts.pollSec = Number(argv[++i]);
@@ -104,6 +119,7 @@ function parseArgs(argv: string[]): CliOptions {
   if (opts.branches.length === 0) {
     throw new Error('Usage: bun scripts/ci-experiment.ts [options] <branch...>');
   }
+  if (!Number.isInteger(opts.runs) || opts.runs < 1) throw new Error('--runs must be a positive integer');
   if (!Number.isFinite(opts.budgetSec) || opts.budgetSec <= 0) throw new Error('--budget must be positive');
   if (!Number.isFinite(opts.pollSec) || opts.pollSec < 5) throw new Error('--poll must be >= 5 seconds');
   for (const branch of opts.branches) {
@@ -141,18 +157,26 @@ function secondsBetween(startIso: string | null, endIso: string | null): number 
   return Math.max(0, (Date.parse(endIso) - Date.parse(startIso)) / 1000);
 }
 
-async function resolveBranchSha(branch: string): Promise<string> {
-  const out = await mustExec(['git', 'rev-parse', '--verify', `refs/heads/${branch}`], `git rev-parse ${branch}`);
-  return out;
+function median(values: number[]): number {
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-async function pushAndDispatch(branch: string, opts: CliOptions): Promise<{ branch: string; sha: string; beforeMs: number }> {
+async function resolveBranchSha(branch: string): Promise<string> {
+  return mustExec(['git', 'rev-parse', '--verify', `refs/heads/${branch}`], `git rev-parse ${branch}`);
+}
+
+async function pushBranch(branch: string, opts: CliOptions): Promise<string> {
   const sha = await resolveBranchSha(branch);
   if (opts.push) {
-    // Explicitly forbid force push; push exact local branch ref to origin/<branch>.
     console.log(`[push] ${branch} (${sha.slice(0, 8)})`);
     await mustExec(['git', 'push', 'origin', `refs/heads/${branch}:refs/heads/${branch}`], `git push ${branch}`);
   }
+  return sha;
+}
+
+async function dispatchOnce(branch: string, opts: CliOptions, runIdx: number): Promise<number> {
   const beforeMs = Date.now();
   const dispatchArgs = [
     'workflow', 'run', 'ci.yml',
@@ -161,17 +185,17 @@ async function pushAndDispatch(branch: string, opts: CliOptions): Promise<{ bran
     '-f', 'full=true',
     ...(opts.noCache ? ['-f', 'no_cache=true'] : ['-f', 'no_cache=false']),
   ];
-  console.log(`[dispatch] ${branch} full=true no_cache=${opts.noCache}`);
+  console.log(`[dispatch] ${branch} #${runIdx}/${opts.runs} full=true no_cache=${opts.noCache}`);
   await mustExec(['gh', ...dispatchArgs], `gh workflow run ${branch}`);
-  return { branch, sha, beforeMs };
+  return beforeMs;
 }
 
-async function findRunId(repo: string, branch: string, beforeMs: number, sha: string): Promise<number | null> {
-  const url = `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&event=workflow_dispatch&per_page=10`;
+async function findRunId(repo: string, branch: string, beforeMs: number, sha: string, used: Set<number>): Promise<number | null> {
+  const url = `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&event=workflow_dispatch&per_page=15`;
   const res = await exec(['gh', 'api', url]);
   if (res.code !== 0) return null;
   const data = JSON.parse(res.stdout) as { workflow_runs: Array<{ id: number; head_sha: string; created_at: string; status: string }> };
-  const match = data.workflow_runs.find(r => r.head_sha === sha && Date.parse(r.created_at) >= beforeMs - 10_000);
+  const match = data.workflow_runs.find(r => !used.has(r.id) && r.head_sha === sha && Date.parse(r.created_at) >= beforeMs - 10_000);
   return match?.id ?? null;
 }
 
@@ -182,7 +206,6 @@ async function fetchRunStatus(repo: string, runId: number): Promise<{ status: st
 
 async function fetchRunJobs(repo: string, runId: number): Promise<JobRecord[]> {
   const out = await mustExec(['gh', 'api', `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`, '--paginate'], `fetch jobs ${runId}`);
-  // --paginate with JSON objects emits concatenated JSON objects when >1 page.
   const jobs: JobRecord[] = [];
   const trimmed = out.trim();
   if (!trimmed) return jobs;
@@ -213,15 +236,7 @@ function analyzeJob(job: JobRecord): JobTiming {
       slowestStep = { name: step.name, sec: dur };
     }
   }
-  return {
-    name: job.name,
-    conclusion: job.conclusion ?? job.status,
-    waitSec,
-    setupSec,
-    runSec,
-    totalSec,
-    slowestStep,
-  };
+  return { name: job.name, conclusion: job.conclusion ?? job.status, waitSec, setupSec, runSec, totalSec, slowestStep };
 }
 
 function analyzeVariant(
@@ -232,16 +247,12 @@ function analyzeVariant(
   rawJobs: JobRecord[],
   budgetSec: number,
 ): VariantResult {
-  const jobs = rawJobs
-    .filter(j => j.started_at && j.completed_at && j.conclusion !== 'skipped')
-    .map(analyzeJob);
+  const jobs = rawJobs.filter(j => j.started_at && j.completed_at && j.conclusion !== 'skipped').map(analyzeJob);
   const ciReq = rawJobs.find(j => j.name === 'ci-required' && j.completed_at);
   const wallEndIso = ciReq?.completed_at ?? runInfo.updated_at;
   const wallSec = secondsBetween(runInfo.created_at, wallEndIso);
   const workJobs = jobs.filter(j => !['scope', 'ci-required', 'record-validated-tree'].includes(j.name));
-  const criticalJob = workJobs.length
-    ? workJobs.reduce((max, j) => (j.totalSec > max.totalSec ? j : max))
-    : null;
+  const criticalJob = workJobs.length ? workJobs.reduce((max, j) => (j.totalSec > max.totalSec ? j : max)) : null;
   let slowestStep: { job: string; name: string; sec: number } | null = null;
   for (const j of workJobs) {
     if (!slowestStep || j.slowestStep.sec > slowestStep.sec) {
@@ -251,25 +262,31 @@ function analyzeVariant(
   const parallelStarts = rawJobs
     .filter(j => !['scope', 'verify', 'ci-required', 'record-validated-tree'].includes(j.name) && j.started_at)
     .map(j => Date.parse(j.started_at as string));
-  const maxParallelStartSpreadSec = parallelStarts.length >= 2
-    ? (Math.max(...parallelStarts) - Math.min(...parallelStarts)) / 1000
-    : 0;
+  const maxParallelStartSpreadSec = parallelStarts.length >= 2 ? (Math.max(...parallelStarts) - Math.min(...parallelStarts)) / 1000 : 0;
   return {
-    branch,
-    sha,
-    runId,
-    url: runInfo.html_url,
-    conclusion: runInfo.conclusion ?? 'unknown',
+    branch, sha, runId, url: runInfo.html_url, conclusion: runInfo.conclusion ?? 'unknown',
     wallSec,
     sumWaitSec: workJobs.reduce((s, j) => s + j.waitSec, 0),
     sumSetupSec: workJobs.reduce((s, j) => s + j.setupSec, 0),
     sumRunSec: workJobs.reduce((s, j) => s + j.runSec, 0),
-    criticalJob,
-    slowestStep,
-    jobCount: jobs.length,
-    maxParallelStartSpreadSec,
-    overBudget: wallSec > budgetSec,
-    jobs,
+    criticalJob, slowestStep, jobCount: jobs.length, maxParallelStartSpreadSec,
+    overBudget: wallSec > budgetSec, jobs,
+  };
+}
+
+function summarize(branch: string, sha: string, runs: VariantResult[], budgetSec: number): VariantSummary {
+  const walls = runs.map(r => r.wallSec);
+  const p50WallSec = median(walls);
+  const byWall = [...runs].sort((a, b) => a.wallSec - b.wallSec);
+  const medianRun = byWall[Math.floor((byWall.length - 1) / 2)];
+  return {
+    branch, sha, runs,
+    allPassed: runs.every(r => r.conclusion === 'success'),
+    p50WallSec,
+    minWallSec: Math.min(...walls),
+    maxWallSec: Math.max(...walls),
+    medianRun,
+    overBudget: p50WallSec > budgetSec,
   };
 }
 
@@ -277,24 +294,37 @@ function fmt(sec: number): string {
   return `${sec.toFixed(1)}s`;
 }
 
-function renderReport(opts: CliOptions, results: VariantResult[]): string {
-  const ranked = [...results].sort((a, b) => a.wallSec - b.wallSec);
+function renderReport(opts: CliOptions, summaries: VariantSummary[]): string {
+  const ranked = [...summaries].sort((a, b) => a.p50WallSec - b.p50WallSec);
   const lines: string[] = [];
-  lines.push(`### ${opts.round} (budget: ${opts.budgetSec}s, no_cache: ${opts.noCache})`);
+  lines.push(`### ${opts.round} (runs: ${opts.runs}, budget: ${opts.budgetSec}s, no_cache: ${opts.noCache})`);
   lines.push('');
-  lines.push('| Rank | Variant | SHA | Run | Result | Wall (trigger→ci-required) | Budget | Critical Job (wait/setup/run = total) | Slowest Step | Parallel Jobs / Start Spread |');
-  lines.push('|---:|---|---|---|---|---:|---|---|---|---|');
-  ranked.forEach((r, idx) => {
-    const crit = r.criticalJob
-      ? `\`${r.criticalJob.name}\` (${fmt(r.criticalJob.waitSec)}/${fmt(r.criticalJob.setupSec)}/${fmt(r.criticalJob.runSec)} = **${fmt(r.criticalJob.totalSec)}**)`
-      : 'n/a';
-    const slow = r.slowestStep ? `${r.slowestStep.job}: \`${r.slowestStep.name}\` (${fmt(r.slowestStep.sec)})` : 'n/a';
-    const flag = r.overBudget ? `OVER (+${fmt(r.wallSec - opts.budgetSec)})` : 'OK';
-    lines.push(`| ${idx + 1} | \`${r.branch}\` | \`${r.sha.slice(0, 8)}\` | [${r.runId}](${r.url}) | ${r.conclusion} | **${fmt(r.wallSec)}** | ${flag} | ${crit} | ${slow} | ${r.jobCount} jobs / ${fmt(r.maxParallelStartSpreadSec)} |`);
-  });
+  if (opts.runs === 1) {
+    lines.push('| Rank | Variant | SHA | Run | Result | Wall (trigger→ci-required) | Budget | Critical Job (wait/setup/run = total) | Slowest Step | Parallel Jobs / Start Spread |');
+    lines.push('|---:|---|---|---|---|---:|---|---|---|---|');
+    ranked.forEach((s, idx) => {
+      const r = s.medianRun;
+      const crit = r.criticalJob ? `\`${r.criticalJob.name}\` (${fmt(r.criticalJob.waitSec)}/${fmt(r.criticalJob.setupSec)}/${fmt(r.criticalJob.runSec)} = **${fmt(r.criticalJob.totalSec)}**)` : 'n/a';
+      const slow = r.slowestStep ? `${r.slowestStep.job}: \`${r.slowestStep.name}\` (${fmt(r.slowestStep.sec)})` : 'n/a';
+      const flag = s.overBudget ? `OVER (+${fmt(s.p50WallSec - opts.budgetSec)})` : 'OK';
+      lines.push(`| ${idx + 1} | \`${r.branch}\` | \`${r.sha.slice(0, 8)}\` | [${r.runId}](${r.url}) | ${r.conclusion} | **${fmt(r.wallSec)}** | ${flag} | ${crit} | ${slow} | ${r.jobCount} jobs / ${fmt(r.maxParallelStartSpreadSec)} |`);
+    });
+  } else {
+    lines.push('| Rank | Variant | SHA | Pass | p50 Wall | Min–Max | Runs | Budget | Median Critical Job (wait/setup/run = total) | Slowest Step | Jobs / Spread |');
+    lines.push('|---:|---|---|---|---:|---|---|---|------|---|---|');
+    ranked.forEach((s, idx) => {
+      const r = s.medianRun;
+      const crit = r.criticalJob ? `\`${r.criticalJob.name}\` (${fmt(r.criticalJob.waitSec)}/${fmt(r.criticalJob.setupSec)}/${fmt(r.criticalJob.runSec)} = **${fmt(r.criticalJob.totalSec)}**)` : 'n/a';
+      const slow = r.slowestStep ? `${r.slowestStep.job}: \`${r.slowestStep.name}\` (${fmt(r.slowestStep.sec)})` : 'n/a';
+      const flag = s.overBudget ? `OVER (+${fmt(s.p50WallSec - opts.budgetSec)})` : 'OK';
+      const runLinks = s.runs.map(x => `[${x.runId}](${x.url})=${fmt(x.wallSec)}${x.conclusion === 'success' ? '' : '✗'}`).join(', ');
+      lines.push(`| ${idx + 1} | \`${s.branch}\` | \`${s.sha.slice(0, 8)}\` | ${s.allPassed ? 'PASS' : 'FAIL'} | **${fmt(s.p50WallSec)}** | ${fmt(s.minWallSec)}–${fmt(s.maxWallSec)} | ${runLinks} | ${flag} | ${crit} | ${slow} | ${r.jobCount} / ${fmt(r.maxParallelStartSpreadSec)} |`);
+    });
+  }
   lines.push('');
-  for (const r of ranked) {
-    lines.push(`<details><summary>${r.branch} (${r.runId}) per-job split</summary>`);
+  for (const s of ranked) {
+    const r = s.medianRun;
+    lines.push(`<details><summary>${s.branch} median run (${r.runId}, ${fmt(r.wallSec)}) per-job split</summary>`);
     lines.push('');
     lines.push('| Job | Conclusion | Wait | Setup | Run | Total | Slowest Step |');
     lines.push('|---|---|---:|---:|---:|---:|---|');
@@ -308,59 +338,44 @@ function renderReport(opts: CliOptions, results: VariantResult[]): string {
   return lines.join('\n');
 }
 
-async function main() {
-  const opts = parseArgs(process.argv.slice(2));
-  const dispatched = await Promise.all(opts.branches.map(b => pushAndDispatch(b, opts)));
-
-  // Resolve run IDs
-  const pending = new Map(dispatched.map(d => [d.branch, { ...d, runId: null as number | null }]));
-  const startWait = Date.now();
-  while ([...pending.values()].some(v => v.runId === null)) {
-    if (Date.now() - startWait > 120_000) {
-      const missing = [...pending.values()].filter(v => v.runId === null).map(v => v.branch);
-      throw new Error(`Timed out locating workflow_dispatch runs for: ${missing.join(', ')}`);
+async function runBranchSeries(branch: string, opts: CliOptions): Promise<VariantSummary> {
+  const sha = await pushBranch(branch, opts);
+  const used = new Set<number>();
+  const results: VariantResult[] = [];
+  for (let i = 1; i <= opts.runs; i += 1) {
+    const beforeMs = await dispatchOnce(branch, opts, i);
+    let runId: number | null = null;
+    const startWait = Date.now();
+    while (runId === null) {
+      if (Date.now() - startWait > 120_000) throw new Error(`Timed out locating run for ${branch} #${i}`);
+      runId = await findRunId(opts.repo, branch, beforeMs, sha, used);
+      if (runId === null) await Bun.sleep(5_000);
     }
-    await Promise.all([...pending.values()].map(async entry => {
-      if (entry.runId !== null) return;
-      entry.runId = await findRunId(opts.repo, entry.branch, entry.beforeMs, entry.sha);
-      if (entry.runId !== null) console.log(`[found] ${entry.branch} -> run ${entry.runId}`);
-    }));
-    if ([...pending.values()].some(v => v.runId === null)) {
-      await Bun.sleep(5_000);
-    }
-  }
-
-  // Poll all runs in parallel until completed
-  const completed = new Map<string, Awaited<ReturnType<typeof fetchRunStatus>>>();
-  while (completed.size < pending.size) {
-    const active = [...pending.values()].filter(e => !completed.has(e.branch));
-    await Promise.all(active.map(async entry => {
-      const info = await fetchRunStatus(opts.repo, entry.runId as number);
-      if (info.status === 'completed') {
-        completed.set(entry.branch, info);
-        console.log(`[done] ${entry.branch} (${entry.runId}) -> ${info.conclusion}`);
-      } else {
-        console.log(`[poll] ${entry.branch} (${entry.runId}) -> ${info.status}`);
-      }
-    }));
-    if (completed.size < pending.size) {
+    used.add(runId);
+    console.log(`[found] ${branch} #${i} -> run ${runId}`);
+    let info: Awaited<ReturnType<typeof fetchRunStatus>>;
+    while (true) {
+      info = await fetchRunStatus(opts.repo, runId);
+      if (info.status === 'completed') break;
+      console.log(`[poll] ${branch} #${i} (${runId}) -> ${info.status}`);
       await Bun.sleep(opts.pollSec * 1000);
     }
-  }
-
-  // Fetch job timings in parallel
-  const results = await Promise.all([...pending.values()].map(async entry => {
-    const runId = entry.runId as number;
+    console.log(`[done] ${branch} #${i} (${runId}) -> ${info.conclusion}`);
     const rawJobs = await fetchRunJobs(opts.repo, runId);
-    return analyzeVariant(entry.branch, entry.sha, runId, completed.get(entry.branch)!, rawJobs, opts.budgetSec);
-  }));
+    results.push(analyzeVariant(branch, sha, runId, info, rawJobs, opts.budgetSec));
+  }
+  return summarize(branch, sha, results, opts.budgetSec);
+}
 
-  const report = renderReport(opts, results);
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const summaries = await Promise.all(opts.branches.map(b => runBranchSeries(b, opts)));
+  const report = renderReport(opts, summaries);
   console.log('\n' + report);
 
   if (opts.jsonOut) {
     fs.mkdirSync(path.dirname(path.resolve(opts.jsonOut)), { recursive: true });
-    fs.writeFileSync(opts.jsonOut, JSON.stringify({ opts, results }, null, 2) + '\n');
+    fs.writeFileSync(opts.jsonOut, JSON.stringify({ opts, summaries }, null, 2) + '\n');
   }
   if (opts.appendDoc) {
     fs.mkdirSync(path.dirname(path.resolve(opts.docPath)), { recursive: true });

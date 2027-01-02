@@ -57,9 +57,9 @@ class Backend {
       return additional;
     }
     if (kind === 'rpc') {
-      assert.deepEqual(steps, [], `Unexpected RPC builder steps ${name}`);
+      assert(Array.isArray(steps) && steps.length === 0, `Unexpected RPC builder steps ${name}`);
       if (name === 'get_group_recovery_snapshot' || name === 'get_group_public_recovery_snapshot') {
-        assert.deepEqual(Object.keys(args), ['p_group_id']);
+        assert.deepEqual([...Object.keys(args)], ['p_group_id']);
         if (!userId) return domain.fail('not authenticated', '28000');
         if (!domain.member(this, args.p_group_id, userId)) return domain.fail('not_member');
         return ok(this.snapshot(args.p_group_id));

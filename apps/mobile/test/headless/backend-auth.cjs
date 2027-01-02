@@ -71,7 +71,7 @@ function attachProvider(user, provider) {
 exports.execute = (b, operation) => {
   if (operation.kind !== 'auth') return undefined;
   const { name, args = [], userId, steps } = operation;
-  assert.deepEqual(steps, [], 'Auth operations cannot use query builder steps');
+  assert(Array.isArray(steps) && steps.length === 0, 'Auth operations cannot use query builder steps');
   assert(Array.isArray(args), 'Auth arguments must be positional');
   assert(methods.includes(name), `Unsupported backend auth.${name}`);
   if (b.authErrors[name]) return { data: null, error: clone(b.authErrors[name]) };

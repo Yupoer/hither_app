@@ -1,11 +1,11 @@
 const assert = require('node:assert/strict');
 
 function ingest(b, { args, userId }) {
-  assert.deepEqual(Object.keys(args), ['p_events']);
+  assert.deepEqual([...Object.keys(args)], ['p_events']);
   const acceptedIds = [];
   const rejected = [];
   for (const event of args.p_events) {
-    assert.deepEqual(Object.keys(event).sort(), ['actorId', 'id', 'groupId', 'navigationSessionId', 'capturedAt',
+    assert.deepEqual([...Object.keys(event)].sort(), ['actorId', 'id', 'groupId', 'navigationSessionId', 'capturedAt',
       'coords', 'trackingMode', 'source', 'sequence'].sort());
     for (const key of Object.keys(event.coords)) assert(['latitude', 'longitude', 'accuracy', 'speed', 'course'].includes(key));
     assert.equal(event.actorId, userId, 'Wire actor ownership');

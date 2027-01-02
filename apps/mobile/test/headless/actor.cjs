@@ -55,7 +55,13 @@ async function main() {
       for (const listener of [...listeners]) listener(message);
     });
     globalThis.__HEADLESS_IPC__ = {
-      send: message => parentPort.postMessage(JSON.parse(JSON.stringify(message))),
+      send: message => {
+        try {
+          parentPort.postMessage(message);
+        } catch {
+          parentPort.postMessage(JSON.parse(JSON.stringify(message)));
+        }
+      },
       on: listener => listeners.add(listener),
       off: listener => listeners.delete(listener),
     };

@@ -34,7 +34,7 @@ function spawnActorWorker(spec) {
   let exited = false;
   handle.send = message => {
     if (!handle.connected) return false;
-    worker.postMessage(JSON.parse(JSON.stringify(message)));
+    worker.postMessage(message);
     return true;
   };
   handle.disconnect = () => {
@@ -121,7 +121,7 @@ class World {
     this.backend.now = requestedAt;
     try {
       if (operation.kind === 'auth' && operation.name === 'fixtureSession') return this.backend.execute(device.spec.id, operation);
-      if (operation.kind === 'health' && device.online) { assert.equal(operation.name, 'auth.health'); assert.deepEqual(operation.args, {}); return { data: {}, error: null }; }
+      if (operation.kind === 'health' && device.online) { assert.equal(operation.name, 'auth.health'); assert.equal(Object.keys(operation.args || {}).length, 0); return { data: {}, error: null }; }
       return device.online ? this.backend.execute(device.spec.id, operation)
         : { data: null, error: { message: 'Network request failed', code: 'NETWORK_ERROR' } };
     } finally { this.backend.now = now; }
@@ -169,7 +169,7 @@ class World {
       const step = Math.min(remaining, 5000);
       this.now += step;
       this.backend.now = this.now;
-      for (const device of this.devices.values()) await device.command({ kind: 'advance', ms: step });
+      await Promise.all([...this.devices.values()].map(device => device.command({ kind: 'advance', ms: step })));
       await this.settle();
       remaining -= step;
     } while (remaining > 0);
@@ -252,7 +252,7 @@ class Device {
     }));
     this.child.on('error', failed);
     this.child.on('message', wire => {
-      const message = JSON.parse(JSON.stringify(wire));
+      const message = wire;
       if (message.generation !== generation) return;
       if (message.type === 'stage') { this.logs += `\n${message.value}`; return; }
       if (message.type === 'ready') {
@@ -340,7 +340,7 @@ class Device {
       }
       const exit = await deadline(this.exited, 5000, `Exit ${this.spec.id}`);
       assert.equal(exit.code, 0, this.logs);
-      assert.deepEqual(this.disposal?.fatal ?? [], [], 'Sticky external failure');
+      assert.equal((this.disposal?.fatal ?? []).length, 0, 'Sticky external failure');
     } finally {
       if (child.exitCode === null && child.signalCode === null) {
         child.kill();

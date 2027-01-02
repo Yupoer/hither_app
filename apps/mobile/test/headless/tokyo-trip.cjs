@@ -37,17 +37,22 @@ async function capture(actor, operation, input = {}, result = null, verify) {
   await world.settle();
   const observations = { leader: null, memberA: null, memberB: null };
   const notificationsDelta = {};
-  for (const [name, device] of Object.entries(devices)) {
-    if (!device.child?.connected) continue;
-    observations[name] = await device.observe();
-    assert.equal(observations[name].now, world.now, `${name} actor clock matches the World`);
-    observations[name].derivedLocationEvidence = (observations[name].presentation.mapMembers || []).map(row => ({
-      userId: row.userId, name: row.name, coordinates: row.coordinates, capturedAt: row.capturedAt,
-      uploadedAt: row.uploadedAt, ageMs: row.capturedAt ? observations[name].now - Date.parse(row.capturedAt) : null,
-      locationAvailability: row.locationAvailability }));
-    const received = notifications(observations[name]);
-    notificationsDelta[name] = received.slice(cursors[name] || 0);
-    cursors[name] = received.length;
+  const needObserve = Boolean(output || verify || !quiet);
+  if (needObserve) {
+    const entries = Object.entries(devices).filter(([, device]) => device.child?.connected);
+    const observed = await Promise.all(entries.map(([, device]) => device.observe()));
+    entries.forEach(([name], idx) => {
+      const obs = observed[idx];
+      observations[name] = obs;
+      assert.equal(obs.now, world.now, `${name} actor clock matches the World`);
+      obs.derivedLocationEvidence = (obs.presentation.mapMembers || []).map(row => ({
+        userId: row.userId, name: row.name, coordinates: row.coordinates, capturedAt: row.capturedAt,
+        uploadedAt: row.uploadedAt, ageMs: row.capturedAt ? obs.now - Date.parse(row.capturedAt) : null,
+        locationAvailability: row.locationAvailability }));
+      const received = notifications(obs);
+      notificationsDelta[name] = received.slice(cursors[name] || 0);
+      cursors[name] = received.length;
+    });
   }
   const first = checks.length;
   if (verify) verify(observations, notificationsDelta);
@@ -107,7 +112,7 @@ async function add(actor, point, first = true, muted = []) {
   if (platforms[actor] === 'ios') await press(actor, 'd6-place-rename');
   await act(actor, 'map.place.rename', { value: point.title });
   const before = {};
-  for (const [name, device] of Object.entries(devices)) before[name] = notifications(await device.observe()).length;
+  await Promise.all(Object.entries(devices).map(async ([name, device]) => { before[name] = notifications(await device.observe()).length; }));
   if (platforms[actor] === 'ios') await press(actor, 'confirm-place-add');
   else await act(actor, first ? 'map.place.first-stop' : 'map.place.pool');
   await advance(300, 'Foreground destination debounce');
@@ -133,7 +138,7 @@ async function showCard(actor, destinationId) {
 async function start(destinationId, label) {
   await showCard('leader', destinationId);
   const before = {};
-  for (const [name, device] of Object.entries(devices)) before[name] = notifications(await device.observe()).length;
+  await Promise.all(Object.entries(devices).map(async ([name, device]) => { before[name] = notifications(await device.observe()).length; }));
   await world.waitFor(devices.leader, o => o.external.watches > 0, 'foreground GPS watcher');
   await advance(1000, 'Fresh fix before Start');
   const input = { latitude: 35.7000, longitude: 139.7700, accuracy: 5, timestamp: world.now };
@@ -185,9 +190,11 @@ async function enterRestored(actor) {
 async function main() {
   save('observations.jsonl', '');
   try {
-    for (const [actor, name] of [['leader', 'Tokyo Leader'], ['memberA', 'Tokyo A'], ['memberB', 'Tokyo B']]) {
+    const initialSpecs = [['leader', 'Tokyo Leader'], ['memberA', 'Tokyo A'], ['memberB', 'Tokyo B']];
+    const booted = await Promise.all(initialSpecs.map(([actor]) => world.device({ id: actor, userId: null, platform: platforms[actor], mode: 'app' })));
+    initialSpecs.forEach(([actor], idx) => { devices[actor] = booted[idx]; });
+    for (const [actor, name] of initialSpecs) {
       const platform = platforms[actor];
-      devices[actor] = await world.device({ id: actor, userId: null, platform, mode: 'app' });
       await capture(actor, 'app.boot', { platform, mode: 'app', userId: null });
       await world.waitFor(devices[actor], o => has(o, 'entry-welcome'), 'welcome entry');
       if (actor === 'leader') {
@@ -372,16 +379,19 @@ async function main() {
     devices.memberB.realtime = true;
     await capture('memberB', 'external.realtime', { value: true });
     await capture('world', 'night.power-off', { reason: 'Bounded powered-off overnight clock gap, not background endurance' });
-    for (const [actor, device] of Object.entries(devices)) {
+    await Promise.all(Object.entries(devices).map(async ([actor, device]) => {
       save(`${actor}-before-night.log`, device.logs);
       await device.dispose();
-    }
+    }));
     const gap = 24 * 60 * 60 * 1000;
     world.now += gap;
     world.backend.now = world.now;
-    for (const [name, device] of Object.entries(devices)) { cursors[name] = 0; await device.boot(); }
+    await Promise.all(Object.entries(devices).map(async ([name, device]) => {
+      cursors[name] = 0;
+      await device.boot();
+    }));
     await capture('world', 'night.power-on', { gap, mode: 'powered-off clock gap' });
-    for (const actor of Object.keys(devices)) await enterRestored(actor);
+    await Promise.all(Object.keys(devices).map(actor => enterRestored(actor)));
     await advance(0, 'Commit deferred profile restoration before identity verification');
     await capture('world', 'day-two.identity-preserved', {}, null, o => {
       for (const actor of Object.keys(devices)) {

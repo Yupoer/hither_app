@@ -2,6 +2,7 @@ const { DatabaseSync } = require('node:sqlite');
 
 exports.open = function open(path) {
   const raw = new DatabaseSync(path);
+  raw.exec('PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;');
   const bind = params => params.length === 1 && Array.isArray(params[0]) ? params[0] : params;
   let serial = Promise.resolve();
   const transaction = work => {

@@ -189,6 +189,10 @@ describe.each(['ios', 'android'])('headless multiplayer scenarios on %s', platfo
       expect(receipts.map((call: any) => call.operation_type)).toEqual(['start_gathering', 'end_gathering']);
     } finally { await world.close(); }
   });
+});
+
+describe('headless mixed platform scenario', () => {
+  jest.setTimeout(90000);
 
   it('publishes iOS GPS into an Android peer hook with independent app storage', async () => {
     const world = new World();
