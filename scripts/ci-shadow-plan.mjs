@@ -174,7 +174,8 @@ export function decideWorkflowScope({ eventName, product, validatedTree = false,
   const expectedJobs = Object.fromEntries(Object.entries(JOB_GROUPS).map(([job, owned]) =>
     [job, mode === 'full' || mode === 'selective' && (job === 'verify' || owned.some(group => groups.includes(group)))]));
   const nodeTestMode = decideNodeTestMode({ eventName, mode, shadowPlan });
-  return { product, mode, nodeTestMode, groups, expectedJobs, reasons: shadowPlan.fallbackReasons };
+  const componentTestMode = nodeTestMode;
+  return { product, mode, nodeTestMode, componentTestMode, groups, expectedJobs, reasons: shadowPlan.fallbackReasons };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

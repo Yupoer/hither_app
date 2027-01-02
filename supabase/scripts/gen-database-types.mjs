@@ -493,7 +493,7 @@ function renderDatabaseTypes(schema) {
 
 export function extractPublicSchemaInventory(tsSource) {
   const normalized = tsSource.replace(/\r\n/g, '\n');
-  const publicMatch = /public:\s*\{/.exec(normalized);
+  const publicMatch = /["']?public["']?:\s*\{/.exec(normalized);
   if (!publicMatch) throw new Error('Could not find public schema block in generated types');
   const section = (label) => {
     const startIdx = normalized.indexOf(`${label}: {`, publicMatch.index);

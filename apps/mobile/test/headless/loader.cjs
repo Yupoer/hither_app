@@ -42,7 +42,7 @@ exports.install = function install({ mobileRoot, precompiled, onCompiled }) {
 
   const oxcRoot = path.dirname(require.resolve('oxc-transform/package.json'));
   const swcRoot = path.dirname(require.resolve('@swc/core/package.json'));
-  const transformerPath = path.join(mobileRoot, 'jest.transformer.oxc.js');
+  const transformerPath = path.join(__dirname, '../../jest.transformer.oxc.js');
   const baseFingerprint = hash(JSON.stringify({
     mobileRoot,
     node: process.version,

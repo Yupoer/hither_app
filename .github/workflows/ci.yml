@@ -104,6 +104,7 @@ jobs:
       product: ${{ steps.scope.outputs.product }}
       mode: ${{ steps.scope.outputs.mode }}
       node_test_mode: ${{ steps.scope.outputs.node_test_mode }}
+      component_test_mode: ${{ steps.scope.outputs.component_test_mode }}
       groups: ${{ steps.scope.outputs.groups }}
       expected_jobs: ${{ steps.scope.outputs.expected_jobs }}
     steps:
@@ -162,28 +163,36 @@ jobs:
       - name: Verify workflow tooling
         working-directory: ${{ github.workspace }}
         run: |
-          python3 scripts/test_workflow_scope.py
-          python3 scripts/test_ci_required.py
-          python3 -B scripts/test_claude_fix_security.py
-          python3 -B scripts/test_ci_trigger_matrix.py
-          python3 -B scripts/test_find_validated_tree.py
-          python3 -B scripts/test_ios_ota_compatibility.py
-          python3 -B scripts/test_ios_ota_publication.py
-          python3 -B scripts/test_ios_cd_routing.py
-          python3 -B scripts/test_auto_ota.py
-          python3 -B scripts/test_ios_cd_outcome.py
-          python3 -B scripts/test_ios_cd_attempt.py
-          python3 -B scripts/test_ios_debug_symbols.py
-          python3 -B scripts/test_ios_release_inventory.py
-          python3 -B scripts/test_ios_release_launch_gate.py
-          python3 -B scripts/test_ios_release_scripts.py
-          python3 -B scripts/test_ios_release_local.py
-          python3 -B scripts/test_ios_release_upload.py
-          node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs supabase/scripts/gen-database-types.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-supabase-contracts.test.mjs scripts/check-release-ci.test.mjs
-          node scripts/check-skill-refs.mjs
-          node scripts/check-native-location-accuracy.mjs
-          node scripts/check-supabase-contracts.mjs
-          bash -n scripts/install-git-hooks.sh scripts/ota-auto-ship.sh scripts/task-end-ship.sh scripts/install-mobile-dependencies.sh
+          set -e
+          pids=()
+          for script in \
+            "python3 scripts/test_workflow_scope.py" \
+            "python3 scripts/test_ci_required.py" \
+            "python3 -B scripts/test_claude_fix_security.py" \
+            "python3 -B scripts/test_ci_trigger_matrix.py" \
+            "python3 -B scripts/test_find_validated_tree.py" \
+            "python3 -B scripts/test_ios_ota_compatibility.py" \
+            "python3 -B scripts/test_ios_ota_publication.py" \
+            "python3 -B scripts/test_ios_cd_routing.py" \
+            "python3 -B scripts/test_auto_ota.py" \
+            "python3 -B scripts/test_ios_cd_outcome.py" \
+            "python3 -B scripts/test_ios_cd_attempt.py" \
+            "python3 -B scripts/test_ios_debug_symbols.py" \
+            "python3 -B scripts/test_ios_release_inventory.py" \
+            "python3 -B scripts/test_ios_release_launch_gate.py" \
+            "python3 -B scripts/test_ios_release_scripts.py" \
+            "python3 -B scripts/test_ios_release_local.py" \
+            "python3 -B scripts/test_ios_release_upload.py" \
+            "node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs supabase/scripts/gen-database-types.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-supabase-contracts.test.mjs scripts/check-release-ci.test.mjs" \
+            "node scripts/check-skill-refs.mjs && node scripts/check-native-location-accuracy.mjs && node scripts/check-supabase-contracts.mjs && bash -n scripts/install-git-hooks.sh scripts/ota-auto-ship.sh scripts/task-end-ship.sh scripts/install-mobile-dependencies.sh"; do
+            bash -eo pipefail -c "$script" &
+            pids+=($!)
+          done
+          failed=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=1
+          done
+          exit "$failed"
 
   node-tests:
     needs: scope
@@ -193,7 +202,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     permissions:
       contents: read
     defaults:
@@ -208,8 +217,8 @@ jobs:
         with:
           installed-cache: 'false'
 
-      - name: Node tests shard ${{ matrix.shard }}/4
-        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/4 --artifact-dir test-artifacts/shard
+      - name: Node tests shard ${{ matrix.shard }}/8
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/8 --artifact-dir test-artifacts/shard
         env:
           COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
@@ -381,9 +390,22 @@ jobs:
           key: jest-components-oxc-cold-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js', 'apps/mobile/jest.transformer.oxc.js') }}-${{ github.run_id }}
 
       - name: Component tests (jest-expo)
-        run: bun run test --config jest.config.components.js --maxWorkers=2 --silent --no-cache
+        run: |
+          if [ "$COMPONENT_TEST_MODE" = "related" ]; then
+            BASE="${BASE_SHA:-origin/master}"
+            changed=$(git -C "${{ github.workspace }}" diff --name-only "$BASE...HEAD" -- apps/mobile/ | sed 's|^apps/mobile/||' | tr '\n' ' ')
+            if [ -n "$changed" ]; then
+              bun run test --config jest.config.components.js --maxWorkers=2 --silent --no-cache --findRelatedTests --passWithNoTests $changed
+            else
+              echo "No mobile changes; skipping related component tests"
+            fi
+          else
+            bun run test --config jest.config.components.js --maxWorkers=2 --silent --no-cache
+          fi
         env:
           NODE_OPTIONS: --experimental-vm-modules
+          COMPONENT_TEST_MODE: ${{ needs.scope.outputs.component_test_mode }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref != 'refs/heads/master' && 'origin/master') || github.event.before }}
 
       - name: Verify iOS runtime alignment
         run: bun run verify:runtime
@@ -460,13 +482,16 @@ jobs:
             supabase/functions/google-maps/index_test.ts \
             supabase/functions/admob-reward-callback/ssv_test.ts
 
-      - uses: supabase/setup-cli@afb1b15109756ea5cf9d8985a359d9095235ca2b # v2.1.2
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
-          version: 2.109.1
+          version: 3.8.0
 
       - name: Strip migration BOM for local supabase CLI
         working-directory: ${{ github.workspace }}
-        run: node supabase/scripts/strip-migration-bom.mjs
+        run: |
+          node supabase/scripts/strip-migration-bom.mjs
+          SUPABASE_EXPERIMENTAL_STACK_ENABLED=1 supabase start -x rest,auth,realtime,storage,functions,studio,mail,analytics,pooler > "$RUNNER_TEMP/supabase-start.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/supabase-start.pid"
 
       - name: Cache PGlite for local SQL regressions
         id: pglite-cache
@@ -513,15 +538,36 @@ jobs:
       - name: All Supabase SQL regressions (pgTAP)
         shell: bash
         working-directory: ${{ github.workspace }}
+        env:
+          SUPABASE_EXPERIMENTAL_STACK_ENABLED: '1'
         run: |
-          supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor || supabase db start
-          # public.ecr.aws rate-limits shared runner IPs. `db start` falls back to ghcr.io by itself; the one-off containers below do not.
+          if [ -f "$RUNNER_TEMP/supabase-start.pid" ]; then
+            if ! wait "$(cat "$RUNNER_TEMP/supabase-start.pid")"; then
+              cat "$RUNNER_TEMP/supabase-start.log"
+              exit 1
+            fi
+            tail -n 20 "$RUNNER_TEMP/supabase-start.log"
+          else
+            supabase start -x rest,auth,realtime,storage,functions,studio,mail,analytics,pooler
+          fi
           export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
           supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
-          node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"
+          if ! node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"; then
+            echo "--- supabase-gen-types.ts head ---"
+            head -n 30 "$RUNNER_TEMP/supabase-gen-types.ts"
+            echo "--- supabase-gen-types.ts tail ---"
+            tail -n 15 "$RUNNER_TEMP/supabase-gen-types.ts"
+            exit 1
+          fi
           mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
           test "${#tests[@]}" -gt 0
-          supabase test db --local "${tests[@]}"
+          if command -v pg_prove >/dev/null 2>&1; then
+            echo "using pg_prove -j 4"
+            pg_prove -j 4 -d postgresql://postgres:postgres@127.0.0.1:54322/postgres "${tests[@]}"
+          else
+            echo "pg_prove unavailable on runner; falling back to supabase test db"
+            supabase test db --local "${tests[@]}"
+          fi
           node supabase/tests/promo_redemption_concurrency.mjs
           node supabase/tests/trip_storekit_refund_concurrency.mjs
 

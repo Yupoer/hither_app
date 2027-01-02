@@ -22,7 +22,7 @@ export const CI_STEPS = {
     'Repository contract checks': 'host',
   },
   'workflow-tooling': { 'Verify workflow tooling': 'linux' },
-  'node-tests': { 'Node tests shard ${{ matrix.shard }}/4': 'host' },
+  'node-tests': { 'Node tests shard ${{ matrix.shard }}/8': 'host' },
   verify: {
     'Download pinned TLA tools': 'image',
     'Verify location sync model and real source replay': 'linux',
@@ -139,8 +139,8 @@ async function runSuite({ sha, base, logs }) {
     const coverage = { NODE_TEST_MODE: 'full', COVERAGE_BASE: base, COVERAGE_THRESHOLD: '85' };
     await host('verify', 'Test meta (L1 map + L2 anti-fake)', { META_PARENT: '' });
     fs.rmSync(path.join(app, 'test-artifacts/shards'), { recursive: true, force: true });
-    const name = 'Node tests shard ${{ matrix.shard }}/4';
-    const outcomes = await Promise.allSettled([1, 2, 3, 4].map(shard => step(`node-tests shard ${shard}`, log => {
+    const name = 'Node tests shard ${{ matrix.shard }}/8';
+    const outcomes = await Promise.allSettled([1, 2, 3, 4, 5, 6, 7, 8].map(shard => step(`node-tests shard ${shard}`, log => {
       const script = block('node-tests', name).replaceAll('${{ matrix.shard }}', String(shard));
       // One Jest worker per shard: each also forks headless actors, and more of them miss wall-clock deadlines in 16 GB.
       const isolated = script.replace('--artifact-dir test-artifacts/shard',
