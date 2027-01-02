@@ -84,13 +84,12 @@ for (const module of ['./operations-account.cjs', './operations-map.cjs', './ope
   for (const entry of domain.scenarios ?? []) {
     let file = entry.file;
     if (typeof file === 'string' && file.endsWith('.test.ts') && entry.pattern) {
-      const abs = path.join(mobileRoot, file);
-      const part2 = file.replace(/\.test\.ts$/, '.part2.test.ts');
-      const abs2 = path.join(mobileRoot, part2);
-      if ((!fs.existsSync(abs) || !fs.readFileSync(abs, 'utf8').includes(entry.pattern))
-          && fs.existsSync(abs2) && fs.readFileSync(abs2, 'utf8').includes(entry.pattern)) {
-        file = part2;
-      }
+      const candidates = [file, file.replace(/\.test\.ts$/, '.part2.test.ts'), file.replace(/\.test\.ts$/, '.part3.test.ts')];
+      const match = candidates.find(rel => {
+        const abs = path.join(mobileRoot, rel);
+        return fs.existsSync(abs) && fs.readFileSync(abs, 'utf8').includes(entry.pattern);
+      });
+      if (match) file = match;
     }
     scenarios.push({ ...entry, file });
   }

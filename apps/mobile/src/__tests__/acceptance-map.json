@@ -3226,7 +3226,7 @@
       "parent": 368,
       "child": 368,
       "acceptance": "Actual App arrival remains durable and deduplicated on iOS and Android adapters.",
-      "testFile": "headlessMapScenario.part2.test.ts",
+      "testFile": "headlessMapScenario.part3.test.ts",
       "testNamePattern": "actual GPS arrival ignores poor fixes"
     },
     {

@@ -795,14 +795,14 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part3.test.ts",
           "pattern": "actual held Start then End keeps terminal intent",
           "platforms": [
             "android"
           ]
         },
         {
-          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part3.test.ts",
           "pattern": "starts with fresh GPS while its location upload ACK is delayed",
           "platforms": [
             "android"
@@ -858,7 +858,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part3.test.ts",
           "pattern": "actual switch confirmation preserves old session",
           "platforms": [
             "android"
@@ -889,7 +889,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part3.test.ts",
           "pattern": "actual GPS arrival ignores poor fixes",
           "platforms": [
             "android"
@@ -913,7 +913,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part3.test.ts",
           "pattern": "automatic arrivals and all-arrived completion",
           "platforms": [
             "android"
@@ -971,7 +971,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part3.test.ts",
           "pattern": "actual history cancel retains a waypoint",
           "platforms": [
             "android"
