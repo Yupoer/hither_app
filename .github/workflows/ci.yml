@@ -163,7 +163,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
-          filter: blob:none
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -232,7 +231,7 @@ jobs:
           installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
 
       - name: Node tests shard ${{ matrix.shard }}/12
-        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/12 --artifact-dir test-artifacts/shard
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/12 --artifact-dir test-artifacts/shard --jest-max-workers 1
         env:
           COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
