@@ -48,10 +48,10 @@ function isTsTestWithMock(sourceText, sourcePath) {
 }
 
 function needsBabelFallback(sourceText, sourcePath) {
-  if (sourcePath.includes('node_modules') && FLOW_HEADER_RE.test(sourceText.slice(0, 500))) {
-    return true;
+  if (!sourcePath.includes('node_modules')) {
+    return false;
   }
-  return JEST_PARAM_SHADOW_RE.test(sourceText);
+  return FLOW_HEADER_RE.test(sourceText.slice(0, 500)) || JEST_PARAM_SHADOW_RE.test(sourceText);
 }
 
 function transpileWithTs(sourceText, sourcePath, instrument) {

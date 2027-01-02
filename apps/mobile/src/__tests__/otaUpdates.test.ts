@@ -1,4 +1,5 @@
 jest.mock('expo-updates', () => ({
+  __esModule: true,
   isEnabled: true,
   isEmbeddedLaunch: false,
   updateId: 'new-update-id',

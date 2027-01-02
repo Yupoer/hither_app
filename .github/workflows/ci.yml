@@ -202,7 +202,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     permissions:
       contents: read
     defaults:
@@ -217,8 +217,8 @@ jobs:
         with:
           installed-cache: 'false'
 
-      - name: Node tests shard ${{ matrix.shard }}/10
-        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/10 --artifact-dir test-artifacts/shard
+      - name: Node tests shard ${{ matrix.shard }}/12
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/12 --artifact-dir test-artifacts/shard
         env:
           COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
@@ -488,10 +488,7 @@ jobs:
 
       - name: Strip migration BOM for local supabase CLI
         working-directory: ${{ github.workspace }}
-        run: |
-          node supabase/scripts/strip-migration-bom.mjs
-          SUPABASE_EXPERIMENTAL_STACK_ENABLED=1 supabase start -x rest,functions,studio,mail,analytics,pooler > "$RUNNER_TEMP/supabase-start.log" 2>&1 &
-          echo "$!" > "$RUNNER_TEMP/supabase-start.pid"
+        run: node supabase/scripts/strip-migration-bom.mjs
 
       - name: Cache PGlite for local SQL regressions
         id: pglite-cache
@@ -541,16 +538,11 @@ jobs:
         env:
           SUPABASE_EXPERIMENTAL_STACK_ENABLED: '1'
         run: |
-          if [ -f "$RUNNER_TEMP/supabase-start.pid" ]; then
-            if ! wait "$(cat "$RUNNER_TEMP/supabase-start.pid")"; then
-              cat "$RUNNER_TEMP/supabase-start.log"
-              exit 1
-            fi
-            tail -n 20 "$RUNNER_TEMP/supabase-start.log"
-          else
-            supabase start -x rest,functions,studio,mail,analytics,pooler
-          fi
+          t0=$(date +%s)
+          supabase start -x rest,functions,studio,mail,analytics,pooler
+          echo "timing: supabase start=$(( $(date +%s) - t0 ))s"
           export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
+          t1=$(date +%s)
           supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
           if ! node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"; then
             echo "--- supabase-gen-types.ts head ---"
@@ -559,8 +551,10 @@ jobs:
             tail -n 15 "$RUNNER_TEMP/supabase-gen-types.ts"
             exit 1
           fi
+          echo "timing: gen types+drift=$(( $(date +%s) - t1 ))s"
           mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
           test "${#tests[@]}" -gt 0
+          t2=$(date +%s)
           if command -v pg_prove >/dev/null 2>&1; then
             echo "using pg_prove -j 4"
             pg_prove -j 4 -d postgresql://postgres:postgres@127.0.0.1:54322/postgres "${tests[@]}"
@@ -568,8 +562,11 @@ jobs:
             echo "pg_prove unavailable on runner; falling back to supabase test db"
             supabase test db --local "${tests[@]}"
           fi
+          echo "timing: pgTAP=$(( $(date +%s) - t2 ))s"
+          t3=$(date +%s)
           node supabase/tests/promo_redemption_concurrency.mjs
           node supabase/tests/trip_storekit_refund_concurrency.mjs
+          echo "timing: concurrency=$(( $(date +%s) - t3 ))s"
 
   benchmark-workers:
     needs: scope
