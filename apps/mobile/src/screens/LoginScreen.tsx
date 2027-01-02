@@ -1,6 +1,7 @@
 import { APP_TEXT_SIZE, APP_TEXT_LINE_HEIGHT } from '../theme/typeScale';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Linking,
@@ -32,11 +33,11 @@ import { AuthProviderButton, AuthProviderStack } from '../components/AuthProvide
 import SheetHeaderAction from '../components/SheetHeaderAction';
 import { MAP_SHEET_ACTION_HIT_SIZE, SHEET_CORNER_ACTION_INSET } from '../components/mapSheetChrome';
 import { ENTRY_ACCENT, ENTRY_BACKGROUND, EntryBackdrop, EntryPrimaryButton } from './entry/EntryVisuals';
-import type { AuthBusyAction, AuthFieldErrors } from '../auth/types';
+import { authErrorKey, isIdentityAlreadyLinkedError, type AuthMethod } from '../auth/errorCodes';
+import type { AuthBusyAction } from '../auth/types';
 import { MotionView } from '../components/MotionView';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
-type AuthError = { field: keyof AuthFieldErrors; key: TranslationKey };
 type Step = { kind: 'options' | 'email' | 'signin' | 'signup' | 'reset' }
   | { kind: 'verification'; email: string };
 
@@ -54,60 +55,9 @@ const actionIds = {
   resend_confirmation: 'login.resend_confirmation',
 } satisfies Partial<Record<Exclude<AuthBusyAction, null>, string>>;
 type LoginAction = keyof typeof actionIds;
-function mapAuthError(error: unknown): AuthError {
-  const candidate = error as { code?: unknown; message?: unknown } | null;
-  const code = typeof candidate?.code === 'string' ? candidate.code.toLowerCase() : '';
-  if (['user_already_exists', 'user_exists', 'email_exists'].includes(code)) {
-    return { field: 'email', key: 'login.emailAlreadyRegistered' };
-  }
-  if (['invalid_login_credentials', 'invalid_credentials'].includes(code)) {
-    return { field: 'password', key: 'login.credentialsInvalid' };
-  }
-  if (['email_not_confirmed', 'email_unconfirmed'].includes(code)) {
-    return { field: 'email', key: 'login.emailNotConfirmed' };
-  }
-  if (['email_address_invalid', 'validation_failed'].includes(code)) {
-    return { field: 'email', key: 'login.emailFormatHint' };
-  }
-  if (['weak_password', 'password_too_short'].includes(code)) {
-    return { field: 'password', key: 'login.passwordFormatHint' };
-  }
-  if (code === 'google_token_exchange_timeout') {
-    return { field: 'form', key: 'login.googleVerificationTimeout' };
-  }
-  if (code === 'google_token_exchange_network') {
-    return { field: 'form', key: 'login.googleVerificationNetwork' };
-  }
-  if (code === 'google_token_exchange_failed') {
-    return { field: 'form', key: 'login.googleVerificationFailed' };
-  }
-  if (['google_not_configured', 'google_native_sign_in_failed', 'google_native_configure_failed', 'google_native_unavailable', 'google_access_token_missing', 'google_token_missing'].includes(code)) {
-    return { field: 'form', key: 'login.googleVerificationFailed' };
-  }
-  if (code === 'google_profile_bootstrap_timeout') {
-    return { field: 'form', key: 'login.googleProfileTimeout' };
-  }
-  if (code === 'google_profile_bootstrap_network') {
-    return { field: 'form', key: 'login.googleProfileNetwork' };
-  }
-  if (code === 'google_profile_bootstrap_failed') {
-    return { field: 'form', key: 'login.googleProfileFailed' };
-  }
 
-  const message = typeof candidate?.message === 'string' ? candidate.message.toLowerCase() : '';
-  if (/invalid login credentials|invalid credentials|email or password/.test(message)) {
-    return { field: 'password', key: 'login.credentialsInvalid' };
-  }
-  if (/already registered|already been registered|user already exists|email.*taken/.test(message)) {
-    return { field: 'email', key: 'login.emailAlreadyRegistered' };
-  }
-  if (/invalid email|email.*valid|email_address_invalid/.test(message)) {
-    return { field: 'email', key: 'login.emailFormatHint' };
-  }
-  if (/weak password|weak_password|password.*(character|length|short|weak)/.test(message)) {
-    return { field: 'password', key: 'login.passwordFormatHint' };
-  }
-  return { field: 'form', key: 'login.authUnavailable' };
+function authMethod(action: LoginAction): AuthMethod {
+  return action === 'google' || action === 'apple' ? action : 'email';
 }
 
 export default function LoginScreen({ navigation }: Props) {
@@ -134,7 +84,7 @@ export default function LoginScreen({ navigation }: Props) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState<AuthBusyAction>(null);
-  const [error, setError] = useState<AuthError | null>(null);
+  const [error, setError] = useState<TranslationKey | null>(null);
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [resendUntil, setResendUntil] = useState(0);
@@ -179,7 +129,11 @@ export default function LoginScreen({ navigation }: Props) {
     setStep({ kind: next });
   }
 
-  function run(action: LoginAction, perform: (isCurrent: () => boolean) => Promise<void>) {
+  function run(
+    action: LoginAction,
+    perform: (isCurrent: () => boolean) => Promise<void>,
+    onReject?: (cause: unknown) => void,
+  ) {
     if (busy) return;
     setError(null);
     Keyboard.dismiss();
@@ -189,8 +143,9 @@ export default function LoginScreen({ navigation }: Props) {
         await perform(token.isCurrent);
       } catch (cause) {
         if (token.isCurrent()) {
-          setError(mapAuthError(cause));
+          setError(authErrorKey(cause, authMethod(action)));
           errorTap();
+          onReject?.(cause);
         }
         throw cause;
       }
@@ -200,17 +155,39 @@ export default function LoginScreen({ navigation }: Props) {
       onBusyChange: next => setBusy(next ? action : null),
       suppressBanner: true,
       onError: kind => {
-        if (kind === 'timeout') setError({ field: 'form', key: 'interaction.timeout' });
+        if (kind === 'timeout') setError('interaction.timeout');
       },
     });
   }
 
-  function runSocial(provider: 'apple' | 'google') {
+  function runSocialSignIn(provider: 'apple' | 'google') {
     run(provider, async isCurrent => {
-      const authenticate = provider === 'apple'
-        ? guest ? linkWithApple : signInWithApple
-        : guest ? linkWithGoogle : signInWithGoogle;
+      const authenticate = provider === 'apple' ? signInWithApple : signInWithGoogle;
       if (await authenticate() && isCurrent()) finish();
+    });
+  }
+
+  function runSocial(provider: 'apple' | 'google') {
+    if (!guest) {
+      runSocialSignIn(provider);
+      return;
+    }
+    run(provider, async isCurrent => {
+      const authenticate = provider === 'apple' ? linkWithApple : linkWithGoogle;
+      if (await authenticate() && isCurrent()) finish();
+    }, cause => {
+      if (!isIdentityAlreadyLinkedError(cause)) return;
+      Alert.alert(
+        t('login.switchExistingAccountTitle'),
+        t('login.switchExistingAccountMsg'),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('login.switchExistingAccountConfirm'),
+            onPress: () => runSocialSignIn(provider),
+          },
+        ],
+      );
     });
   }
 
@@ -427,7 +404,7 @@ export default function LoginScreen({ navigation }: Props) {
               </>
             ) : null}
             {error ? (
-              <MotionView enter="rise" exit="fade"><Text accessibilityRole="alert" style={styles.error}>{t(error.key)}</Text></MotionView>
+              <MotionView enter="rise" exit="fade"><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text></MotionView>
             ) : null}
 
             {step.kind === 'options' ? (

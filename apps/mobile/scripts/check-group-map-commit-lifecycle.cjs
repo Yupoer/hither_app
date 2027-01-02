@@ -20,6 +20,36 @@ assert.equal(current.split(meterInstallation).length, 2, 'the actual GroupMap ha
 const baseline = current.replace(meterInstallation, "React.useEffect(() => { energyObservability.increment('render'); }); const commitMeter = null;");
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const output = [];
+const transpiledCache = new Map();
+const compiledSourceCache = new Map();
+
+function getTranspiled(filename) {
+  let code = transpiledCache.get(filename);
+  if (code === undefined) {
+    code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    transpiledCache.set(filename, code);
+  }
+  return code;
+}
+
+function getCompiledSource(candidate, compiled) {
+  const key = `${candidate}:${compiled}`;
+  let code = compiledSourceCache.get(key);
+  if (code === undefined) {
+    code = babel.transformSync(candidate ? current : baseline, {
+      filename: sourcePath, configFile: false, babelrc: false,
+      plugins: [
+        [require('@babel/plugin-transform-typescript'), { isTSX: true }],
+        ...(compiled ? [[require('babel-plugin-react-compiler'), { target: '19' }]] : []),
+        [require('@babel/plugin-transform-react-jsx'), { runtime: 'automatic' }], require('@babel/plugin-transform-modules-commonjs'),
+      ],
+    }).code;
+    compiledSourceCache.set(key, code);
+  }
+  return code;
+}
 
 async function run(candidate, compiled, strict, sessionBoundary) {
   const events = [];
@@ -76,9 +106,7 @@ async function run(candidate, compiled, strict, sessionBoundary) {
     if (!path.extname(filename)) filename += fs.existsSync(filename + '.ts') ? '.ts' : '.tsx';
     if (cache.has(filename)) return cache.get(filename).exports;
     const mod = { exports: {} }; cache.set(filename, mod);
-    const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
+    const code = getTranspiled(filename);
     new Function('require', 'module', 'exports', code)(name => {
       if (name === 'react-native') return mockImports[name];
       if (name.startsWith('.')) return load(path.resolve(path.dirname(filename), name));
@@ -112,14 +140,7 @@ async function run(candidate, compiled, strict, sessionBoundary) {
       return points;
     } },
   };
-  const compiledSource = babel.transformSync(candidate ? current : baseline, {
-    filename: sourcePath, configFile: false, babelrc: false,
-    plugins: [
-      [require('@babel/plugin-transform-typescript'), { isTSX: true }],
-      ...(compiled ? [[require('babel-plugin-react-compiler'), { target: '19' }]] : []),
-      [require('@babel/plugin-transform-react-jsx'), { runtime: 'automatic' }], require('@babel/plugin-transform-modules-commonjs'),
-    ],
-  }).code;
+  const compiledSource = getCompiledSource(candidate, compiled);
   const owner = compiledSource.slice(compiledSource.indexOf('function GroupMap('));
   const ownerCompiled = /_compilerRuntime.c\)/.test(owner);
   if (compiled && candidate) assert.match(owner, /useGroupMapCommitMeter\(\)/, 'actual GroupMap calls the opaque fixed meter hook');

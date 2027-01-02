@@ -6,7 +6,7 @@ Issue [320](https://github.com/Yupoer/hither_app/issues/320) expands the initial
 
 We compared extracting screen controllers with mounting the existing screens through external native host adapters. The host approach keeps private callbacks, React state, providers, disabled controls and production wrappers together. It avoids maintaining another implementation of the same business flow. Controller extraction remains appropriate only when production itself benefits from a shared API.
 
-Each actor retains its own child process and persistence. Sharing production singletons between virtual users would hide account and lifecycle defects. Only React act scopes serialize inside an actor; IPC and held network responses remain concurrent so a callback can wait for an external event without blocking that event.
+Each actor retains its own worker thread (its own V8 isolate, module registry, globals and fake timers) and persistence. A thread boots about five times faster than a child process. Actors share the OS process, so the working directory and native addons are not isolated, a restart is not an OS process death, and `pid` in an observation is the thread id. Sharing production singletons between virtual users would hide account and lifecycle defects. Only React act scopes serialize inside an actor; IPC and held network responses remain concurrent so a callback can wait for an external event without blocking that event.
 
 Platform selection includes module resolution. An iOS run must load its actual `.ios` source where present, while Android resolves its own or shared implementation. Native execution is still simulated. Neither result establishes Swift, Kotlin, MapKit, OS permission or physical-device correctness.
 

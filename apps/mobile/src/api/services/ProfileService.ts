@@ -2,6 +2,8 @@
  * ProfileService — user profile CRUD (nickname, avatar, onboarding).
  * Premium entitlement mutations live in EntitlementService (server-authoritative).
  */
+import type { Json } from '../../types/database.types';
+import { toJsonValue } from '../../utils/storedJson';
 import { supabase } from '../supabase';
 import { requireUserId, orThrow } from './_helpers';
 import type { AccountPreferences } from '../../types';
@@ -39,7 +41,7 @@ export async function updateProfile(fields: {
     nickname?: string;
     avatar?: string;
     avatar_color?: string;
-    preferences?: AccountPreferences;
+    preferences?: Json;
   } = {};
   const nickname = fields.nickname?.trim();
   if (nickname) patch.nickname = nickname;
@@ -47,7 +49,7 @@ export async function updateProfile(fields: {
   if (fields.avatarColor) patch.avatar_color = fields.avatarColor;
   // Use a plain JSON object so PostgREST never rejects a class instance.
   if (fields.preferences) {
-    patch.preferences = JSON.parse(JSON.stringify(fields.preferences)) as AccountPreferences;
+    patch.preferences = toJsonValue(fields.preferences);
   }
   if (!patch.nickname && !patch.avatar && !patch.avatar_color && !patch.preferences) return;
   const uid = await requireUserId();
@@ -73,7 +75,7 @@ export async function saveOnboardingProfile(answers: object): Promise<void> {
   const uid = await requireUserId();
   const { error } = await supabase
     .from('profiles')
-    .update({ onboarding: answers })
+    .update({ onboarding: toJsonValue(answers) })
     .eq('id', uid);
   orThrow(error);
 }

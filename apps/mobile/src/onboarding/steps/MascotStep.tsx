@@ -40,7 +40,7 @@ export default function MascotStep({ answers, onAnswer, onSkip, onBack }: StepPr
       step="mascot"
       role={answers.role}
       kicker={t('onboarding.mascot.kicker')}
-      title={t(mascot.nameKey as never)}
+      title={t(mascot.nameKey)}
       onBack={onBack}
       onSkip={onSkip}
       footer={
@@ -69,10 +69,10 @@ export default function MascotStep({ answers, onAnswer, onSkip, onBack }: StepPr
           />
         </View>
         <HitherText typeRole="body" style={[styles.description, { color: colors.textPrimary }]}>
-          {t(mascot.descriptionKey as never)}
+          {t(mascot.descriptionKey)}
         </HitherText>
         <HitherText typeRole="callout" style={[styles.bestLeader, { color: colors.accent }]}>
-          {t(mascot.bestLeaderKey as never)}
+          {t(mascot.bestLeaderKey)}
         </HitherText>
       </Animated.View>
     </StepShell>

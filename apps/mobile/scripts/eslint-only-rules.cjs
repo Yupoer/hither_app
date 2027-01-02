@@ -1,0 +1,18 @@
+module.exports = new Set([
+  'expo/no-dynamic-env-var',
+  'expo/no-env-var-destructuring',
+  'expo/use-dom-exports',
+  'hither/no-double-assertion',
+  'hither/no-fading-glass',
+  'hither/no-react-effects',
+  'hither/no-square-shadow',
+  'hither/no-unvalidated-json-parse',
+  'no-restricted-syntax',
+  'import/no-unresolved',
+  'react-hooks/config',
+  'react-hooks/gating',
+  'no-dupe-args',
+  'react/jsx-uses-react',
+  'react/jsx-uses-vars',
+  'react/no-deprecated',
+]);

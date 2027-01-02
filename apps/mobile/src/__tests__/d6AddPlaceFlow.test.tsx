@@ -199,6 +199,14 @@ describe('stop card', () => {
 
     fireEvent.press(screen.getByLabelText('集合出發時間'));
     expect(lastStopSheetProps().selection).toEqual({ height: 266 });
+
+    act(() => {
+      lastStopSheetProps().onSelectionChange({ fraction: 0.87 });
+      scroll.props.onContentSizeChange(358, 520);
+      jest.advanceTimersByTime(150);
+    });
+    expect(lastStopSheetProps().selection).toEqual({ height: 266 });
+    expect(lastStopSheetProps().detents[0]).toEqual({ height: 266 });
   });
 });
 

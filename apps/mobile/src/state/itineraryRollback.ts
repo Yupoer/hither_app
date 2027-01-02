@@ -1,13 +1,55 @@
 import type { Destination, Group, GroupState } from '../types';
 import type { ActiveGatheringState } from '../types/coreData';
-export interface ItineraryRollback { before: Destination[]; after: Destination[];
-  beforeActiveGathering?: ActiveGatheringState; afterActiveGathering?: ActiveGatheringState;
-  beforeGroup?: Group; afterGroup?: Group;
-  beforeDailyAccommodations?: GroupState['dailyAccommodations']; afterDailyAccommodations?: GroupState['dailyAccommodations']; }
-export function operationWirePayload(payload: Record<string, unknown>): Record<string, unknown> {
-  const { _localRollback, _localBeforeSolo, ...wire } = payload;
-  return wire;
+import type { Json } from '../types/database.types';
+import { toJsonRecord } from '../utils/storedJson';
+
+export interface ItineraryRollback {
+  before: Destination[];
+  after: Destination[];
+  beforeActiveGathering?: ActiveGatheringState;
+  afterActiveGathering?: ActiveGatheringState;
+  beforeGroup?: Group;
+  afterGroup?: Group;
+  beforeDailyAccommodations?: GroupState['dailyAccommodations'];
+  afterDailyAccommodations?: GroupState['dailyAccommodations'];
 }
+
+export function operationWirePayload(payload: Record<string, unknown>): { [key: string]: Json | undefined } {
+  const { _localRollback, _localBeforeSolo, ...wire } = payload;
+  return toJsonRecord(wire) ?? {};
+}
+
+const DESTINATION_FIELDS: readonly (keyof Destination)[] = [
+  'id',
+  'title',
+  'order',
+  'day',
+  'address',
+  'coordinates',
+  'meetAt',
+  'meetRedMinutes',
+  'subgroupId',
+  'closedAt',
+  'closedBySessionId',
+  'emoji',
+  'markerColor',
+  'kind',
+  'stayAnchor',
+  'providerPlaceId',
+];
+
+function restoreDestinationField<K extends keyof Destination>(
+  target: Destination,
+  field: K,
+  value: Destination[K],
+): void {
+  if (value === undefined) {
+    delete target[field];
+  } else {
+    target[field] = value;
+  }
+}
+
 /** Undo only this operation's changed fields, preserving unrelated newer work. */
 export function rollbackItinerary(current: Destination[], rollback: ItineraryRollback): Destination[] {
   const before = new Map(rollback.before.map(item => [item.id, item]));
@@ -16,15 +58,15 @@ export function rollbackItinerary(current: Destination[], rollback: ItineraryRol
     const old = before.get(item.id);
     const applied = after.get(item.id);
     if (!old || !applied) return item;
-    const next = { ...item } as unknown as Record<string, unknown>;
-    for (const field of new Set([...Object.keys(old), ...Object.keys(applied)])) {
-      const a = old[field as keyof Destination];
-      const b = applied[field as keyof Destination];
+    const next: Destination = { ...item };
+    for (const field of DESTINATION_FIELDS) {
+      const a = old[field];
+      const b = applied[field];
       if (JSON.stringify(a) !== JSON.stringify(b) && JSON.stringify(next[field]) === JSON.stringify(b)) {
-        if (a === undefined) delete next[field]; else next[field] = a;
+        restoreDestinationField(next, field, a);
       }
     }
-    return next as unknown as Destination;
+    return next;
   });
   for (const item of rollback.before) {
     if (!after.has(item.id) && !result.some(next => next.id === item.id)) result.push(item);
@@ -33,7 +75,10 @@ export function rollbackItinerary(current: Destination[], rollback: ItineraryRol
 }
 
 /** Restore the rejected fields only while they still match its local result. */
-export function rollbackTripAndStays(state: Pick<GroupState, 'group' | 'dailyAccommodations'>, rollback: ItineraryRollback): Pick<GroupState, 'group' | 'dailyAccommodations'> {
+export function rollbackTripAndStays(
+  state: Pick<GroupState, 'group' | 'dailyAccommodations'>,
+  rollback: ItineraryRollback,
+): Pick<GroupState, 'group' | 'dailyAccommodations'> {
   const group = { ...state.group };
   for (const field of ['tripDays', 'departureDate', 'accommodationAutoAdd'] as const) {
     if (rollback.beforeGroup && rollback.afterGroup && group[field] === rollback.afterGroup[field]) {

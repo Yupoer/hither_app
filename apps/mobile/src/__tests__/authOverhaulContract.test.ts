@@ -39,13 +39,8 @@ describe('auth overhaul contract', () => {
     expect(googleIos).toContain('GoogleSignin.signIn');
     expect(authFlow).toContain("from './googleSignIn'");
     expect(authFlow).toContain('getGoogleAuthCredentials');
-    expect(authFlow).toMatch(/signInWithIdToken\(\{[\s\S]*?provider: 'google'/);
-    expect(authFlow).toContain('access_token: accessToken');
     expect(authFlow).toContain('!usesNativeGoogleSignIn');
     expect(googleFallback).toContain('hosted OAuth');
-    expect(authFlow).toContain('signInWithOAuth');
-    expect(authFlow).toContain("queryParams: { prompt: 'select_account' }");
-    expect(authFlow).toContain("provider: 'google'");
   });
 
   it('uses the native text entry boundary and offline provider logo', () => {

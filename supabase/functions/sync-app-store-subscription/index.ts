@@ -8,6 +8,7 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import type { Database } from '../_shared/database.types.ts';
 import {
   appStoreServerSecretsFromEnv,
   fetchSignedTransactionInfo,
@@ -89,11 +90,11 @@ function adminKey(env: (name: string) => string | undefined): string {
 }
 
 function defaultAdminClient(url: string, key: string): AdminClient {
-  return createClient(url, key) as unknown as AdminClient;
+  return createClient<Database>(url, key) as unknown as AdminClient;
 }
 
 function defaultUserClient(url: string, anonKey: string, authorization: string): UserClient {
-  return createClient(url, anonKey, {
+  return createClient<Database>(url, anonKey, {
     global: { headers: { Authorization: authorization } },
   }) as unknown as UserClient;
 }

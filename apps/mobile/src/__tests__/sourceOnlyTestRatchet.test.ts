@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const script = join(__dirname, '../../scripts/check-test-meta.mjs');
+const { runMetaCheck } = require('../../scripts/check-test-meta-core.cjs') as {
+  runMetaCheck: (env: Record<string, string | undefined>) => { status: number; stdout: string; stderr: string };
+};
 
 const SOURCE_ONLY = `
 import { readFileSync } from 'node:fs';
@@ -53,6 +56,18 @@ function writeBaseline(files: string[]) {
 }
 
 function runMeta() {
+  const result = runMetaCheck({
+    ...process.env,
+    META_PARENT: 'pure-chore',
+    META_SCOPE: 'all',
+    META_TESTS_ROOT: testsRoot,
+    META_SOURCE_ONLY_BASELINE: baseline,
+    META_WRITE_SOURCE_ONLY_BASELINE: '',
+  });
+  return { status: result.status, out: `${result.stdout}\n${result.stderr}` };
+}
+
+function runMetaCli() {
   const result = spawnSync(process.execPath, [script], {
     encoding: 'utf8',
     env: {
@@ -83,7 +98,7 @@ describe('source-only test ratchet', () => {
   it('fails when a new test reads production source without importing it', () => {
     writeBaseline([]);
     writeTest('mapLayout.test.ts', SOURCE_ONLY);
-    const { status, out } = runMeta();
+    const { status, out } = runMetaCli();
     expect(status).toBe(1);
     expect(out).toContain('[L2/source-only-test] mapLayout.test.ts');
   });

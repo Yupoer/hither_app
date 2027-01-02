@@ -31,7 +31,7 @@ External substitutes are explicit React Native/Expo capabilities, map/search and
 
 ## Programmatic scenarios
 
-The JavaScript API is usable directly from Node, independently of the canned Jest assertions. It owns child processes and durable directories.
+The JavaScript API is usable directly from Node, independently of the canned Jest assertions. It owns actor worker threads and durable directories.
 
 ```js
 const { World } = require('./test/headless/world.cjs');

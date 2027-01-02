@@ -4,11 +4,15 @@ name: CI
 #   1. Logic and component regressions       -> jest + jest-expo
 #   2. Test meta (acceptance map L1 + anti-fake L2)
 #   3. Changed-function coverage ≥85%        -> test:ci
-#   4. TypeScript regressions                -> tsc --noEmit
+#   4. TypeScript and lint regressions       -> fast-gate job (scripts/fast-gate.mjs), parallel with the tests
 #   5. iOS runtime / OTA alignment           -> verify:runtime
 #   6. Expo dependency version drift         -> expo install --check
 #   7. Expo doctor                           -> expo-doctor (blocking)
 #   8. All SQL regressions + promo race      -> supabase test db (pgTAP) + PGlite *.mjs
+#
+# `bun run ci:local` (apps/mobile) runs these gates on a developer machine and attests the tree with a
+# `ci-local-attestation` commit status. `scope` accepts the repository owner's attestation for the exact tree,
+# every gate job is skipped, and `ci-required` passes in seconds. Without one, everything runs here.
 #
 # Store/TestFlight release must pass runtime alignment so incompatible native
 # binaries cannot load an OTA built for a different engine/RN/Hermes set.
@@ -20,10 +24,14 @@ name: CI
 
 on:
   push:
-    branches: ["master"]
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
     inputs:
+      full:
+        description: Run every gate even if this tree was attested or already validated.
+        type: boolean
+        default: false
       benchmark:
         description: Collect optional paired optimization evidence in addition to full CI.
         type: boolean
@@ -46,21 +54,105 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  fast-gate:
+    needs: scope
+    if: needs.scope.outputs.validated != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
+      - name: Workflow rules and CI metadata
+        run: node scripts/test-ci-meta.mjs
+
+      - uses: ./.github/actions/setup-mobile
+        with:
+          installed-cache: 'true'
+          save-cache: 'true'
+
+      - name: Cache ESLint results
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/mobile/.expo/cache/eslint
+          key: eslint-slim-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js', 'apps/mobile/scripts/eslint.slim.config.js', 'apps/mobile/scripts/eslint-only-rules.cjs') }}-${{ github.sha }}
+          restore-keys: |
+            eslint-slim-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/eslint.config.js', 'apps/mobile/eslint-glass-components.js', 'apps/mobile/scripts/eslint.slim.config.js', 'apps/mobile/scripts/eslint-only-rules.cjs') }}-
+
+      - name: Fast gate (TypeScript 7, Oxlint type-aware, ESLint rules Oxlint lacks)
+        run: node scripts/fast-gate.mjs
+
+      - name: Repository contract checks
+        run: |
+          node --test apps/mobile/scripts/type-ratchet.test.mjs
+          node scripts/check-skill-refs.mjs
+          node scripts/check-native-location-accuracy.mjs
+          node scripts/check-supabase-contracts.mjs
+
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
+      statuses: read
     outputs:
+      validated: ${{ steps.validated.outputs.validated }}
       product: ${{ steps.scope.outputs.product }}
       mode: ${{ steps.scope.outputs.mode }}
+      node_test_mode: ${{ steps.scope.outputs.node_test_mode }}
       groups: ${{ steps.scope.outputs.groups }}
       expected_jobs: ${{ steps.scope.outputs.expected_jobs }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
+      - name: Look for a local attestation or an already validated tree
+        id: validated
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref }}
+          BENCHMARK: ${{ inputs.benchmark }}
+          FULL: ${{ inputs.full }}
+          SHA: ${{ github.sha }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+        run: python3 scripts/find-validated-tree.py
+
+      - name: Classify rules and documentation changes
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TREE_VALIDATED: ${{ steps.validated.outputs.validated }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref != 'refs/heads/master' && 'origin/master') || github.event.before }}
+        run: python3 scripts/check-workflow-scope.py
+        working-directory: ${{ github.workspace }}
+
+  workflow-tooling:
+    needs: scope
+    if: fromJSON(needs.scope.outputs.expected_jobs)['workflow-tooling']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
@@ -89,41 +181,21 @@ jobs:
           python3 -B scripts/test_ios_release_scripts.py
           python3 -B scripts/test_ios_release_local.py
           python3 -B scripts/test_ios_release_upload.py
-          node scripts/test-ci-meta.mjs
-          node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-release-ci.test.mjs
+          node --test apps/mobile/scripts/check-changed-coverage.test.mjs apps/mobile/scripts/check-ci-evidence.test.mjs apps/mobile/scripts/check-quick.test.mjs apps/mobile/scripts/benchmark-ci.test.mjs apps/mobile/scripts/benchmark-install.test.mjs supabase/scripts/gen-database-types.test.mjs scripts/ci-shadow-plan.test.mjs scripts/mobile-install-key.test.mjs scripts/verified-cli-tree.test.mjs apps/mobile/scripts/location-smoke-credentials.test.cjs scripts/agent-contract-checks.test.mjs scripts/pr-meta.test.mjs scripts/check-supabase-contracts.test.mjs scripts/check-release-ci.test.mjs
           node scripts/check-skill-refs.mjs
           node scripts/check-native-location-accuracy.mjs
+          node scripts/check-supabase-contracts.mjs
           bash -n scripts/install-git-hooks.sh scripts/ota-auto-ship.sh scripts/task-end-ship.sh scripts/install-mobile-dependencies.sh
-
-      - name: Look for an already validated tree
-        id: validated
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REPOSITORY: ${{ github.repository }}
-          REPOSITORY_ID: ${{ github.repository_id }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/find-validated-tree.py
-
-      - name: Classify rules and documentation changes
-        id: scope
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          TREE_VALIDATED: ${{ steps.validated.outputs.validated }}
-          BASE_SHA: ${{ startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master' || github.event.pull_request.base.sha || github.event.before }}
-        run: python3 scripts/check-workflow-scope.py
-        working-directory: ${{ github.workspace }}
 
   node-tests:
     needs: scope
-    if: fromJSON(needs.scope.outputs.expected_jobs)['verify']
+    if: fromJSON(needs.scope.outputs.expected_jobs)['verify'] && needs.scope.outputs.node_test_mode == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: true
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     permissions:
       contents: read
     defaults:
@@ -135,11 +207,13 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-mobile
+        with:
+          installed-cache: 'true'
 
-      - name: Node tests shard ${{ matrix.shard }}/3
-        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/3 --artifact-dir test-artifacts/shard
+      - name: Node tests shard ${{ matrix.shard }}/4
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/4 --artifact-dir test-artifacts/shard
         env:
-          COVERAGE_BASE: ${{ startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
       - name: Hand the shard to verify
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -154,7 +228,14 @@ jobs:
 
   verify:
     needs: [scope, node-tests]
-    if: fromJSON(needs.scope.outputs.expected_jobs)['verify']
+    if: >-
+      always()
+      && needs.scope.result == 'success'
+      && fromJSON(needs.scope.outputs.expected_jobs)['verify']
+      && (
+        (needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success')
+        || (needs.scope.outputs.node_test_mode == 'related' && needs.node-tests.result == 'skipped')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -171,6 +252,8 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-mobile
+        with:
+          installed-cache: 'true'
 
       - name: Set up Java for location sync verification
         if: contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')
@@ -208,40 +291,20 @@ jobs:
         with:
           script: |
             const marker = /<!--\s*hither-test-meta\s+parent:\s*([A-Za-z0-9_-]+)\s*-->/i;
-            const ref = context.ref || '';
-            if (ref === 'refs/heads/master' || ref === 'refs/heads/main' ||
-                (context.eventName === 'workflow_dispatch' && ref.startsWith('refs/heads/deliver/'))) {
+            // Branches merge without pull requests, so every run that is not a PR validates the whole map.
+            if (context.eventName !== 'pull_request') {
               core.setOutput('parent', '');
               core.setOutput('whole_map', 'true');
-              core.info('master or manual direct delivery: META_PARENT unset (validate whole map)');
+              core.info('push or manual run: META_PARENT unset (validate whole map)');
               return;
             }
-            let body = '';
-            if (context.eventName === 'pull_request') {
-              // The event body predates metadata added after the PR was opened.
-              const pr = await github.rest.pulls.get({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: context.payload.pull_request.number,
-              });
-              body = pr.data.body || '';
-            } else {
-              const branch = ref.replace(/^refs\/heads\//, '');
-              const prs = await github.rest.pulls.list({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                head: `${context.repo.owner}:${branch}`,
-                state: 'open',
-                per_page: 5,
-              });
-              if (prs.data.length === 0) {
-                core.setFailed(
-                  `No open PR for branch ${branch}. Open a PR and add <!-- hither-test-meta parent: <issue>|pure-chore --> to the body.`,
-                );
-                return;
-              }
-              body = prs.data[0].body || '';
-            }
+            // The event body predates metadata added after the PR was opened.
+            const pr = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.payload.pull_request.number,
+            });
+            const body = pr.data.body || '';
             const m = body.match(marker);
             if (!m) {
               core.setFailed(
@@ -259,6 +322,7 @@ jobs:
           META_PARENT: ${{ steps.test_meta.outputs.parent }}
 
       - name: Collect node test shards
+        if: needs.scope.outputs.node_test_mode == 'full'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: hither-node-shard-${{ github.run_id }}-${{ github.run_attempt }}-*
@@ -268,11 +332,19 @@ jobs:
         run: |
           node test/headless/scenario-coverage.test.cjs
           node --test scripts/check-changed-coverage.shards.test.mjs
-          node scripts/check-changed-coverage.mjs --full-node-tests --merge-shards "$(ls -d test-artifacts/shards/*/ | paste -sd, -)"
-          node test/headless/scenario-coverage.cjs test-artifacts/node-jest.raw.json test-artifacts/headless-scenarios.md > test-artifacts/headless-scenarios.raw.json
+          if [ "$NODE_TEST_MODE" = "related" ]; then
+            node scripts/check-changed-coverage.mjs --related-node-tests
+            if grep -q '"mode": "full-' test-artifacts/node-receipt.json; then
+              node test/headless/scenario-coverage.cjs test-artifacts/node-jest.raw.json test-artifacts/headless-scenarios.md > test-artifacts/headless-scenarios.raw.json
+            fi
+          else
+            node scripts/check-changed-coverage.mjs --full-node-tests --merge-shards "$(ls -d test-artifacts/shards/*/ | paste -sd, -)"
+            node test/headless/scenario-coverage.cjs test-artifacts/node-jest.raw.json test-artifacts/headless-scenarios.md > test-artifacts/headless-scenarios.raw.json
+          fi
           node scripts/check-ci-evidence.mjs
         env:
-          COVERAGE_BASE: ${{ startsWith(github.ref, 'refs/heads/deliver/') && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          NODE_TEST_MODE: ${{ needs.scope.outputs.node_test_mode }}
+          COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
           COVERAGE_THRESHOLD: '85'
 
       - name: Upload safe node evidence
@@ -300,17 +372,22 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup-mobile
+        with:
+          installed-cache: 'true'
+
+      # Babel transform is most of the component run: locally 72s cold and 15s with a warm cache.
+      - name: Cache component test transforms
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/mobile/.expo/cache/jest-components
+          key: jest-components-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js') }}-${{ github.sha }}
+          restore-keys: |
+            jest-components-v1-${{ runner.os }}-${{ hashFiles('apps/mobile/package-lock.json', 'apps/mobile/babel.config.js', 'apps/mobile/jest.config.components.js') }}-
 
       - name: Component tests (jest-expo)
-        run: bun run test --config jest.config.components.js --runInBand --silent
+        run: bun run test --config jest.config.components.js --maxWorkers=2 --silent --cacheDirectory .expo/cache/jest-components
         env:
           NODE_OPTIONS: --experimental-vm-modules
-
-      - name: Lint (eslint — full tree; featureTour at error severity)
-        run: bun run lint
-
-      - name: Typecheck (tsc)
-        run: bun run typecheck
 
       - name: Verify iOS runtime alignment
         run: bun run verify:runtime
@@ -361,10 +438,19 @@ jobs:
         with:
           deno-version: v2.x
 
+      - name: Cache Deno dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/deno
+          key: deno-v1-${{ runner.os }}-${{ hashFiles('supabase/functions/**/*.ts') }}
+          restore-keys: |
+            deno-v1-${{ runner.os }}-
+
       - name: SQL function source of truth (replayed catalog patches, no new ones)
         working-directory: ${{ github.workspace }}
         run: |
           node --test supabase/scripts/function-source-of-truth.test.mjs
+          node --test supabase/scripts/gen-database-types.test.mjs
           node supabase/scripts/function-source-of-truth.mjs --check
 
       - name: Deno Edge fixture tests
@@ -388,16 +474,32 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: node supabase/scripts/strip-migration-bom.mjs
 
+      - name: Cache PGlite for local SQL regressions
+        id: pglite-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/hither-scheduled-upgrade/node_modules
+          key: pglite-0.5.8-${{ runner.os }}
+
       - name: Scheduled navigation pre-migration upgrade regression
         shell: bash
         working-directory: ${{ github.workspace }}
         run: |
           mkdir -p "$RUNNER_TEMP/hither-scheduled-upgrade"
-          bun install --cwd "$RUNNER_TEMP/hither-scheduled-upgrade" --no-save --ignore-scripts @electric-sql/pglite@0.5.8
+          if [ ! -f "$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js" ]; then
+            bun install --cwd "$RUNNER_TEMP/hither-scheduled-upgrade" --no-save --ignore-scripts @electric-sql/pglite@0.5.8
+          fi
           node supabase/tests/run-security-local.mjs \
             "$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js" \
             --before-migration=20261102152223_scheduled_navigation_start.sql:../verification-probes/scheduled_navigation_upgrade.seed.sql \
             ../verification-probes/scheduled_navigation_upgrade.sql
+
+      - name: Check Supabase Database types against migrations
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          pglite="$RUNNER_TEMP/hither-scheduled-upgrade/node_modules/@electric-sql/pglite/dist/index.js"
+          node supabase/scripts/gen-database-types.mjs --check --pglite "$pglite"
 
       - name: Isolated PGlite SQL regressions
         shell: bash
@@ -421,6 +523,10 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           supabase db start
+          # public.ecr.aws rate-limits shared runner IPs. `db start` falls back to ghcr.io by itself; the one-off containers below do not.
+          export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
+          supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
+          node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"
           mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
           test "${#tests[@]}" -gt 0
           supabase test db --local "${tests[@]}"
@@ -580,7 +686,7 @@ jobs:
           retention-days: 14
 
   ci-required:
-    needs: [scope, verify, mobile-checks, backend]
+    needs: [scope, fast-gate, workflow-tooling, verify, mobile-checks, backend]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -597,8 +703,10 @@ jobs:
     needs: [scope, verify, ci-required]
     if: >-
       success() && needs.scope.outputs.mode == 'full'
+      && needs.scope.outputs.node_test_mode == 'full'
       && needs.verify.outputs.meta_covers_whole_map == 'true'
       && (github.event_name == 'workflow_dispatch'
+        || (github.event_name == 'push' && github.ref != 'refs/heads/master')
         || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     continue-on-error: true
     runs-on: ubuntu-latest

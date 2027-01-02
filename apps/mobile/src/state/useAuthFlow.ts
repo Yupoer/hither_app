@@ -9,8 +9,6 @@ import {
   revokeInstallationCapabilities,
   type AuthActorLease,
 } from '../api/installationCapabilities';
-import * as AppleAuthentication from 'expo-apple-authentication';
-import * as Crypto from 'expo-crypto';
 import { supabase } from '../api/supabase';
 import {
   updateNickname as updateNicknameApi,
@@ -23,6 +21,14 @@ import {
   type User,
 } from '../types';
 import {
+  linkIdentityToken,
+  requestAppleCredential,
+  signInWithIdentityToken,
+  startHostedLink,
+  startHostedSignIn,
+} from '../auth/identityProviders';
+import { isSupabaseAuthErrorCode, type AppAuthErrorCode } from '../auth/errorCodes';
+import {
   AuthFlowError,
   type EmailSignUpResult,
   toAuthFlowError,
@@ -33,7 +39,6 @@ import {
   getGoogleAuthCredentials,
   usesNativeGoogleSignIn,
 } from './googleSignIn';
-import type { GoogleAuthCredentials } from './googleSignInTypes';
 
 // Keep the shared 15s UI action timeout as the final safety net, but report
 // which Google stage stalled first so a token/profile issue is not shown as a
@@ -130,8 +135,10 @@ function toGoogleStageError(error: unknown, stage: GoogleAuthStage): AuthFlowErr
   const normalized = toAuthFlowError(error, fallback);
   const timeout = isGoogleNetworkTimeout(error) || isGoogleNetworkTimeout(normalized);
   const network = !timeout && (isGoogleNetworkFailure(error) || isGoogleNetworkFailure(normalized));
-  const stageCode = stage === 'token_exchange' ? 'token_exchange' : 'profile_bootstrap';
-  const code = `google_${stageCode}_${timeout ? 'timeout' : network ? 'network' : 'failed'}`;
+  if (stage === 'token_exchange' && !timeout && !network && isSupabaseAuthErrorCode(normalized.code)) {
+    return normalized;
+  }
+  const code: AppAuthErrorCode = `google_${stage}_${timeout ? 'timeout' : network ? 'network' : 'failed'}`;
   const message = timeout
     ? stage === 'token_exchange'
       ? 'Google verification timed out. Check your connection and try again.'
@@ -149,7 +156,7 @@ function withGoogleStageTimeout<T>(
   return new Promise<T>((resolve, reject) => {
     const timeoutId = setTimeout(() => {
       reject(toGoogleStageError(
-        new AuthFlowError('Google request timed out.', 'ETIMEDOUT'),
+        new AuthFlowError('Google request timed out.', 'request_timeout'),
         stage,
       ));
     }, GOOGLE_AUTH_STAGE_TIMEOUT_MS);
@@ -164,15 +171,6 @@ function withGoogleStageTimeout<T>(
       },
     );
   });
-}
-
-function googleTokenCredentials(credentials: GoogleAuthCredentials) {
-  return {
-    provider: 'google' as const,
-    token: credentials.idToken,
-    ...(credentials.accessToken ? { access_token: credentials.accessToken } : {}),
-    ...(credentials.nonce ? { nonce: credentials.nonce } : {}),
-  };
 }
 
 async function materializeUser(
@@ -289,9 +287,7 @@ export function useAuthFlow({
         let data: { user?: SupabaseAuthUser | null } | null | undefined;
         let error: unknown;
         try {
-          const exchange = changeAuthSession(() => supabase.auth.signInWithIdToken(
-            googleTokenCredentials(credentials),
-          ));
+          const exchange = changeAuthSession(() => signInWithIdentityToken(credentials));
           ({ data, error } = await withGoogleStageTimeout(exchange, 'token_exchange'));
         } catch (exchangeError) {
           throw toGoogleStageError(exchangeError, 'token_exchange');
@@ -314,14 +310,7 @@ export function useAuthFlow({
         // prompt and the redirect_uri_mismatch screen.
         if (!usesNativeGoogleSignIn && (error as { code?: string }).code === 'google_native_unavailable') {
           const redirectTo = await beginAuthCallback('oauth');
-          const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
-            provider: 'google',
-            options: {
-              redirectTo,
-              skipBrowserRedirect: true,
-              queryParams: { prompt: 'select_account' },
-            },
-          });
+          const { data, error: oauthError } = await startHostedSignIn('google', redirectTo);
           if (oauthError || !data?.url) {
             throw toAuthFlowError(oauthError, 'Google Sign-In failed.');
           }
@@ -353,28 +342,8 @@ export function useAuthFlow({
 
   const signInWithApple = useCallback(async (): Promise<User | null> => {
     try {
-      const rawNonce = Crypto.randomUUID();
-      const hashedNonce = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        rawNonce,
-      );
-      const credential = await AppleAuthentication.signInAsync({
-        nonce: hashedNonce,
-        requestedScopes: [
-          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-          AppleAuthentication.AppleAuthenticationScope.EMAIL,
-        ],
-      });
-      if (!credential.identityToken) {
-        throw new AuthFlowError('Apple did not return an identity token.', 'apple_token_missing');
-      }
-      const identityToken = credential.identityToken;
-
-      const { data, error } = await changeAuthSession(() => supabase.auth.signInWithIdToken({
-        provider: 'apple',
-        token: identityToken,
-        nonce: rawNonce,
-      }));
+      const credential = await requestAppleCredential();
+      const { data, error } = await changeAuthSession(() => signInWithIdentityToken(credential));
       if (error || !data.user) {
         throw toAuthFlowError(error, 'Apple Sign-In failed.');
       }
@@ -446,13 +415,8 @@ export function useAuthFlow({
     try {
       const credentials = await getGoogleAuthCredentials();
       if (!credentials) return null;
-      const { idToken: token, accessToken } = credentials;
       return await changeAuthSessionForActor(user.id, async (lease) => {
-        const linked = await supabase.auth.linkIdentity({
-          provider: 'google',
-          token,
-          ...(accessToken ? { access_token: accessToken } : {}),
-        });
+        const linked = await linkIdentityToken(credentials);
         if (linked.error || !linked.data.user) {
           throw toAuthFlowError(linked.error, 'Google linking failed.');
         }
@@ -463,6 +427,7 @@ export function useAuthFlow({
           undefined,
           lease,
         );
+        resumeInstallationCapabilities();
         setUser(previous => previous?.id === user.id ? nextUser : previous);
         setIsAnonymous(stillAnonymous);
         return nextUser;
@@ -481,14 +446,7 @@ export function useAuthFlow({
       const { data, error, redirectTo } = await changeAuthSessionForActor(user.id, async (lease) => {
         const redirectTo = await beginAuthCallback('link', lease.actorId);
         await lease.assertCurrent();
-        const linked = await supabase.auth.linkIdentity({
-          provider: 'google',
-          options: {
-            redirectTo,
-            skipBrowserRedirect: true,
-            queryParams: { prompt: 'select_account' },
-          },
-        });
+        const linked = await startHostedLink('google', redirectTo);
         return { ...linked, redirectTo };
       });
       if (error || !data?.url) {
@@ -521,27 +479,9 @@ export function useAuthFlow({
   const linkWithApple = useCallback(async (): Promise<User | null> => {
     if (!user) throw new Error('No active account to link');
     try {
-      const rawNonce = Crypto.randomUUID();
-      const hashedNonce = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        rawNonce,
-      );
-      const credential = await AppleAuthentication.signInAsync({
-        nonce: hashedNonce,
-        requestedScopes: [
-          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-          AppleAuthentication.AppleAuthenticationScope.EMAIL,
-        ],
-      });
-      const { identityToken } = credential;
-      if (!identityToken) throw new Error('Apple linking failed');
-
+      const credential = await requestAppleCredential();
       return await changeAuthSessionForActor(user.id, async (lease) => {
-        const { data, error } = await supabase.auth.linkIdentity({
-          provider: 'apple',
-          token: identityToken,
-          nonce: rawNonce,
-        });
+        const { data, error } = await linkIdentityToken(credential);
         if (error) throw toAuthFlowError(error, 'Apple linking failed');
         if (!data.user) throw new AuthFlowError('Apple linking failed', 'auth_user_missing');
 

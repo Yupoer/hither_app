@@ -1,11 +1,17 @@
 import type { Coordinates } from '../types';
 import { distanceMeters } from './geo';
+import { stripStartHook } from './routeSanitizer';
 
 const METERS_PER_DEGREE_LATITUDE = 110_540;
 const METERS_PER_DEGREE_LONGITUDE = 111_320;
 const DEG_TO_RAD = Math.PI / 180;
 const PASSED_END_M = 8;
 const SAME_POINT_M = 0.75;
+const SMOOTH_MERGE_MAX_OFFSET_M = 35;
+const SMOOTH_MERGE_LEAD_CAP_M = 20;
+const START_STUB_MAX_M = 28;
+const START_STUB_PASS_RADIUS_M = 22;
+const START_STUB_REVERSE_COS = -0.087;
 // Bounding-box shortcut strictly wider than SAME_POINT_M (~0.000007 deg lat).
 const SAME_POINT_LAT_DEG = 1e-5;
 const SAME_POINT_LNG_DEG = 1.5e-5;
@@ -302,10 +308,63 @@ function pushUnique(out: Coordinates[], point: Coordinates): boolean {
   return true;
 }
 
-/**
- * Display-only: splice the current GPS sample onto the remaining polyline
- * without waiting for a network directions refresh.
- */
+function segmentVector(start: Coordinates, end: Coordinates): { x: number; y: number } {
+  const cosLat = Math.cos(((start.latitude + end.latitude) * 0.5) * DEG_TO_RAD);
+  const scale = METERS_PER_DEGREE_LONGITUDE * (cosLat > 0.15 ? cosLat : 0.15);
+  return {
+    x: (end.longitude - start.longitude) * scale,
+    y: (end.latitude - start.latitude) * METERS_PER_DEGREE_LATITUDE,
+  };
+}
+
+function projectSingleSegment(
+  start: Coordinates,
+  end: Coordinates,
+  coord: Coordinates,
+  index: number,
+): RouteSegmentProjection {
+  const seg = segmentVector(start, end);
+  const rel = segmentVector(start, coord);
+  const lenSq = seg.x * seg.x + seg.y * seg.y;
+  let unclampedT = 0;
+  let t = 0;
+  let dx = rel.x;
+  let dy = rel.y;
+  if (lenSq !== 0) {
+    unclampedT = (rel.x * seg.x + rel.y * seg.y) / lenSq;
+    t = unclampedT <= 0 ? 0 : unclampedT >= 1 ? 1 : unclampedT;
+    dx = rel.x - t * seg.x;
+    dy = rel.y - t * seg.y;
+  }
+  const point: Coordinates = t === 0
+    ? start
+    : t === 1
+      ? end
+      : {
+          latitude: start.latitude + t * (end.latitude - start.latitude),
+          longitude: start.longitude + t * (end.longitude - start.longitude),
+        };
+  return { index, t, unclampedT, distanceM: Math.hypot(dx, dy), point };
+}
+
+function skipStartBacktrackStub(
+  points: readonly Coordinates[],
+  coord: Coordinates,
+  nearest: RouteSegmentProjection,
+): RouteSegmentProjection {
+  if (nearest.index !== 0 || points.length < 3) return nearest;
+  const firstVec = segmentVector(points[0]!, points[1]!);
+  const firstLen = Math.hypot(firstVec.x, firstVec.y);
+  if (firstLen < SAME_POINT_M || firstLen > START_STUB_MAX_M) return nearest;
+  const nextVec = segmentVector(points[1]!, points[2]!);
+  const nextLen = Math.hypot(nextVec.x, nextVec.y);
+  if (nextLen < SAME_POINT_M) return nearest;
+  const cosAngle = (firstVec.x * nextVec.x + firstVec.y * nextVec.y) / (firstLen * nextLen);
+  if (cosAngle > START_STUB_REVERSE_COS) return nearest;
+  const onward = projectSingleSegment(points[1]!, points[2]!, coord, 1);
+  return onward.distanceM <= START_STUB_PASS_RADIUS_M ? onward : nearest;
+}
+
 export function advanceRouteToCoordinate(
   points: readonly Coordinates[],
   coord: Coordinates,
@@ -319,8 +378,18 @@ export function advanceRouteToCoordinate(
     return [coord, points[0]!];
   }
 
-  const nearest = projectRouteToCoordinate(points, coord);
-  if (!nearest) return points.slice();
+  const rawNearest = projectRouteToCoordinate(points, coord);
+  if (!rawNearest) return points.slice();
+  let nearest = skipStartBacktrackStub(points, coord, rawNearest);
+  if (nearest.t >= 0.99 && nearest.index + 1 < points.length - 1) {
+    nearest = {
+      index: nearest.index + 1,
+      t: 0,
+      unclampedT: 0,
+      distanceM: distanceMeters(coord, points[nearest.index + 1]!),
+      point: points[nearest.index + 1]!,
+    };
+  }
 
   const last = points[points.length - 1]!;
   const onFinalSegment = nearest.index === points.length - 2;
@@ -333,17 +402,38 @@ export function advanceRouteToCoordinate(
 
   const out: Coordinates[] = [];
   pushUnique(out, coord);
-  if (nearest.t < 0.99 && distanceMeters(nearest.point, coord) >= SAME_POINT_M) {
-    pushUnique(out, nearest.point);
+  const tailStartIndex = nearest.index + 1;
+  const segStart = points[nearest.index]!;
+  const segEnd = points[tailStartIndex]!;
+  const offsetM = distanceMeters(nearest.point, coord);
+  if (nearest.t < 0.99 && offsetM >= SAME_POINT_M) {
+    const toProj = segmentVector(coord, nearest.point);
+    const forward = segmentVector(nearest.point, segEnd);
+    const goesBackward = toProj.x * forward.x + toProj.y * forward.y < 0;
+    if (goesBackward || offsetM <= SMOOTH_MERGE_MAX_OFFSET_M) {
+      const segLen = distanceMeters(segStart, segEnd);
+      const remainingM = Math.max(0, (1 - nearest.t) * segLen);
+      const leadM = Math.min(remainingM, Math.min(SMOOTH_MERGE_LEAD_CAP_M, offsetM * 1.25));
+      if (segLen > SAME_POINT_M && remainingM - leadM > SAME_POINT_M) {
+        const mergeT = Math.min(1, nearest.t + leadM / segLen);
+        pushUnique(out, {
+          latitude: segStart.latitude + mergeT * (segEnd.latitude - segStart.latitude),
+          longitude: segStart.longitude + mergeT * (segEnd.longitude - segStart.longitude),
+        });
+      }
+    } else {
+      pushUnique(out, nearest.point);
+    }
   }
   const headCount = out.length;
-  const tailStartIndex = nearest.index + 1;
   let tailContiguous = true;
   for (let index = tailStartIndex; index < points.length; index += 1) {
     if (!pushUnique(out, points[index]!)) tailContiguous = false;
   }
-  if (tailContiguous && points.length >= CHUNK_SIZE) {
-    advancedRouteTailCache.set(out, { sourcePoints: points, tailStartIndex, headCount });
+  const sanitized = out.length >= 3 ? stripStartHook(out) : out;
+  const result = sanitized === out ? out : sanitized.slice();
+  if (result.length === out.length && tailContiguous && points.length >= CHUNK_SIZE) {
+    advancedRouteTailCache.set(result, { sourcePoints: points, tailStartIndex, headCount });
   }
-  return out;
+  return result;
 }

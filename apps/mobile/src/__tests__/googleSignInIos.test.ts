@@ -38,7 +38,6 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
 import {
   __resetGoogleSignInForTests,
   getGoogleAuthCredentials,
-  getGoogleIdToken,
 } from '../state/googleSignIn.ios';
 
 const appConfigSource = readFileSync(join(__dirname, '../../app.config.ts'), 'utf8');
@@ -64,7 +63,7 @@ describe('native iOS Google sign-in adapter', () => {
   it('configures both client IDs and returns the Google ID token', async () => {
     mockSignIn.mockResolvedValueOnce({ data: { idToken: 'id-token' } });
 
-    await expect(getGoogleIdToken()).resolves.toBe('id-token');
+    await expect(getGoogleAuthCredentials()).resolves.toMatchObject({ idToken: 'id-token' });
     expect(mockConfigure).toHaveBeenCalledWith({
       webClientId: 'web-client-id',
       iosClientId: 'ios-client-id',
@@ -76,6 +75,7 @@ describe('native iOS Google sign-in adapter', () => {
     mockSignIn.mockResolvedValueOnce({ data: { idToken: 'id-token' } });
 
     await expect(getGoogleAuthCredentials()).resolves.toEqual({
+      provider: 'google',
       idToken: 'id-token',
       accessToken: null,
       nonce: 'raw-google-nonce',
@@ -85,19 +85,19 @@ describe('native iOS Google sign-in adapter', () => {
 
   it('returns null when the account picker is cancelled', async () => {
     mockSignIn.mockResolvedValueOnce({ type: 'cancelled' });
-    await expect(getGoogleIdToken()).resolves.toBeNull();
+    await expect(getGoogleAuthCredentials()).resolves.toBeNull();
   });
 
   it('fails clearly when Google does not return an ID token', async () => {
     mockSignIn.mockResolvedValueOnce({ data: {} });
-    await expect(getGoogleIdToken()).rejects.toMatchObject({ code: 'google_token_missing' });
+    await expect(getGoogleAuthCredentials()).rejects.toMatchObject({ code: 'google_token_missing' });
   });
 
   it('converts native SDK/configuration failures to AuthFlowError', async () => {
     mockConfigure.mockImplementationOnce(() => {
       throw new Error('Google SDK unavailable');
     });
-    await expect(getGoogleIdToken()).rejects.toMatchObject({
+    await expect(getGoogleAuthCredentials()).rejects.toMatchObject({
       name: 'AuthFlowError',
       message: 'Google SDK unavailable',
     });
@@ -105,7 +105,7 @@ describe('native iOS Google sign-in adapter', () => {
 
   it('converts an async native sign-in rejection to AuthFlowError', async () => {
     mockSignIn.mockRejectedValueOnce(new Error('Google account picker failed'));
-    await expect(getGoogleIdToken()).rejects.toMatchObject({
+    await expect(getGoogleAuthCredentials()).rejects.toMatchObject({
       name: 'AuthFlowError',
       code: 'google_native_sign_in_failed',
       message: 'Google account picker failed',
@@ -114,7 +114,7 @@ describe('native iOS Google sign-in adapter', () => {
 
   it('returns a normal configuration error when the runtime IDs are missing', async () => {
     mockGoogleExtra.google = {};
-    await expect(getGoogleIdToken()).rejects.toMatchObject({
+    await expect(getGoogleAuthCredentials()).rejects.toMatchObject({
       name: 'AuthFlowError',
       code: 'google_not_configured',
     });

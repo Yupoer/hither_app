@@ -35,6 +35,11 @@ runs:
       shell: bash
       working-directory: ${{ github.workspace }}
       run: bash scripts/install-mobile-dependencies.sh
+    # A restored app tree skips the install script, so the gate tools need their own install.
+    - if: steps.restore.outputs.cache-hit == 'true'
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: node apps/mobile/scripts/setup-tools.mjs
     - if: inputs.installed-cache == 'true' && inputs.save-cache == 'true' && steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

@@ -28,7 +28,6 @@
 /* Invite code card for a new team: accent at 22% under the six-character code */
 .h-invite-code { display: flex; align-items: center; gap: 12px; padding: 12px 0 12px 16px; margin: 6px 0; border-radius: 20px; background: rgba(76, 111, 255, 0.22); } /* derived: accentMix(accent, 22) apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:308 */
 .h-invite-code__code { flex: 1; color: var(--text-primary); font-family: var(--font-numeral); font-style: italic; font-weight: 800; font-size: var(--text-heading); letter-spacing: var(--tracking-invite-code); font-variant-numeric: tabular-nums; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:566 */
-.h-invite-code .h-invite-button { margin-right: 12px; }
 
 /* Split actions: dashed buttons to step away or create a subgroup */
 .h-split-row { display: flex; gap: 10px; margin-top: 12px; } /* apps/mobile/src/screens/MapScreen/components/D6MembersPane.tsx:606 */

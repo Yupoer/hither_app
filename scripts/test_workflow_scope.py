@@ -111,9 +111,12 @@ with tempfile.TemporaryDirectory(prefix="workflow-scope-") as temp_dir:
     product_sha = git(repo, "rev-parse", "HEAD")
     selective = run_scope(repo, "pull_request", docs_sha)
     assert selective["mode"] == "selective", selective
+    assert selective["node_test_mode"] == "related", selective
     assert {job for job, value in json.loads(selective["expected_jobs"]).items() if value} == {"verify", "mobile-checks"}
     assert "location-sync-formal" not in json.loads(selective["groups"])
-    assert run_scope(repo, "push", docs_sha)["mode"] == "full"
+    master_push = run_scope(repo, "push", docs_sha)
+    assert master_push["mode"] == "full"
+    assert master_push["node_test_mode"] == "full"
     assert run_scope(repo, "pull_request", "missing-ref")["mode"] == "full"
     assert run_scope(repo, "pull_request", docs_sha)["product"] == "true"
     assert run_scope(repo, "push", docs_sha)["product"] == "true"
@@ -122,7 +125,7 @@ with tempfile.TemporaryDirectory(prefix="workflow-scope-") as temp_dir:
     assert reused["product"] == "true"
     assert not any(json.loads(reused["expected_jobs"]).values())
     assert run_scope(repo, "pull_request", docs_sha, validated_tree=True)["mode"] == "selective"
-    assert run_scope(repo, "workflow_dispatch", docs_sha, validated_tree=True)["mode"] == "full"
+    assert run_scope(repo, "workflow_dispatch", docs_sha, validated_tree=True)["mode"] == "reused"
 
     git(repo, "mv", "apps/mobile/src/auth.ts", "docs-auth.md")
     git(repo, "commit", "-m", "rename-product-to-doc")
@@ -140,7 +143,7 @@ with tempfile.TemporaryDirectory(prefix="workflow-scope-") as temp_dir:
         assert selected["mode"] == "selective", selected
         assert selected["product"] == "true", selected
         assert "location-sync-formal" in json.loads(selected["groups"]), selected
-        assert {job for job, value in json.loads(selected["expected_jobs"]).items() if value} == {"verify"}
+        assert {job for job, value in json.loads(selected["expected_jobs"]).items() if value} == {"verify", "workflow-tooling"}
 
     previous_sha = git(repo, "rev-parse", "HEAD")
     git(repo, "mv", formal_entries[0], "formal-moved.md")

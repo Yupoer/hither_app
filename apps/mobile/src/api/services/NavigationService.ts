@@ -6,6 +6,7 @@ import type {
   NavigationSession,
   NavigationSessionStatus,
 } from '../../types/navigation';
+import { isPlainRecord, toJsonValue } from '../../utils/storedJson';
 import { supabase } from '../supabase';
 import { orThrow, requireUserId } from './_helpers';
 import type { Destination } from '../../types';
@@ -152,7 +153,7 @@ export async function ackNavigationSession(
   const { data, error } = await supabase.rpc('ack_navigation_session', {
     p_session_id: sessionId,
     p_status: status,
-    p_detail: detail,
+    p_detail: toJsonValue(detail),
   });
   orThrow(error);
   return mapNavigationMemberState(requireMemberStateRow(data));
@@ -291,7 +292,25 @@ export async function getBackgroundNavigationContext(groupId: string, scopeSubgr
     .select('id, title, latitude, longitude, position, day, subgroup_id, closed_at')
     .eq('group_id', groupId).eq('id', session.destinationId).maybeSingle();
   orThrow(error);
-  if (!data || data.day == null || data.closed_at || (data.subgroup_id ?? null) !== (member.subgroup_id ?? null)) return { ...result, session };
+  if (
+    !data ||
+    data.day == null ||
+    data.latitude == null ||
+    data.longitude == null ||
+    data.closed_at ||
+    (data.subgroup_id ?? null) !== (member.subgroup_id ?? null)
+  ) {
+    return { ...result, session };
+  }
+  const targetRow: BackgroundTargetRow = {
+    id: data.id,
+    title: data.title,
+    latitude: data.latitude,
+    longitude: data.longitude,
+    position: data.position,
+    day: data.day,
+    subgroup_id: data.subgroup_id,
+  };
   const [arrivalsResult, subgroupResult, arrivalCorrections] = await Promise.all([
     supabase.from('destination_arrivals').select('user_id').eq('group_id', groupId)
       .eq('destination_id', session.destinationId).eq('navigation_session_id', session.id),
@@ -309,7 +328,7 @@ export async function getBackgroundNavigationContext(groupId: string, scopeSubgr
     arrivedMemberIds: (arrivalsResult.data ?? []).map(row => row.user_id),
     leaderId: resolvedScope == null ? scopedMembers.find(row => row.role === 'leader')?.user_id
       : subgroupResult.data?.leader_id ?? undefined,
-    target: mapBackgroundTarget(data) };
+    target: mapBackgroundTarget(targetRow) };
 }
 
 export async function getMyNavigationMemberState(
@@ -376,11 +395,9 @@ export async function subscribeSessionMemberStates(
           if (oldRow?.user_id) handlers.onRemove?.(oldRow.user_id);
           return;
         }
-        if (payload.new && Object.keys(payload.new).length > 0) {
+        if (isPlainRecord(payload.new) && Object.keys(payload.new).length > 0) {
           onMemberState(
-            mapNavigationMemberState(
-              payload.new as unknown as NavigationMemberStateRow,
-            ),
+            mapNavigationMemberState(requireMemberStateRow(payload.new)),
           );
         }
       },
@@ -414,8 +431,8 @@ export async function subscribeNavigationSession(
         filter: `group_id=eq.${groupId}`,
       },
       (payload) => {
-        if (payload.new && Object.keys(payload.new).length > 0) {
-          const next = mapNavigationSession(payload.new as unknown as NavigationSessionRow);
+        if (isPlainRecord(payload.new) && Object.keys(payload.new).length > 0) {
+          const next = mapNavigationSession(requireSessionRow(payload.new));
           if ((next.scopeSubgroupId ?? null) !== scopeSubgroupId) return;
           onSession(next);
         }
@@ -430,11 +447,9 @@ export async function subscribeNavigationSession(
         filter: `user_id=eq.${userId}`,
       },
       (payload) => {
-        if (payload.new && Object.keys(payload.new).length > 0) {
+        if (isPlainRecord(payload.new) && Object.keys(payload.new).length > 0) {
           onMemberState(
-            mapNavigationMemberState(
-              payload.new as unknown as NavigationMemberStateRow,
-            ),
+            mapNavigationMemberState(requireMemberStateRow(payload.new)),
           );
         }
       },

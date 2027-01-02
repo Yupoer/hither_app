@@ -1,0 +1,6 @@
+no_auto_install: true
+
+pre-push:
+  jobs:
+    - name: ci-local
+      run: node scripts/ci-local.mjs --pre-push

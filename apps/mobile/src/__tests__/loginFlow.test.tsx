@@ -1,23 +1,34 @@
 import React from 'react';
+import { Alert, Platform } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import LoginScreen from '../screens/LoginScreen';
+import { AuthFlowError } from '../auth/types';
 
 const mockSignInWithEmail = jest.fn();
 const mockSignUpWithEmail = jest.fn();
 const mockResendConfirmation = jest.fn();
 const mockRequestPasswordReset = jest.fn();
 const mockSignInWithGoogle = jest.fn();
+const mockSignInWithApple = jest.fn();
+const mockLinkWithGoogle = jest.fn();
+const mockLinkWithApple = jest.fn();
+let mockSessionState: { user?: { id: string; name: string; email: string } | null; isAnonymous?: boolean } = {};
 
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 
 jest.mock('../state/SessionContext', () => ({
   useSession: () => ({
+    user: mockSessionState.user ?? null,
+    isAnonymous: mockSessionState.isAnonymous ?? false,
     signInWithEmail: mockSignInWithEmail,
     signUpWithEmail: mockSignUpWithEmail,
     resendSignupConfirmation: mockResendConfirmation,
     requestPasswordReset: mockRequestPasswordReset,
     signInWithGoogle: mockSignInWithGoogle,
-    signInWithApple: jest.fn(),
+    signInWithApple: mockSignInWithApple,
+    linkWithGoogle: mockLinkWithGoogle,
+    linkWithApple: mockLinkWithApple,
   }),
 }));
 
@@ -82,11 +93,16 @@ describe('LoginScreen email flows', () => {
   }
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSessionState = {};
     mockSignInWithEmail.mockResolvedValue(undefined);
     mockSignUpWithEmail.mockResolvedValue({ status: 'signed_in' });
     mockResendConfirmation.mockResolvedValue(undefined);
     mockRequestPasswordReset.mockResolvedValue(undefined);
     mockSignInWithGoogle.mockResolvedValue(null);
+    mockSignInWithApple.mockResolvedValue(null);
+    mockLinkWithGoogle.mockResolvedValue(null);
+    mockLinkWithApple.mockResolvedValue(null);
+    (AppleAuthentication.isAvailableAsync as jest.Mock).mockResolvedValue(false);
   });
   afterEach(() => jest.useRealTimers());
 
@@ -179,5 +195,54 @@ describe('LoginScreen email flows', () => {
     fireEvent.press(screen.getByTestId('login-step-back'));
     expect(screen.getByTestId('login-privacy')).toBeTruthy();
     expect(screen.getByTestId('login-terms')).toBeTruthy();
+  });
+
+  it.each(['google', 'apple'] as const)(
+    'prompts guest %s linking conflicts to confirm switching to the existing account',
+    async (provider) => {
+      const originalOs = Platform.OS;
+      Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+      const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+      try {
+        mockSessionState = { user: { id: 'anon-1', name: 'Guest', email: '' }, isAnonymous: true };
+        (AppleAuthentication.isAvailableAsync as jest.Mock).mockResolvedValue(true);
+        const linkMock = provider === 'apple' ? mockLinkWithApple : mockLinkWithGoogle;
+        const signInMock = provider === 'apple' ? mockSignInWithApple : mockSignInWithGoogle;
+        linkMock.mockRejectedValueOnce(new AuthFlowError('Identity is already linked to another user', 'identity_already_exists', 422));
+        signInMock.mockResolvedValueOnce({ id: 'existing-1', name: 'Alex', email: 'alex@example.com' });
+
+        const screen = render(<LoginScreen navigation={navigation as never} route={{} as never} />);
+        await act(async () => { await Promise.resolve(); });
+        expect(screen.getByTestId(`login-${provider}`)).toBeTruthy();
+
+        await act(async () => { fireEvent.press(screen.getByTestId(`login-${provider}`)); });
+        await waitFor(() => expect(screen.getByText('login.identityAlreadyLinked')).toBeTruthy());
+        expect(alertSpy).toHaveBeenCalledWith(
+          'login.switchExistingAccountTitle',
+          'login.switchExistingAccountMsg',
+          expect.arrayContaining([
+            expect.objectContaining({ text: 'common.cancel', style: 'cancel' }),
+            expect.objectContaining({ text: 'login.switchExistingAccountConfirm', onPress: expect.any(Function) }),
+          ]),
+        );
+        expect(signInMock).not.toHaveBeenCalled();
+
+        const buttons = alertSpy.mock.calls[0]?.[2] as { onPress?: () => void }[];
+        await act(async () => { buttons[1]?.onPress?.(); });
+        await waitFor(() => expect(signInMock).toHaveBeenCalledTimes(1));
+        expect(navigation.replace).toHaveBeenCalledWith('RoleSelect');
+      } finally {
+        alertSpy.mockRestore();
+        Object.defineProperty(Platform, 'OS', { value: originalOs, configurable: true });
+      }
+    },
+  );
+
+  it('does not misreport social validation_failed errors as an email format hint', async () => {
+    mockSignInWithGoogle.mockRejectedValueOnce(new AuthFlowError('Bad ID token', 'validation_failed', 400));
+    const screen = render(<LoginScreen navigation={navigation as never} route={{} as never} />);
+    await act(async () => { fireEvent.press(screen.getByTestId('login-google')); });
+    await waitFor(() => expect(screen.getByText('login.googleVerificationFailed')).toBeTruthy());
+    expect(screen.queryByText('login.emailFormatHint')).toBeNull();
   });
 });

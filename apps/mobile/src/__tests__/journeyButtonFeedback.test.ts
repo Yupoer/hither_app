@@ -559,7 +559,7 @@ it('renders daysDuration, reminder caption, live 1s countdown ticks, and up to 6
     });
     const daysMetric = tree.root.findByProps({ testID: 'd6-home-meeting-time' });
     expect(daysMetric.props.accessibilityLabel).toBe('1 天 1 小時');
-    expect(daysMetric.findAll(node => String(node.type) === 'Text').map(node => node.props.children)).toEqual([1, '天', 1, '時']);
+    expect(daysMetric.findAll(node => String(node.type) === 'Text').map(node => node.props.children)).toEqual([1, 'd', 1, 'h']);
 
     await settle(tree, {
       phase: 'going',

@@ -22,10 +22,11 @@ import OverlaySheet from './OverlaySheet';
 import { AuthProviderButton, AuthProviderStack } from './AuthProviderButtons';
 import { useSession } from '../state/SessionContext';
 import { glass, accentMix } from '../glass';
-import { useTranslation, type TranslationKey } from '../i18n';
+import { isTranslationKey, useTranslation } from '../i18n';
 import { runUiAction } from '../utils/uiAction';
 import { confirmDeleteAccount } from '../utils/deleteAccount';
 import { isAnonymousAccessExpired } from '../anonymousAccess';
+import { authErrorKey, knownAuthErrorKey, type AuthMethod } from '../auth/errorCodes';
 import { getOperationErrorMessage } from '../utils/operationError';
 import {
   KEYBOARD_SURFACE_GAP_PT,
@@ -78,9 +79,8 @@ export function AccountSheetContent({
   const premiumSourceRaw = tripEntitlement?.source ?? null;
   const premiumSourceLabel = (() => {
     if (!premiumSourceRaw) return null;
-    const key = `account.premiumSource.${premiumSourceRaw}` as TranslationKey;
-    const mapped = t(key);
-    return mapped && mapped !== key ? mapped : premiumSourceRaw;
+    const key = `account.premiumSource.${premiumSourceRaw}`;
+    return isTranslationKey(key) ? t(key) : premiumSourceRaw;
   })();
   const premiumRemainingLabel = (() => {
     if (!isPro) return null;
@@ -121,6 +121,11 @@ export function AccountSheetContent({
   if (user?.provider === 'anonymous') providerText = t('account.providerAnonymous');
   if (user?.provider === 'apple') providerText = t('account.providerApple');
 
+  function linkErrorMessage(error: unknown, method: AuthMethod): string {
+    const key = knownAuthErrorKey(error, method);
+    return key ? t(key) : getOperationErrorMessage(error, language);
+  }
+
   async function handleUpgrade() {
     if (!/\S+@\S+\.\S+/.test(upgradeEmail.trim()) || upgradePassword.length < 6 || upgradeBusy) return;
     await runUiAction(
@@ -136,7 +141,7 @@ export function AccountSheetContent({
           if (token.isCurrent()) {
             Alert.alert(
               t('account.section'),
-              getOperationErrorMessage(e, language),
+              linkErrorMessage(e, 'email'),
             );
           }
           throw e;
@@ -167,7 +172,7 @@ export function AccountSheetContent({
           setUpgradePassword('');
           setAccountPasswordConfirm('');
         } catch (error) {
-          if (token.isCurrent()) Alert.alert(t('account.section'), t('login.authUnavailable'));
+          if (token.isCurrent()) Alert.alert(t('account.section'), t(authErrorKey(error, 'email')));
           throw error;
         }
       },
@@ -193,7 +198,7 @@ export function AccountSheetContent({
           if (token.isCurrent()) {
             Alert.alert(
               provider === 'google' ? t('login.google') : t('login.apple'),
-              getOperationErrorMessage(e, language),
+              linkErrorMessage(e, provider),
             );
           }
           throw e;

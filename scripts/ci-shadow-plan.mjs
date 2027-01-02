@@ -7,7 +7,7 @@ export const ALL_GROUPS = Object.freeze([
   'auth-web', 'backend', 'ci-required', 'components', 'expo-dependencies', 'expo-doctor',
   'lint', 'location-sync-formal', 'node', 'runtime-alignment', 'test-meta', 'typecheck', 'workflow-tooling',
 ]);
-const ALWAYS_GROUPS = ['ci-required', 'test-meta', 'workflow-tooling'];
+const ALWAYS_GROUPS = ['ci-required', 'test-meta'];
 const MANIFEST_PATH = 'scripts/ci-module-contracts.json';
 const safePath = value => typeof value === 'string' && value.length > 0 &&
   !value.startsWith('/') && !value.includes('\\') && !value.split('/').some(part => part === '..' || part === '.') &&
@@ -132,19 +132,49 @@ export function observeShadowPlan({ identity, eligibleAppPaths, git }) {
 
 export const JOB_GROUPS = Object.freeze({
   verify: ['test-meta', 'node', 'location-sync-formal'],
-  'mobile-checks': ['components', 'lint', 'typecheck', 'runtime-alignment', 'expo-dependencies', 'expo-doctor', 'auth-web'],
+  'mobile-checks': ['components', 'runtime-alignment', 'expo-dependencies', 'expo-doctor', 'auth-web'],
   backend: ['backend'],
+  'workflow-tooling': ['workflow-tooling'],
 });
+
+export const IMMEDIATE_JOBS = Object.freeze({
+  'fast-gate': ['typecheck', 'lint'],
+});
+
+function isRelatedSafePath(file) {
+  if (file.endsWith('.md') && !file.startsWith('.cursor/skills/verify-location-sync-formally/') &&
+      file !== '.agents/skills/verify-location-sync-formally/SKILL.md') {
+    return true;
+  }
+  return file.startsWith('apps/mobile/src/') ||
+    file.startsWith('apps/mobile/__tests__/') ||
+    file === 'apps/mobile/App.tsx' ||
+    file === 'apps/mobile/index.ts';
+}
+
+export function decideNodeTestMode({ eventName, mode, shadowPlan }) {
+  if (eventName !== 'pull_request' || mode !== 'selective') return 'full';
+  if (!shadowPlan || shadowPlan.fallbackReasons?.length || !Array.isArray(shadowPlan.changes) || shadowPlan.changes.length === 0) {
+    return 'full';
+  }
+  for (const change of shadowPlan.changes) {
+    if (change.status === 'D' || change.status === 'R') return 'full';
+    const paths = [change.path, ...(change.oldPath ? [change.oldPath] : [])];
+    if (paths.some(file => !isRelatedSafePath(file))) return 'full';
+  }
+  return 'related';
+}
 
 export function decideWorkflowScope({ eventName, product, validatedTree = false, shadowPlan }) {
   product ||= eventName === 'workflow_dispatch';
-  const reused = product && eventName === 'push' && validatedTree === true;
+  const reused = product && eventName !== 'pull_request' && validatedTree === true;
   const mode = !product ? 'docs' : reused ? 'reused'
     : eventName !== 'pull_request' || shadowPlan.fallbackReasons.length ? 'full' : 'selective';
   const groups = mode === 'docs' || mode === 'reused' ? [] : mode === 'full' ? [...ALL_GROUPS] : shadowPlan.proposedGroups;
   const expectedJobs = Object.fromEntries(Object.entries(JOB_GROUPS).map(([job, owned]) =>
     [job, mode === 'full' || mode === 'selective' && (job === 'verify' || owned.some(group => groups.includes(group)))]));
-  return { product, mode, groups, expectedJobs, reasons: shadowPlan.fallbackReasons };
+  const nodeTestMode = decideNodeTestMode({ eventName, mode, shadowPlan });
+  return { product, mode, nodeTestMode, groups, expectedJobs, reasons: shadowPlan.fallbackReasons };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

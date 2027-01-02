@@ -25,7 +25,7 @@ describe('transit-oriented map defaults', () => {
 
   it('keeps showsTransit durable via patch-package and Maps SDK 20+', () => {
     expect(packageJson).toContain('patch-package');
-    expect(packageJson).toContain('"postinstall": "patch-package"');
+    expect(JSON.parse(packageJson).scripts.postinstall).toMatch(/^patch-package( |$)/);
     const patchPath = join(root, 'patches/react-native-maps+1.27.2.patch');
     expect(existsSync(patchPath)).toBe(true);
     const patch = readFileSync(patchPath, 'utf8');

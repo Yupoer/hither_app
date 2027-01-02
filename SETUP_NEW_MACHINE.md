@@ -33,10 +33,10 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_xxx
 
 ## 3. Git hooks 與發布
 
-不安裝 pre-push 全套測試或 post-commit／Stop 自動發布 hook。
-舊安裝的 `.git/hooks/pre-push`、`post-commit` 先檢查內容，再移除本專案的舊版本；保留其他自訂保障。
-`install-git-hooks.sh` 與舊 auto-ship 入口只提示，不修改 Git 或發布 OTA。
-驗證按 AGENTS.md 與 CI；OTA／build／submit 由明確授權的 release 流程執行。
+`apps/mobile` 的 postinstall 會安裝 `tools/ci`（需要 Bun）與 `pre-push` hook；也可以單獨執行 `sh scripts/install-git-hooks.sh`。機器上沒有 Bun 時 `npm ci` 仍會完成，但 gate 工具不會安裝、`git push` 會被擋；安裝 Bun 後執行上述指令。
+hook 只跑 fast gate（TypeScript 7 typecheck、Oxlint、其餘 16 條 ESLint 規則），由 `lefthook.yml` 設定；沒有 `lefthook.yml` 的 worktree 直接放行。
+不安裝 post-commit／Stop 自動發布 hook。舊安裝的 `post-commit` 或非本專案版本的 `pre-push` 先檢查內容，再移除舊版本並保留其他自訂保障。
+舊 auto-ship 入口只提示，不修改 Git 或發布 OTA。OTA／build／submit 由明確授權的 release 流程執行。
 
 ## 4. 開發與發布流程
 

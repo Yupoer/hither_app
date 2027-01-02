@@ -57,14 +57,25 @@ const MODE_RANK: Record<MotionMode, number> = { walk: 0, bicycle: 1, drive: 2, t
 
 const isRoadOrRail = (mode: MotionMode | null): boolean => mode === 'drive' || mode === 'transit';
 
-function quantile(sorted: readonly number[], q: number): number {
-  if (sorted.length === 0) return 0;
-  const index = Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))));
-  return sorted[index];
+function quantileIndex(length: number, q: number): number {
+  return Math.min(length - 1, Math.max(0, Math.round(q * (length - 1))));
 }
 
-function median(values: readonly number[]): number {
-  return quantile([...values].sort((a, b) => a - b), 0.5);
+function insertionSortPrefix(values: number[], length: number): void {
+  for (let i = 1; i < length; i += 1) {
+    const current = values[i];
+    let j = i - 1;
+    while (j >= 0 && values[j] > current) {
+      values[j + 1] = values[j];
+      j -= 1;
+    }
+    values[j + 1] = current;
+  }
+}
+
+function quantilePrefix(sorted: readonly number[], length: number, q: number): number {
+  if (length === 0) return 0;
+  return sorted[quantileIndex(length, q)];
 }
 
 /**
@@ -77,45 +88,78 @@ function median(values: readonly number[]): number {
  */
 export class TravelModeClassifier {
   private history: SpeedPoint[] = [];
+  private historyHead = 0;
+  private head300 = 0;
+  private head150 = 0;
+  private moving600 = 0;
+  private above95_600 = 0;
+  private moving300 = 0;
+  private above125_300 = 0;
+  private moving150 = 0;
+  private above170_150 = 0;
   private previous: MotionSample | null = null;
   private positions: MotionSample[] = [];
+  private positionsHead = 0;
   private candidate: { mode: MotionMode; seconds: number } | null = null;
   private mode: MotionMode | null = null;
   private modeSince = 0;
   private stoppedSince: number | null = null;
   private segmentStartAt = 0;
   private stopTimes: number[] = [];
+  private stopTimesHead = 0;
   private sampleIntervalMs = 1_000;
   private activityBacked = false;
   private segmentPeakMps = 0;
   private lastFix: { coordinates: Coordinates; t: number; speed: number } | null = null;
   private activityTrail: { t: number; mode: MotionMode }[] = [];
+  private activityHead = 0;
   private still: { from: number; to: number } | null = null;
   private launch: { startedAt: number; seconds: number | null; recordedAt: number } | null = null;
+  private scratch: number[] = [];
 
   reset(): void {
     this.history = [];
+    this.historyHead = 0;
+    this.head300 = 0;
+    this.head150 = 0;
+    this.moving600 = 0;
+    this.above95_600 = 0;
+    this.moving300 = 0;
+    this.above125_300 = 0;
+    this.moving150 = 0;
+    this.above170_150 = 0;
     this.previous = null;
     this.positions = [];
+    this.positionsHead = 0;
     this.candidate = null;
     this.mode = null;
     this.modeSince = 0;
     this.stoppedSince = null;
     this.segmentStartAt = 0;
     this.stopTimes = [];
+    this.stopTimesHead = 0;
     this.sampleIntervalMs = 1_000;
     this.segmentPeakMps = 0;
     this.activityBacked = false;
     this.lastFix = null;
     this.activityTrail = [];
+    this.activityHead = 0;
     this.still = null;
     this.launch = null;
+    this.scratch = [];
   }
 
   /** Core Motion keeps reporting below ground, where fixes are rare: feed its readings as they arrive. */
   noteActivity(at: number, mode: MotionMode): MotionMode | null {
     this.activityTrail.push({ t: at, mode });
-    while (this.activityTrail.length > 0 && this.activityTrail[0].t < at - BLACKOUT_ACTIVITY_MS) this.activityTrail.shift();
+    const cutoff = at - BLACKOUT_ACTIVITY_MS;
+    while (this.activityHead < this.activityTrail.length && this.activityTrail[this.activityHead].t < cutoff) {
+      this.activityHead += 1;
+    }
+    if (this.activityHead >= 128 && this.activityHead * 2 >= this.activityTrail.length) {
+      this.activityTrail = this.activityTrail.slice(this.activityHead);
+      this.activityHead = 0;
+    }
     this.noteBlackout(at);
     return this.mode;
   }
@@ -138,21 +182,78 @@ export class TravelModeClassifier {
     this.lastFix = { coordinates: sample.coordinates, t: now, speed };
     this.trackLaunch(sample, speed, now);
     this.history.push({ t: now, v: speed, activity: sample.activity ?? null });
-    while (this.history.length > 0 && this.history[0].t < now - HISTORY_MS) this.history.shift();
+    if (speed >= STOP_SPEED_MPS) {
+      this.moving600 += 1;
+      if (speed > 9.5) this.above95_600 += 1;
+      this.moving300 += 1;
+      if (speed > MODE_CEILING_MPS.bicycle) this.above125_300 += 1;
+      this.moving150 += 1;
+      if (speed > CITY_PACE_MAX_MPS) this.above170_150 += 1;
+    }
+    const cutoff600 = now - HISTORY_MS;
+    while (this.historyHead < this.history.length && this.history[this.historyHead].t < cutoff600) {
+      const evicted = this.history[this.historyHead].v;
+      if (evicted >= STOP_SPEED_MPS) {
+        this.moving600 -= 1;
+        if (evicted > 9.5) this.above95_600 -= 1;
+      }
+      this.historyHead += 1;
+    }
+    const cutoff300 = now - 300_000;
+    while (this.head300 < this.history.length && this.history[this.head300].t < cutoff300) {
+      const evicted = this.history[this.head300].v;
+      if (evicted >= STOP_SPEED_MPS) {
+        this.moving300 -= 1;
+        if (evicted > MODE_CEILING_MPS.bicycle) this.above125_300 -= 1;
+      }
+      this.head300 += 1;
+    }
+    const cutoff150 = now - CITY_PACE_MS;
+    while (this.head150 < this.history.length && this.history[this.head150].t < cutoff150) {
+      const evicted = this.history[this.head150].v;
+      if (evicted >= STOP_SPEED_MPS) {
+        this.moving150 -= 1;
+        if (evicted > CITY_PACE_MAX_MPS) this.above170_150 -= 1;
+      }
+      this.head150 += 1;
+    }
+    if (this.historyHead >= 256 && this.historyHead * 2 >= this.history.length) {
+      const drop = this.historyHead;
+      this.history = this.history.slice(drop);
+      this.historyHead = 0;
+      this.head300 -= drop;
+      this.head150 -= drop;
+    }
 
     // Sparse background fixes need a longer window to see the same handful of samples.
-    const confirmMs = Math.max(STOP_CONFIRM_MS, this.sampleIntervalMs * 2.5);
-    const recent = this.history.filter(point => point.t >= now - confirmMs);
-    const instant = median(recent.map(point => point.v));
+    const confirmCutoff = now - Math.max(STOP_CONFIRM_MS, this.sampleIntervalMs * 2.5);
+    const scratch = this.scratch;
+    let recentCount = 0;
+    let oldestRecentT = now;
+    for (let i = this.history.length - 1; i >= this.historyHead; i -= 1) {
+      const point = this.history[i];
+      if (point.t < confirmCutoff) break;
+      oldestRecentT = point.t;
+      scratch[recentCount] = point.v;
+      recentCount += 1;
+    }
+    insertionSortPrefix(scratch, recentCount);
+    const instant = quantilePrefix(scratch, recentCount, 0.5);
     // A slower mode must be shown by one unbroken run: stop-and-go traffic never builds it up.
     const dopplerStopped = sample.speed != null && sample.speed >= 0 && sample.speed < STOP_SPEED_MPS;
     if (dopplerStopped && this.candidate && this.mode
       && MODE_RANK[this.candidate.mode] < MODE_RANK[this.mode]) this.candidate = null;
     if (instant < STOP_SPEED_MPS) {
-      this.stoppedSince ??= recent[0]?.t ?? now;
+      this.stoppedSince ??= oldestRecentT;
     } else if (this.stoppedSince != null && instant >= RESUME_SPEED_MPS) {
       if (now - this.stoppedSince >= SEGMENT_STOP_MS) this.startSegment(now);
-      else this.stopTimes = [...this.stopTimes.filter(time => time >= now - STOP_AND_GO_WINDOW_MS), now];
+      else {
+        const stopCutoff = now - STOP_AND_GO_WINDOW_MS;
+        while (this.stopTimesHead < this.stopTimes.length && this.stopTimes[this.stopTimesHead] < stopCutoff) {
+          this.stopTimesHead += 1;
+        }
+        this.stopTimes.push(now);
+      }
       this.stoppedSince = null;
     }
 
@@ -213,9 +314,17 @@ export class TravelModeClassifier {
   private noteBlackout(now: number): void {
     const fix = this.lastFix;
     if (!fix || this.mode === 'transit' || now - fix.t < BLACKOUT_MS || this.drivingIntoTunnel(fix.speed)) return;
-    const readings = this.activityTrail.filter(point => point.t >= now - BLACKOUT_ACTIVITY_MS);
-    const riding = readings.filter(point => point.mode === 'drive').length;
-    if (readings.length >= 3 && riding >= readings.length * 0.6) {
+    const cutoff = now - BLACKOUT_ACTIVITY_MS;
+    let readings = 0;
+    let riding = 0;
+    for (let i = this.activityTrail.length - 1; i >= this.activityHead; i -= 1) {
+      const point = this.activityTrail[i];
+      // Not sorted: live readings are stamped with the wall clock, fixes with their own.
+      if (point.t < cutoff) continue;
+      readings += 1;
+      if (point.mode === 'drive') riding += 1;
+    }
+    if (readings >= 3 && riding >= readings * 0.6) {
       this.enter('transit', now);
       this.candidate = null;
     }
@@ -249,15 +358,26 @@ export class TravelModeClassifier {
   /** Minutes at city speeds with no sign of rail: the ride has become a road vehicle. */
   private cityPaceSinceBoarding(now: number): boolean {
     if (now - this.modeSince < CITY_PACE_MS) return false;
-    const moving = this.history.filter(point => point.t >= now - CITY_PACE_MS && point.v >= STOP_SPEED_MPS);
-    return moving.length >= 20 && quantile(moving.map(point => point.v).sort((a, b) => a - b), 0.95) <= CITY_PACE_MAX_MPS;
+    return this.moving150 >= 20 && this.above170_150 < this.moving150 - quantileIndex(this.moving150, 0.95);
   }
 
   private railLike(now: number): boolean {
     const launch = this.launch;
     if (!launch || launch.seconds == null || launch.seconds < RAIL_LAUNCH_SECONDS || now - launch.recordedAt > RAIL_MEMORY_MS) return false;
-    const speeds = this.history.filter(point => point.t >= now - FEATURE_WINDOW_MS && point.v >= STOP_SPEED_MPS).map(point => point.v);
-    return speeds.length >= 5 && median(speeds) >= RAIL_CRUISE_MPS;
+    const cutoff = now - FEATURE_WINDOW_MS;
+    const scratch = this.scratch;
+    let count = 0;
+    for (let i = this.history.length - 1; i >= this.historyHead; i -= 1) {
+      const point = this.history[i];
+      if (point.t < cutoff) break;
+      if (point.v >= STOP_SPEED_MPS) {
+        scratch[count] = point.v;
+        count += 1;
+      }
+    }
+    if (count < 5) return false;
+    insertionSortPrefix(scratch, count);
+    return quantilePrefix(scratch, count, 0.5) >= RAIL_CRUISE_MPS;
   }
 
   private startSegment(now: number): void {
@@ -265,17 +385,32 @@ export class TravelModeClassifier {
     this.segmentPeakMps = 0;
     this.candidate = null;
     this.stopTimes = [];
+    this.stopTimesHead = 0;
   }
 
   private measureSpeed(sample: MotionSample): number | null {
-    const usable = this.positions.filter(point => point.timestamp >= sample.timestamp - POSITION_BASELINE_MS * 2);
-    usable.push(sample);
-    this.positions = usable;
+    const cutoff = sample.timestamp - POSITION_BASELINE_MS * 2;
+    while (this.positionsHead < this.positions.length && this.positions[this.positionsHead].timestamp < cutoff) {
+      this.positionsHead += 1;
+    }
+    this.positions.push(sample);
+    if (this.positionsHead >= 64 && this.positionsHead * 2 >= this.positions.length) {
+      this.positions = this.positions.slice(this.positionsHead);
+      this.positionsHead = 0;
+    }
     if (sample.speed != null && Number.isFinite(sample.speed) && sample.speed >= 0) {
       return sample.speed <= MAX_PLAUSIBLE_MPS ? sample.speed : null;
     }
-    const anchor = usable.find(point => sample.timestamp - point.timestamp <= POSITION_BASELINE_MS * 1.5
-      && sample.timestamp - point.timestamp >= POSITION_BASELINE_MS / 2);
+    let anchor: MotionSample | null = null;
+    const maxAge = POSITION_BASELINE_MS * 1.5;
+    const minAge = POSITION_BASELINE_MS / 2;
+    for (let i = this.positionsHead; i < this.positions.length; i += 1) {
+      const age = sample.timestamp - this.positions[i].timestamp;
+      if (age <= maxAge && age >= minAge) {
+        anchor = this.positions[i];
+        break;
+      }
+    }
     if (!anchor) return null;
     const seconds = (sample.timestamp - anchor.timestamp) / 1000;
     const metres = distanceMeters(anchor.coordinates, sample.coordinates);
@@ -286,27 +421,42 @@ export class TravelModeClassifier {
 
   private evidence(now: number, instant: number): MotionMode | null {
     const from = Math.max(now - FEATURE_WINDOW_MS, this.segmentStartAt);
-    const window = this.history.filter(point => point.t >= from && point.v >= STOP_SPEED_MPS);
-    if (window.length < 5 || now - window[0].t < MIN_EVIDENCE_SPAN_MS) return null;
-    const speeds = window.map(point => point.v).sort((a, b) => a - b);
-    const mid = quantile(speeds, 0.5);
-    const high = quantile(speeds, 0.9);
-    const longHigh = this.recentPeakMps(now, HISTORY_MS);
+    const scratch = this.scratch;
+    let count = 0;
+    let oldestT = now;
+    let walkVotes = 0;
+    let bicycleVotes = 0;
+    let driveVotes = 0;
+    let transitVotes = 0;
+    let activityCount = 0;
+    for (let i = this.history.length - 1; i >= this.historyHead; i -= 1) {
+      const point = this.history[i];
+      if (point.t < from) break;
+      if (point.v < STOP_SPEED_MPS) continue;
+      oldestT = point.t;
+      scratch[count] = point.v;
+      count += 1;
+      if (point.activity === 'walk') { walkVotes += 1; activityCount += 1; }
+      else if (point.activity === 'bicycle') { bicycleVotes += 1; activityCount += 1; }
+      else if (point.activity === 'drive') { driveVotes += 1; activityCount += 1; }
+      else if (point.activity === 'transit') { transitVotes += 1; activityCount += 1; }
+    }
+    if (count < 5 || now - oldestT < MIN_EVIDENCE_SPAN_MS) return null;
+    insertionSortPrefix(scratch, count);
+    const mid = quantilePrefix(scratch, count, 0.5);
+    const high = quantilePrefix(scratch, count, 0.9);
 
     // Only a train reaches this speed, whatever Core Motion says about the carriage.
     if (mid >= HIGH_SPEED_RAIL_MPS) return 'transit';
 
-    const activityVotes: Record<MotionMode, number> = { walk: 0, bicycle: 0, drive: 0, transit: 0 };
-    let activityCount = 0;
-    for (const point of window) {
-      if (point.activity) {
-        activityVotes[point.activity] += 1;
-        activityCount += 1;
-      }
+    let activity: MotionMode | null = null;
+    if (activityCount >= count * 0.5) {
+      const majority = activityCount * 0.7;
+      if (walkVotes >= majority) activity = 'walk';
+      else if (bicycleVotes >= majority) activity = 'bicycle';
+      else if (driveVotes >= majority) activity = 'drive';
+      else if (transitVotes >= majority) activity = 'transit';
     }
-    const activity = activityCount >= window.length * 0.5
-      ? (Object.keys(activityVotes) as MotionMode[]).find(mode => activityVotes[mode] >= activityCount * 0.7) ?? null
-      : null;
     if (activity && high <= MODE_CEILING_MPS[activity] * 1.15) {
       this.activityBacked = true;
       return activity;
@@ -315,16 +465,18 @@ export class TravelModeClassifier {
     if (instant > MODE_CEILING_MPS.bicycle || high >= 13 || mid >= 9) return 'drive';
     if (mid >= 2.7) {
       if (high > 9.5) return 'drive';
-      if (isRoadOrRail(this.mode) && longHigh > 9.5) return 'drive';
+      if (isRoadOrRail(this.mode) && this.peak600Exceeds95()) return 'drive';
       // Crawling traffic minutes after motorway speed is still a vehicle, not a bike.
-      if (this.recentPeakMps(now, 300_000) > MODE_CEILING_MPS.bicycle) return 'drive';
+      if (this.peak300ExceedsBicycleCeiling()) return 'drive';
       return 'bicycle';
     }
     // Right after real road speed, only an ordinary walking pace means the traveller left the vehicle.
-    if (isRoadOrRail(this.mode) && longHigh > 9.5 && (mid > 1.9 || high > 3.1)) return mid >= 2.7 ? 'drive' : null;
+    if (isRoadOrRail(this.mode) && (mid > 1.9 || high > 3.1) && this.peak600Exceeds95()) {
+      return mid >= 2.7 ? 'drive' : null;
+    }
     if (high <= 3.1) {
       // Walking pace is steady; stop-and-go traffic or a slow bike oscillates.
-      const spread = quantile(speeds, 0.9) - quantile(speeds, 0.1);
+      const spread = high - quantilePrefix(scratch, count, 0.1);
       if (this.mode !== 'walk' && this.mode != null && spread > 1.6) return this.mode;
       return 'walk';
     }
@@ -364,16 +516,24 @@ export class TravelModeClassifier {
     if (instant > MODE_CEILING_MPS[current] && this.segmentPeakMps > MODE_CEILING_MPS[current]) return 3;
     const slower = MODE_RANK[next] < MODE_RANK[current];
     // Congestion bursts look like walking for a few seconds; parking and walking away lasts minutes.
-    if (slower && isRoadOrRail(current) && this.recentPeakMps(now, HISTORY_MS) > 9.5) {
-      const recentStops = this.stopTimes.filter(time => time >= now - STOP_AND_GO_WINDOW_MS).length;
+    if (slower && isRoadOrRail(current) && this.peak600Exceeds95()) {
+      const stopCutoff = now - STOP_AND_GO_WINDOW_MS;
+      let recentStops = 0;
+      for (let i = this.stopTimes.length - 1; i >= this.stopTimesHead; i -= 1) {
+        if (this.stopTimes[i] < stopCutoff) break;
+        recentStops += 1;
+      }
       return Math.min(60, 30 + recentStops * 10);
     }
     if (now - this.segmentStartAt < 90_000) return 6;
     return slower ? 20 : 10;
   }
 
-  private recentPeakMps(now: number, windowMs: number): number {
-    return quantile(this.history.filter(point => point.t >= now - windowMs && point.v >= STOP_SPEED_MPS)
-      .map(point => point.v).sort((a, b) => a - b), 0.95);
+  private peak600Exceeds95(): boolean {
+    return this.moving600 > 0 && this.above95_600 >= this.moving600 - quantileIndex(this.moving600, 0.95);
+  }
+
+  private peak300ExceedsBicycleCeiling(): boolean {
+    return this.moving300 > 0 && this.above125_300 >= this.moving300 - quantileIndex(this.moving300, 0.95);
   }
 }

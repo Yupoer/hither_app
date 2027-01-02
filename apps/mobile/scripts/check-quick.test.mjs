@@ -39,15 +39,20 @@ if (!pr) { console.error('no pull requests found for branch "main"'); process.ex
 console.log(pr);
 `);
   fs.chmodSync(path.join(bin, 'gh'), 0o755);
-  for (const [script, name] of [['node_modules/eslint/bin/eslint.js', 'lint'], ['node_modules/typescript/bin/tsc', 'typecheck'], ['test/headless/source-inventory.cjs', 'inventory']]) {
-    write(`apps/mobile/${script}`, `console.log(${JSON.stringify(name)} + ' ' + JSON.stringify(process.argv.slice(2))); process.exit(Number(process.env.${name.toUpperCase()}_STATUS ?? 0));`);
+  for (const [script, name] of [
+    ['apps/mobile/node_modules/eslint/bin/eslint.js', 'lint'],
+    ['apps/mobile/node_modules/typescript/bin/tsc', 'typecheck'],
+    ['apps/mobile/test/headless/source-inventory.cjs', 'inventory'],
+    ['scripts/check-supabase-contracts.mjs', 'supabase'],
+  ]) {
+    write(script, `console.log(${JSON.stringify(name)} + ' ' + JSON.stringify(process.argv.slice(2))); process.exit(Number(process.env.${name.toUpperCase()}_STATUS ?? 0));`);
   }
   const run = (args = [], env = {}) => {
     const result = spawnSync(process.execPath, ['scripts/check-quick.mjs', ...args], {
       cwd: app, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, ...env },
     });
     result.calls = result.stdout.split(/\r?\n/).flatMap(line => {
-      const match = /^(lint|typecheck|inventory) (.+)$/.exec(line);
+      const match = /^(lint|typecheck|inventory|supabase) (.+)$/.exec(line);
       return match ? [{ name: match[1], args: JSON.parse(match[2]) }] : [];
     });
     return result;
@@ -73,6 +78,7 @@ test('lints existing committed, staged, working and untracked paths safely, incl
     { name: 'lint', args: ['--ext', '.js,.jsx,.ts,.tsx', '--', 'src/$shell; [literal].tsx', 'src/committed.ts', 'src/new name.ts', 'src/staged.ts', 'src/working.ts'] },
     { name: 'typecheck', args: ['--noEmit'] },
     { name: 'inventory', args: ['--check'] },
+    { name: 'supabase', args: [] },
   ]);
 });
 
@@ -91,7 +97,11 @@ test('documentation-only changes still run project typecheck without ESLint', t 
   f.write('README.md', 'documentation');
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.calls, [{ name: 'typecheck', args: ['--noEmit'] }, { name: 'inventory', args: ['--check'] }]);
+  assert.deepEqual(result.calls, [
+    { name: 'typecheck', args: ['--noEmit'] },
+    { name: 'inventory', args: ['--check'] },
+    { name: 'supabase', args: [] },
+  ]);
 });
 
 test('explicit base is honored and missing bases fail before checking', t => {
@@ -99,7 +109,7 @@ test('explicit base is honored and missing bases fail before checking', t => {
   f.write('apps/mobile/src/committed.ts', 'export const value = 2;\n');
   f.git(['add', '.']);
   f.git(['commit', '-qm', 'branch']);
-  assert.deepEqual(f.run(['--base', 'HEAD']).calls.map(call => call.name), ['typecheck', 'inventory']);
+  assert.deepEqual(f.run(['--base', 'HEAD']).calls.map(call => call.name), ['typecheck', 'inventory', 'supabase']);
   const result = f.run(['--base', 'missing-ref']);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Cannot resolve quick-check base "missing-ref"/);
@@ -112,9 +122,10 @@ test('every check runs and a failed check fails the command', t => {
   f.write('apps/mobile/src/working.ts', 'export const value = 2;\n');
   const result = f.run([], { LINT_STATUS: '7' });
   assert.equal(result.status, 7);
-  assert.deepEqual(result.calls.map(call => call.name), ['lint', 'typecheck', 'inventory']);
+  assert.deepEqual(result.calls.map(call => call.name), ['lint', 'typecheck', 'inventory', 'supabase']);
   assert.equal(f.run([], { TYPECHECK_STATUS: '8' }).status, 8);
   assert.equal(f.run([], { INVENTORY_STATUS: '9' }).status, 9);
+  assert.equal(f.run([], { SUPABASE_STATUS: '10' }).status, 10);
 });
 
 test('an open PR without the CI meta marker fails locally with the fix command', t => {
@@ -124,7 +135,7 @@ test('an open PR without the CI meta marker fails locally with the fix command',
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /PR #458 has no <!-- hither-test-meta parent: <issue-number>\|pure-chore --> line/);
   assert.match(missing.stderr, /npm run pr:meta -- fix/);
-  assert.deepEqual(missing.calls.map(call => call.name), ['typecheck', 'inventory']);
+  assert.deepEqual(missing.calls.map(call => call.name), ['typecheck', 'inventory', 'supabase']);
   const marked = f.run([], { FAKE_GH_PR: pr('## Why\n\n<!-- hither-test-meta parent: pure-chore -->\n') });
   assert.equal(marked.status, 0, marked.stderr);
   assert.match(marked.stdout, /PR #458 has parent pure-chore/);

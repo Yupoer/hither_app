@@ -3,6 +3,7 @@
  * create → respond (changeable while open) → deadline/override resolve →
  * versioned itinerary apply. Responses are separate from navigation state.
  */
+import type { Json } from '../../types/database.types';
 import { supabase } from '../supabase';
 import type {
   CoordinationOption,
@@ -146,7 +147,7 @@ export function mapItineraryOperation(row: ItineraryOperationRow): ItineraryOper
   };
 }
 
-function optionToJson(option: CoordinationOption): Record<string, unknown> {
+function optionToJson(option: CoordinationOption): Json {
   return {
     id: option.id,
     label: option.label,

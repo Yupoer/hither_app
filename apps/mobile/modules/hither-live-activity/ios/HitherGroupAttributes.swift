@@ -74,44 +74,32 @@ public struct HitherGroupAttributes: ActivityAttributes {
       public var durationText: String {
         guard let minutes = etaMinutes else { return "–" }
         if minutes < 60 {
-          return "\(minutes)\(etaUnit)"
+          return "\(minutes)m"
         }
         let hours = minutes / 60
         let mins = minutes % 60
         if hours < 24 {
-          if english {
-            return mins == 0 ? "\(hours)h" : "\(hours)h \(mins)m"
-          }
-          return mins == 0 ? "\(hours)小時" : "\(hours)小時\(mins)分"
+          return mins == 0 ? "\(hours)h" : String(format: "%dh %02dm", hours, mins)
         }
         let days = hours / 24
         let remHours = hours % 24
-        if english {
-          return remHours == 0 ? "\(days)d" : "\(days)d \(remHours)h"
-        }
-        return remHours == 0 ? "\(days)天" : "\(days)天\(remHours)小時"
+        return remHours == 0 ? "\(days)d" : "\(days)d \(remHours)h"
       }
 
       public var compactLabel: String {
         if phase == .arrivedWaiting { return countLabel }
         guard let minutes = etaMinutes else { return "–" }
         if minutes < 60 {
-          return "\(minutes)\(english ? "m" : "分")"
+          return "\(minutes)m"
         }
         let hours = minutes / 60
         let mins = minutes % 60
         if hours < 24 {
-          if english {
-            return mins == 0 ? "\(hours)h" : "\(hours)h\(mins)"
-          }
-          return mins == 0 ? "\(hours)時" : "\(hours)時\(mins)分"
+          return mins == 0 ? "\(hours)h" : String(format: "%dh%02d", hours, mins)
         }
         let days = hours / 24
         let remHours = hours % 24
-        if english {
-          return remHours == 0 ? "\(days)d" : "\(days)d\(remHours)h"
-        }
-        return remHours == 0 ? "\(days)天" : "\(days)天\(remHours)時"
+        return remHours == 0 ? "\(days)d" : "\(days)d\(remHours)h"
       }
 
       public var minimalLabel: String {
@@ -121,10 +109,10 @@ public struct HitherGroupAttributes: ActivityAttributes {
         }
         let hours = minutes / 60
         if hours < 24 {
-          return english ? "\(hours)h" : "\(hours)時"
+          return "\(hours)h"
         }
         let days = hours / 24
-        return english ? "\(days)d" : "\(days)天"
+        return "\(days)d"
       }
     }
 
@@ -286,7 +274,7 @@ public struct HitherGroupAttributes: ActivityAttributes {
         dayColorHex: dayColorHex,
         etaMinutes: traveling ? minutes : nil,
         countdownTarget: countdownTarget,
-        progress: traveling ? (progress * 100).rounded() / 100 : 0,
+        progress: traveling ? (progress * 200).rounded() / 200 : 0,
         meetTime: (traveling || phase == .meetCountdown) ? meetTime : nil,
         arrived: arrived,
         total: total,

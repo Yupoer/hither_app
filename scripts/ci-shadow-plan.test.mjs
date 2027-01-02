@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { ALL_GROUPS, JOB_GROUPS, decideWorkflowScope, buildShadowPlan, parseChanges, observeShadowPlan } from './ci-shadow-plan.mjs';
+import { ALL_GROUPS, IMMEDIATE_JOBS, JOB_GROUPS, decideWorkflowScope, buildShadowPlan, parseChanges, observeShadowPlan } from './ci-shadow-plan.mjs';
 
 const identity = { baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40), treeSha: 'c'.repeat(40), diffMode: 'triple-dot' };
 const manifest = () => ({ schemaVersion: 1, version: 1, fullFallbackPaths: ['config/'],
@@ -145,7 +145,7 @@ test('formal registry follows the source map and selects its verification inputs
   assert.ok(Object.values(decide('push', true, ['apps/mobile/src/utils/a.ts']).expectedJobs).every(Boolean));
   assert.ok(Object.values(decide('pull_request', false, ['README.md']).expectedJobs).every(value => !value));
   const app = ['verify', 'mobile-checks'];
-  const all = ['verify', 'mobile-checks', 'backend'];
+  const all = ['verify', 'mobile-checks', 'backend', 'workflow-tooling'];
   for (const [paths, jobs] of [
     [['apps/mobile/src/utils/a.ts'], app],
     [['apps/mobile/src/state/groupSync.ts'], app],
@@ -153,11 +153,12 @@ test('formal registry follows the source map and selects its verification inputs
     [['apps/mobile/App.tsx', 'apps/mobile/test/headless/app.cjs', 'apps/mobile/package.json'], app],
     [['apps/mobile/modules/a.swift', 'apps/mobile/src/__tests__/native/Probe.swift'], app],
     [['apps/legal-site/auth.js'], app],
+    [['apps/mobile/scripts/check-quick.mjs'], ['verify', 'mobile-checks', 'workflow-tooling']],
     [['supabase/tests/a.test.sql'], ['verify', 'backend']],
-    [['supabase/migrations/a.sql'], all],
-    [['supabase/functions/send-push/index.ts'], all],
-    [['apps/mobile/src/utils/a.ts', 'supabase/tests/a.test.sql'], all],
-    [['scripts/plan-auto-ota.py', '.github/workflows/claude-fix.yml', 'release/ios-production-binary.json'], ['verify']],
+    [['supabase/migrations/a.sql'], ['verify', 'mobile-checks', 'backend']],
+    [['supabase/functions/send-push/index.ts'], ['verify', 'mobile-checks', 'backend']],
+    [['apps/mobile/src/utils/a.ts', 'supabase/tests/a.test.sql'], ['verify', 'mobile-checks', 'backend']],
+    [['scripts/plan-auto-ota.py', '.github/workflows/claude-fix.yml', 'release/ios-production-binary.json'], ['verify', 'workflow-tooling']],
     [['.github/workflows/ci.yml'], all],
     [['unknown.ts'], all],
   ]) {
@@ -173,7 +174,11 @@ test('backend sources read nothing outside supabase, so app changes can skip the
   const sources = execFileSync('git', ['ls-files', '-z', 'supabase'], { cwd: root, encoding: 'utf8' }).split('\0')
     .filter(file => /\.(?:[cm]?[jt]s|sh|json)$/.test(file));
   assert.ok(sources.length > 0);
-  for (const file of sources) {
+  const declared = { 'supabase/scripts/gen-database-types.mjs': 'apps/mobile/src/types/database.types.ts' };
+  const registry = JSON.parse(fs.readFileSync(new URL('scripts/ci-module-contracts.json', root)));
+  const backendPaths = registry.modules.find(module => module.id === 'backend').paths;
+  for (const target of Object.values(declared)) assert.ok(backendPaths.includes(target), target);
+  for (const file of sources.filter(file => !Object.hasOwn(declared, file))) {
     const text = fs.readFileSync(new URL(file, root), 'utf8');
     for (const [, target] of text.matchAll(/['"`]((?:\.\.\/)+[^'"`\s]*)['"`]/g)) {
       assert.ok(new URL(target, new URL(file, 'file:///repo/')).pathname.startsWith('/repo/supabase'), `${file} reads ${target}`);
@@ -193,26 +198,62 @@ test('a master push of an already validated tree skips every product job', () =>
   const registry = JSON.parse(fs.readFileSync(new URL('./ci-module-contracts.json', import.meta.url)));
   const shadowPlan = plan([{status: 'M', path: 'apps/mobile/src/utils/a.ts'}], {baseManifest: registry, headManifest: registry});
   const decide = (eventName, product, validatedTree) => decideWorkflowScope({eventName, product, validatedTree, shadowPlan});
+  assert.equal(decide('workflow_dispatch', true, true).mode, 'reused');
   const reused = decide('push', true, true);
   assert.equal(reused.mode, 'reused');
   assert.equal(reused.product, true);
   assert.deepEqual(reused.groups, []);
   assert.ok(Object.values(reused.expectedJobs).every(value => !value));
-  for (const [eventName, validatedTree] of [['push', false], ['push', undefined], ['push', 'true'], ['pull_request', true], ['workflow_dispatch', true]]) {
+  for (const [eventName, validatedTree] of [['push', false], ['push', undefined], ['push', 'true'], ['pull_request', true], ['workflow_dispatch', false]]) {
     assert.notEqual(decide(eventName, true, validatedTree).mode, 'reused', `${eventName} ${validatedTree}`);
   }
   assert.equal(decide('push', false, true).mode, 'docs');
 });
 
+test('node test mode uses related+smoke on normal mobile PRs and full suite on master, configs, CI, deletes, or unclassifiable changes', () => {
+  const registry = JSON.parse(fs.readFileSync(new URL('./ci-module-contracts.json', import.meta.url)));
+  const decide = (eventName, changes) => decideWorkflowScope({
+    eventName, product: true,
+    shadowPlan: plan(changes, { baseManifest: registry, headManifest: registry }),
+  });
+  assert.equal(decide('pull_request', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }]).nodeTestMode, 'related');
+  assert.equal(decide('pull_request', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }, { status: 'M', path: 'README.md' }]).nodeTestMode, 'related');
+  assert.equal(decide('pull_request', [{ status: 'A', path: 'apps/mobile/src/__tests__/new.test.ts' }]).nodeTestMode, 'related');
+  assert.equal(decide('push', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }]).nodeTestMode, 'full');
+  assert.equal(decide('workflow_dispatch', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }]).nodeTestMode, 'full');
+  for (const change of [
+    { status: 'D', path: 'apps/mobile/src/utils/a.ts' },
+    { status: 'R', oldPath: 'apps/mobile/src/utils/a.ts', path: 'apps/mobile/src/utils/b.ts' },
+    { status: 'M', path: 'apps/mobile/package.json' },
+    { status: 'M', path: 'apps/mobile/tsconfig.json' },
+    { status: 'M', path: 'apps/mobile/jest.config.js' },
+    { status: 'M', path: 'apps/mobile/test/shardSequencer.cjs' },
+    { status: 'M', path: 'apps/mobile/scripts/check-changed-coverage.mjs' },
+    { status: 'M', path: '.github/workflows/ci.yml' },
+    { status: 'M', path: 'scripts/check-workflow-scope.py' },
+    { status: 'M', path: 'supabase/migrations/a.sql' },
+    { status: 'M', path: 'unknown.ts' },
+  ]) {
+    assert.equal(decide('pull_request', [change]).nodeTestMode, 'full', JSON.stringify(change));
+  }
+});
+
 test('fixed workflow gates exactly match the planner registry', () => {
   const workflow = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const required = workflow.match(/  ci-required:\r?\n    needs: \[([^\]]+)\]/)[1].split(',').map(s => s.trim());
-  assert.deepEqual(required.filter(job => job !== 'scope').sort(), Object.keys(JOB_GROUPS).sort());
+  assert.deepEqual(required.filter(job => job !== 'scope').sort(), [...Object.keys(JOB_GROUPS), ...Object.keys(IMMEDIATE_JOBS)].sort());
+  for (const job of Object.keys(IMMEDIATE_JOBS)) {
+    const block = workflow.slice(workflow.indexOf(`  ${job}:`)).split(/\r?\n  \S/)[0];
+    assert.match(block, /\r?\n    needs: scope\r?\n    if: needs\.scope\.outputs\.validated != 'true'\r?\n/,
+      `${job} must wait only for scope, and skip only for a validated tree`);
+  }
   for (const job of Object.keys(JOB_GROUPS)) {
     const block = workflow.slice(workflow.indexOf(`  ${job}:`)).split(/\r?\n  \S/)[0];
-    assert.ok(block.includes(`if: fromJSON(needs.scope.outputs.expected_jobs)['${job}']`), job);
+    assert.ok(block.includes(`fromJSON(needs.scope.outputs.expected_jobs)['${job}']`), job);
   }
-  for (const output of ['product', 'mode', 'groups', 'expected_jobs']) assert.ok(workflow.includes(output + ": " + "$" + "{{ steps.scope.outputs." + output + " }}"));
+  const scopeBlock = workflow.slice(workflow.indexOf('  scope:')).split(/\r?\n  \S/)[0];
+  assert.ok(!scopeBlock.includes('Verify workflow tooling'), 'scope must stay free of CI-tooling self-tests');
+  for (const output of ['product', 'mode', 'node_test_mode', 'groups', 'expected_jobs']) assert.ok(workflow.includes(output + ": " + "$" + "{{ steps.scope.outputs." + output + " }}"));
   const verify = workflow.slice(workflow.indexOf('  verify:')).split(/\r?\n  \S/)[0];
   const selected = "contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')";
   const steps = [

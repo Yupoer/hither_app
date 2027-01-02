@@ -9,6 +9,7 @@ const mockSprings: any[] = [];
 const mockNativeTimings: any[] = [];
 const mockGestures: any[] = [];
 let mockDeferDerivedUpdates = false;
+let mockThemeName = 'night';
 const mockDerivedUpdates = new Set<() => void>();
 function mockValue(initial: any): any {
   let value = initial;
@@ -86,10 +87,12 @@ jest.mock('expo-glass-effect', () => ({ isLiquidGlassAvailable: () => true }));
 jest.mock('expo-blur', () => ({ BlurView: 'NativeBlur' }));
 jest.mock('@expo/ui/swift-ui', () => ({ Host: 'SwiftUIHost', Spacer: 'Spacer', VStack: 'VStack' }));
 jest.mock('@expo/ui/swift-ui/modifiers', () => ({ frame: (value: unknown) => value, glassEffect: (value: unknown) => value }));
-jest.mock('../state/PreferencesContext', () => ({ useTheme: () => ({ colors: { glass: 'rgba(1,2,3,0.9)' } }) }));
+jest.mock('../state/PreferencesContext', () => ({ useTheme: () => ({ themeName: mockThemeName, colors: { glass: 'rgba(1,2,3,0.9)' } }) }));
 import BottomSheet from '../components/BottomSheet';
 import SettingsSheetPanel from '../screens/MapScreen/components/SettingsSheetPanel';
 import SwiftUIGlassSurface from '../components/SwiftUIGlassSurface.ios';
+import { MAP_RECENTER_DAY_ICONS } from '../components/mapSheetChrome';
+import { glass } from '../glass';
 import OverlaySheet from '../components/OverlaySheet';
 import { AmicroButton } from '../components/AmicroButton';
 import { updateRuntimePowerState } from '../state/runtimePowerState';
@@ -133,6 +136,22 @@ it('renders one capsule with separate accessible team and self recenter actions'
   expect(onFitAll).toHaveBeenCalledTimes(1);
   expect(onLocate).toHaveBeenCalledTimes(1);
   await act(async () => { root.unmount(); });
+});
+
+it.each([
+  { themeName: 'day', colorScheme: 'light', icons: Object.values(MAP_RECENTER_DAY_ICONS) },
+  { themeName: 'night', colorScheme: 'dark', icons: [glass.textPrimary, glass.textPrimary] },
+])('pairs the capsule glass with readable icons in the $themeName theme', async ({ themeName, colorScheme, icons }) => {
+  mockThemeName = themeName;
+  const { default: MapRecenterControl } = await import('../components/MapRecenterControl.ios');
+  let root: any;
+  await act(async () => { root = create(React.createElement(MapRecenterControl, {
+    onFitAll: jest.fn(), onLocate: jest.fn(), fitAllLabel: 'Show team', locateLabel: 'Show me',
+  })); });
+  expect(root.root.findByType('GlassSurface').props.colorScheme).toBe(colorScheme);
+  expect(root.root.findAllByType('Ionicons').map((icon: any) => icon.props.color)).toEqual(icons);
+  await act(async () => { root.unmount(); });
+  mockThemeName = 'night';
 });
 
 it('cancels mid-dismiss on lock, retains child drafts, and completes the current close once after resume', async () => {

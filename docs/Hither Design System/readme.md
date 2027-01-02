@@ -6,7 +6,7 @@ This is an HTML reference for how the Hither mobile app looks today. It is copie
 
 ## Platforms
 
-- **iOS** renders the D6 home chrome (`MapScreen.tsx`: `d6Enabled = Platform.OS === 'ios'`). It is dark and translucent: white text on a green-grey glass over the map, with one blue accent, `#4C6FFF` (`src/theme/brand.ts`). On iOS 26 the surfaces are native Liquid Glass (`src/native/liquidGlass.tsx`). Sheets follow the iOS 26 system geometry in `src/components/mapSheetChrome.ts`: 26pt top corners and 44pt glass corner buttons 16pt from the edges.
+- **iOS** renders the D6 home chrome (`MapScreen.tsx`: `d6Enabled = Platform.OS === 'ios'`). Night theme glass is dark and translucent: white text on a green-grey glass over the map, with one blue accent, `#4C6FFF` (`src/theme/brand.ts`). Day theme uses light Liquid Glass; the map capsule is the first surface on that contract. On iOS 26 the surfaces are native Liquid Glass (`src/native/liquidGlass.tsx`). Sheets follow the iOS 26 system geometry in `src/components/mapSheetChrome.ts`: 26pt top corners and 44pt glass corner buttons 16pt from the edges.
 - **Android** keeps the legacy chrome (`MapScreen/styles.ts`). It reads the theme palettes in `src/theme.ts`: night (the default, accent `#F5B142`), day, dusk and forest, plus the glass fallbacks in `src/glass.ts`. The kit lists these on the Colour page but does not draw the Android screens.
 
 ## Files

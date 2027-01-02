@@ -32,6 +32,7 @@ describe('Supabase Auth configuration script contract', () => {
     expect(script).toContain('Invoke-RestMethod -Method Patch');
     expect(script).toContain('mailer_templates_confirmation_content');
     expect(script).toContain('mailer_templates_recovery_content');
+    expect(script).toContain('security_manual_linking_enabled = $true');
     expect(script).toContain('external_google_additional_client_ids');
     expect(script).not.toContain('external_apple');
     expect(script).not.toContain('external_anonymous_users_enabled');

@@ -5,6 +5,7 @@
 // Live Activity / push-to-start remain iOS/APNs only.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { Database } from "../_shared/database.types.ts";
 import { commandSenderIsAuthorized, webhookAuthorization } from "./auth.ts";
 import { isExpiredPush } from "./deadline.ts";
 import {
@@ -109,7 +110,7 @@ function readSupabaseAdminKey(): string {
   return legacyKey;
 }
 
-const supabase = createClient(
+const supabase = createClient<Database>(
   Deno.env.get("SUPABASE_URL")!,
   readSupabaseAdminKey(),
 );
@@ -381,7 +382,7 @@ Deno.serve(async (req) => {
     let sender = memberByUser.get(payload.sender_id);
     if (payload.category === "member_left") {
       const { data: departure, error: departureError } = await supabase.from("group_alerts")
-        .select("id").eq("id", payload.entity_id).eq("group_id", payload.group_id)
+        .select("id").eq("id", payload.entity_id!).eq("group_id", payload.group_id)
         .eq("sender_id", payload.sender_id).eq("kind", "member_left").maybeSingle();
       if (departureError) throw departureError;
       if (!departure) return json({ error: "departure event is not recorded" }, 403);

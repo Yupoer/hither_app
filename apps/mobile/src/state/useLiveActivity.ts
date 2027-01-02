@@ -75,7 +75,7 @@ export function LiveActivityRuntime({ active, allArrived = false, state, session
   const { user } = useSession();
   const foreground = useForegroundUi();
   const lastPersistAtRef = useRef(0);
-  const lastDisplayRef = useRef({ at: 0, semantic: '', payload: '' });
+  const lastDisplayRef = useRef({ at: 0, semantic: '', payload: '', progress: -1 });
   const displayQueueRef = useRef(Promise.resolve());
   const lastPersistedAccentRef = useRef<string | undefined>(undefined);
   const lastPersistedTravelModeRef = useRef<string | undefined>(undefined);
@@ -237,7 +237,7 @@ interface LiveActivityResourceInput {
   allArrived: boolean;
   currentScopedState: () => GroupActivityState;
   foreground: boolean;
-  lastDisplayRef: RefObject<{ at: number; semantic: string; payload: string; }>;
+  lastDisplayRef: RefObject<{ at: number; semantic: string; payload: string; progress: number; }>;
   arrivalSignature: string | undefined;
   emojiSignature: string;
   destinationAppearance: string;
@@ -473,7 +473,7 @@ function LiveActivityResumeDisplay({
   useMountEffect(() => {
     // Native may have received a newer headless update while hidden. Returning
     // to the foreground sends the current snapshot without changing its ETA.
-    if (!foreground) lastDisplayRef.current = { at: 0, semantic: '', payload: '' };
+    if (!foreground) lastDisplayRef.current = { at: 0, semantic: '', payload: '', progress: -1 };
   });
   return null;
 }
@@ -492,6 +492,9 @@ function LiveActivityDisplayDelivery({
     const payload = JSON.stringify(currentScopedState());
     const last = lastDisplayRef.current;
     if (last.payload === payload) return;
+    const currentProgress = typeof state.progress === 'number' && Number.isFinite(state.progress)
+      ? Math.round(state.progress * 200) / 200 : -1;
+    const progressMoved = currentProgress >= 0 && Math.abs(currentProgress - last.progress) >= 0.005;
     let cancelled = false;
     const send = () => {
       displayQueueRef.current = displayQueueRef.current.then(async () => {
@@ -504,11 +507,13 @@ function LiveActivityDisplayDelivery({
         // A canceled send cannot restore the throttle after the background reset.
         if (cancelled || !isForegroundUi() || reconcilerRef.current?.currentHandle !== handle) return;
         // Only successful native delivery advances the throttle / dedupe state.
-        lastDisplayRef.current = { at: Date.now(), semantic, payload: latestPayload };
+        const deliveredProgress = typeof latestState.progress === 'number' && Number.isFinite(latestState.progress)
+          ? Math.round(latestState.progress * 200) / 200 : -1;
+        lastDisplayRef.current = { at: Date.now(), semantic, payload: latestPayload, progress: deliveredProgress };
         await persistSession(handle);
       }).catch(() => undefined);
     };
-    const waitMs = last.semantic === semantic ? Math.max(0, 5_000 - (Date.now() - last.at)) : 0;
+    const waitMs = last.semantic === semantic && !progressMoved ? Math.max(0, 5_000 - (Date.now() - last.at)) : 0;
     const timer = waitMs > 0 ? setTimeout(send, waitMs) : undefined;
     if (waitMs === 0) send();
     return () => { cancelled = true; if (timer != null) clearTimeout(timer); };

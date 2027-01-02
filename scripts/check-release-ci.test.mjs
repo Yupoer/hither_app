@@ -282,5 +282,5 @@ test('actual workflow guards the OTA job with step-only token and job-local read
   assert.ok(ios.indexOf('node-version: 22.16.0') < ios.indexOf(guard));
   assert.ok(ios.indexOf(guard) < ios.indexOf('- name: Install and verify mobile dependencies'));
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(workflowJob(ci, 'scope'), /^          node --test .+ scripts\/check-release-ci\.test\.mjs$/m);
+  assert.match(workflowJob(ci, 'workflow-tooling'), /^          node --test .+ scripts\/check-release-ci\.test\.mjs$/m);
 });

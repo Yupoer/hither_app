@@ -34,7 +34,7 @@ import { HitherText } from '../../../components/HitherText';
 import { usePreferences, useTheme } from '../../../state/PreferencesContext';
 import { MAP_FLOATING_EDGE_INSET, MAP_FLOATING_GRABBER_HEIGHT, MAP_RECENTER_CAPSULE_WIDTH, MAP_GATHERING_CORNER_RADIUS, MAP_ISLAND_ACTION_HEIGHT,
   MAP_ISLAND_BOTTOM_INSET, MAP_ISLAND_CORNER_RADIUS, MAP_ISLAND_GRABBER_HEIGHT, MAP_ISLAND_HEIGHT,
-  MAP_ISLAND_SIDE_INSET, SHEET_CORNER_ACTION_INSET, D6_SURFACE_COLORS, D6_SURFACE_BORDER_COLOR, D6_SURFACE_SOLID_COLOR, accentShadowColor } from '../../../components/mapSheetChrome';
+  MAP_ISLAND_SIDE_INSET, SHEET_CORNER_ACTION_INSET, D6_SURFACE_COLORS, D6_SURFACE_BORDER_COLOR, D6_SURFACE_SOLID_COLOR, D6_SURFACE_SOLID_COLOR_LIGHT, accentShadowColor } from '../../../components/mapSheetChrome';
 import MapRecenterControl from '../../../components/MapRecenterControl';
 import { useMountEffect } from '../../../hooks/useMountEffect';
 import { useForegroundUi, useVisibleUi } from '../../../state/foregroundUi';
@@ -159,16 +159,17 @@ export function d6DayColor(day: number | null, colors: Readonly<Record<number, s
 }
 
 /** `resizes` keeps the glass in UIKit where its size follows a pane or it is handed over from one. */
-export const D6Surface = React.memo(function D6Surface({ radius, thick = false, outlined = true, resizes = false }: {
+export const D6Surface = React.memo(function D6Surface({ radius, thick = false, outlined = true, resizes = false, colorScheme = 'dark' }: {
   radius: number;
   thick?: boolean;
   outlined?: boolean;
   resizes?: boolean;
+  colorScheme?: 'light' | 'dark';
 }) {
   const reduced = useReduceTransparency();
-  if (reduced) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: D6_SURFACE_SOLID_COLOR }]} />;
+  if (reduced) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: colorScheme === 'light' && liquidGlass.isLiquidGlassAvailable() ? D6_SURFACE_SOLID_COLOR_LIGHT : D6_SURFACE_SOLID_COLOR }]} />;
   const glassAvailable = liquidGlass.isLiquidGlassAvailable();
-  if (glassAvailable && !(resizes && NativeD6SurfaceView)) return <SwiftUIGlassSurface style={StyleSheet.absoluteFill} cornerRadius={radius} />;
+  if (glassAvailable && !(resizes && NativeD6SurfaceView)) return <SwiftUIGlassSurface style={StyleSheet.absoluteFill} cornerRadius={radius} colorScheme={colorScheme} />;
   const borderWidth = outlined ? StyleSheet.hairlineWidth : 0;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
@@ -272,12 +273,13 @@ const HeaderFacts = React.memo(function HeaderFacts({ phase, travelMode, travelT
                 accessibilityLabel={`${arrived}/${total} ${zh ? '已到' : 'arrived'}`}
                 style={styles.memberAvatars}
               >
-                {visibleFaces.map(face => (
+                {visibleFaces.map((face, index) => (
                   <View
                     key={face.id}
                     style={[
                       styles.memberAvatar,
-                      { backgroundColor: face.color },
+                      index > 0 && styles.memberAvatarOverlap,
+                      { backgroundColor: face.color, zIndex: visibleFaces.length - index },
                       face.arrived
                         ? { opacity: 1, borderWidth: 1.5, borderColor: themeColors.accent }
                         : styles.memberAvatarUnarrived,
@@ -287,7 +289,7 @@ const HeaderFacts = React.memo(function HeaderFacts({ phase, travelMode, travelT
                   </View>
                 ))}
                 {overflowCount > 0 ? (
-                  <View style={styles.memberOverflowPill}>
+                  <View style={[styles.memberOverflowPill, styles.memberAvatarOverlap]}>
                     <HitherText maxFontSizeMultiplier={1} scaleWithAppText={false} style={styles.memberOverflowText}>{`+${overflowCount}`}</HitherText>
                   </View>
                 ) : null}
@@ -340,7 +342,7 @@ const HeaderMetric = React.memo(function HeaderMetric({
 }) {
   const { colors: themeColors } = useTheme();
   const hotStyle = useMemo(() => ({ color: accentCountdownColor(themeColors.accent) }), [themeColors.accent]);
-  const unit = zh ? '分' : 'min';
+  const unit = 'm';
   const metricFont = useMemo(
     () => (displayFont ? { fontFamily: displayFont, fontStyle: 'normal' as const, fontWeight: '400' as const } : undefined),
     [displayFont],
@@ -374,9 +376,9 @@ const HeaderMetric = React.memo(function HeaderMetric({
           <View accessible accessibilityLabel={zh ? `${timeHours} 小時 ${timeMinutes} 分鐘` : `${timeHours} hours ${timeMinutes} minutes`}
             testID="d6-home-meeting-time" style={styles.durationRow}>
             <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeHours ?? 0} />
-            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '時' : 'h'}</HitherText>
+            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>h</HitherText>
             <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeMinutes ?? 0} />
-            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '分' : 'm'}</HitherText>
+            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>m</HitherText>
           </View>
         ) : timeKind === 'daysDuration' ? (
           <View
@@ -390,10 +392,10 @@ const HeaderMetric = React.memo(function HeaderMetric({
             style={styles.durationRow}
           >
             <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeDays ?? 0} />
-            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '天' : 'd'}</HitherText>
+            <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>d</HitherText>
             {(timeHours ?? 0) > 0 ? <>
               <OdometerText typeRole="metric" allowFontScaling={!largeText} reduceMotion={reduceMotion} style={[styles.time, styles.durationTime, metricFont, hotStyle]} value={timeHours ?? 0} />
-              <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>{zh ? '時' : 'h'}</HitherText>
+              <HitherText allowFontScaling={!largeText} style={[styles.timeUnit, styles.durationUnit, hotStyle]}>h</HitherText>
             </> : null}
           </View>
         ) : <>
@@ -415,15 +417,19 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
-  const [etaAnchor, setEtaAnchor] = useState(() => ({ eta, at: now }));
+  const [etaAnchor, setEtaAnchor] = useState<{ eta: number | null; at: number | null }>(() => ({ eta, at: null }));
   if (etaAnchor.eta !== eta) {
-    setEtaAnchor({ eta, at: now });
+    setEtaAnchor({ eta, at: null });
   }
+  const handleClockTick = useCallback((tickNow: number) => {
+    setNow(tickNow);
+    setEtaAnchor(current => (current.at == null ? { ...current, at: tickNow } : current));
+  }, []);
   const { textScale = 1 } = usePreferences();
   const largeText = fontScale > 1.45;
   const going = phase === 'going';
   const effectiveEta = going && eta != null && Number.isFinite(eta) && eta >= 0 && eta < 3600
-    ? Math.max(0, eta - Math.max(0, (now - etaAnchor.at) / 1000))
+    ? Math.max(0, eta - (etaAnchor.at == null ? 0 : Math.max(0, (now - etaAnchor.at) / 1000)))
     : eta;
   const countdownActive = visible && (
     (phase === 'ready' && Boolean(stop.meetAt)) ||
@@ -450,7 +456,7 @@ const Header = React.memo(function Header({ stop, phase, cardWidth,
   return (
     <LayoutAnimationConfig skipEntering>
     <View style={[styles.headerRow, stacked && styles.headerRowStacked]}>
-      {countdownActive ? <MeetingClock key={`${phase}:${stop.meetAt ?? ''}`} onTick={setNow} intervalMs={1000} /> : null}
+      {countdownActive ? <MeetingClock key={`${phase}:${stop.meetAt ?? ''}`} onTick={handleClockTick} intervalMs={1000} /> : null}
       <View style={[styles.headerMain,
         !stacked && !going && hasTime && { maxWidth: titleMaxWidth }, stacked && styles.headerMainStacked]}>
         {itineraryDay != null ? <Reanimated.View layout={HEADER_LAYOUT} entering={HEADER_ENTER} exiting={HEADER_EXIT}>
@@ -499,15 +505,19 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
   const { fontScale } = useWindowDimensions();
   const visible = useVisibleUi();
   const [now, setNow] = useState(Date.now);
-  const [etaAnchor, setEtaAnchor] = useState(() => ({ eta: etaSeconds, at: now }));
+  const [etaAnchor, setEtaAnchor] = useState<{ eta: number | null; at: number | null }>(() => ({ eta: etaSeconds, at: null }));
   if (etaAnchor.eta !== etaSeconds) {
-    setEtaAnchor({ eta: etaSeconds, at: now });
+    setEtaAnchor({ eta: etaSeconds, at: null });
   }
+  const handleClockTick = useCallback((tickNow: number) => {
+    setNow(tickNow);
+    setEtaAnchor(current => (current.at == null ? { ...current, at: tickNow } : current));
+  }, []);
   const { textScale = 1 } = usePreferences();
   const largeText = fontScale > 1.45;
   const going = phase === 'going';
   const effectiveEta = going && etaSeconds != null && Number.isFinite(etaSeconds) && etaSeconds >= 0 && etaSeconds < 3600
-    ? Math.max(0, etaSeconds - Math.max(0, (now - etaAnchor.at) / 1000))
+    ? Math.max(0, etaSeconds - (etaAnchor.at == null ? 0 : Math.max(0, (now - etaAnchor.at) / 1000)))
     : etaSeconds;
   const countdownActive = visible && (
     (phase === 'ready' && Boolean(stop.meetAt)) ||
@@ -533,7 +543,7 @@ const WideGatheringHeader = React.memo(function WideGatheringHeader({ stop, phas
   return (
     <LayoutAnimationConfig skipEntering>
     <View style={styles.wideHeader}>
-      {countdownActive ? <MeetingClock key={`${phase}:${stop.meetAt ?? ''}`} onTick={setNow} intervalMs={1000} /> : null}
+      {countdownActive ? <MeetingClock key={`${phase}:${stop.meetAt ?? ''}`} onTick={handleClockTick} intervalMs={1000} /> : null}
       {itineraryDay != null ? (
         <View style={styles.wideHeaderTopRow}>
           <View testID="home-wide-day-pill" style={styles.wideDayPill}>
@@ -856,6 +866,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
   const { pane, onPaneChange, itinerary, team, footer, floatingActions, selfEmoji, selfColor, statusColor,
     onProfile, onCommands, onFit, onLocate, suspended = false, commandsPresented, celebration, onTopHeight,
     stop, canLead, zh, error, phase, layout } = props;
+  const { themeName } = useTheme();
   const [headerHeight, setHeaderHeight] = useState(82);
   const owner = useSharedValue<D6DragOwner>('idle');
   const openPane = useSharedValue<D6Pane | null>(pane);
@@ -899,7 +910,10 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
     : topClosed + (compact ? COMPACT_BODY_INSET : TOP_BODY_INSET) + itineraryContent.leading + itineraryContent.content + PANE_FIT_SLACK;
   if (itineraryFit.open !== topOpen) {
     setItineraryFit({ open: topOpen, height: measuredItinerary ?? itineraryFit.height });
-  } else if (measuredItinerary != null && Math.abs(measuredItinerary - itineraryFit.height) > FIT_GROWTH_TOLERANCE) {
+  } else if (
+    measuredItinerary != null
+    && (measuredItinerary > itineraryFit.height + FIT_GROWTH_TOLERANCE || measuredItinerary < itineraryFit.height - 1)
+  ) {
     setItineraryFit({ ...itineraryFit, height: measuredItinerary });
   }
   const contentFull = (fit: number, closed: number, maxFull: number, minBody: number) =>
@@ -1151,7 +1165,7 @@ function D6CompactChrome(props: HomeChromeProps & { layout: AdaptiveLayout }) {
         onLayout={({ nativeEvent: { layout: { height } } }) => setControlsHeight(height)}
         style={[styles.controls, { right: layout.compactSideInset, bottom: controlsBottom }, controlsShift]}>
         <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
-          locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={CAPSULE_SURFACE} />
+          locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={themeName === 'day' ? CAPSULE_DAY_SURFACE : CAPSULE_SURFACE} />
       </Reanimated.View>
       <Reanimated.View
         testID="home-compact-island-container"
@@ -1702,10 +1716,11 @@ const WideMapControls = React.memo(function WideMapControls({
   onFit: () => void;
   onLocate: () => void;
 }) {
+  const { themeName } = useTheme();
   return (
     <View pointerEvents="box-none" testID="home-map-controls" style={[styles.controls, { right: rightEdge, bottom, zIndex: 3 }]}>
       <MapRecenterControl onFitAll={onFit} onLocate={onLocate} fitAllLabel={zh ? '縮放到全隊' : 'Fit team on map'}
-        locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={CAPSULE_SURFACE} />
+        locateLabel={zh ? '回到我的位置' : 'Show my location'} surface={themeName === 'day' ? CAPSULE_DAY_SURFACE : CAPSULE_SURFACE} />
     </View>
   );
 });
@@ -2735,6 +2750,7 @@ function SyncWideSheetHeight({ sheetHeight, targetHeight, target, isDragging, re
 const ISLAND_SURFACE = <D6Surface radius={MAP_ISLAND_CORNER_RADIUS} resizes />;
 /** The recenter capsule shares the card and island surface, so all home chrome reads at one transparency. */
 const CAPSULE_SURFACE = <D6Surface radius={MAP_RECENTER_CAPSULE_WIDTH / 2} outlined={false} />;
+const CAPSULE_DAY_SURFACE = <D6Surface radius={MAP_RECENTER_CAPSULE_WIDTH / 2} outlined={false} colorScheme="light" />;
 
 function SyncPane({ pane, value }: { pane: SharedValue<D6Pane | null>; value: D6Pane | null }) {
   useMountEffect(() => { pane.set(value); });
@@ -2837,11 +2853,12 @@ const styles = StyleSheet.create({
   factIcon: { width: 18, height: 22, alignItems: 'center', justifyContent: 'center' },
   factText: { color: '#ffffffe8', fontSize: APP_TEXT_SIZE.body, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
   factTextLarge: { fontSize: APP_TEXT_SIZE.title, lineHeight: 29 },
-  memberAvatars: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  memberAvatars: { flexDirection: 'row', alignItems: 'center' },
   memberAvatar: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  memberAvatarOverlap: { marginLeft: -7 },
   memberAvatarUnarrived: { opacity: 0.38 },
   memberAvatarEmoji: { fontSize: 12, lineHeight: 16 },
-  memberOverflowPill: { minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, backgroundColor: '#ffffff24', alignItems: 'center', justifyContent: 'center' },
+  memberOverflowPill: { minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, backgroundColor: '#ffffff24', alignItems: 'center', justifyContent: 'center', zIndex: 0 },
   memberOverflowText: { color: '#ffffffe8', fontSize: 11, lineHeight: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
   headerTrailing: { marginLeft: 'auto', alignItems: 'flex-end', justifyContent: 'center', flexShrink: 0 },
   headerTrailingStacked: { alignSelf: 'flex-end' },

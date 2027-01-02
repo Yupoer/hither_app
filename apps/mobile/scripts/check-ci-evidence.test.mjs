@@ -35,3 +35,28 @@ test('every required evidence file is mandatory and coverage summary is mode-spe
   for (const missing of ['node-receipt.json','ci-shadow-plan.json','headless-scenarios.raw.json','headless-scenarios.md']) assert.notEqual(check({missing}).status,0,missing);
   assert.notEqual(check({coverage:true}).status,0);
 });
+
+test('related PR mode writes sanitized scenario summary and still requires coverage summary when eligible sources changed', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-evidence-related-'));
+  try {
+    const artifacts = path.join(root, 'test-artifacts');
+    fs.mkdirSync(artifacts);
+    fs.writeFileSync(path.join(artifacts, 'ci-shadow-plan.json'), '{}');
+    fs.writeFileSync(path.join(artifacts, 'node-receipt.json'), JSON.stringify({
+      status: 'passed', exitCode: 0, mode: 'related-plain', selection: { relatedCount: 2, smokeCount: 12, selectedCount: 14 },
+    }));
+    const ok = spawnSync(process.execPath, [script.pathname.replace(/^\/(?=[A-Za-z]:)/, ''), artifacts], { cwd: root, encoding: 'utf8' });
+    assert.equal(ok.status, 0, ok.stderr);
+    const scenarios = JSON.parse(fs.readFileSync(path.join(artifacts, 'headless-scenarios.json'), 'utf8'));
+    assert.equal(scenarios.scope, 'pr-related');
+    assert.equal(scenarios.accepted, true);
+
+    fs.writeFileSync(path.join(artifacts, 'node-receipt.json'), JSON.stringify({
+      status: 'passed', exitCode: 0, mode: 'related-coverage', coverage: { summaryPath: 'apps/mobile/coverage-changed/coverage-summary.json' },
+    }));
+    const missingCov = spawnSync(process.execPath, [script.pathname.replace(/^\/(?=[A-Za-z]:)/, ''), artifacts], { cwd: root, encoding: 'utf8' });
+    assert.notEqual(missingCov.status, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

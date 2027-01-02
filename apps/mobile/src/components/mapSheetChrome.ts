@@ -40,6 +40,8 @@ export const D6_SURFACE_COLORS = {
 } as const;
 export const D6_SURFACE_BORDER_COLOR = '#ffffff67';
 export const D6_SURFACE_SOLID_COLOR = '#26302E';
+export const D6_SURFACE_SOLID_COLOR_LIGHT = '#F2F2F7';
+export const MAP_RECENTER_DAY_ICONS = { fit: '#1C1C1E', locate: '#007AFF' } as const;
 export const D6_TRIGGER_SHADOW_COLOR = '#354FC5';
 /** Darkens an accent hex color for raised 3D button ledges so every theme gets a matching shadow. */
 export function accentShadowColor(accent: string): string {

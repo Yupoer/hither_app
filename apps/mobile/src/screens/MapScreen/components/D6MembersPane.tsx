@@ -333,7 +333,6 @@ export const D6MembersPane = React.memo(function D6MembersPane({
 
   const inviteCode = isNewTeam && myMember && flock.length === 1 ? group?.inviteCode : undefined;
   const showSplitActions = Boolean(myMember && !mySubgroupId);
-  const showInviteAction = Boolean(group && !inviteCode);
   const showCoordination = Boolean(group && myMember && (coordination.requests.length > 0 || coordination.error));
   const groupPendingInvites = pendingInvites.length > 0
     ? pendingInvites.filter(item => item.groupId === group?.id)
@@ -352,7 +351,7 @@ export const D6MembersPane = React.memo(function D6MembersPane({
       <D6TeamHeader
         group={group}
         onOpenTeamSettings={actions.openTeamSettings}
-        showInvite={showInviteAction && !picking}
+        showInvite={!picking}
         accent={accent}
         onAccent={onAccent}
         onInviteTeam={actions.inviteTeam}
@@ -361,6 +360,7 @@ export const D6MembersPane = React.memo(function D6MembersPane({
       {inviteCode && !picking ? (
         <MotionView enter="fade" layout style={[styles.codeCard, { backgroundColor: accentMix(accent, 22) }]}>
           <Text
+            testID="d6-team-invite-code"
             selectable
             style={[styles.inviteCode, displayFont ? { fontFamily: displayFont } : styles.fallbackCodeFont]}
             adjustsFontSizeToFit
@@ -368,7 +368,6 @@ export const D6MembersPane = React.memo(function D6MembersPane({
           >
             {formatInviteCode(inviteCode)}
           </Text>
-          <D6TeamInviteButton accent={accent} onAccent={onAccent} onPress={actions.inviteTeam} testID="d6-team-invite-code" />
         </MotionView>
       ) : null}
       {showCoordination && group && myMember ? (
@@ -699,8 +698,8 @@ const D6TeamInviteButton = React.memo(function D6TeamInviteButton({
       accessibilityLabel={t('map.inviteMembers')}
       testID={testID}
     >
-      <Ionicons name="share-outline" color={onAccent} size={17} />
       <Text style={[styles.inviteLabel, styles.teamInviteLabel, { color: onAccent }]}>{t('d6.team.invite')}</Text>
+      <Ionicons name="share-outline" color={onAccent} size={17} />
     </Pressable>
   );
 });

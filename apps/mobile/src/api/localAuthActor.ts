@@ -1,3 +1,5 @@
+import { isPlainRecord, parseStoredJsonWith } from '../utils/storedJson';
+
 /**
  * Local identity for durable drafts only. This never authorizes a server write
  * and deliberately does not refresh tokens (drafts must work while offline).
@@ -15,12 +17,10 @@ export async function readLocalAuthActor(
   storageKey: string,
 ): Promise<string | null> {
   const raw = await (storage.getLocalItem ? storage.getLocalItem(storageKey) : storage.getItem(storageKey));
-  if (!raw) return null;
-  let session: unknown;
-  try { session = JSON.parse(raw); } catch { return null; }
-  if (!session || typeof session !== 'object') return null;
-  const value = session as { access_token?: unknown; user?: { id?: unknown } };
-  return typeof value.access_token === 'string' && value.access_token.length > 0
-    && typeof value.user?.id === 'string' && value.user.id.length > 0
-    ? value.user.id : null;
+  return parseStoredJsonWith(raw, (parsed) => {
+    if (!isPlainRecord(parsed)) return null;
+    if (typeof parsed.access_token !== 'string' || parsed.access_token.length === 0) return null;
+    if (!isPlainRecord(parsed.user) || typeof parsed.user.id !== 'string' || parsed.user.id.length === 0) return null;
+    return parsed.user.id;
+  });
 }

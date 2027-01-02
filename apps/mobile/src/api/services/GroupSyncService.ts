@@ -1,3 +1,5 @@
+import type { Json } from '../../types/database.types';
+import { toJsonValue } from '../../utils/storedJson';
 import { supabase } from '../supabase';
 import { orThrow, requireUserId } from './_helpers';
 import { mapApplyRpcResult } from './CoreDataService';
@@ -79,24 +81,42 @@ export async function exchangeGroup(input: {
     dependency_ids: operation.dependencyIds ?? [], created_at: new Date(operation.createdAt).toISOString(),
   }));
   const events = input.events.slice(0, 50);
-  const args = { p_group_id: input.groupId, p_actor_id: input.actorId, p_core_operations: core,
-    p_location_events: events, p_refresh: input.includeSnapshot === false
-      ? { ...input.refresh, includeSnapshot: false } : input.refresh };
+  const refreshPayload = input.includeSnapshot === false
+    ? { ...input.refresh, includeSnapshot: false }
+    : input.refresh;
   const beat = input.beat && backgroundBeatAvailable ? input.beat : undefined;
-  const beatValues = beat ? beatArgs(beat) : {};
-  while (new TextEncoder().encode(JSON.stringify({ ...args, ...beatValues }, null, 1)).length > 262144) {
+  const beatValues = beat ? beatArgs(beat) : null;
+  while (new TextEncoder().encode(JSON.stringify({
+    p_group_id: input.groupId,
+    p_actor_id: input.actorId,
+    p_core_operations: core,
+    p_location_events: events,
+    p_refresh: refreshPayload,
+    ...(beatValues ?? {}),
+  }, null, 1)).length > 262144) {
     if (events.length) events.pop();
     else if (core.length > 1) core.pop();
     else throw new Error('group_sync_payload_too_large');
   }
-  const call = (name: 'sync_group' | 'background_beat', values: object) => {
-    const query = supabase.rpc(name, values);
+  const syncArgs = {
+    p_group_id: input.groupId,
+    p_actor_id: input.actorId,
+    p_core_operations: toJsonValue(core),
+    p_location_events: toJsonValue(events),
+    p_refresh: toJsonValue(refreshPayload),
+  };
+  const runSync = () => {
+    const query = supabase.rpc('sync_group', syncArgs);
     return input.signal ? query.abortSignal(input.signal) : query;
   };
-  let { data, error } = await (beat ? call('background_beat', { ...args, ...beatValues }) : call('sync_group', args));
+  const runBeat = (values: { p_live_activity: Json; p_control: Json }) => {
+    const query = supabase.rpc('background_beat', { ...syncArgs, ...values });
+    return input.signal ? query.abortSignal(input.signal) : query;
+  };
+  let { data, error } = await (beatValues ? runBeat(beatValues) : runSync());
   if (beat && (error as { code?: string } | null)?.code === 'PGRST202') {
     backgroundBeatAvailable = false;
-    ({ data, error } = await call('sync_group', args));
+    ({ data, error } = await runSync());
   }
   orThrow(error);
   if (await requireUserId() !== input.actorId) throw new Error('account_changed');

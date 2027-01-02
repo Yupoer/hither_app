@@ -19,7 +19,8 @@ describe('D6 gathering header', () => {
       .toEqual({ kind: 'countdown', minutes: 0, seconds: 42, label: '0:42', hot: true, reminder: 'Departing soon' });
 
     const outsideWindow = new Date(now + 660_000).toISOString();
-    const expectedClock = new Date(outsideWindow).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const expectedDate = new Date(outsideWindow);
+    const expectedClock = `${String(expectedDate.getHours()).padStart(2, '0')}:${String(expectedDate.getMinutes()).padStart(2, '0')}`;
     expect(d6MeetingDisplay({ ...stop, meetAt: outsideWindow }, 'ready', 4980, now, 'zh-TW'))
       .toEqual({ kind: 'time', value: expectedClock, reminder: '集合出發' });
     expect(d6MeetingDisplay({ ...stop, meetAt: new Date(now + 360_000).toISOString(), meetRedMinutes: 5 }, 'ready', 4980, now, 'en-GB'))
@@ -36,12 +37,12 @@ describe('D6 gathering header', () => {
       .toEqual({ kind: 'countdown', minutes: 15, seconds: 0, label: '15:00', hot: true, reminder: 'May be late' });
 
     const meetAtOnTime = new Date(now + 3_600_000).toISOString();
-    const clockZh = new Date(meetAtOnTime).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    const clockEn = new Date(meetAtOnTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const onTimeDate = new Date(meetAtOnTime);
+    const clock24 = `${String(onTimeDate.getHours()).padStart(2, '0')}:${String(onTimeDate.getMinutes()).padStart(2, '0')}`;
     expect(d6MeetingDisplay({ ...stop, meetAt: meetAtOnTime }, 'going', 900, now, 'zh-TW'))
-      .toEqual({ kind: 'countdown', minutes: 15, seconds: 0, label: '15:00', hot: true, reminder: `${clockZh} 集合` });
+      .toEqual({ kind: 'countdown', minutes: 15, seconds: 0, label: '15:00', hot: true, reminder: `${clock24} 集合` });
     expect(d6MeetingDisplay({ ...stop, meetAt: meetAtOnTime }, 'going', 900, now, 'en-GB'))
-      .toEqual({ kind: 'countdown', minutes: 15, seconds: 0, label: '15:00', hot: true, reminder: `Meet ${clockEn}` });
+      .toEqual({ kind: 'countdown', minutes: 15, seconds: 0, label: '15:00', hot: true, reminder: `Meet ${clock24}` });
   });
 
   it.each([
@@ -64,11 +65,11 @@ describe('D6 gathering header', () => {
     expect(d6MeetingDisplay(stop, 'going', null, now, 'en-GB')).toEqual({ kind: 'status', status: 'calculating' });
     expect(d6MeetingDisplay(stop, 'going', Infinity, now, 'en-GB')).toEqual({ kind: 'status', status: 'calculating' });
     expect(d6MeetingDisplay(stop, 'arrived', 0, now, 'en-GB')).toEqual({ kind: 'none' });
-    expect(d6TravelTime(4980, true)).toBe('1 時 23 分');
-    expect(d6TravelTime(4980, false)).toBe('1 h 23 min');
-    expect(d6TravelTime(120, true)).toBe('2 分');
-    expect(d6TravelTime(86400, true)).toBe('1 天');
-    expect(d6TravelTime(129600, false)).toBe('1 d 12 h');
+    expect(d6TravelTime(4980, true)).toBe('1h 23m');
+    expect(d6TravelTime(4980, false)).toBe('1h 23m');
+    expect(d6TravelTime(120, true)).toBe('2m');
+    expect(d6TravelTime(86400, true)).toBe('1d');
+    expect(d6TravelTime(129600, false)).toBe('1d 12h');
     expect(d6TravelTime(null, true)).toBe('—');
   });
 });

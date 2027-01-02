@@ -1,5 +1,8 @@
 import type { Destination, GroupState } from '../types';
-import type { CoreOperation } from '../types/coreData';
+import {
+  parseCoreOperationProjectionIntent,
+  type CoreOperation,
+} from '../types/coreData';
 import { insertFirstStop } from '../utils/firstStopInsertion';
 
 /** Project unacknowledged local itinerary intent onto a UI GroupState. */
@@ -12,122 +15,109 @@ export function projectOperationDestinations(
     .filter((operation) => operation.status === 'pending' || operation.status === 'failed' || operation.status === 'inflight')
     .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0) || a.createdAt - b.createdAt);
   for (const operation of open) {
-    const payload = operation.payload;
-    const destinationId = typeof payload.destinationId === 'string' ? payload.destinationId : operation.entityId;
-    if (operation.operationType === 'add_destination') {
-      if (!destinations.some((destination) => destination.id === destinationId)) {
-        const destination: Destination = {
-          id: destinationId,
-          title: String(payload.title ?? ''),
-          order: destinations.length,
-          day: typeof payload.day === 'number' ? payload.day : null,
-          address: typeof payload.address === 'string' ? payload.address : undefined,
-          coordinates: {
-            latitude: Number(payload.latitude ?? 0),
-            longitude: Number(payload.longitude ?? 0),
-          },
-          subgroupId: typeof payload.subgroupId === 'string' ? payload.subgroupId : undefined,
-          kind: payload.kind === 'accommodation' ? 'accommodation' : 'stop',
-          stayAnchor: payload.stayAnchor === true,
-          providerPlaceId: typeof payload.providerPlaceId === 'string' ? payload.providerPlaceId : undefined,
-          ...(Object.prototype.hasOwnProperty.call(payload, 'emoji')
-            ? { emoji: typeof payload.emoji === 'string' ? payload.emoji : null }
-            : {}),
-          ...(Object.prototype.hasOwnProperty.call(payload, 'markerColor')
-            ? { markerColor: typeof payload.markerColor === 'string' ? payload.markerColor : null }
-            : {}),
-        };
-        destinations = payload.placement === 'firstStop'
-          ? insertFirstStop(destinations, destination) : [...destinations, destination];
+    const intent = parseCoreOperationProjectionIntent(operation);
+    if (!intent) continue;
+    switch (intent.operationType) {
+      case 'add_destination': {
+        if (!destinations.some((destination) => destination.id === intent.destinationId)) {
+          const destination: Destination = {
+            id: intent.destinationId,
+            title: intent.title,
+            order: destinations.length,
+            day: intent.day,
+            address: intent.address,
+            coordinates: {
+              latitude: intent.latitude,
+              longitude: intent.longitude,
+            },
+            subgroupId: intent.subgroupId,
+            kind: intent.kind,
+            stayAnchor: intent.stayAnchor,
+            providerPlaceId: intent.providerPlaceId,
+            ...(intent.hasEmoji ? { emoji: intent.emoji } : {}),
+            ...(intent.hasMarkerColor ? { markerColor: intent.markerColor } : {}),
+          };
+          destinations = intent.placement === 'firstStop'
+            ? insertFirstStop(destinations, destination)
+            : [...destinations, destination];
+        }
+        break;
       }
-    } else if (operation.operationType === 'delete_destination') {
-      destinations = destinations.filter((destination) => destination.id !== destinationId);
-    } else if (operation.operationType === 'edit_destination') {
-      const patch = (payload.patch ?? {}) as Record<string, unknown>;
-      destinations = destinations.map((destination) => {
-        if (destination.id !== destinationId) return destination;
-        const next = { ...destination };
-        if (Object.prototype.hasOwnProperty.call(patch, 'title') && typeof patch.title === 'string') {
-          next.title = patch.title;
-        }
-        if (Object.prototype.hasOwnProperty.call(patch, 'address')) {
-          next.address = typeof patch.address === 'string' ? patch.address : undefined;
-        }
-        if (Object.prototype.hasOwnProperty.call(patch, 'day')) {
-          next.day = typeof patch.day === 'number' ? patch.day : null;
-        }
-        if (Object.prototype.hasOwnProperty.call(patch, 'subgroupId')) {
-          next.subgroupId = typeof patch.subgroupId === 'string' ? patch.subgroupId : undefined;
-        }
-        if (patch.kind === 'stop' || patch.kind === 'accommodation') next.kind = patch.kind;
-        if (Object.prototype.hasOwnProperty.call(patch, 'stayAnchor')) {
-          next.stayAnchor = patch.stayAnchor === true;
-        }
-        if (Object.prototype.hasOwnProperty.call(patch, 'providerPlaceId')) {
-          next.providerPlaceId = typeof patch.providerPlaceId === 'string'
-            ? patch.providerPlaceId
-            : undefined;
-        }
-        if (Object.prototype.hasOwnProperty.call(patch, 'emoji')) {
-          next.emoji = typeof patch.emoji === 'string' ? patch.emoji : null;
-        }
-        if (Object.prototype.hasOwnProperty.call(patch, 'markerColor')) {
-          next.markerColor = typeof patch.markerColor === 'string' ? patch.markerColor : null;
-        }
-        if (Object.prototype.hasOwnProperty.call(patch, 'meetAt')) {
-          next.meetAt = typeof patch.meetAt === 'string' ? patch.meetAt : undefined;
-        }
-        if (Object.prototype.hasOwnProperty.call(patch, 'meetRedMinutes')) {
-          next.meetRedMinutes = typeof patch.meetRedMinutes === 'number'
-            ? patch.meetRedMinutes
-            : undefined;
-        }
-        if (Object.prototype.hasOwnProperty.call(patch, 'latitude')) {
-          next.coordinates = { ...next.coordinates, latitude: Number(patch.latitude) };
-        }
-        if (Object.prototype.hasOwnProperty.call(patch, 'longitude')) {
-          next.coordinates = { ...next.coordinates, longitude: Number(patch.longitude) };
-        }
-        return next;
-      });
-    } else if (operation.operationType === 'complete_destination') {
-      destinations = destinations.map((destination) => destination.id === destinationId ? { ...destination, closedAt: new Date(operation.createdAt).toISOString() } : destination);
-    } else if (operation.operationType === 'set_destination_meet_time') {
-      destinations = destinations.map((destination) => destination.id === destinationId ? {
-        ...destination,
-        ...(Object.prototype.hasOwnProperty.call(payload, 'meetAt')
-          ? { meetAt: typeof payload.meetAt === 'string' ? payload.meetAt : undefined }
-          : {}),
-        ...(Object.prototype.hasOwnProperty.call(payload, 'meetRedMinutes')
-          ? { meetRedMinutes: typeof payload.meetRedMinutes === 'number' ? payload.meetRedMinutes : undefined }
-          : {}),
-      } : destination);
-    } else if (operation.operationType === 'reorder_destinations' && Array.isArray(payload.updates)) {
-      const updates = new Map((payload.updates as Array<Record<string, unknown>>).map((update) => [String(update.id), update]));
-      destinations = destinations.map((destination) => {
-        const update = updates.get(destination.id);
-        if (!update) return destination;
-        return {
-          ...destination,
-          order: typeof update.position === 'number' ? update.position : destination.order,
-          ...(Object.prototype.hasOwnProperty.call(update, 'day')
-            ? { day: typeof update.day === 'number' ? update.day : null }
-            : {}),
-          ...(Object.prototype.hasOwnProperty.call(update, 'meetAt')
-            ? { meetAt: typeof update.meetAt === 'string' ? update.meetAt : undefined }
-            : {}),
-          ...(Object.prototype.hasOwnProperty.call(update, 'stayAnchor')
-            ? { stayAnchor: update.stayAnchor === true }
-            : {}),
-        };
-      }).sort((a, b) => a.order - b.order);
+      case 'delete_destination':
+        destinations = destinations.filter((destination) => destination.id !== intent.destinationId);
+        break;
+      case 'edit_destination': {
+        const { patch } = intent;
+        destinations = destinations.map((destination) => {
+          if (destination.id !== intent.destinationId) return destination;
+          const next = { ...destination };
+          if (patch.title !== undefined) next.title = patch.title;
+          if (patch.hasAddress) next.address = patch.address;
+          if (patch.hasDay) next.day = patch.day;
+          if (patch.hasSubgroupId) next.subgroupId = patch.subgroupId;
+          if (patch.kind) next.kind = patch.kind;
+          if (patch.hasStayAnchor) next.stayAnchor = patch.stayAnchor;
+          if (patch.hasProviderPlaceId) next.providerPlaceId = patch.providerPlaceId;
+          if (patch.hasEmoji) next.emoji = patch.emoji;
+          if (patch.hasMarkerColor) next.markerColor = patch.markerColor;
+          if (patch.hasMeetAt) next.meetAt = patch.meetAt;
+          if (patch.hasMeetRedMinutes) next.meetRedMinutes = patch.meetRedMinutes;
+          if (patch.hasLatitude) {
+            next.coordinates = { ...next.coordinates, latitude: patch.latitude };
+          }
+          if (patch.hasLongitude) {
+            next.coordinates = { ...next.coordinates, longitude: patch.longitude };
+          }
+          return next;
+        });
+        break;
+      }
+      case 'complete_destination':
+        destinations = destinations.map((destination) =>
+          destination.id === intent.destinationId
+            ? { ...destination, closedAt: new Date(intent.createdAt).toISOString() }
+            : destination,
+        );
+        break;
+      case 'set_destination_meet_time':
+        destinations = destinations.map((destination) =>
+          destination.id === intent.destinationId
+            ? {
+                ...destination,
+                ...(intent.hasMeetAt ? { meetAt: intent.meetAt } : {}),
+                ...(intent.hasMeetRedMinutes ? { meetRedMinutes: intent.meetRedMinutes } : {}),
+              }
+            : destination,
+        );
+        break;
+      case 'reorder_destinations': {
+        const updates = new Map(intent.updates.map((update) => [update.id, update]));
+        destinations = destinations
+          .map((destination) => {
+            const update = updates.get(destination.id);
+            if (!update) return destination;
+            return {
+              ...destination,
+              order: update.position ?? destination.order,
+              ...(update.hasDay ? { day: update.day } : {}),
+              ...(update.hasMeetAt ? { meetAt: update.meetAt } : {}),
+              ...(update.hasStayAnchor ? { stayAnchor: update.stayAnchor } : {}),
+            };
+          })
+          .sort((a, b) => a.order - b.order);
+        break;
+      }
+      default:
+        break;
     }
   }
   return destinations;
 }
 
 /** Reapply pending trip/stay edits after authoritative refresh or receipt. */
-export function projectOperationGroupState(state: GroupState, operations: CoreOperation[],
+export function projectOperationGroupState(
+  state: GroupState,
+  operations: CoreOperation[],
   protectedDestinationIds: readonly (string | null | undefined)[] = [],
 ): GroupState {
   let group = { ...state.group };
@@ -140,43 +130,82 @@ export function projectOperationGroupState(state: GroupState, operations: CoreOp
     .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0) || a.createdAt - b.createdAt)) {
     const destinationsApplied = applied.has(operation.id);
     if (!destinationsApplied) destinations = projectOperationDestinations(destinations, [operation]);
-    const payload = operation.payload;
-    if (operation.operationType === 'set_solo') {
-      members = members.map(member => member.userId === operation.actorId
-        && member.userId === payload.userId ? { ...member, solo: payload.solo === true } : member);
-    } else if (operation.operationType === 'set_trip_details') {
-      group = { ...group, tripDays: Number(payload.tripDays), departureDate: String(payload.departureDate) };
-    } else if (operation.operationType === 'set_daily_accommodation' || operation.operationType === 'clear_daily_accommodation') {
-      const stayDate = String(payload.stayDate);
-      const previous = dailyAccommodations.find(daily => daily.stayDate === stayDate);
-      dailyAccommodations = dailyAccommodations.filter(daily => daily.stayDate !== stayDate);
-      if (operation.operationType === 'set_daily_accommodation') {
-        const nextStay = payload.daily as unknown as NonNullable<GroupState['dailyAccommodations']>[number];
+    const intent = parseCoreOperationProjectionIntent(operation);
+    if (!intent) continue;
+    switch (intent.operationType) {
+      case 'set_solo':
+        members = members.map(member =>
+          member.userId === intent.actorId && member.userId === intent.userId
+            ? { ...member, solo: intent.solo }
+            : member,
+        );
+        break;
+      case 'set_trip_details':
+        group = { ...group, tripDays: intent.tripDays, departureDate: intent.departureDate };
+        break;
+      case 'set_daily_accommodation': {
+        const previous = dailyAccommodations.find(daily => daily.stayDate === intent.stayDate);
+        dailyAccommodations = dailyAccommodations.filter(daily => daily.stayDate !== intent.stayDate);
+        const nextStay = intent.daily;
         if (previous && !destinationsApplied) {
-          // Replace only open copies of the old daily stay. Independent hotels,
-          // other dates/scopes and completed history retain their identity/data.
-          const day = typeof payload.day === 'number' ? payload.day
-            : group.departureDate ? Math.round((Date.parse(stayDate) - Date.parse(group.departureDate.slice(0, 10))) / 86_400_000) + 1 : 1;
-          destinations = destinations.map(destination => !destination.closedAt && !destination.subgroupId
-            && destination.id !== group.activeDestinationId
-            && !protectedDestinationIds.includes(destination.id)
-            && destination.kind === 'accommodation' && destination.day === day
-            && destination.title === previous.title
-            && Math.abs(destination.coordinates.latitude - previous.coordinates.latitude) < 0.000001
-            && Math.abs(destination.coordinates.longitude - previous.coordinates.longitude) < 0.000001
-              ? { ...destination, title: nextStay.title, address: nextStay.address,
-                coordinates: nextStay.coordinates, providerPlaceId: undefined, stayAnchor: false }
-              : destination);
+          const day = intent.day !== undefined
+            ? intent.day
+            : group.departureDate
+              ? Math.round((Date.parse(intent.stayDate) - Date.parse(group.departureDate.slice(0, 10))) / 86_400_000) + 1
+              : 1;
+          destinations = destinations.map(destination =>
+            !destination.closedAt && !destination.subgroupId
+              && destination.id !== group.activeDestinationId
+              && !protectedDestinationIds.includes(destination.id)
+              && destination.kind === 'accommodation' && destination.day === day
+              && destination.title === previous.title
+              && Math.abs(destination.coordinates.latitude - previous.coordinates.latitude) < 0.000001
+              && Math.abs(destination.coordinates.longitude - previous.coordinates.longitude) < 0.000001
+              ? {
+                  ...destination,
+                  title: nextStay.title,
+                  address: nextStay.address,
+                  coordinates: nextStay.coordinates,
+                  providerPlaceId: undefined,
+                  stayAnchor: false,
+                }
+              : destination,
+          );
         }
         dailyAccommodations.push(nextStay);
         group = { ...group, accommodationAutoAdd: false };
+        if (!destinationsApplied && previous) {
+          destinations = destinations.map(destination =>
+            !destination.subgroupId && destination.kind === 'accommodation'
+              && (destination.day ?? 1) === (intent.day ?? 1)
+              ? { ...destination, stayAnchor: false }
+              : destination,
+          );
+        }
+        break;
       }
-      if (!destinationsApplied && (previous || operation.operationType === 'clear_daily_accommodation')) {
-        destinations = destinations.map(destination => !destination.subgroupId && destination.kind === 'accommodation'
-          && (destination.day ?? 1) === (payload.day ?? 1) ? { ...destination, stayAnchor: false } : destination);
+      case 'clear_daily_accommodation': {
+        dailyAccommodations = dailyAccommodations.filter(daily => daily.stayDate !== intent.stayDate);
+        if (!destinationsApplied) {
+          destinations = destinations.map(destination =>
+            !destination.subgroupId && destination.kind === 'accommodation'
+              && (destination.day ?? 1) === (intent.day ?? 1)
+              ? { ...destination, stayAnchor: false }
+              : destination,
+          );
+        }
+        break;
       }
+      default:
+        break;
     }
   }
-  return { ...state, group, members, destinations, projectedDestinationOperationIds: open.map(op => op.id),
-    dailyAccommodations: dailyAccommodations.sort((a, b) => a.stayDate.localeCompare(b.stayDate)) };
+  return {
+    ...state,
+    group,
+    members,
+    destinations,
+    projectedDestinationOperationIds: open.map(op => op.id),
+    dailyAccommodations: dailyAccommodations.sort((a, b) => a.stayDate.localeCompare(b.stayDate)),
+  };
 }

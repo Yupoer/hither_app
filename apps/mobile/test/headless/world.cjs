@@ -1,10 +1,75 @@
 const assert = require('node:assert/strict');
-const { fork } = require('node:child_process');
+const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: realTimeout, clearTimeout: clearRealTimeout } = require('node:timers');
+const { Worker } = require('node:worker_threads');
 const { Backend, EPOCH } = require('./backend.cjs');
+const mobileRoot = path.dirname(require.resolve('../../package.json'));
+const compileCacheDir = path.join(mobileRoot, 'node_modules/.cache/hither-headless/v8-compile-cache');
+const sharedCompiled = new Map();
+
+function spawnActorWorker(spec) {
+  const worker = new Worker(require.resolve('./actor.cjs'), {
+    workerData: {
+      spec,
+      compiled: sharedCompiled,
+    },
+    env: {
+      ...process.env,
+      NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE || compileCacheDir,
+    },
+    stdout: true,
+    stderr: true,
+  });
+  const handle = new EventEmitter();
+  handle.pid = worker.threadId;
+  handle.connected = true;
+  handle.exitCode = null;
+  handle.signalCode = null;
+  handle.stdout = worker.stdout;
+  handle.stderr = worker.stderr;
+  let killed = false;
+  let exited = false;
+  handle.send = message => {
+    if (!handle.connected) return false;
+    worker.postMessage(JSON.parse(JSON.stringify(message)));
+    return true;
+  };
+  handle.disconnect = () => {
+    if (!handle.connected) return;
+    handle.connected = false;
+    try { worker.postMessage({ type: '__disconnect__' }); } catch {}
+  };
+  handle.kill = () => {
+    if (exited || killed) return false;
+    killed = true;
+    handle.connected = false;
+    void worker.terminate();
+    return true;
+  };
+  worker.on('message', message => {
+    if (message && message.type === '__compiled__') {
+      sharedCompiled.set(message.filename, message.entry);
+      return;
+    }
+    handle.emit('message', message);
+  });
+  worker.on('error', error => handle.emit('error', error));
+  worker.once('exit', code => {
+    exited = true;
+    handle.connected = false;
+    if (killed) {
+      handle.signalCode = 'SIGTERM';
+      handle.emit('exit', null, 'SIGTERM');
+    } else {
+      handle.exitCode = code;
+      handle.emit('exit', code, null);
+    }
+  });
+  return handle;
+}
 
 class World {
   constructor({ recordInput, evidenceRoot = process.env.HITHER_HEADLESS_EVIDENCE } = {}) {
@@ -168,11 +233,7 @@ class Device {
     fs.mkdirSync(directory, { recursive: true });
     const generation = this.generation;
     this.logs = '';
-    this.child = fork(require.resolve('./actor.cjs'), [], {
-      cwd: path.dirname(require.resolve('../../package.json')),
-      env: { ...process.env, HITHER_HEADLESS_DEVICE: JSON.stringify({ ...this.spec, directory, generation, now: this.world.now }) },
-      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    });
+    this.child = spawnActorWorker({ ...this.spec, directory, generation, now: this.world.now });
     this.child.stdout.on('data', chunk => { this.logs = (this.logs + chunk).slice(-16000); });
     this.child.stderr.on('data', chunk => { this.logs = (this.logs + chunk).slice(-16000); });
     let ready;

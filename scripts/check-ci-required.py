@@ -2,14 +2,22 @@ import json
 import os
 import sys
 
-REQUIRED_JOBS = {"verify", "mobile-checks", "backend"}
+IMMEDIATE_JOBS = {"fast-gate"}
+REQUIRED_JOBS = {"verify", "mobile-checks", "backend", "workflow-tooling"}
 
 
 def check(needs):
-    if set(needs) != REQUIRED_JOBS | {"scope"}:
-        raise ValueError("needs must name scope and every required job")
+    if set(needs) != REQUIRED_JOBS | IMMEDIATE_JOBS | {"scope"}:
+        raise ValueError("needs must name scope, every immediate job, and every required job")
     if needs["scope"]["result"] != "success":
         raise ValueError("scope must succeed")
+    validated = needs["scope"]["outputs"]["validated"]
+    if validated not in {"true", "false"}:
+        raise ValueError("scope validated must be exactly true or false")
+    immediate = "skipped" if validated == "true" else "success"
+    for job in IMMEDIATE_JOBS:
+        if needs[job]["result"] != immediate:
+            raise ValueError(f"{job} must be {immediate}")
     product = needs["scope"]["outputs"]["product"]
     if product not in {"true", "false"}:
         raise ValueError("scope product must be exactly true or false")
@@ -22,6 +30,10 @@ def check(needs):
     mode = outputs["mode"]
     if mode not in {"docs", "full", "selective", "reused"}:
         raise ValueError("scope mode must be docs, full, selective or reused")
+    if validated == "true" and mode not in {"reused", "docs"}:
+        raise ValueError("a validated tree must be reused or documentation scope")
+    if mode == "reused" and validated != "true":
+        raise ValueError("reused scope requires a validated tree")
     if mode == "reused":
         if product != "true" or any(expected.values()):
             raise ValueError("reused scope must be product scope with every job skipped")

@@ -91,12 +91,31 @@ function manualUndoMarkerKey(marker: Pick<BackgroundManualUndoMarker, 'actorId' 
   return `${marker.actorId}:${marker.groupId}:${marker.destinationId}:${marker.navigationSessionId}`;
 }
 
+function isManualUndoMarker(value: unknown): value is BackgroundManualUndoMarker {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.actorId === 'string' &&
+    typeof candidate.groupId === 'string' &&
+    typeof candidate.destinationId === 'string' &&
+    typeof candidate.navigationSessionId === 'string' &&
+    typeof candidate.occurredAt === 'string' &&
+    typeof candidate.suppressed === 'boolean' &&
+    (candidate.operationId === undefined || candidate.operationId === null || typeof candidate.operationId === 'string')
+  );
+}
+
 async function readManualUndoMarkers(): Promise<Record<string, BackgroundManualUndoMarker>> {
   try {
     const raw = await AsyncStorage.getItem(BACKGROUND_MANUAL_UNDO_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, BackgroundManualUndoMarker>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const valid: Record<string, BackgroundManualUndoMarker> = {};
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (isManualUndoMarker(entry)) valid[key] = entry;
+    }
+    return valid;
   } catch {
     return {};
   }
@@ -142,6 +161,7 @@ let uploadGate: LocationGateState = { lastCoords: null, lastAtMs: 0 };
 let motionState: MotionState = createMotionState();
 let lastLocalProgressAt = 0;
 let lastLocalProgressSignature = '';
+let lastLocalProgressValue = -1;
 let lastControlSyncAt = 0;
 let controlSync: Promise<void> | null = null;
 let latestSample: { epoch: number; timestamp: number } | null = null;
@@ -469,8 +489,11 @@ async function processBackgroundLocations({ data, error }: { data?: BackgroundLo
           arrival.status, personalArrivalConfirmed, personalArrivalAtMs, personalArrivalSequence, personalArrivalCorrectionAtMs,
           memberArrived, config.accentHex, config.groupName, config.gatheringTitle,
           config.travelMode, config.memberEmojis, config.memberColors, meetTimeMs, config.language, config.target?.emoji]);
-        if (config.powerMode === 'journey' && (displaySignature !== lastLocalProgressSignature || now - lastLocalProgressAt >= 5_000)) {
+        const quantizedProgress = Math.round(displayProgress * 200) / 200;
+        const progressMoved = Math.abs(quantizedProgress - lastLocalProgressValue) >= 0.005;
+        if (config.powerMode === 'journey' && (displaySignature !== lastLocalProgressSignature || progressMoved || now - lastLocalProgressAt >= 5_000)) {
           lastLocalProgressSignature = displaySignature;
+          lastLocalProgressValue = quantizedProgress;
           lastLocalProgressAt = now;
           await timeBackgroundStage(stages, 'live_activity_update', () =>
           liveActivity.updateAllGroupActivities({
@@ -782,6 +805,7 @@ export async function startBackgroundJourney(
     motionState = createMotionState();
     latestSample = null;
     lastLocalProgressSignature = '';
+    lastLocalProgressValue = -1;
     lastLocalProgressAt = 0;
     cancelEtaRefresh();
     lastEtaRefreshAt = 0;

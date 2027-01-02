@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { isPlainRecord, parseStoredJsonWith } from '../utils/storedJson';
 
 export interface AuthStorageAdapter {
   getItemAsync: (key: string) => Promise<string | null>;
@@ -18,12 +19,12 @@ export interface AuthStorageController {
 }
 
 function sessionActor(value: string | null | undefined): string | null {
-  if (!value) return null;
-  try {
-    const session = JSON.parse(value);
-    return typeof session?.access_token === 'string' && typeof session?.refresh_token === 'string'
-      && typeof session?.user?.id === 'string' ? session.user.id : null;
-  } catch { return null; }
+  return parseStoredJsonWith(value, (parsed) => {
+    if (!isPlainRecord(parsed)) return null;
+    if (typeof parsed.access_token !== 'string' || typeof parsed.refresh_token !== 'string') return null;
+    if (!isPlainRecord(parsed.user) || typeof parsed.user.id !== 'string') return null;
+    return parsed.user.id;
+  });
 }
 
 /** Persist only in SecureStore. Keep the newest rotation readable through

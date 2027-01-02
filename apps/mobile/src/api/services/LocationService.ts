@@ -2,6 +2,7 @@
  * LocationService — GPS location upsert for the current user.
  */
 import { supabase } from '../supabase';
+import { toJsonValue } from '../../utils/storedJson';
 import { demoUpdateMyLocation, isDemoGroup } from '../demo';
 import type { Coordinates } from '../../types';
 import { requireUserId, orThrow } from './_helpers';
@@ -109,7 +110,7 @@ export async function ingestLocationBatch(
   }
   if (!uploadEvents.length) return { acceptedIds, rejected };
   const { data, error } = await supabase.rpc('ingest_location_batch', {
-    p_events: uploadEvents,
+    p_events: toJsonValue(uploadEvents),
   }).abortSignal(access.signal);
   orThrow(error);
   const result = (data ?? {}) as Partial<LocationBatchResult>;

@@ -1,4 +1,5 @@
 const mockAssertCurrentActor = jest.fn<Promise<void>, [string]>(async () => undefined);
+const mockResumeInstallationCapabilities = jest.fn();
 const mockRevokeInstallationCapabilities = jest.fn();
 const mockChangeAuthSessionForActor = jest.fn((
   actorId: string,
@@ -8,7 +9,7 @@ jest.mock('../api/installationCapabilities', () => ({
   assertCurrentAuthActor: mockAssertCurrentActor,
   changeAuthSession: (operation: () => Promise<unknown>) => operation(),
   changeAuthSessionForActor: mockChangeAuthSessionForActor,
-  resumeInstallationCapabilities: jest.fn(),
+  resumeInstallationCapabilities: mockResumeInstallationCapabilities,
   revokeInstallationCapabilities: mockRevokeInstallationCapabilities,
 }));
 jest.mock('../auth/callbacks', () => ({ beginAuthCallback: jest.fn(async () => 'https://hithera-legal.pages.dev/auth/callback?state=test'), cancelAuthCallback: jest.fn(), consumeAuthCallback: jest.fn() }));
@@ -132,7 +133,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     mockUpdateNickname.mockResolvedValue('Ada');
     mockUpdateProfile.mockResolvedValue(undefined);
     mockGetGoogleAuthCredentials.mockResolvedValue({
-      idToken: 'google-id-token', accessToken: null, nonce: null,
+      provider: 'google', idToken: 'google-id-token', accessToken: null, nonce: 'raw-google-nonce',
     });
     mockGetUser.mockResolvedValue({ data: { user: { id: 'u1', is_anonymous: false } }, error: null });
     mockUpdateUser.mockResolvedValue({ data: { user: { id: 'u1' } }, error: null });
@@ -314,6 +315,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockSignInWithIdToken).toHaveBeenCalledWith({
       provider: 'google',
       token: 'google-id-token',
+      nonce: 'raw-google-nonce',
     });
     await expect(flow.linkWithGoogle()).rejects.toThrow('link off');
     await expect(flow.linkWithApple()).rejects.toThrow();
@@ -346,6 +348,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockSignInWithIdToken).toHaveBeenCalledWith({
       provider: 'google',
       token: 'google-id-token',
+      nonce: 'raw-google-nonce',
     });
     expect(mockSignInWithOAuth).not.toHaveBeenCalled();
     expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ id: 'google-u1' }));
@@ -353,9 +356,10 @@ describe('useAuthFlow deleteAccount and signOut', () => {
 
   it('passes the native Google access token with the ID token to Supabase', async () => {
     mockGetGoogleAuthCredentials.mockResolvedValueOnce({
+      provider: 'google',
       idToken: 'google-id-token',
       accessToken: 'google-access-token',
-      nonce: null,
+      nonce: 'raw-google-nonce',
     });
     mockSignInWithIdToken.mockResolvedValueOnce({
       data: {
@@ -373,6 +377,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockSignInWithIdToken).toHaveBeenCalledWith({
       provider: 'google',
       token: 'google-id-token',
+      nonce: 'raw-google-nonce',
       access_token: 'google-access-token',
     });
   });
@@ -388,6 +393,15 @@ describe('useAuthFlow deleteAccount and signOut', () => {
       message: expect.stringContaining('invalid audience'),
     });
     expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
+  it('keeps a known Supabase code from the Google token exchange', async () => {
+    mockSignInWithIdToken.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'provider_disabled', status: 400, message: 'Provider is not enabled' },
+    });
+
+    await expect(makeFlow().signInWithGoogle()).rejects.toMatchObject({ code: 'provider_disabled', status: 400 });
   });
 
   it('classifies a Supabase Google network failure separately', async () => {
@@ -506,7 +520,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockSignInWithOAuth).not.toHaveBeenCalled();
   });
 
-  it('links Google natively without replacing the existing account UID', async () => {
+  it('links Google natively with nonce without replacing the existing account UID', async () => {
     mockLinkIdentity.mockResolvedValueOnce({
       data: { user: { id: 'u1', email: 'linked@example.test' } },
       error: null,
@@ -522,7 +536,9 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockLinkIdentity).toHaveBeenCalledWith({
       provider: 'google',
       token: 'google-id-token',
+      nonce: 'raw-google-nonce',
     });
+    expect(mockResumeInstallationCapabilities).toHaveBeenCalled();
     expect(mockOpenAuth).not.toHaveBeenCalled();
     expect(mockChangeAuthSessionForActor).toHaveBeenCalledWith('u1', expect.any(Function));
     const updater = setUser.mock.calls[0][0] as (previous: { id: string }) => unknown;
@@ -585,6 +601,7 @@ describe('useAuthFlow deleteAccount and signOut', () => {
     expect(mockLinkIdentity).toHaveBeenCalledWith({
       provider: 'google',
       token: 'google-id-token',
+      nonce: 'raw-google-nonce',
     });
     expect(mockOpenAuth).not.toHaveBeenCalled();
 

@@ -1,6 +1,7 @@
 import { createDiagnosticSubmissionAbort, getDiagnosticConsentEnabled, getDiagnosticConsentRevision, isDiagnosticConsentCurrent } from '../../state/diagnosticConsent';
 import type { MetricPayloadFile } from '../../native/metrics';
 import { supabase } from '../supabase';
+import { parseStoredJsonWith, toJsonRecord } from '../../utils/storedJson';
 import { orThrow, requireUserId } from './_helpers';
 import { getOrCreateLiveActivityDeviceId } from './LiveActivityService';
 
@@ -59,8 +60,8 @@ async function submitMetricPayload(
   if (!isDiagnosticConsentCurrent(revision) || !isCurrent()) return null;
   const deviceId = await getOrCreateLiveActivityDeviceId();
   if (!isDiagnosticConsentCurrent(revision) || !isCurrent()) return null;
-  const parsed: unknown = JSON.parse(input.json);
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  const parsed = parseStoredJsonWith(input.json, toJsonRecord);
+  if (!parsed) {
     throw new Error('MetricKit payload must be a JSON object');
   }
   const submission = createDiagnosticSubmissionAbort(revision);
