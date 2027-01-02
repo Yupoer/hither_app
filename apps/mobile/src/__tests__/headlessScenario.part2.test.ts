@@ -1,0 +1,343 @@
+const { World } = require('../../test/headless/world.cjs');
+const { LEADER, PEER, GROUP_ID, DESTINATION } = require('../../test/headless/backend.cjs');
+const SUBSCRIBED_GROUP_POLL_MS = 240_000;
+const locationExchange = (operation: any) => operation.args.p_location_events.length > 0;
+const locationCalls = (world: any) => world.backend.trace.filter((call: any) => call.name === 'sync_group' && locationExchange(call));
+const coreOperations = (world: any) => world.backend.trace.filter((call: any) => call.name === 'sync_group')
+  .flatMap((call: any) => call.args.p_core_operations);
+
+async function settleLocationStartup(world: any, device: any) {
+  await device.gps(25, 121.5);
+  await world.waitFor(device, (value: any) => value.external.watches === 1 && value.pending.length === 0
+    && value.durable.locations.length === 0, 'startup one-shot completed and acknowledged');
+  await world.advance(300_000);
+  return locationCalls(world).length;
+}
+
+describe.each(['ios', 'android'])('headless multiplayer scenarios on %s', platform => {
+  jest.setTimeout(90000);
+
+  it('fences stale samples and revoked consent at the real privacy seam while preserving device isolation', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'leader', userId: LEADER, platform });
+      const b = await world.device({ id: 'same-account', userId: LEADER, platform });
+      await a.perform('group.observe', { groupId: GROUP_ID });
+      await b.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(a, (value: any) => value.group.dataSource === 'remote', 'leader ready');
+      await a.gps(25.01, 121.51);
+      await world.settle();
+      const timestamp = (await a.observe()).location.acceptedAt;
+      const sent = locationCalls(world).length;
+      await a.gps(22, 120, { timestamp: timestamp - 1 });
+      await world.settle();
+      expect((await a.observe()).location.coordinates.latitude).toBe(25.01);
+      expect(locationCalls(world)).toHaveLength(sent);
+      await world.advance(300000);
+      world.hold('sync_group', { matches: locationExchange, deviceId: 'leader' });
+      await a.gps(25.2, 121.7);
+      await world.waitFor(a, (value: any) => value.pending.length === 1, 'held upload');
+      await a.input({ kind: 'consentContext', enabled: false });
+      await a.input({ kind: 'retiredGps', latitude: 23, longitude: 120, timestamp: world.now + 1 });
+      await world.release('sync_group');
+      expect(locationCalls(world)).toHaveLength(sent);
+      expect((await a.observe()).location.coordinates.latitude).toBe(25.2);
+      expect((await a.observe()).external.watches).toBe(0);
+      expect((await b.observe()).external.watches).toBeGreaterThan(0);
+      expect((await b.observe()).location.coordinates).toBeNull();
+    } finally { await world.close(); }
+  });
+
+  it('ignores an old recovery delivered after a newer peer fix and reconnects after background', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'leader', userId: LEADER, platform });
+      const b = await world.device({ id: 'peer', userId: PEER, platform });
+      await a.perform('group.observe', { groupId: GROUP_ID });
+      await b.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(b, (value: any) => value.group.dataSource === 'remote', 'peer ready');
+      await a.gps(25.01, 121.51);
+      await world.settle();
+      await world.advance(250);
+      world.hold('sync_group', { phase: 'delivery', deviceId: 'peer',
+        matches: (operation: any) => operation.args.p_core_operations.length === 0 && operation.args.p_location_events.length === 0 });
+      const refresh = b.perform('group.refresh').catch((error: Error) => error);
+      await world.settle();
+      await world.advance(300000);
+      await a.gps(25.1, 121.6);
+      await world.settle();
+      await world.advance(250);
+      await world.waitFor(b, (value: any) => value.group.state?.members.find((m: any) => m.userId === LEADER)?.coordinates?.latitude === 25.1, 'newer Realtime fix');
+      await world.release('sync_group');
+      expect(await refresh).not.toBeInstanceOf(Error);
+      expect((await b.observe()).group.state.members.find((m: any) => m.userId === LEADER).coordinates.latitude).toBe(25.1);
+      await b.input({ kind: 'appState', value: 'background' });
+      expect((await b.observe()).external.channels).toBe(0);
+      await b.input({ kind: 'appState', value: 'active' });
+      await world.waitFor(b, (value: any) => value.external.channels > 0 && value.group.dataSource === 'remote', 'foreground recovery');
+      expect((await a.observe()).location.coordinates.latitude).toBe(25.1);
+    } finally { await world.close(); }
+  });
+
+  it('does not replay an offline location under a replacement account', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'switching', userId: LEADER, platform });
+      const b = await world.device({ id: 'peer', userId: PEER, platform });
+      await a.perform('group.observe', { groupId: GROUP_ID });
+      await b.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(a, (value: any) => value.group.dataSource === 'remote', 'initial owner');
+      a.online = false;
+      await a.gps(25.03, 121.55);
+      const original = await world.waitFor(a, (value: any) => value.durable.locations.length === 1 && value.durable.locations[0].attempts > 0, 'owned offline row');
+      await a.input({ kind: 'account', userId: PEER, platform });
+      expect((await a.observe()).actorId).toBe(PEER);
+      a.online = true;
+      await world.advance(30000);
+      expect((await a.observe()).durable.locations.map((row: any) => row.id)).toEqual(original.durable.locations.map((row: any) => row.id));
+      expect(locationCalls(world)).toEqual([]);
+      expect((await b.observe()).group.state.members.find((m: any) => m.userId === LEADER).coordinates).toBeUndefined();
+      expect((await b.observe()).actorId).toBe(PEER);
+    } finally { await world.close(); }
+  });
+
+  it('uses the real destination service lazy import for add reorder and delete observed by both hooks', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'leader', userId: LEADER, platform });
+      const b = await world.device({ id: 'peer', userId: PEER, platform });
+      await a.perform('group.observe', { groupId: GROUP_ID });
+      await b.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(a, (value: any) => value.group.dataSource === 'remote', 'leader ready');
+      const id = await a.perform('destination.add', { args: [GROUP_ID, {
+        title: 'Second stop', coordinates: { latitude: 25.1, longitude: 121.6 }, day: 1,
+      }] });
+      await world.settle();
+      await world.advance(300);
+      await world.waitFor(b, (value: any) => value.group.state?.destinations.some((d: any) => d.id === id), 'peer added destination');
+      await a.perform('destination.reorder', { args: [GROUP_ID, [
+        { id, position: 0, day: 1 }, { id: DESTINATION, position: 1, day: 1 },
+      ]] });
+      await world.settle();
+      await world.advance(300);
+      await world.waitFor(b, (value: any) => value.group.state?.destinations[0]?.id === id, 'peer reordered destination');
+      expect((await a.observe()).group.state.destinations[0].id).toBe(id);
+      await a.perform('destination.delete', { args: [GROUP_ID, id] });
+      await world.settle();
+      await world.advance(300);
+      await world.waitFor(b, (value: any) => value.group.state?.destinations.length === 1, 'peer deleted destination');
+      expect((await a.observe()).group.state.destinations).toHaveLength(1);
+      const operations = coreOperations(world);
+      expect(operations.map((call: any) => call.operation_type)).toEqual(['add_destination', 'reorder_destinations', 'delete_destination']);
+      expect(world.backend.trace.filter((call: any) => call.name === 'sync_group' && call.args.p_core_operations.length > 0)
+        .every((call: any) => call.userId === LEADER && call.args.p_actor_id === LEADER)).toBe(true);
+      expect((await a.observe()).durable.operations).toEqual([]);
+    } finally { await world.close(); }
+  });
+
+  it('denies GPS acquisition at the external permission boundary and resumes after permission is granted', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'leader', userId: LEADER, platform });
+      await a.input({ kind: 'permission', status: 'denied' });
+      await a.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(a, (value: any) => value.group.dataSource === 'remote', 'group without GPS permission');
+      expect(await a.perform('location.refresh')).toBeNull();
+      await a.gps(25, 121);
+      await world.settle();
+      const denied = await a.observe();
+      expect(denied.external.watches).toBe(0);
+      expect(denied.location.coordinates).toBeNull();
+      expect(denied.durable.locations).toEqual([]);
+      expect(locationCalls(world)).toEqual([]);
+      await a.input({ kind: 'permission', status: 'granted' });
+      await a.input({ kind: 'appState', value: 'background' });
+      await a.input({ kind: 'appState', value: 'active' });
+      await world.waitFor(a, (value: any) => value.external.watches > 0, 'restored GPS observer');
+      await a.gps(25, 121);
+      const granted = await world.waitFor(a, (value: any) => value.location.coordinates?.latitude === 25, 'granted fix');
+      expect(granted.location.coordinates.longitude).toBe(121);
+    } finally { await world.close(); }
+  });
+
+  it('keeps an offline GPS draft durable when a delivery hold captures the network failure', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'leader', userId: LEADER, platform });
+      const b = await world.device({ id: 'peer', userId: PEER, platform });
+      await a.perform('group.observe', { groupId: GROUP_ID });
+      await b.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(a, (value: any) => value.group.dataSource === 'remote', 'leader ready');
+      a.online = false;
+      world.hold('sync_group', { matches: locationExchange, phase: 'delivery', deviceId: 'leader' });
+      await a.gps(25.08, 121.58);
+      await world.waitFor(a, (value: any) => value.pending.length === 1 && value.durable.locations.length === 1, 'held offline failure');
+      expect(locationCalls(world)).toEqual([]);
+      await world.release('sync_group');
+      const failed = await world.waitFor(a, (value: any) => value.durable.locations[0]?.attempts > 0, 'offline retry row');
+      expect(failed.durable.locations).toHaveLength(1);
+      expect((await b.observe()).group.state.members.find((m: any) => m.userId === LEADER).coordinates).toBeUndefined();
+      a.online = true;
+      await world.advance(30000);
+      await world.advance(250);
+      await world.waitFor(b, (value: any) => value.group.state?.members.find((m: any) => m.userId === LEADER)?.coordinates?.latitude === 25.08, 'normal reconnect replay');
+      expect((await a.observe()).durable.locations).toEqual([]);
+    } finally { await world.close(); }
+  });
+
+  it('keeps the first same-tick sample from independent devices of one account', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'first', userId: LEADER, platform });
+      const b = await world.device({ id: 'second', userId: LEADER, platform });
+      const peer = await world.device({ id: 'peer', userId: PEER, platform });
+      for (const device of [a, b, peer]) await device.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(peer, (value: any) => value.group.dataSource === 'remote', 'peer ready');
+      await a.gps(25.01, 121.51);
+      await world.settle();
+      await b.gps(25.02, 121.52);
+      await world.settle();
+      await world.advance(250);
+      const observed = await world.waitFor(peer, (value: any) => value.group.state?.members.find((m: any) => m.userId === LEADER)?.coordinates?.latitude === 25.01, 'first fix retained');
+      expect(observed.group.state.members.find((m: any) => m.userId === LEADER).coordinates.longitude).toBe(121.51);
+      expect((await b.observe()).location.coordinates.latitude).toBe(25.02);
+      expect((await b.observe()).durable.locations).toEqual([]);
+      const calls = locationCalls(world);
+      expect(calls).toHaveLength(2);
+      expect(calls[1].result.data.locationResult.acceptedIds).toEqual([]);
+      expect(calls[1].result.data.locationResult.rejected).toEqual([{ id: calls[1].args.p_location_events[0].id, reason: 'stale_sample' }]);
+      expect(world.realtimeTrace.filter((entry: any) => entry.deviceId === 'peer' && entry.event.table === 'member_locations')).toHaveLength(1);
+    } finally { await world.close(); }
+  });
+
+  it('acknowledges the same event after lost ACK and restart without publishing a second location event', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'leader', userId: LEADER, platform });
+      const b = await world.device({ id: 'peer', userId: PEER, platform });
+      await a.perform('group.observe', { groupId: GROUP_ID });
+      await b.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(b, (value: any) => value.group.dataSource === 'remote', 'peer ready');
+      world.hold('sync_group', { matches: locationExchange, phase: 'delivery', deviceId: 'leader' });
+      await a.gps(25.03, 121.53);
+      const pending = await world.waitFor(a, (value: any) => value.pending.length === 1 && value.durable.locations.length === 1, 'accepted event before ACK');
+      const eventId = pending.durable.locations[0].id;
+      await world.advance(250);
+      const first = await world.waitFor(b, (value: any) => value.group.state?.members.find((m: any) => m.userId === LEADER)?.coordinates?.latitude === 25.03, 'first delivery');
+      await a.restart();
+      await world.release('sync_group');
+      await world.advance(4000);
+      await world.waitFor(a, (value: any) => value.durable.locations.length === 0, 'duplicate ACK');
+      const final = await b.observe();
+      expect(final.group.state.members.find((m: any) => m.userId === LEADER)).toEqual(first.group.state.members.find((m: any) => m.userId === LEADER));
+      const calls = locationCalls(world);
+      expect(calls).toHaveLength(2);
+      expect(calls.map((call: any) => call.args.p_location_events[0].id)).toEqual([eventId, eventId]);
+      expect(calls[1].result.data.locationResult.acceptedIds).toEqual([eventId]);
+      expect(world.realtimeTrace.filter((entry: any) => entry.deviceId === 'peer' && entry.event.table === 'member_locations')).toHaveLength(1);
+    } finally { await world.close(); }
+  });
+
+  it('confirms the newest watcher fix after an earlier one-shot result while the first upload is held', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'leader', userId: LEADER, platform });
+      const b = await world.device({ id: 'peer', userId: PEER, platform });
+      await a.perform('group.observe', { groupId: GROUP_ID });
+      await b.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(a, (value: any) => value.group.dataSource === 'remote', 'leader ready');
+      const previousUploads = await settleLocationStartup(world, a);
+      world.hold('sync_group', { matches: locationExchange, deviceId: 'leader' });
+      await a.input({ kind: 'permissionRead', action: 'holdNext' });
+      let refreshFinished = false;
+      const refresh = a.perform('location.refresh').then((value: unknown) => { refreshFinished = true; return value; },
+        (error: Error) => { refreshFinished = true; return error; });
+      await world.waitFor(a, (value: any) => value.external.watches === 2, 'manual one-shot plus continuous observers');
+      await a.gps(25.06, 121.56);
+      await world.waitFor(a, (value: any) => value.pending.length === 1 && value.durable.locations.length === 1
+        && value.external.heldPermissionReads === 1, 'first event held while one-shot permission waits');
+      await a.gps(25.07, 121.57, { timestamp: world.now + 1 });
+      expect((await a.observe()).durable.locations).toHaveLength(1);
+      await a.input({ kind: 'permissionRead', action: 'release' });
+      expect(refreshFinished).toBe(false);
+      await world.release('sync_group', { keep: true });
+      const pending = await world.waitFor(a, (value: any) => value.pending.length === 1 && value.durable.locations.length === 1
+        && value.durable.locations[0].captured_at === world.now + 1, 'newest event awaiting its own ACK');
+      expect({ refreshFinished, outcome: refreshFinished ? await refresh : undefined }).toEqual({ refreshFinished: false, outcome: undefined });
+      expect(locationCalls(world)).toHaveLength(previousUploads + 1);
+      await world.advance(1);
+      await world.release('sync_group');
+      expect(await refresh).toEqual({ latitude: 25.07, longitude: 121.57 });
+      await world.advance(250);
+      await world.waitFor(b, (value: any) => value.group.state?.members.find((m: any) => m.userId === LEADER)?.coordinates?.latitude === 25.07, 'newest peer fix');
+      expect((await a.observe()).location.coordinates).toEqual({ latitude: 25.07, longitude: 121.57 });
+      expect((await a.observe()).durable.locations).toEqual([]);
+      const uploads = locationCalls(world).slice(previousUploads);
+      expect(uploads).toHaveLength(2);
+      expect(uploads[1].result.data.locationResult.acceptedIds).toEqual([pending.durable.locations[0].id]);
+      expect(uploads.map((call: any) => call.args.p_location_events[0].coords.latitude)).toEqual([25.06, 25.07]);
+    } finally { await world.close(); }
+  });
+
+  it('does not complete a held manual refresh for a replacement account', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'switching', userId: LEADER, platform });
+      await a.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(a, (value: any) => value.group.dataSource === 'remote', 'original account ready');
+      const previousUploads = await settleLocationStartup(world, a);
+      world.hold('sync_group', { matches: locationExchange, phase: 'delivery', deviceId: 'switching' });
+      const refresh = a.perform('location.refresh').catch((error: Error) => error);
+      await world.waitFor(a, (value: any) => value.external.watches === 2, 'manual one-shot plus continuous observers');
+      await a.gps(25.06, 121.56);
+      const original = await world.waitFor(a, (value: any) => value.pending.length === 1 && value.durable.locations.length === 1, 'original actor ACK held');
+      await a.input({ kind: 'account', userId: PEER, platform });
+      expect((await a.observe()).actorId).toBe(PEER);
+      await world.release('sync_group');
+      expect(await refresh).toBeNull();
+      const uploads = locationCalls(world).slice(previousUploads);
+      expect(uploads).toHaveLength(1);
+      expect(uploads[0].userId).toBe(LEADER);
+      expect(uploads[0].args.p_location_events[0].actorId).toBe(LEADER);
+      expect((await a.observe()).durable.locations.map((row: any) => row.id)).toEqual(original.durable.locations.map((row: any) => row.id));
+    } finally { await world.close(); }
+  });
+
+  it('resolves manual refresh after its fresh fix is accepted by the continuous watcher first', async () => {
+    const world = new World();
+    try {
+      const a = await world.device({ id: 'leader', userId: LEADER, platform });
+      const b = await world.device({ id: 'peer', userId: PEER, platform });
+      await a.perform('group.observe', { groupId: GROUP_ID });
+      await b.perform('group.observe', { groupId: GROUP_ID });
+      await world.waitFor(a, (value: any) => value.group.dataSource === 'remote', 'leader ready');
+      const previousUploads = await settleLocationStartup(world, a);
+      world.hold('sync_group', { matches: locationExchange });
+      let refreshFinished = false;
+      const refresh = a.perform('location.refresh').then((value: unknown) => {
+        refreshFinished = true;
+        return value;
+      }, (error: Error) => { refreshFinished = true; return error; });
+      await world.waitFor(a, (value: any) => value.external.watches === 2, 'manual one-shot plus continuous observers');
+      await a.gps(25.06, 121.56);
+      await world.waitFor(a, (value: any) => value.pending.length === 1 && value.durable.locations.length === 1, 'watcher event waiting for ACK');
+      expect(refreshFinished).toBe(false);
+      await world.release('sync_group');
+      const outcome = await refresh;
+      expect(outcome).toEqual({ latitude: 25.06, longitude: 121.56 });
+      await world.settle();
+      await world.advance(250);
+      const peer = await world.waitFor(b, (value: any) => value.group.state?.members.find((m: any) => m.userId === LEADER)?.coordinates?.latitude === 25.06, 'watch publication and refresh confirmation');
+      expect(peer.group.state.members.find((m: any) => m.userId === LEADER).coordinates.longitude).toBe(121.56);
+      expect((await a.observe()).location.coordinates.latitude).toBe(25.06);
+      expect((await a.observe()).durable.locations).toEqual([]);
+      expect(locationCalls(world)).toHaveLength(previousUploads + 1);
+    } finally { await world.close(); }
+  });
+});
+export {};
+
+describe('headless mixed platform scenario', () => {
+  jest.setTimeout(90000);
+
+});

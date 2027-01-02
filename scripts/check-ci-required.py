@@ -7,8 +7,13 @@ REQUIRED_JOBS = {"formal-meta", "mobile-checks", "backend", "workflow-tooling"}
 
 
 def check(needs):
-    allowed = REQUIRED_JOBS | IMMEDIATE_JOBS | {"scope", "node-tests"}
-    if set(needs) not in (allowed, REQUIRED_JOBS | IMMEDIATE_JOBS | {"scope"}):
+    base = frozenset(REQUIRED_JOBS | IMMEDIATE_JOBS | {"scope"})
+    allowed = {
+        base,
+        base | {"node-tests"},
+        base | {"node-tests", "coverage-merge"},
+    }
+    if frozenset(needs) not in allowed:
         raise ValueError("needs must name scope, every immediate job, and every required job")
     if needs["scope"]["result"] != "success":
         raise ValueError("scope must succeed")
@@ -52,6 +57,12 @@ def check(needs):
         expect_node = "success" if (mode in {"full", "selective"} and node_mode == "full") else "skipped"
         if needs["node-tests"]["result"] != expect_node:
             raise ValueError(f"node-tests must be {expect_node}")
+    if "coverage-merge" in needs:
+        has_cov = outputs.get("has_coverage") == "true"
+        node_mode = outputs.get("node_test_mode")
+        expect_cov = "success" if (has_cov and mode in {"full", "selective"} and node_mode == "full") else "skipped"
+        if needs["coverage-merge"]["result"] != expect_cov:
+            raise ValueError(f"coverage-merge must be {expect_cov}")
 
 
 if __name__ == "__main__":

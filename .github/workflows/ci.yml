@@ -116,6 +116,7 @@ jobs:
       mode: ${{ steps.scope.outputs.mode }}
       node_test_mode: ${{ steps.scope.outputs.node_test_mode }}
       component_test_mode: ${{ steps.scope.outputs.component_test_mode }}
+      has_coverage: ${{ steps.scope.outputs.has_coverage }}
       groups: ${{ steps.scope.outputs.groups }}
       expected_jobs: ${{ steps.scope.outputs.expected_jobs }}
     steps:
@@ -144,6 +145,7 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           TREE_VALIDATED: ${{ steps.validated.outputs.validated }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref != 'refs/heads/master' && 'origin/master') || github.event.before }}
         run: python3 scripts/check-workflow-scope.py
@@ -229,11 +231,12 @@ jobs:
           install-tools: 'false'
 
       - name: Node tests shard ${{ matrix.shard }}/15
-        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/15 --artifact-dir test-artifacts/shard --jest-max-workers 1
+        run: node scripts/check-changed-coverage.mjs --full-node-tests --shard ${{ matrix.shard }}/15 --verify-shard --artifact-dir test-artifacts/shard --jest-max-workers 1
         env:
           COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
 
-      - name: Hand the shard to verify
+      - name: Hand the shard to coverage merge
+        if: needs.scope.outputs.has_coverage == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hither-node-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
@@ -340,9 +343,30 @@ jobs:
           node --test scripts/check-changed-coverage.shards.test.mjs
           mkdir -p test-artifacts
           node node_modules/jest/bin/jest.js --listTests --json > test-artifacts/expected-suites.json
+          node -e "
+            const fs = require('node:fs'), cp = require('node:child_process');
+            const all = JSON.parse(fs.readFileSync('test-artifacts/expected-suites.json', 'utf8'));
+            const sc = JSON.parse(fs.readFileSync('test/headless/functional-scenarios.json', 'utf8'));
+            const listedSet = new Set(all.map(p => p.replaceAll('\\\\','/').split('/apps/mobile/').pop()));
+            for (const f of sc.families) {
+              if (f.gap) throw new Error('scenario gap: ' + f.id);
+              for (const c of f.cases || []) {
+                if (!listedSet.has(c.file)) throw new Error('scenario file missing from jest --listTests: ' + c.file);
+              }
+            }
+            const seen = [];
+            for (let i = 1; i <= 15; i++) {
+              const out = cp.execFileSync(process.execPath, ['node_modules/jest/bin/jest.js', '--listTests', '--json', '--shard=' + i + '/15'], { encoding: 'utf8' });
+              seen.push(...JSON.parse(out));
+            }
+            if (JSON.stringify([...seen].sort()) !== JSON.stringify([...all].sort())) {
+              throw new Error('deterministic 15-shard partition mismatch: seen=' + seen.length + ' all=' + all.length);
+            }
+            console.log('Verified deterministic 15-shard partition (' + all.length + ' suites) and ' + sc.families.length + ' scenario families.');
+          "
 
       - name: Hand expected test list to aggregator
-        if: needs.scope.outputs.node_test_mode == 'full'
+        if: needs.scope.outputs.node_test_mode == 'full' && needs.scope.outputs.has_coverage == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hither-expected-suites-${{ github.run_id }}-${{ github.run_attempt }}
@@ -730,49 +754,41 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  ci-required:
-    needs: [scope, fast-gate, workflow-tooling, formal-meta, node-tests, mobile-checks, backend]
-    if: always()
+  coverage-merge:
+    needs: [scope, node-tests, formal-meta]
+    if: >-
+      needs.scope.outputs.has_coverage == 'true'
+      && needs.scope.outputs.node_test_mode == 'full'
+      && needs.node-tests.result == 'success'
+      && needs.formal-meta.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
           filter: blob:none
-      - name: Require every applicable gate
-        env:
-          CI_NEEDS: ${{ toJSON(needs) }}
-        run: python3 scripts/check-ci-required.py
-      - name: Collect node test shards
-        if: needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success'
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: hither-node-shard-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: apps/mobile/test-artifacts/shards
-      - name: Collect expected test list
-        if: needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success'
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: hither-expected-suites-${{ github.run_id }}-${{ github.run_attempt }}
           path: apps/mobile/test-artifacts
-      - name: Merge shards and verify evidence
-        if: needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success'
+      - name: Merge shards and verify changed-function coverage ≥85%
         working-directory: apps/mobile
         env:
           COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
           COVERAGE_THRESHOLD: '85'
         run: |
-          node scripts/check-changed-coverage.mjs --full-node-tests --plan-only
-          count=$(node -e "const p=JSON.parse(require('fs').readFileSync('test-artifacts/node-plan.json','utf8')); console.log(p.coverage.eligibleAppPaths.length);")
-          if [ "$count" -gt 0 ] && [ ! -d node_modules/istanbul-lib-coverage ]; then
+          if [ ! -d node_modules/istanbul-lib-coverage ]; then
             bun install --no-save --ignore-scripts istanbul-lib-coverage istanbul-lib-report istanbul-reports
           fi
           node scripts/check-changed-coverage.mjs --full-node-tests --expected-tests test-artifacts/expected-suites.json --merge-shards "$(ls -d test-artifacts/shards/*/ | paste -sd, -)"
           node test/headless/scenario-coverage.cjs test-artifacts/node-jest.raw.json test-artifacts/headless-scenarios.md > test-artifacts/headless-scenarios.raw.json
           node scripts/check-ci-evidence.mjs
       - name: Upload safe node evidence
-        if: needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hither-ci-evidence-${{ github.run_id }}-${{ github.run_attempt }}
@@ -784,6 +800,49 @@ jobs:
             apps/mobile/coverage-changed/coverage-summary.json
           if-no-files-found: error
           retention-days: 14
+
+  ci-required:
+    needs: [scope, fast-gate, workflow-tooling, formal-meta, node-tests, coverage-merge, mobile-checks, backend]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every applicable gate (no checkout)
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["CI_NEEDS"])
+          req = {"formal-meta", "mobile-checks", "backend", "workflow-tooling"}
+          imm = {"fast-gate"}
+          if needs["scope"]["result"] != "success": sys.exit("scope failed")
+          out = needs["scope"]["outputs"]
+          val = out["validated"]
+          if val not in {"true", "false"}: sys.exit("bad validated")
+          exp_imm = "skipped" if val == "true" else "success"
+          for j in imm:
+            if needs[j]["result"] != exp_imm: sys.exit(f"{j} must be {exp_imm}, got {needs[j]['result']}")
+          prod = out["product"]
+          expected = json.loads(out["expected_jobs"])
+          if set(expected) != req or any(type(v) is not bool for v in expected.values()): sys.exit("bad expected_jobs")
+          mode = out["mode"]
+          if mode not in {"docs", "full", "selective", "reused"}: sys.exit("bad mode")
+          if val == "true" and mode not in {"reused", "docs"}: sys.exit("validated requires reused/docs")
+          if mode == "reused" and (val != "true" or prod != "true" or any(expected.values())): sys.exit("bad reused")
+          if prod == "false" and (mode != "docs" or any(expected.values())): sys.exit("bad docs")
+          if prod == "true" and mode != "reused" and (mode == "docs" or not expected.get("formal-meta") or (mode == "full" and not all(expected.values()))): sys.exit("bad product")
+          for j, sel in expected.items():
+            exp_r = "success" if sel else "skipped"
+            if needs[j]["result"] != exp_r: sys.exit(f"{j} must be {exp_r}, got {needs[j]['result']}")
+          node_mode = out.get("node_test_mode")
+          exp_node = "success" if (mode in {"full", "selective"} and node_mode == "full") else "skipped"
+          if needs["node-tests"]["result"] != exp_node: sys.exit(f"node-tests must be {exp_node}, got {needs['node-tests']['result']}")
+          has_cov = out.get("has_coverage") == "true"
+          exp_cov = "success" if (has_cov and mode in {"full", "selective"} and node_mode == "full") else "skipped"
+          if needs["coverage-merge"]["result"] != exp_cov: sys.exit(f"coverage-merge must be {exp_cov}, got {needs['coverage-merge']['result']}")
+          print("CI required passed")
+          PY
 
   # A tree that passed every product gate with the whole acceptance map lets the master push
   # CI for that same tree skip the gates it already passed. Recording is best effort.

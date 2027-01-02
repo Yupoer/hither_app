@@ -224,6 +224,14 @@ test('node test mode uses related+smoke on normal mobile PRs and full suite on m
   assert.equal(decide('pull_request', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }, { status: 'M', path: 'README.md' }]).nodeTestMode, 'related');
   assert.equal(decide('pull_request', [{ status: 'A', path: 'apps/mobile/src/__tests__/new.test.ts' }]).nodeTestMode, 'related');
   assert.equal(decide('push', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }]).nodeTestMode, 'full');
+  assert.equal(decideWorkflowScope({
+    eventName: 'push', ref: 'refs/heads/feature/example', product: true,
+    shadowPlan: plan([{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }], { baseManifest: registry, headManifest: registry }),
+  }).nodeTestMode, 'related');
+  assert.equal(decideWorkflowScope({
+    eventName: 'push', ref: 'refs/heads/master', product: true,
+    shadowPlan: plan([{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }], { baseManifest: registry, headManifest: registry }),
+  }).nodeTestMode, 'full');
   assert.equal(decide('workflow_dispatch', [{ status: 'M', path: 'apps/mobile/src/utils/a.ts' }]).nodeTestMode, 'full');
   for (const change of [
     { status: 'D', path: 'apps/mobile/src/utils/a.ts' },
@@ -245,7 +253,7 @@ test('node test mode uses related+smoke on normal mobile PRs and full suite on m
 test('fixed workflow gates exactly match the planner registry', () => {
   const workflow = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const required = workflow.match(/  ci-required:\r?\n    needs: \[([^\]]+)\]/)[1].split(',').map(s => s.trim());
-  assert.deepEqual(required.filter(job => !['scope', 'node-tests'].includes(job)).sort(), [...Object.keys(JOB_GROUPS), ...Object.keys(IMMEDIATE_JOBS)].sort());
+  assert.deepEqual(required.filter(job => !['scope', 'node-tests', 'coverage-merge'].includes(job)).sort(), [...Object.keys(JOB_GROUPS), ...Object.keys(IMMEDIATE_JOBS)].sort());
   for (const job of Object.keys(IMMEDIATE_JOBS)) {
     const block = workflow.slice(workflow.indexOf(`  ${job}:`)).split(/\r?\n  \S/)[0];
     assert.match(block, /\r?\n    needs: scope\r?\n    if: needs\.scope\.outputs\.validated != 'true'\r?\n/,

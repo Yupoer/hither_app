@@ -46,7 +46,7 @@ def git(repo, *args):
     ).stdout.strip()
 
 
-def run_scope(repo, event_name, base_sha, validated_tree=False):
+def run_scope(repo, event_name, base_sha, validated_tree=False, ref=""):
     output = repo / ".git" / f"github-output-{event_name}-{base_sha}-{validated_tree}.txt"
     environment = os.environ.copy()
     environment.update(
@@ -54,6 +54,10 @@ def run_scope(repo, event_name, base_sha, validated_tree=False):
         BASE_SHA=base_sha,
         GITHUB_OUTPUT=str(output),
     )
+    if ref:
+        environment["REF"] = ref
+    else:
+        environment.pop("REF", None)
     environment.pop("TREE_VALIDATED", None)
     if validated_tree:
         environment["TREE_VALIDATED"] = "true"
@@ -114,9 +118,14 @@ with tempfile.TemporaryDirectory(prefix="workflow-scope-") as temp_dir:
     assert selective["node_test_mode"] == "related", selective
     assert {job for job, value in json.loads(selective["expected_jobs"]).items() if value} == {"formal-meta", "mobile-checks"}
     assert "location-sync-formal" not in json.loads(selective["groups"])
-    master_push = run_scope(repo, "push", docs_sha)
+    master_push = run_scope(repo, "push", docs_sha, ref="refs/heads/master")
     assert master_push["mode"] == "full"
     assert master_push["node_test_mode"] == "full"
+    branch_push = run_scope(repo, "push", docs_sha, ref="refs/heads/feature/small")
+    assert branch_push["mode"] == "selective", branch_push
+    assert branch_push["node_test_mode"] == "related", branch_push
+    assert branch_push["component_test_mode"] == "related", branch_push
+    assert json.loads(branch_push["expected_jobs"])["backend"] is False, branch_push
     assert run_scope(repo, "pull_request", "missing-ref")["mode"] == "full"
     assert run_scope(repo, "pull_request", docs_sha)["product"] == "true"
     assert run_scope(repo, "push", docs_sha)["product"] == "true"

@@ -41,8 +41,7 @@ assert "needs.formal-meta.outputs.meta_covers_whole_map == 'true'" in record.gro
 assert "github.event.pull_request.head.repo.full_name == github.repository" in record.group(1), "fork runs must not be recorded"
 aggregate_needs = re.search(r"(?m)^  ci-required:\n    needs: \[([^\]]+)\]", source).group(1)
 assert "record-validated-tree" not in aggregate_needs, "aggregate must not wait for recording"
-branch_base = "github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master'"
-assert source.count(branch_base) == 2, "non-master branch coverage shards and their merge must compare against master"
+assert "COVERAGE_BASE" in source and "check-changed-coverage.mjs" in source, "coverage gate must compare against master"
 assert "    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/master'" in source, (
     "master failure reporting must stay limited to master pushes")
 

@@ -172,8 +172,21 @@ do $$ begin
 end; $$;
 reset role;
 update public.account_import_quotas set rate_window_count=0 where user_id='c1111111-1111-4111-8111-111111111111';
+-- Verify the itinerary version trigger DID fire and recompute state during earlier writes (trigger ON).
+do $$
+declare v record;
+begin
+  select entity_version, state into v
+  from public.core_entity_versions
+  where group_id='caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    and entity_type='itinerary'
+    and entity_id='caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  assert found, 'core_entity_versions row missing after trigger-ON itinerary write';
+  assert v.entity_version >= 1, 'expected entity_version >= 1, got ' || coalesce(v.entity_version::text, 'NULL');
+  assert v.state::text like '%Pool%', 'expected recomputed state to contain Pool stop, got ' || coalesce(v.state::text, 'NULL');
+end; $$;
 -- Seed the 998 fixture rows without recomputing full JSONB itinerary state per row (O(N^2) in trigger).
--- Trigger coverage remains active for all earlier writes in this test and dedicated outbox tests.
+-- Trigger coverage is asserted directly above and in core_operation_outbox_durable.test.sql / member_location_sync.mjs.
 select set_config('hither.core_operation_v2', 'caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true);
 insert into public.itinerary_items(group_id,title,latitude,longitude,position,day)
  select 'caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Existing '||n,25,121,n+1,null from generate_series(1,998) n;

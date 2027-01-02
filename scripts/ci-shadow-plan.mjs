@@ -152,8 +152,9 @@ function isRelatedSafePath(file) {
     file === 'apps/mobile/index.ts';
 }
 
-export function decideNodeTestMode({ eventName, mode, shadowPlan }) {
-  if (eventName !== 'pull_request' || mode !== 'selective') return 'full';
+export function decideNodeTestMode({ eventName, ref = '', mode, shadowPlan }) {
+  const isSelectiveEvent = eventName === 'pull_request' || (eventName === 'push' && ref !== '' && ref !== 'refs/heads/master' && !ref.startsWith('refs/tags/'));
+  if (!isSelectiveEvent || mode !== 'selective') return 'full';
   if (!shadowPlan || shadowPlan.fallbackReasons?.length || !Array.isArray(shadowPlan.changes) || shadowPlan.changes.length === 0) {
     return 'full';
   }
@@ -165,15 +166,16 @@ export function decideNodeTestMode({ eventName, mode, shadowPlan }) {
   return 'related';
 }
 
-export function decideWorkflowScope({ eventName, product, validatedTree = false, shadowPlan }) {
+export function decideWorkflowScope({ eventName, ref = '', product, validatedTree = false, shadowPlan }) {
   product ||= eventName === 'workflow_dispatch';
   const reused = product && eventName !== 'pull_request' && validatedTree === true;
+  const isSelectiveEvent = eventName === 'pull_request' || (eventName === 'push' && ref !== '' && ref !== 'refs/heads/master' && !ref.startsWith('refs/tags/'));
   const mode = !product ? 'docs' : reused ? 'reused'
-    : eventName !== 'pull_request' || shadowPlan.fallbackReasons.length ? 'full' : 'selective';
+    : !isSelectiveEvent || shadowPlan.fallbackReasons.length ? 'full' : 'selective';
   const groups = mode === 'docs' || mode === 'reused' ? [] : mode === 'full' ? [...ALL_GROUPS] : shadowPlan.proposedGroups;
   const expectedJobs = Object.fromEntries(Object.entries(JOB_GROUPS).map(([job, owned]) =>
     [job, mode === 'full' || mode === 'selective' && (job === 'formal-meta' || owned.some(group => groups.includes(group)))]));
-  const nodeTestMode = decideNodeTestMode({ eventName, mode, shadowPlan });
+  const nodeTestMode = decideNodeTestMode({ eventName, ref, mode, shadowPlan });
   const componentTestMode = nodeTestMode;
   return { product, mode, nodeTestMode, componentTestMode, groups, expectedJobs, reasons: shadowPlan.fallbackReasons };
 }

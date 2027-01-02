@@ -18,7 +18,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "separates signup confirmation",
           "platforms": [
             "ios",
@@ -26,7 +26,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "rejects duplicate and missing signup identities",
           "platforms": [
             "ios",
@@ -44,7 +44,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "cancels social sign in",
           "platforms": [
             "ios",
@@ -60,7 +60,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "reports Google profile failures",
           "platforms": [
             "ios",
@@ -86,7 +86,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "handles deep-link callbacks once",
           "platforms": [
             "ios",
@@ -112,7 +112,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "dismisses login to entry without creating an account",
           "platforms": [
             "ios",
@@ -120,7 +120,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "creates and joins through lazy anonymous auth",
           "platforms": [
             "ios",
@@ -138,7 +138,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "restores durable identity",
           "platforms": [
             "ios",
@@ -164,7 +164,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "cancels registered signout",
           "platforms": [
             "ios",
@@ -172,7 +172,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "deletes an anonymous identity",
           "platforms": [
             "ios",
@@ -180,7 +180,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "retries AccountSheet cleanup after remote deletion without another delete",
           "platforms": [
             "ios",
@@ -214,7 +214,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessAuthScenario.test.ts",
+          "file": "src/__tests__/headlessAuthScenario.part2.test.ts",
           "pattern": "keeps the replacement account when Android delivers an earlier Google link",
           "platforms": [
             "android"
@@ -325,21 +325,21 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapControlsScenario.test.ts",
+          "file": "src/__tests__/headlessMapControlsScenario.part2.test.ts",
           "pattern": "actual leader kick confirmation",
           "platforms": [
             "android"
           ]
         },
         {
-          "file": "src/__tests__/headlessMapControlsScenario.test.ts",
+          "file": "src/__tests__/headlessMapControlsScenario.part2.test.ts",
           "pattern": "actual Map home preserves membership",
           "platforms": [
             "android"
           ]
         },
         {
-          "file": "src/__tests__/headlessMapControlsScenario.test.ts",
+          "file": "src/__tests__/headlessMapControlsScenario.part2.test.ts",
           "pattern": "actual split warning precedes membership",
           "platforms": [
             "android"
@@ -618,14 +618,14 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "actual Map KML opener reads quota",
           "platforms": [
             "android"
           ]
         },
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "actual follower KML submits a request",
           "platforms": [
             "android"
@@ -725,7 +725,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "actual marker trip and multi-selection controls",
           "platforms": [
             "android"
@@ -795,14 +795,14 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "actual held Start then End keeps terminal intent",
           "platforms": [
             "android"
           ]
         },
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "starts with fresh GPS while its location upload ACK is delayed",
           "platforms": [
             "android"
@@ -858,14 +858,14 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "actual switch confirmation preserves old session",
           "platforms": [
             "android"
           ]
         },
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "offline member Start request stays pending",
           "platforms": [
             "android"
@@ -889,7 +889,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "actual GPS arrival ignores poor fixes",
           "platforms": [
             "android"
@@ -913,7 +913,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "automatic arrivals and all-arrived completion",
           "platforms": [
             "android"
@@ -971,7 +971,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "actual history cancel retains a waypoint",
           "platforms": [
             "android"
@@ -1002,7 +1002,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "actual create respond and override controls",
           "platforms": [
             "android"
@@ -1077,7 +1077,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessScenario.test.ts",
+          "file": "src/__tests__/headlessScenario.part2.test.ts",
           "pattern": "ignores an old recovery",
           "platforms": [
             "ios",
@@ -1103,7 +1103,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessScenario.test.ts",
+          "file": "src/__tests__/headlessScenario.part2.test.ts",
           "pattern": "acknowledges the same event after lost ACK",
           "platforms": [
             "ios",
@@ -1137,7 +1137,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessJourneyEntriesScenario.test.ts",
+          "file": "src/__tests__/headlessJourneyEntriesScenario.part2.test.ts",
           "pattern": "replays offline card Start then End with their original identities",
           "platforms": [
             "ios",
@@ -1155,7 +1155,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessScenario.test.ts",
+          "file": "src/__tests__/headlessScenario.part2.test.ts",
           "pattern": "fences stale samples and revoked consent",
           "platforms": [
             "ios",
@@ -1163,7 +1163,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessScenario.test.ts",
+          "file": "src/__tests__/headlessScenario.part2.test.ts",
           "pattern": "does not replay an offline location under a replacement account",
           "platforms": [
             "ios",
@@ -1171,7 +1171,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessScenario.test.ts",
+          "file": "src/__tests__/headlessScenario.part2.test.ts",
           "pattern": "does not complete a held manual refresh for a replacement account",
           "platforms": [
             "ios",
@@ -1189,7 +1189,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessScenario.test.ts",
+          "file": "src/__tests__/headlessScenario.part2.test.ts",
           "pattern": "confirms the newest watcher fix",
           "platforms": [
             "ios",
@@ -1197,7 +1197,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessScenario.test.ts",
+          "file": "src/__tests__/headlessScenario.part2.test.ts",
           "pattern": "resolves manual refresh after its fresh fix",
           "platforms": [
             "ios",
@@ -1273,7 +1273,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapControlsScenario.test.ts",
+          "file": "src/__tests__/headlessMapControlsScenario.part2.test.ts",
           "pattern": "actual presence persists solo",
           "platforms": [
             "android"
@@ -1447,7 +1447,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapScenario.test.ts",
+          "file": "src/__tests__/headlessMapScenario.part2.test.ts",
           "pattern": "actual GPS directions feed card metrics",
           "platforms": [
             "android"
@@ -1589,7 +1589,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessStoreEntriesScenario.test.ts",
+          "file": "src/__tests__/headlessStoreEntriesScenario.part2.test.ts",
           "pattern": "buys a consumable trip pass for the parent group",
           "platforms": [
             "ios",
@@ -1631,7 +1631,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessStoreEntriesScenario.test.ts",
+          "file": "src/__tests__/headlessStoreEntriesScenario.part2.test.ts",
           "pattern": "retains an invalid Settings promo",
           "platforms": [
             "ios",
@@ -1639,7 +1639,7 @@
           ]
         },
         {
-          "file": "src/__tests__/headlessStoreEntriesScenario.test.ts",
+          "file": "src/__tests__/headlessStoreEntriesScenario.part2.test.ts",
           "pattern": "restores from the actual Settings Paywall",
           "platforms": [
             "ios",
@@ -1765,7 +1765,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessMapControlsScenario.test.ts",
+          "file": "src/__tests__/headlessMapControlsScenario.part2.test.ts",
           "pattern": "actual route tour previous next",
           "platforms": [
             "android"
@@ -1902,7 +1902,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessScenario.test.ts",
+          "file": "src/__tests__/headlessScenario.part2.test.ts",
           "pattern": "keeps an offline GPS draft durable when a delivery hold captures the network failure",
           "platforms": [
             "ios",
@@ -1920,7 +1920,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessScenario.test.ts",
+          "file": "src/__tests__/headlessScenario.part2.test.ts",
           "pattern": "keeps the first same-tick sample from independent devices of one account",
           "platforms": [
             "ios",
@@ -1968,7 +1968,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessLocationSyncScenario.test.ts",
+          "file": "src/__tests__/headlessLocationSyncScenario.part2.test.ts",
           "pattern": "actual members refresh reads without self GPS",
           "platforms": [
             "ios",
@@ -1987,7 +1987,7 @@
       ],
       "cases": [
         {
-          "file": "src/__tests__/headlessLocationSyncScenario.test.ts",
+          "file": "src/__tests__/headlessLocationSyncScenario.part2.test.ts",
           "pattern": "passive background callback uploads at 600 seconds",
           "platforms": [
             "ios",

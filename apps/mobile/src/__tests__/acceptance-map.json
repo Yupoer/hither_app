@@ -55,14 +55,14 @@
       "parent": 316,
       "child": 316,
       "acceptance": "Controlled backend fixtures preserve real ingestion timestamp ordering and duplicate ACK behavior across independent devices, offline delivery holds and restarts.",
-      "testFile": "headlessScenario.test.ts",
+      "testFile": "headlessScenario.part2.test.ts",
       "testNamePattern": "same-tick|lost ACK|delivery hold captures"
     },
     {
       "parent": 316,
       "child": 316,
       "acceptance": "The callable manual-refresh action resolves the fresh watcher-accepted fix only after its exact durable event ACK, with one ingestion and peer publication.",
-      "testFile": "headlessScenario.test.ts",
+      "testFile": "headlessScenario.part2.test.ts",
       "testNamePattern": "resolves manual refresh"
     },
     {
@@ -83,14 +83,14 @@
       "parent": 316,
       "child": 316,
       "acceptance": "Stale samples, revoked consent, replacement accounts and denied native permission cannot publish forbidden location data.",
-      "testFile": "headlessScenario.test.ts",
+      "testFile": "headlessScenario.part2.test.ts",
       "testNamePattern": "fences stale samples|replacement account|permission boundary"
     },
     {
       "parent": 316,
       "child": 316,
       "acceptance": "The peer hook preserves a newer location against an older captured recovery response and reconnects after background.",
-      "testFile": "headlessScenario.test.ts",
+      "testFile": "headlessScenario.part2.test.ts",
       "testNamePattern": "ignores an old recovery"
     },
     {
@@ -104,7 +104,7 @@
       "parent": 316,
       "child": 316,
       "acceptance": "Real destination service lazy imports add, reorder and delete through actor-bound durable operations and both mounted hooks.",
-      "testFile": "headlessScenario.test.ts",
+      "testFile": "headlessScenario.part2.test.ts",
       "testNamePattern": "real destination service lazy import"
     },
     {
@@ -265,7 +265,7 @@
       "parent": 285,
       "child": 285,
       "acceptance": "Android Linking preserves a replacement account when a hosted Google link callback belongs to a prior actor.",
-      "testFile": "headlessAuthScenario.test.ts",
+      "testFile": "headlessAuthScenario.part2.test.ts",
       "testNamePattern": "keeps the replacement account when Android delivers an earlier Google link"
     },
     {
@@ -755,7 +755,7 @@
       "parent": 199,
       "child": 200,
       "acceptance": "AccountSheet keeps the identity and shows failure when durable cleanup fails, then completes exactly once after a local retry.",
-      "testFile": "headlessAuthScenario.test.ts",
+      "testFile": "headlessAuthScenario.part2.test.ts",
       "testNamePattern": "retries AccountSheet cleanup after remote deletion without another delete"
     },
     {
@@ -2687,7 +2687,7 @@
       "parent": 318,
       "child": 318,
       "acceptance": "A pending manual refresh resolves a fresh fix consumed by the continuous watcher, waits for exact durable ACK and publishes once to a peer on iOS and Android.",
-      "testFile": "headlessScenario.test.ts",
+      "testFile": "headlessScenario.part2.test.ts",
       "testNamePattern": "resolves manual refresh"
     },
     {
@@ -2729,14 +2729,14 @@
       "parent": 318,
       "child": 318,
       "acceptance": "A held refresh upload from the original account cannot complete for a replacement account, and the accepted event retains its original actor.",
-      "testFile": "headlessScenario.test.ts",
+      "testFile": "headlessScenario.part2.test.ts",
       "testNamePattern": "held manual refresh for a replacement account"
     },
     {
       "parent": 318,
       "child": 318,
       "acceptance": "A newer watcher fix supersedes an older one-shot result without rolling back UI; when upload cadence skipped the newer fix, refresh waits for its own ACK after the earlier in-flight event.",
-      "testFile": "headlessScenario.test.ts",
+      "testFile": "headlessScenario.part2.test.ts",
       "testNamePattern": "confirms the newest watcher fix"
     },
     {
@@ -3128,7 +3128,7 @@
       "parent": 366,
       "child": 366,
       "acceptance": "Members refresh reads server state with self GPS denied, reuses a fresh peer fix, and updates the stale peer row after the exact background refresh ACK without a result dialog.",
-      "testFile": "headlessLocationSyncScenario.test.ts",
+      "testFile": "headlessLocationSyncScenario.part2.test.ts",
       "testNamePattern": "actual members refresh reads without self GPS and only wakes a stale peer"
     },
     {
@@ -3149,7 +3149,7 @@
       "parent": 366,
       "child": 366,
       "acceptance": "A controlled passive-background callback after600seconds renders its receipt for the peer; the explicit scheduler fixture starts one shared navigation with eligible Live Activity intent and faster active background options.",
-      "testFile": "headlessLocationSyncScenario.test.ts",
+      "testFile": "headlessLocationSyncScenario.part2.test.ts",
       "testNamePattern": "passive background callback uploads at 600 seconds and explicit captain schedule starts shared navigation once"
     },
     {
@@ -3226,7 +3226,7 @@
       "parent": 368,
       "child": 368,
       "acceptance": "Actual App arrival remains durable and deduplicated on iOS and Android adapters.",
-      "testFile": "headlessMapScenario.test.ts",
+      "testFile": "headlessMapScenario.part2.test.ts",
       "testNamePattern": "actual GPS arrival ignores poor fixes"
     },
     {

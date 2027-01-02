@@ -24,7 +24,7 @@ const relatedNodeTests = process.argv.slice(2).includes('--related-node-tests');
 if (fullNodeTests && relatedNodeTests) throw new Error('--full-node-tests and --related-node-tests are exclusive');
 const ciMode = fullNodeTests || relatedNodeTests;
 const options = new Map();
-const flags = new Set(['--full-node-tests', '--related-node-tests', '--plan-only']);
+const flags = new Set(['--full-node-tests', '--related-node-tests', '--plan-only', '--verify-shard']);
 for (let i = 2; i < process.argv.length; i += 1) {
   const arg = process.argv[i];
   if (flags.has(arg)) continue;
@@ -203,16 +203,55 @@ function runShard(changed, identity) {
   fs.writeFileSync(path.join(artifactDir, 'shard.json'), JSON.stringify({ index: Number(index), count: Number(count),
     treeSha: identity.treeSha, eligibleAppPaths: changed }, null, 2) + '\n');
   // Shard results cross jobs as artifacts, so only the fields the merge reads leave the runner.
+  let slimRaw = null;
   if (fs.existsSync(rawResultPath)) {
     const raw = JSON.parse(fs.readFileSync(rawResultPath, 'utf8'));
-    fs.writeFileSync(rawResultPath, JSON.stringify({ success: raw.success, startTime: raw.startTime,
+    slimRaw = { success: raw.success, startTime: raw.startTime,
       testResults: raw.testResults.map((result) => ({ name: result.name, status: result.status,
         ...(result.testExecError ? { testExecError: true } : {}),
-        assertionResults: result.assertionResults.map(({ status, fullName }) => ({ status, fullName })) })) }));
+        assertionResults: result.assertionResults.map(({ status, fullName }) => ({ status, fullName })) })) };
+    fs.writeFileSync(rawResultPath, JSON.stringify(slimRaw));
   }
   if (r.error || r.signal || r.status !== 0) {
     console.error(`[coverage:changed] shard ${index}/${count} failed:`, r.error?.message || r.signal || r.status);
     return Number.isInteger(r.status) && r.status > 0 ? r.status : 1;
+  }
+  if (process.argv.includes('--verify-shard') && slimRaw) {
+    // Verify in-shard: (1) ran exactly the deterministic ShardSequencer slice, (2) every scenario case in this shard passed.
+    const listed = spawnSync(process.execPath, [jestBin, '--listTests', '--json', `--shard=${index}/${count}`], {
+      cwd: appRoot, encoding: 'utf8', env: process.env,
+    });
+    if (listed.status !== 0) {
+      console.error(`[coverage:changed] shard ${index}/${count} --listTests failed`);
+      return 1;
+    }
+    const expected = JSON.stringify([...JSON.parse(listed.stdout)].sort());
+    const actual = JSON.stringify(slimRaw.testResults.map((res) => res.name).sort());
+    if (actual !== expected) {
+      console.error(`[coverage:changed] shard ${index}/${count} did not run its exact assigned suites`);
+      return 1;
+    }
+    const scenarioMatrix = JSON.parse(fs.readFileSync(path.join(appRoot, 'test/headless/functional-scenarios.json'), 'utf8'));
+    const suiteBySuffix = new Map(slimRaw.testResults.map((res) => [path.relative(appRoot, res.name).replaceAll('\\', '/'), res]));
+    let checked = 0;
+    for (const family of scenarioMatrix.families) {
+      if (family.gap) { console.error(`[coverage:changed] scenario family gap: ${family.id}`); return 1; }
+      for (const scenario of family.cases || []) {
+        const suite = suiteBySuffix.get(scenario.file);
+        if (!suite) continue;
+        for (const platform of scenario.platforms) {
+          const matches = (suite.assertionResults || []).filter((res) =>
+            res.fullName.includes(scenario.pattern) &&
+            (platform === 'mixed' || new RegExp(`\\b${platform}\\b`, 'i').test(res.fullName)));
+          if (suite.status !== 'passed' || suite.testExecError || !matches.length || !matches.every((res) => res.status === 'passed')) {
+            console.error(`[coverage:changed] shard ${index}/${count} scenario failed/missing: ${family.id} ${scenario.file} (${platform}) / ${scenario.pattern}`);
+            return 1;
+          }
+          checked += 1;
+        }
+      }
+    }
+    console.log(`[coverage:changed] shard ${index}/${count} verified exact suites (${slimRaw.testResults.length}) + ${checked} scenario case(s)`);
   }
   return 0;
 }

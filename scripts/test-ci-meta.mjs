@@ -89,7 +89,7 @@ for (const job of ['workflow-tooling', 'node-tests', 'formal-meta', 'mobile-chec
   assert.doesNotMatch(jobs[job], /^    needs: .*fast-gate/m, `${job} must run in parallel with the fast gate`);
 }
 assert.match(jobs['fast-gate'], /^    if: needs\.scope\.outputs\.validated != 'true'$/m, 'only a validated tree may skip the fast gate');
-assert.match(jobs['ci-required'], /^    needs: \[scope, fast-gate, workflow-tooling, formal-meta, node-tests, mobile-checks, backend\]\n    if: always\(\)$/m,
+assert.match(jobs['ci-required'], /^    needs: \[scope, fast-gate, workflow-tooling, formal-meta, node-tests, coverage-merge, mobile-checks, backend\]\n    if: always\(\)$/m,
   'ci-required must aggregate every gate');
 assert.ok(repoFile('scripts/find-validated-tree.py').includes(`ATTESTATION_CONTEXT = "${ATTESTATION_CONTEXT}"`),
   'ci:local and scope must agree on the attestation context');
@@ -98,7 +98,7 @@ assert.doesNotMatch(repoFile('scripts/ci-local.mjs'), /['"]ci-required['"]/,
 
 // An attested tree skips these jobs, so ci:local must run every one of their steps.
 const steps = ciRunSteps(workflow);
-const ungated = ['scope', 'benchmark-workers', 'benchmark-cache', 'ci-required', 'record-validated-tree', 'open-issue'];
+const ungated = ['scope', 'coverage-merge', 'benchmark-workers', 'benchmark-cache', 'ci-required', 'record-validated-tree', 'open-issue'];
 assert.deepEqual(Object.keys(steps).filter(job => !ungated.includes(job)).sort(), Object.keys(CI_STEPS).sort(),
   'scripts/ci-local.mjs must cover every gate job in ci.yml');
 for (const [job, covered] of Object.entries(CI_STEPS)) {
