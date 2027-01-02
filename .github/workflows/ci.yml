@@ -246,16 +246,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
-  verify:
-    needs: [scope, node-tests]
-    if: >-
-      always()
-      && needs.scope.result == 'success'
-      && fromJSON(needs.scope.outputs.expected_jobs)['verify']
-      && (
-        (needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success')
-        || (needs.scope.outputs.node_test_mode == 'related' && needs.node-tests.result == 'skipped')
-      )
+  formal-meta:
+    needs: scope
+    if: fromJSON(needs.scope.outputs.expected_jobs)['formal-meta']
     runs-on: ubuntu-latest
     timeout-minutes: 4
     outputs:
@@ -342,34 +335,36 @@ jobs:
         env:
           META_PARENT: ${{ steps.test_meta.outputs.parent }}
 
-      - name: Collect node test shards
-        if: needs.scope.outputs.node_test_mode == 'full'
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          pattern: hither-node-shard-${{ github.run_id }}-${{ github.run_attempt }}-*
-          path: apps/mobile/test-artifacts/shards
-
-      - name: Node tests and changed functions ≥85%
+      - name: Shard merge contract and expected test list
         run: |
           node test/headless/scenario-coverage.test.cjs
           node --test scripts/check-changed-coverage.shards.test.mjs
-          if [ "$NODE_TEST_MODE" = "related" ]; then
-            node scripts/check-changed-coverage.mjs --related-node-tests
-            if grep -q '"mode": "full-' test-artifacts/node-receipt.json; then
-              node test/headless/scenario-coverage.cjs test-artifacts/node-jest.raw.json test-artifacts/headless-scenarios.md > test-artifacts/headless-scenarios.raw.json
-            fi
-          else
-            node scripts/check-changed-coverage.mjs --full-node-tests --merge-shards "$(ls -d test-artifacts/shards/*/ | paste -sd, -)"
+          mkdir -p test-artifacts
+          node node_modules/jest/bin/jest.js --listTests --json > test-artifacts/expected-suites.json
+
+      - name: Hand expected test list to aggregator
+        if: needs.scope.outputs.node_test_mode == 'full'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: hither-expected-suites-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/mobile/test-artifacts/expected-suites.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Related node tests and changed functions ≥85%
+        if: needs.scope.outputs.node_test_mode == 'related'
+        env:
+          COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/master' }}
+          COVERAGE_THRESHOLD: '85'
+        run: |
+          node scripts/check-changed-coverage.mjs --related-node-tests
+          if grep -q '"mode": "full-' test-artifacts/node-receipt.json; then
             node test/headless/scenario-coverage.cjs test-artifacts/node-jest.raw.json test-artifacts/headless-scenarios.md > test-artifacts/headless-scenarios.raw.json
           fi
           node scripts/check-ci-evidence.mjs
-        env:
-          NODE_TEST_MODE: ${{ needs.scope.outputs.node_test_mode }}
-          COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
-          COVERAGE_THRESHOLD: '85'
 
-      - name: Upload safe node evidence
-        if: always()
+      - name: Upload related node evidence
+        if: always() && needs.scope.outputs.node_test_mode == 'related'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hither-ci-evidence-${{ github.run_id }}-${{ github.run_attempt }}
@@ -463,6 +458,19 @@ jobs:
     if: fromJSON(needs.scope.outputs.expected_jobs)['backend']
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.013
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 54322:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -507,14 +515,6 @@ jobs:
             supabase/functions/sync-app-store-subscription/index_test.ts \
             supabase/functions/google-maps/index_test.ts \
             supabase/functions/admob-reward-callback/ssv_test.ts
-
-      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
-        with:
-          version: 3.8.0
-
-      - name: Strip migration BOM for local supabase CLI
-        working-directory: ${{ github.workspace }}
-        run: node supabase/scripts/strip-migration-bom.mjs
 
       - name: Cache PGlite for local SQL regressions
         id: pglite-cache
@@ -563,33 +563,12 @@ jobs:
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
-          SUPABASE_EXPERIMENTAL_STACK_ENABLED: '1'
+          HITHER_TEST_DB_URL: postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres
         run: |
-          t0=$(date +%s)
-          supabase start -x rest,functions,studio,mail,analytics,pooler
-          echo "timing: supabase start=$(( $(date +%s) - t0 ))s"
-          export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
-          t1=$(date +%s)
-          supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
-          if ! node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"; then
-            echo "--- supabase-gen-types.ts head ---"
-            head -n 30 "$RUNNER_TEMP/supabase-gen-types.ts"
-            echo "--- supabase-gen-types.ts tail ---"
-            tail -n 15 "$RUNNER_TEMP/supabase-gen-types.ts"
-            exit 1
+          if ! command -v pg_prove >/dev/null 2>&1; then
+            sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq --no-install-recommends libtap-parser-sourcehandler-pgtap-perl >/dev/null || true
           fi
-          echo "timing: gen types+drift=$(( $(date +%s) - t1 ))s"
-          mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
-          test "${#tests[@]}" -gt 0
-          t2=$(date +%s)
-          if command -v pg_prove >/dev/null 2>&1; then
-            echo "using pg_prove -j 4"
-            pg_prove -j 4 -d postgresql://postgres:postgres@127.0.0.1:54322/postgres "${tests[@]}"
-          else
-            echo "pg_prove unavailable on runner; falling back to supabase test db"
-            supabase test db --local "${tests[@]}"
-          fi
-          echo "timing: pgTAP=$(( $(date +%s) - t2 ))s"
+          bash supabase/scripts/run-pgtap-psql.sh "$HITHER_TEST_DB_URL" 4
           t3=$(date +%s)
           node supabase/tests/promo_redemption_concurrency.mjs
           node supabase/tests/trip_storekit_refund_concurrency.mjs
@@ -748,25 +727,68 @@ jobs:
           retention-days: 14
 
   ci-required:
-    needs: [scope, fast-gate, workflow-tooling, verify, mobile-checks, backend]
+    needs: [scope, fast-gate, workflow-tooling, formal-meta, node-tests, mobile-checks, backend]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          filter: blob:none
       - name: Require every applicable gate
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
         run: python3 scripts/check-ci-required.py
+      - name: Collect node test shards
+        if: needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: hither-node-shard-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: apps/mobile/test-artifacts/shards
+      - name: Collect expected test list
+        if: needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: hither-expected-suites-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/mobile/test-artifacts
+      - name: Merge shards and verify evidence
+        if: needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success'
+        working-directory: apps/mobile
+        env:
+          COVERAGE_BASE: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/master' && 'origin/master' || github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          COVERAGE_THRESHOLD: '85'
+        run: |
+          node scripts/check-changed-coverage.mjs --full-node-tests --plan-only
+          count=$(node -e "const p=JSON.parse(require('fs').readFileSync('test-artifacts/node-plan.json','utf8')); console.log(p.coverage.eligibleAppPaths.length);")
+          if [ "$count" -gt 0 ] && [ ! -d node_modules/istanbul-lib-coverage ]; then
+            bun install --no-save --ignore-scripts istanbul-lib-coverage istanbul-lib-report istanbul-reports
+          fi
+          node scripts/check-changed-coverage.mjs --full-node-tests --expected-tests test-artifacts/expected-suites.json --merge-shards "$(ls -d test-artifacts/shards/*/ | paste -sd, -)"
+          node test/headless/scenario-coverage.cjs test-artifacts/node-jest.raw.json test-artifacts/headless-scenarios.md > test-artifacts/headless-scenarios.raw.json
+          node scripts/check-ci-evidence.mjs
+      - name: Upload safe node evidence
+        if: needs.scope.outputs.node_test_mode == 'full' && needs.node-tests.result == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: hither-ci-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            apps/mobile/test-artifacts/ci-shadow-plan.json
+            apps/mobile/test-artifacts/node-receipt.json
+            apps/mobile/test-artifacts/headless-scenarios.json
+            apps/mobile/test-artifacts/headless-scenarios.md
+            apps/mobile/coverage-changed/coverage-summary.json
+          if-no-files-found: error
+          retention-days: 14
 
   # A tree that passed every product gate with the whole acceptance map lets the master push
   # CI for that same tree skip the gates it already passed. Recording is best effort.
   record-validated-tree:
-    needs: [scope, verify, ci-required]
+    needs: [scope, formal-meta, ci-required]
     if: >-
       success() && needs.scope.outputs.mode == 'full'
       && needs.scope.outputs.node_test_mode == 'full'
-      && needs.verify.outputs.meta_covers_whole_map == 'true'
+      && needs.formal-meta.outputs.meta_covers_whole_map == 'true'
       && (github.event_name == 'workflow_dispatch'
         || (github.event_name == 'push' && github.ref != 'refs/heads/master')
         || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)

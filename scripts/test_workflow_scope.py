@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory(prefix="workflow-scope-") as temp_dir:
     selective = run_scope(repo, "pull_request", docs_sha)
     assert selective["mode"] == "selective", selective
     assert selective["node_test_mode"] == "related", selective
-    assert {job for job, value in json.loads(selective["expected_jobs"]).items() if value} == {"verify", "mobile-checks"}
+    assert {job for job, value in json.loads(selective["expected_jobs"]).items() if value} == {"formal-meta", "mobile-checks"}
     assert "location-sync-formal" not in json.loads(selective["groups"])
     master_push = run_scope(repo, "push", docs_sha)
     assert master_push["mode"] == "full"
@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory(prefix="workflow-scope-") as temp_dir:
         assert selected["mode"] == "selective", selected
         assert selected["product"] == "true", selected
         assert "location-sync-formal" in json.loads(selected["groups"]), selected
-        assert {job for job, value in json.loads(selected["expected_jobs"]).items() if value} == {"verify", "workflow-tooling"}
+        assert {job for job, value in json.loads(selected["expected_jobs"]).items() if value} == {"formal-meta", "workflow-tooling"}
 
     previous_sha = git(repo, "rev-parse", "HEAD")
     git(repo, "mv", formal_entries[0], "formal-moved.md")

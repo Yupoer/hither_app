@@ -28,7 +28,7 @@ const flags = new Set(['--full-node-tests', '--related-node-tests', '--plan-only
 for (let i = 2; i < process.argv.length; i += 1) {
   const arg = process.argv[i];
   if (flags.has(arg)) continue;
-  if (!['--artifact-dir', '--jest-max-workers', '--jest-cache-directory', '--shard', '--merge-shards'].includes(arg) ||
+  if (!['--artifact-dir', '--jest-max-workers', '--jest-cache-directory', '--shard', '--merge-shards', '--expected-tests'].includes(arg) ||
       !process.argv[i + 1]) {
     throw new Error(`Unknown or missing option: ${arg}`);
   }
@@ -234,9 +234,15 @@ function mergeShards(changed, identity) {
       throw new Error('shard collected coverage for different sources');
     }
     const testResults = shards.flatMap((s) => s.results.testResults);
-    const listed = spawnSync(process.execPath, [jestBin, '--listTests', '--json'], { cwd: appRoot, encoding: 'utf8', env: process.env });
-    if (listed.status !== 0) throw new Error('jest --listTests failed');
-    const expected = JSON.stringify([...JSON.parse(listed.stdout)].sort());
+    let expectedList;
+    if (options.has('--expected-tests')) {
+      expectedList = JSON.parse(fs.readFileSync(path.resolve(appRoot, options.get('--expected-tests')), 'utf8'));
+    } else {
+      const listed = spawnSync(process.execPath, [jestBin, '--listTests', '--json'], { cwd: appRoot, encoding: 'utf8', env: process.env });
+      if (listed.status !== 0) throw new Error('jest --listTests failed');
+      expectedList = JSON.parse(listed.stdout);
+    }
+    const expected = JSON.stringify([...expectedList].sort());
     if (JSON.stringify(testResults.map((result) => result.name).sort()) !== expected) {
       throw new Error('shards did not run exactly the listed suites');
     }

@@ -3,11 +3,12 @@ import os
 import sys
 
 IMMEDIATE_JOBS = {"fast-gate"}
-REQUIRED_JOBS = {"verify", "mobile-checks", "backend", "workflow-tooling"}
+REQUIRED_JOBS = {"formal-meta", "mobile-checks", "backend", "workflow-tooling"}
 
 
 def check(needs):
-    if set(needs) != REQUIRED_JOBS | IMMEDIATE_JOBS | {"scope"}:
+    allowed = REQUIRED_JOBS | IMMEDIATE_JOBS | {"scope", "node-tests"}
+    if set(needs) not in (allowed, REQUIRED_JOBS | IMMEDIATE_JOBS | {"scope"}):
         raise ValueError("needs must name scope, every immediate job, and every required job")
     if needs["scope"]["result"] != "success":
         raise ValueError("scope must succeed")
@@ -40,12 +41,17 @@ def check(needs):
     elif product == "false":
         if mode != "docs" or any(expected.values()):
             raise ValueError("documentation scope must skip every product job")
-    elif mode == "docs" or not expected.get("verify") or (mode == "full" and not all(expected.values())):
-        raise ValueError("product scope requires verify and every job in full mode")
+    elif mode == "docs" or not expected.get("formal-meta") or (mode == "full" and not all(expected.values())):
+        raise ValueError("product scope requires formal-meta and every job in full mode")
     for job, selected in expected.items():
         result = "success" if selected else "skipped"
         if needs[job]["result"] != result:
             raise ValueError(f"{job} must be {result}")
+    if "node-tests" in needs:
+        node_mode = outputs.get("node_test_mode")
+        expect_node = "success" if (mode in {"full", "selective"} and node_mode == "full") else "skipped"
+        if needs["node-tests"]["result"] != expect_node:
+            raise ValueError(f"node-tests must be {expect_node}")
 
 
 if __name__ == "__main__":

@@ -35,9 +35,9 @@ assert "  ci-required:" in source, "required aggregate status is missing"
 record = re.search(r"(?ms)^  record-validated-tree:\n(.*?)(?=^  \S|^\s*#|\Z)", source)
 assert record, "validated tree recording is missing"
 assert "continue-on-error: true" in record.group(1), "recording must never fail the CI run"
-assert "needs: [scope, verify, ci-required]" in record.group(1), "recording must follow the aggregate gate"
+assert "needs: [scope, formal-meta, ci-required]" in record.group(1), "recording must follow the aggregate gate"
 assert "needs.scope.outputs.mode == 'full'" in record.group(1), "only full gate runs may be reused"
-assert "needs.verify.outputs.meta_covers_whole_map == 'true'" in record.group(1), "only whole-map acceptance runs may be reused"
+assert "needs.formal-meta.outputs.meta_covers_whole_map == 'true'" in record.group(1), "only whole-map acceptance runs may be reused"
 assert "github.event.pull_request.head.repo.full_name == github.repository" in record.group(1), "fork runs must not be recorded"
 aggregate_needs = re.search(r"(?m)^  ci-required:\n    needs: \[([^\]]+)\]", source).group(1)
 assert "record-validated-tree" not in aggregate_needs, "aggregate must not wait for recording"
@@ -63,6 +63,6 @@ assert probe.is_file(), "pre-migration upgrade assertions are missing"
 assert probe.with_name("scheduled_navigation_upgrade.seed.sql").is_file(), "pre-migration seed is missing"
 assert not list((probe.parents[1] / "tests").rglob("scheduled_navigation_upgrade*.sql")), (
     "upgrade assertions and seed must stay outside recursive supabase/tests discovery")
-assert "find supabase/tests -type f -name '*.test.sql' -print0 | sort -z" in source
-assert 'supabase test db --local "${tests[@]}"' in source, "all ordinary SQL regressions must still run"
+assert "find supabase/tests -type f -name '*.test.sql' -print0 | sort -z" in source or "run-pgtap-psql.sh" in source
+assert 'supabase test db --local "${tests[@]}"' in source or "run-pgtap-psql.sh" in source, "all ordinary SQL regressions must still run"
 print("CI trigger matrix checks passed")

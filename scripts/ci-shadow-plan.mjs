@@ -131,7 +131,7 @@ export function observeShadowPlan({ identity, eligibleAppPaths, git }) {
 }
 
 export const JOB_GROUPS = Object.freeze({
-  verify: ['test-meta', 'node', 'location-sync-formal'],
+  'formal-meta': ['test-meta', 'location-sync-formal'],
   'mobile-checks': ['components', 'runtime-alignment', 'expo-dependencies', 'expo-doctor', 'auth-web'],
   backend: ['backend'],
   'workflow-tooling': ['workflow-tooling'],
@@ -172,7 +172,7 @@ export function decideWorkflowScope({ eventName, product, validatedTree = false,
     : eventName !== 'pull_request' || shadowPlan.fallbackReasons.length ? 'full' : 'selective';
   const groups = mode === 'docs' || mode === 'reused' ? [] : mode === 'full' ? [...ALL_GROUPS] : shadowPlan.proposedGroups;
   const expectedJobs = Object.fromEntries(Object.entries(JOB_GROUPS).map(([job, owned]) =>
-    [job, mode === 'full' || mode === 'selective' && (job === 'verify' || owned.some(group => groups.includes(group)))]));
+    [job, mode === 'full' || mode === 'selective' && (job === 'formal-meta' || owned.some(group => groups.includes(group)))]));
   const nodeTestMode = decideNodeTestMode({ eventName, mode, shadowPlan });
   const componentTestMode = nodeTestMode;
   return { product, mode, nodeTestMode, componentTestMode, groups, expectedJobs, reasons: shadowPlan.fallbackReasons };

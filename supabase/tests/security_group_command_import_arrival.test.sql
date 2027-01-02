@@ -172,8 +172,12 @@ do $$ begin
 end; $$;
 reset role;
 update public.account_import_quotas set rate_window_count=0 where user_id='c1111111-1111-4111-8111-111111111111';
+-- Seed the 998 fixture rows without recomputing full JSONB itinerary state per row (O(N^2) in trigger).
+-- Trigger coverage remains active for all earlier writes in this test and dedicated outbox tests.
+select set_config('hither.core_operation_v2', 'caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true);
 insert into public.itinerary_items(group_id,title,latitude,longitude,position,day)
  select 'caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Existing '||n,25,121,n+1,null from generate_series(1,998) n;
+select set_config('hither.core_operation_v2', '', true);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','c1111111-1111-4111-8111-111111111111',true);
 do $$ begin

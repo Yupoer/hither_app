@@ -144,8 +144,8 @@ test('formal registry follows the source map and selects its verification inputs
   assert.ok(Object.values(decide('workflow_dispatch', false, []).expectedJobs).every(Boolean));
   assert.ok(Object.values(decide('push', true, ['apps/mobile/src/utils/a.ts']).expectedJobs).every(Boolean));
   assert.ok(Object.values(decide('pull_request', false, ['README.md']).expectedJobs).every(value => !value));
-  const app = ['verify', 'mobile-checks'];
-  const all = ['verify', 'mobile-checks', 'backend', 'workflow-tooling'];
+  const app = ['formal-meta', 'mobile-checks'];
+  const all = ['formal-meta', 'mobile-checks', 'backend', 'workflow-tooling'];
   for (const [paths, jobs] of [
     [['apps/mobile/src/utils/a.ts'], app],
     [['apps/mobile/src/state/groupSync.ts'], app],
@@ -153,12 +153,12 @@ test('formal registry follows the source map and selects its verification inputs
     [['apps/mobile/App.tsx', 'apps/mobile/test/headless/app.cjs', 'apps/mobile/package.json'], app],
     [['apps/mobile/modules/a.swift', 'apps/mobile/src/__tests__/native/Probe.swift'], app],
     [['apps/legal-site/auth.js'], app],
-    [['apps/mobile/scripts/check-quick.mjs'], ['verify', 'mobile-checks', 'workflow-tooling']],
-    [['supabase/tests/a.test.sql'], ['verify', 'backend']],
-    [['supabase/migrations/a.sql'], ['verify', 'mobile-checks', 'backend']],
-    [['supabase/functions/send-push/index.ts'], ['verify', 'mobile-checks', 'backend']],
-    [['apps/mobile/src/utils/a.ts', 'supabase/tests/a.test.sql'], ['verify', 'mobile-checks', 'backend']],
-    [['scripts/plan-auto-ota.py', '.github/workflows/claude-fix.yml', 'release/ios-production-binary.json'], ['verify', 'workflow-tooling']],
+    [['apps/mobile/scripts/check-quick.mjs'], ['formal-meta', 'mobile-checks', 'workflow-tooling']],
+    [['supabase/tests/a.test.sql'], ['formal-meta', 'backend']],
+    [['supabase/migrations/a.sql'], ['formal-meta', 'mobile-checks', 'backend']],
+    [['supabase/functions/send-push/index.ts'], ['formal-meta', 'mobile-checks', 'backend']],
+    [['apps/mobile/src/utils/a.ts', 'supabase/tests/a.test.sql'], ['formal-meta', 'mobile-checks', 'backend']],
+    [['scripts/plan-auto-ota.py', '.github/workflows/claude-fix.yml', 'release/ios-production-binary.json'], ['formal-meta', 'workflow-tooling']],
     [['.github/workflows/ci.yml'], all],
     [['unknown.ts'], all],
   ]) {
@@ -241,7 +241,7 @@ test('node test mode uses related+smoke on normal mobile PRs and full suite on m
 test('fixed workflow gates exactly match the planner registry', () => {
   const workflow = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const required = workflow.match(/  ci-required:\r?\n    needs: \[([^\]]+)\]/)[1].split(',').map(s => s.trim());
-  assert.deepEqual(required.filter(job => job !== 'scope').sort(), [...Object.keys(JOB_GROUPS), ...Object.keys(IMMEDIATE_JOBS)].sort());
+  assert.deepEqual(required.filter(job => !['scope', 'node-tests'].includes(job)).sort(), [...Object.keys(JOB_GROUPS), ...Object.keys(IMMEDIATE_JOBS)].sort());
   for (const job of Object.keys(IMMEDIATE_JOBS)) {
     const block = workflow.slice(workflow.indexOf(`  ${job}:`)).split(/\r?\n  \S/)[0];
     assert.match(block, /\r?\n    needs: scope\r?\n    if: needs\.scope\.outputs\.validated != 'true'\r?\n/,
@@ -254,7 +254,7 @@ test('fixed workflow gates exactly match the planner registry', () => {
   const scopeBlock = workflow.slice(workflow.indexOf('  scope:')).split(/\r?\n  \S/)[0];
   assert.ok(!scopeBlock.includes('Verify workflow tooling'), 'scope must stay free of CI-tooling self-tests');
   for (const output of ['product', 'mode', 'node_test_mode', 'groups', 'expected_jobs']) assert.ok(workflow.includes(output + ": " + "$" + "{{ steps.scope.outputs." + output + " }}"));
-  const verify = workflow.slice(workflow.indexOf('  verify:')).split(/\r?\n  \S/)[0];
+  const verify = workflow.slice(workflow.indexOf('  formal-meta:')).split(/\r?\n  \S/)[0];
   const selected = "contains(fromJSON(needs.scope.outputs.groups), 'location-sync-formal')";
   const steps = [
     'Set up Java for location sync verification', 'Download pinned TLA tools',

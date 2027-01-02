@@ -23,11 +23,12 @@ export const CI_STEPS = {
   },
   'workflow-tooling': { 'Verify workflow tooling': 'linux' },
   'node-tests': { 'Node tests shard ${{ matrix.shard }}/12': 'host' },
-  verify: {
+  'formal-meta': {
     'Download pinned TLA tools': 'image',
     'Verify location sync model and real source replay': 'linux',
     'Test meta (L1 map + L2 anti-fake)': 'host',
-    'Node tests and changed functions ≥85%': 'host',
+    'Shard merge contract and expected test list': 'host',
+    'Related node tests and changed functions ≥85%': 'host',
   },
   'mobile-checks': {
     'Component tests (jest-expo)': 'host',
@@ -39,7 +40,6 @@ export const CI_STEPS = {
   backend: {
     'SQL function source of truth (replayed catalog patches, no new ones)': 'linux',
     'Deno Edge fixture tests': 'linux',
-    'Strip migration BOM for local supabase CLI': 'linux',
     'Scheduled navigation pre-migration upgrade regression': 'linux',
     'Check Supabase Database types against migrations': 'linux',
     'Isolated PGlite SQL regressions': 'linux',

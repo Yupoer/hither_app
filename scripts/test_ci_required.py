@@ -12,7 +12,7 @@ spec = importlib.util.spec_from_file_location("required", script)
 required = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(required)
 immediate_jobs = ("fast-gate",)
-jobs = ("verify", "mobile-checks", "backend", "workflow-tooling")
+jobs = ("formal-meta", "mobile-checks", "backend", "workflow-tooling")
 
 
 def outcome(mode, selected, validated=None):
@@ -37,7 +37,7 @@ def accepts(payload):
         return False
 
 
-valid = [outcome("docs", []), outcome("full", jobs), outcome("selective", ["verify", "mobile-checks"]), outcome("reused", []), outcome("docs", [], validated=True)]
+valid = [outcome("docs", []), outcome("full", jobs), outcome("selective", ["formal-meta", "mobile-checks"]), outcome("reused", []), outcome("docs", [], validated=True)]
 for payload in valid:
     assert accepts(payload)
     for job in immediate_jobs:
@@ -51,8 +51,8 @@ for payload in valid:
             altered[job]["result"] = result
             assert accepts(altered) == (result == payload[job]["result"]), (job, result)
 
-invalid = [{}, [], None, outcome("full", ["verify"]), outcome("selective", ["mobile-checks"]), outcome("reused", ["verify"]), outcome("reused", jobs)]
-invalid += [outcome("full", jobs, validated=True), outcome("selective", ["verify"], validated=True), outcome("reused", [], validated=False)]
+invalid = [{}, [], None, outcome("full", ["formal-meta"]), outcome("selective", ["mobile-checks"]), outcome("reused", ["formal-meta"]), outcome("reused", jobs)]
+invalid += [outcome("full", jobs, validated=True), outcome("selective", ["formal-meta"], validated=True), outcome("reused", [], validated=False)]
 for validated in ("", "True", True, None):
     altered = copy.deepcopy(valid[1]); altered["scope"]["outputs"]["validated"] = validated; invalid.append(altered)
 for product in ("", "True", "unknown", True, None):
