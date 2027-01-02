@@ -401,3 +401,73 @@
 | `ci-required` | success | 2.0s | 0.0s | 1.0s | 4.0s | Require every applicable gate (no checkout) (1.0s) |
 
 </details>
+
+### Round 9 (4 Radical Architecture Variants: `v11a`–`v11d`)
+
+目標：每個變體至少追求 25% 以上零快取 wall time 降幅；失敗的想法家族直接淘汰，不做微調重試。
+
+| Variant | Branch | SHA | Run | Result | Key Measurement | Outcome / Disposition |
+|---|---|---|---|---|---|---|
+| `v11a` (`bun test` runner) | `perf/ci-v11a-bun-test` | `2394c094` | [53287050819](https://github.com/Yupoer/hither_app/actions/runs/53287050819) | cancelled (`bun-pure-bench` failure 17s) | 318/496 (64%) 測試檔依賴 Jest（`jest.mock` 240 檔欠缺每檔隔離、`resetModules` 20、`isolateModules` 8、`advanceTimersByTimeAsync` 21、RN/Expo Flow）；其餘 178 純檔於本機仍 6 檔 8 failures 且耗時 90.44s；CI 上 `run-bun-pure-tests.mjs` 用了 Bun-only `import.meta.dir` 卻由 `node` 執行而失敗 | **DROPPED FAMILY**（無法承擔主體 Node 套件，混跑反而更慢） |
+| `v11b` (Headless root-cause speedup) | `perf/ci-v11b-headless-fast` | `172ae7a6` (pre-fix `e129704a`) | [53287188201](https://github.com/Yupoer/hither_app/actions/runs/53287188201) (`e129704a`: [53286827460](https://github.com/Yupoer/hither_app/actions/runs/53286827460)) | **success** (99.0s push, 15/15 shards PASS) | **`headlessTokyoTripScenario`: 39.87s → 19.591s (-51%)**（本機 54.4s → 28.61s）；`node-tests (1)` Jest `Time:` 48s → 23.525s；`headlessTeamSwitchLifecycle`: 31.58s → 24.277s (-23%)；修正 `headlessScenario.test.ts` `describe.each` 誤包導致的 +1 重複測試（GitHub log 實證 **496 suites / 4,519 tests**）；`e129704a` 初版因跨 realm `Array` 失敗於 `headlessMapServiceScenario.test.ts`，在 `172ae7a6` 以 `toRealm` 修復 | **WINNER**（合入 Round 10） |
+| `v11c` (4 fat domain jobs) | `perf/ci-v11c-fat-domain-jobs` | `1609237b` | [53286827927](https://github.com/Yupoer/hither_app/actions/runs/53286827927) | cancelled (276.0s) | 單一 fat `node` job (`--maxWorkers=2`) 執行超過 187s 仍未完成（取消釋放 runner）；`gate` 10s failure（舊 job 名稱契約）、`components` 42s、`backend` 66s | **DROPPED FAMILY**（單一 fat Node job 遠慢於水平分片） |
+| `v11d` (PGlite pgTAP + native PG 18) | `perf/ci-v11d-backend-pglite` | `693e9fb0` | [53286827351](https://github.com/Yupoer/hither_app/actions/runs/53286827351) | failure (run) / **`backend` success 44.0s** | `@electric-sql/pglite@0.5.8` + `@electric-sql/pglite-pgtap@0.1.4` 跑完 **58/59 pgTAP 檔 / 1,048 TAP assertions** 僅 **12.48s**（零 Docker、零 Supabase CLI）；僅 `daily_accommodations_expiry_leader.test.sql` (28 assertions) + 2 個 concurrency `.mjs` 走 runner 內建 PG 18（`dblink=0s`, `concurrency=2s`）。總 run 失敗僅因 `ci-local.mjs`、`test_ci_trigger_matrix.py`、`kickGroupMember.test.ts` 仍檢查舊 `supabase test db` 字串 | **WINNER**（合入 Round 10，並改 1-shot migration + 從 `pgtap.tar.gz` 直接解壓取代 27s `apt-get`） |
+
+### Round 10 (Final Combined Winner & p50 Zero-Cache Verification)
+
+Round 10 結合 Round 9 兩大贏家（`v11b` headless 根因加速 + `4519` 測試數修復、`v11d` PGlite pgTAP + native PG 18），加上：
+- 移除 `fast-gate` / `workflow-tooling` / `node-tests` / `formal-meta` / `mobile-checks` / `backend` 對 `scope` 的串列依賴，所有 job 於 **`t=0` 與 `scope` 同步啟動**（`ci-required` 仍強制所有被選中的 gate 必須 `success`；`formal-meta` 在 `full=true` / `master` 維持完整 TLA+ 驗證）。
+- `backend` 使用 1-shot 串接 `psql` migrations（每檔後 `RESET ROLE; RESET search_path;`）並直接由已下載的 `@electric-sql/pglite-pgtap/dist/pgtap.tar.gz` 解壓純 SQL 檔至 `/usr/share/postgresql/${pg_ver}/extension`（`extract pgtap=0s`，省去 **27s `apt-get`**），並加入 `dblink.tap` `not ok` / `ok 28` 斷言守衛。
+- 更新 `apps/mobile/test/shard-timings.json` 為 `53287188201` 全 31 個 `>=5s` 檔的實測時間。
+
+#### Round 10 中間失敗紀錄（`--jest-max-workers 2` 淘汰）
+
+| Candidate | SHA | Runs | Result | p50 Wall (Min–Max) | Failure Root Cause & Decision |
+|---|---|---|---|---:|---|
+| `perf/ci-v12a-sub60` (`13 shards × 2 workers`, 含 `apt-get`) | `5ecb37d7` | [53288375053](https://github.com/Yupoer/hither_app/actions/runs/53288375053) (push) | failure | 83.0s | `kickGroupMember.test.ts` 仍檢查舊 `supabase test db` 字串；同時揭露 `apt-get install postgresql-18-pgtap` 單步佔 **27s**（`1-shot migrations=1s`、`dblink=0s`、`concurrency=1s`、`PGlite pgTAP=14s`） |
+| `perf/ci-v12a-sub60` (`13 shards × 2 workers`, 零 `apt-get`) | `461c1e86` | Cold: [53288786998](https://github.com/Yupoer/hither_app/actions/runs/53288786998)=69.0s✗, [53288940521](https://github.com/Yupoer/hither_app/actions/runs/53288940521)=73.0s✓, [53289102817](https://github.com/Yupoer/hither_app/actions/runs/53289102817)=66.0s✗<br>Push: [53288625438](https://github.com/Yupoer/hither_app/actions/runs/53288625438)=68.0s✓<br>Warm: [53289254735](https://github.com/Yupoer/hither_app/actions/runs/53289254735)=63.0s✓ | **FAIL (1/3 cold)** | **69.0s** (66.0s–73.0s)<br>Warm: **63.0s** | **DROPPED `--jest-max-workers 2`**：`backend` 成功壓至 **33–42s**，但 2 個 Jest worker 同跑多個 spawn `worker_threads` 的 headless 測試在免費 runner 上造成 CPU 搶佔與 wall-clock deadline flake（`53288786998` `headlessD6NavigationScenario.test.ts` `waitFor` 逾時、`53289102817` `headlessPublicProfiles.test.ts` `Exit peer deadline`）。遵守「不加寬 timeout、不重試」硬規則，退回 `--jest-max-workers 1` 並調整為 **14 shards**（`t=0` 剛好 **20** 個並行 job = 免費額度上限） |
+
+#### Round 10 Final Verified (`perf/tests-jest-oxc`, `ca50348a`, `14 shards × 1 worker`, budget: 60s)
+
+| Mode | Branch | SHA | Pass | p50 Wall | Min–Max | Runs | Budget | Median Critical Job (wait/setup/run = total) | Slowest Step | Jobs / Spread |
+|---|---|---|---:|---:|---|---|---|---|---|---|
+| **Zero-cache (3 runs)** (`full=true, no_cache=true`) | `perf/tests-jest-oxc` | `ca50348a` | **3/3 PASS** | **74.0s** | 71.0s–80.0s | [53289923464](https://github.com/Yupoer/hither_app/actions/runs/53289923464)=74.0s, [53290076589](https://github.com/Yupoer/hither_app/actions/runs/53290076589)=80.0s, [53290244790](https://github.com/Yupoer/hither_app/actions/runs/53290244790)=71.0s | OVER (+14.0s) | `node-tests (13)` (2.0s/16.0s/41.0s = **60.0s**) | `node-tests (12)`: `Node tests shard 12/14` (46.0s) | 21 / 72.0s |
+| **Warm full** (`full=true, no_cache=false`) | `perf/tests-jest-oxc` | `ca50348a` | **PASS** | **66.0s** | 66.0s | [53290432911](https://github.com/Yupoer/hither_app/actions/runs/53290432911)=66.0s | OVER (+6.0s) | `node-tests (4)` (1.0s/12.0s/43.0s = **59.0s**) | `node-tests (13)`: `Node tests shard 13/14` (45.0s) | 21 / 64.0s |
+| **Branch push** (`push`) | `perf/tests-jest-oxc` | `ca50348a` | **PASS** | **87.0s** | 87.0s | [53289507630](https://github.com/Yupoer/hither_app/actions/runs/53289507630)=87.0s | — | *(與取消中的 `v12a` push 同時觸發)* | — | 21 |
+
+<details><summary>perf/tests-jest-oxc median zero-cache run (53289923464, 74.0s) per-job split</summary>
+
+| Job | Conclusion | Wait | Setup | Run | Total | Slowest Step |
+|---|---|---:|---:|---:|---:|---|
+| `node-tests (13)` | success | 2.0s | 16.0s | 41.0s | 60.0s | Node tests shard 13/14 (41.0s) |
+| `node-tests (12)` | success | 2.0s | 10.0s | 46.0s | 59.0s | Node tests shard 12/14 (46.0s) |
+| `node-tests (7)` | success | 2.0s | 10.0s | 43.0s | 55.0s | Node tests shard 7/14 (43.0s) |
+| `node-tests (5)` | success | 2.0s | 11.0s | 42.0s | 54.0s | Node tests shard 5/14 (42.0s) |
+| `node-tests (3)` | success | 2.0s | 12.0s | 39.0s | 54.0s | Node tests shard 3/14 (39.0s) |
+| `node-tests (2)` | success | 2.0s | 11.0s | 40.0s | 52.0s | Node tests shard 2/14 (40.0s) |
+| `node-tests (6)` | success | 2.0s | 15.0s | 32.0s | 50.0s | Node tests shard 6/14 (32.0s) |
+| `node-tests (10)` | success | 2.0s | 11.0s | 36.0s | 49.0s | Node tests shard 10/14 (36.0s) |
+| `node-tests (1)` | success | 2.0s | 15.0s | 30.0s | 48.0s | Node tests shard 1/14 (30.0s) |
+| `node-tests (11)` | success | 22.0s | 19.0s | 25.0s | 46.0s | Node tests shard 11/14 (25.0s) |
+| `node-tests (4)` | success | 1.0s | 11.0s | 32.0s | 45.0s | Node tests shard 4/14 (32.0s) |
+| `node-tests (9)` | success | 10.0s | 12.0s | 29.0s | 45.0s | Node tests shard 9/14 (29.0s) |
+| `fast-gate` | success | 2.0s | 14.0s | 27.0s | 44.0s | Fast gate (TypeScript 7, Oxlint type-aware, ESLint rules Oxlint lacks) (24.0s) |
+| `node-tests (8)` | success | 2.0s | 14.0s | 28.0s | 43.0s | Node tests shard 8/14 (28.0s) |
+| `backend` | success | 2.0s | 9.0s | 27.0s | 40.0s | All Supabase SQL regressions (PGlite pgTAP + native PostgreSQL dblink/concurrency) (24.0s) |
+| `node-tests (14)` | success | 1.0s | 13.0s | 24.0s | 40.0s | Node tests shard 14/14 (24.0s) |
+| `formal-meta` | success | 1.0s | 15.0s | 18.0s | 35.0s | Verify location sync model and real source replay (13.0s) |
+| `mobile-checks` | success | 10.0s | 16.0s | 17.0s | 35.0s | Component tests (jest-expo) (12.0s) |
+| `workflow-tooling` | success | 17.0s | 10.0s | 20.0s | 31.0s | Verify workflow tooling (20.0s) |
+| `scope` | success | 2.0s | 4.0s | 0.0s | 8.0s | Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 (4.0s) |
+| `ci-required` | success | 1.0s | 0.0s | 0.0s | 2.0s | (none) (0.0s) |
+
+</details>
+
+### 已淘汰的想法家族總覽（勿再重試微調）
+
+1. **Vitest Native (`vitest-native`) & `hermes-test`**：與既有 `jest-expo` / RNTL host 名稱及 Windows/Linux 執行環境不相容。
+2. **Docker Supabase v2 / GHCR 預建容器映像 (`perf/ci-va-no-cli`, `perf/ci-vd-combined`, `perf/ci-v8b-ghcr-image`)**：GitHub 免費 runner 冷拉容器映像需 `29–37s`，比冷 `bun install` (`7–14s`) 與 PGlite (`13.7s`) 慢 2.5–3 倍。
+3. **`bun test` 取代 Jest (`perf/ci-v11a-bun-test`)**：64% (318/496) Node 測試依賴 Jest 隔離與 fake timer API，其餘 178 檔亦有多處不相容與 hang。
+4. **單一 fat Node job (`perf/ci-v11c-fat-domain-jobs`) / 少分片高 worker (`perf/ci-v8c-8fat-w2`, `--jest-max-workers 2` on `461c1e86`)**：單 fat job 逾 3 分鐘；多 worker (`--jest-max-workers 2`) 與 headless `worker_threads` 爭搶免費 runner CPU 造成 2/3 zero-cache runs 出現 wall-clock deadline flake。
+5. **4-shard pgTAP matrix (`perf/ci-vb-pgtap-matrix`)**：單 job PGlite pgTAP + native PG 18 已降至 `33–40s`（且零額外 runner 佔用），拆 4 個 backend job 反而壓縮 Node shard 併發額度。
+6. **`actions/cache` 還原 `node_modules` tarball 於 `node-tests` / `formal-meta`**：實測 tarball 還原 `12–21s`，慢於冷 `bun install --frozen-lockfile` (`7–11s`)。
