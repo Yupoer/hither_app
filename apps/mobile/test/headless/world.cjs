@@ -10,6 +10,21 @@ const mobileRoot = path.dirname(require.resolve('../../package.json'));
 const compileCacheDir = path.join(mobileRoot, 'node_modules/.cache/hither-headless/v8-compile-cache');
 const sharedCompiled = new Map();
 
+function toRealm(value) {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    const out = new Array(value.length);
+    for (let i = 0; i < value.length; i++) out[i] = toRealm(value[i]);
+    return out;
+  }
+  const out = {};
+  for (const key of Object.keys(value)) {
+    const entry = value[key];
+    if (entry !== undefined) out[key] = toRealm(entry);
+  }
+  return out;
+}
+
 function spawnActorWorker(spec) {
   const worker = new Worker(require.resolve('./actor.cjs'), {
     workerData: {
@@ -252,7 +267,7 @@ class Device {
     }));
     this.child.on('error', failed);
     this.child.on('message', wire => {
-      const message = wire;
+      const message = toRealm(wire);
       if (message.generation !== generation) return;
       if (message.type === 'stage') { this.logs += `\n${message.value}`; return; }
       if (message.type === 'ready') {
