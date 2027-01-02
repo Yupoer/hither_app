@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,26 +33,36 @@ const tsgolint = path.join(tools, `@oxlint-tsgolint/${process.platform}-${proces
 const failed = [];
 function check(name, script, args) {
   const started = Date.now();
-  const result = spawnSync(process.execPath, [script, ...args], {
-    cwd: app, stdio: 'inherit', env: { ...process.env, OXLINT_TSGOLINT_PATH: tsgolint },
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script, ...args], {
+      cwd: app, stdio: 'inherit', env: { ...process.env, OXLINT_TSGOLINT_PATH: tsgolint },
+    });
+    child.on('error', reject);
+    child.on('close', status => {
+      console.log(`fast gate: ${name} ${status === 0 ? 'passed' : 'FAILED'} in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+      if (status !== 0) failed.push(name);
+      resolve();
+    });
   });
-  if (result.error) throw result.error;
-  console.log(`fast gate: ${name} ${result.status === 0 ? 'passed' : 'FAILED'} in ${((Date.now() - started) / 1000).toFixed(1)}s`);
-  if (result.status !== 0) failed.push(name);
 }
 
 const targets = lintTargets();
-check('oxlint config is current', 'scripts/gen-oxlintrc.mjs', ['--check']);
-check('typecheck (TypeScript 7)', path.join(tools, 'typescript/bin/tsc'), ['--noEmit', '-p', 'tsconfig.json']);
+const tasks = [
+  check('oxlint config is current', 'scripts/gen-oxlintrc.mjs', ['--check']),
+  check('typecheck (TypeScript 7)', path.join(tools, 'typescript/bin/tsc'), ['--noEmit', '-p', 'tsconfig.json']),
+];
 if (targets.length) {
-  check('oxlint --type-aware', path.join(tools, 'oxlint/bin/oxlint'),
-    ['-c', '../../.oxlintrc.json', '--type-aware', '--tsconfig', 'tsconfig.json', ...(changedOnly ? ['--quiet'] : []), ...targets]);
-  check('eslint (rules Oxlint lacks)', 'node_modules/eslint/bin/eslint.js',
-    ['-c', 'scripts/eslint.slim.config.js', '--cache', '--cache-strategy', 'content', '--cache-location', '.expo/cache/eslint/.eslintcache-slim',
-      '--no-warn-ignored', ...targets]);
+  tasks.push(
+    check('oxlint --type-aware', path.join(tools, 'oxlint/bin/oxlint'),
+      ['-c', '../../.oxlintrc.json', '--type-aware', '--tsconfig', 'tsconfig.json', ...(changedOnly ? ['--quiet'] : []), ...targets]),
+    check('eslint (rules Oxlint lacks)', 'node_modules/eslint/bin/eslint.js',
+      ['-c', 'scripts/eslint.slim.config.js', '--concurrency=auto', '--cache', '--cache-strategy', 'content', '--cache-location', '.expo/cache/eslint/.eslintcache-slim',
+        '--no-warn-ignored', ...targets]),
+  );
 } else {
   console.log('fast gate: no changed lint files');
 }
+await Promise.all(tasks);
 if (failed.length) {
   console.error(`fast gate failed: ${failed.join(', ')}`);
   process.exit(1);

@@ -40,19 +40,18 @@ exports.install = function install({ mobileRoot, precompiled, onCompiled }) {
     },
   });
 
-  const tsJestRoot = path.dirname(require.resolve('ts-jest/package.json'));
+  const oxcRoot = path.dirname(require.resolve('oxc-transform/package.json'));
+  const swcRoot = path.dirname(require.resolve('@swc/core/package.json'));
+  const transformerPath = path.join(mobileRoot, 'jest.transformer.oxc.js');
   const baseFingerprint = hash(JSON.stringify({
     mobileRoot,
     node: process.version,
     executable: process.execPath,
     inputs: [module.filename, path.join(__dirname, 'actor.cjs'), baseConfigPath, actorConfigPath,
-      path.join(mobileRoot, 'package-lock.json'), require.resolve('typescript/package.json'),
-      path.join(tsJestRoot, 'package.json'), path.join(tsJestRoot, 'dist/legacy/compiler/ts-compiler.js'),
-      path.join(tsJestRoot, 'dist/legacy/config/config-set.js'),
-      path.join(tsJestRoot, 'dist/legacy/ts-jest-transformer.js'),
+      transformerPath, path.join(mobileRoot, 'package-lock.json'),
+      path.join(oxcRoot, 'package.json'), path.join(swcRoot, 'package.json'),
       path.join(path.dirname(require.resolve('jest-config')), 'Defaults.js')].map(filename => [filename, fingerprint(filename)]),
   }));
-  assert.equal(process.env.TS_JEST_HOOKS, undefined, 'Headless cache does not support TS_JEST_HOOKS');
   const cacheDirectory = path.join(mobileRoot, 'node_modules/.cache/hither-headless/compiled', baseFingerprint);
   let metadata = null;
   const metadataPath = path.join(cacheDirectory, 'metadata.json');
@@ -62,8 +61,7 @@ exports.install = function install({ mobileRoot, precompiled, onCompiled }) {
     fs.mkdirSync(cacheDirectory, { recursive: true });
   }
   if (metadata && !metadata.inputs.every(input => fingerprint(input.filename) === input.hash)) metadata = null;
-  let transformer;
-  let transformOptions;
+  let oxcHelper;
 
   function publish(filename, contents) {
     const temporary = `${filename}.${process.pid}.${crypto.randomUUID()}.tmp`;
@@ -77,45 +75,12 @@ exports.install = function install({ mobileRoot, precompiled, onCompiled }) {
   }
 
   function initializeTransformer() {
-    const ts = require('typescript');
-    const { default: tsJest } = require('ts-jest');
-    const tsTransform = Object.values(actorConfig.transform).find(value => Array.isArray(value) && value[0] === 'ts-jest');
-    assert(tsTransform, 'Existing actor must use ts-jest');
-    transformer = tsJest.createTransformer(tsTransform[1]);
-    const config = { ...actorConfig, rootDir: mobileRoot, cwd: mobileRoot, cache: false };
-    transformOptions = {
-      config, configString: JSON.stringify(config), cacheFS: new Map(), instrument: false,
-      supportsDynamicImport: false, supportsStaticESM: false, supportsExportNamespaceFrom: false, supportsTopLevelAwait: false,
-    };
-    const inputs = new Map();
-    const readFile = ts.sys.readFile;
-    const fileExists = ts.sys.fileExists;
-    ts.sys.readFile = (...args) => {
-      const result = readFile(...args);
-      inputs.set(path.resolve(args[0]), result === undefined ? null : fingerprint(args[0]));
-      return result;
-    };
-    ts.sys.fileExists = filename => {
-      const result = fileExists(filename);
-      inputs.set(path.resolve(filename), result ? fingerprint(filename) : null);
-      return result;
-    };
-    let configSet;
-    try {
-      configSet = transformer._configsFor(transformOptions);
-    } finally {
-      ts.sys.readFile = readFile;
-      ts.sys.fileExists = fileExists;
-    }
-    const compiler = transformer._compiler._compilerInstance;
-    const compilerOptions = compiler.fixupCompilerOptionsForModuleKind(configSet.parsedTsConfig.options, false);
+    oxcHelper = require(transformerPath);
+    assert(Object.values(actorConfig.transform).some(value => typeof value === 'string' && value.includes('jest.transformer.oxc')), 'Existing actor must use jest.transformer.oxc.js');
     metadata = {
-      inputs: [...inputs].map(([filename, inputHash]) => ({ filename, hash: inputHash })),
-      parsedOptions: configSet.parsedTsConfig.options,
-      compilerOptions,
-      isolatedModules: configSet.isolatedModules,
+      inputs: [baseConfigPath, actorConfigPath, transformerPath].map(filename => ({ filename, hash: fingerprint(filename) })),
+      version: 'oxc-v2',
     };
-    assert.equal(metadata.isolatedModules, true, 'Headless actor requires existing isolated compilation');
     metadata.signature = hash(JSON.stringify(metadata));
     publish(metadataPath, JSON.stringify(metadata, null, 2));
   }
@@ -138,14 +103,14 @@ exports.install = function install({ mobileRoot, precompiled, onCompiled }) {
     try {
       code = fs.readFileSync(`${cacheFile}.js`, 'utf8');
     } catch {
-      if (!transformer) initializeTransformer();
+      if (!oxcHelper) initializeTransformer();
       fs.mkdirSync(cacheDirectory, { recursive: true });
       cacheFile = cacheKey();
-      const output = transformer.process(source, filename, transformOptions);
-      const inlineMap = /\/\/# sourceMappingURL=data:application\/json(?:;charset=utf-8)?;base64,([^\s]+)\s*$/.exec(output.code);
-      code = inlineMap ? output.code.slice(0, inlineMap.index) : output.code;
+      const output = oxcHelper.transformForHeadless(source, filename);
+      code = output.code;
+      const encodedMap = output.map ? Buffer.from(output.map, 'utf8').toString('base64') : '';
       // The map lands first so a published code file always has its map beside it.
-      publish(`${cacheFile}.map`, inlineMap ? inlineMap[1] : '');
+      publish(`${cacheFile}.map`, encodedMap);
       publish(`${cacheFile}.js`, code);
     }
     const mapFile = `${cacheFile}.map`;
