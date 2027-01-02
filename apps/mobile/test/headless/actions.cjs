@@ -67,6 +67,9 @@ const actions = {
   },
 };
 
+const fs = require('node:fs');
+const path = require('node:path');
+const mobileRoot = path.resolve(__dirname, '../..');
 const lifecycle = [];
 const unreachable = [];
 const scenarios = [];
@@ -78,7 +81,19 @@ for (const module of ['./operations-account.cjs', './operations-map.cjs', './ope
   }
   lifecycle.push(...(domain.lifecycle ?? []).map(entry => ({ ...entry, level: 'lifecycle' })));
   unreachable.push(...(domain.unreachable ?? []));
-  scenarios.push(...(domain.scenarios ?? []));
+  for (const entry of domain.scenarios ?? []) {
+    let file = entry.file;
+    if (typeof file === 'string' && file.endsWith('.test.ts') && entry.pattern) {
+      const abs = path.join(mobileRoot, file);
+      const part2 = file.replace(/\.test\.ts$/, '.part2.test.ts');
+      const abs2 = path.join(mobileRoot, part2);
+      if ((!fs.existsSync(abs) || !fs.readFileSync(abs, 'utf8').includes(entry.pattern))
+          && fs.existsSync(abs2) && fs.readFileSync(abs2, 'utf8').includes(entry.pattern)) {
+        file = part2;
+      }
+    }
+    scenarios.push({ ...entry, file });
+  }
 }
 
 exports.catalog = () => Object.entries(actions).map(([name, { run, ...description }]) => ({ name, ...description }));

@@ -227,7 +227,8 @@ jobs:
 
       - uses: ./.github/actions/setup-mobile
         with:
-          installed-cache: ${{ inputs.no_cache && 'false' || 'true' }}
+          # Measured on ubuntu-latest: cold bun install (7-11s) beats restoring the node_modules tarball (12-21s).
+          installed-cache: 'false'
           install-tools: 'false'
 
       - name: Node tests shard ${{ matrix.shard }}/15
