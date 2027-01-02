@@ -4,12 +4,21 @@
   "fullFallbackPaths": [
     ".github/workflows/ci.yml",
     ".github/actions/",
+    ".oxlintrc.json",
+    "apps/mobile/package.json",
+    "apps/mobile/package-lock.json",
+    "apps/mobile/babel.config.js",
+    "apps/mobile/jest.config.js",
+    "apps/mobile/jest.config.components.js",
+    "apps/mobile/jest.transformer.oxc.js",
+    "apps/mobile/tsconfig.json",
     "scripts/check-ci-required.py",
     "scripts/check-workflow-scope.py",
     "scripts/ci-module-contracts.json",
     "scripts/ci-shadow-plan.mjs",
     "scripts/find-validated-tree.py",
-    "scripts/install-mobile-dependencies.sh"
+    "scripts/install-mobile-dependencies.sh",
+    "tools/ci/"
   ],
   "modules": [
     {

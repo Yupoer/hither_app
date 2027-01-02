@@ -159,4 +159,26 @@ with tempfile.TemporaryDirectory(prefix="workflow-scope-") as temp_dir:
     assert deleted["product"] == "true", deleted
     assert "location-sync-formal" in json.loads(deleted["groups"]), deleted
 
+    # Negative (hidden-change) tests: SQL/config changes must never be skipped even when bundled with docs/mobile.
+    previous_sha = git(repo, "rev-parse", "HEAD")
+    hidden_sql = repo / "supabase/migrations/20270102000000_hidden.sql"
+    hidden_sql.parent.mkdir(parents=True, exist_ok=True)
+    hidden_sql.write_text("-- hidden SQL change\n", encoding="utf-8")
+    (repo / "README.md").write_text("docs hiding sql\n", encoding="utf-8")
+    git(repo, "add", "--all")
+    git(repo, "commit", "-m", "docs-hiding-sql")
+    hidden = run_scope(repo, "pull_request", previous_sha)
+    assert hidden["product"] == "true", hidden
+    assert json.loads(hidden["expected_jobs"])["backend"] is True, hidden
+
+    previous_sha = git(repo, "rev-parse", "HEAD")
+    jest_cfg = repo / "apps/mobile/jest.transformer.oxc.js"
+    jest_cfg.write_text("module.exports = {};\n", encoding="utf-8")
+    (repo / "README.md").write_text("docs hiding transformer config\n", encoding="utf-8")
+    git(repo, "add", "--all")
+    git(repo, "commit", "-m", "docs-hiding-oxc-config")
+    hidden_cfg = run_scope(repo, "pull_request", previous_sha)
+    assert hidden_cfg["mode"] == "full", hidden_cfg
+    assert all(json.loads(hidden_cfg["expected_jobs"]).values()), hidden_cfg
+
 print("workflow scope checks passed")

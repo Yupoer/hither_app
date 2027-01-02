@@ -458,19 +458,6 @@ jobs:
     if: fromJSON(needs.scope.outputs.expected_jobs)['backend']
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    services:
-      postgres:
-        image: supabase/postgres:17.12.0.013
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: postgres
-        ports:
-          - 54322:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d postgres"
-          --health-interval 2s
-          --health-timeout 2s
-          --health-retries 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -515,6 +502,14 @@ jobs:
             supabase/functions/sync-app-store-subscription/index_test.ts \
             supabase/functions/google-maps/index_test.ts \
             supabase/functions/admob-reward-callback/ssv_test.ts
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.8.0
+
+      - name: Strip migration BOM for local supabase CLI
+        working-directory: ${{ github.workspace }}
+        run: node supabase/scripts/strip-migration-bom.mjs
 
       - name: Cache PGlite for local SQL regressions
         id: pglite-cache
@@ -563,12 +558,23 @@ jobs:
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
-          HITHER_TEST_DB_URL: postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres
+          SUPABASE_EXPERIMENTAL_STACK_ENABLED: '1'
         run: |
-          if ! command -v pg_prove >/dev/null 2>&1; then
-            sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq --no-install-recommends libtap-parser-sourcehandler-pgtap-perl >/dev/null || true
+          t0=$(date +%s)
+          supabase start -x rest,functions,studio,mail,analytics,pooler
+          echo "timing: supabase start=$(( $(date +%s) - t0 ))s"
+          export SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io
+          t1=$(date +%s)
+          supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase-gen-types.ts"
+          if ! node supabase/scripts/gen-database-types.mjs --check-supabase-drift "$RUNNER_TEMP/supabase-gen-types.ts"; then
+            exit 1
           fi
-          bash supabase/scripts/run-pgtap-psql.sh "$HITHER_TEST_DB_URL" 4
+          echo "timing: gen types+drift=$(( $(date +%s) - t1 ))s"
+          mapfile -d '' tests < <(find supabase/tests -type f -name '*.test.sql' -print0 | sort -z)
+          test "${#tests[@]}" -gt 0
+          t2=$(date +%s)
+          supabase test db --local "${tests[@]}"
+          echo "timing: pgTAP=$(( $(date +%s) - t2 ))s"
           t3=$(date +%s)
           node supabase/tests/promo_redemption_concurrency.mjs
           node supabase/tests/trip_storekit_refund_concurrency.mjs
